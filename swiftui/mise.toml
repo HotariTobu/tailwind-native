@@ -16,6 +16,9 @@ run = 'swift build --sdk "$(xcrun --sdk iphoneos --show-sdk-path)" --triple arm6
 [tasks."build:tvos"]
 run = 'swift build --sdk "$(xcrun --sdk appletvos --show-sdk-path)" --triple arm64-apple-tvos26.0 --scratch-path .build/tvos'
 
+[tasks.publish]
+run = "swift package-registry publish hotaritobu.tailwind-native"
+
 [tasks.test]
 depends = ["visual-parity:prepare"]
 env = { VISUAL_PARITY_DIR = "{{vars.visual_parity_dir}}" }

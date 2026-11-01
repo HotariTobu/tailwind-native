@@ -10,7 +10,7 @@ run = "gradle assembleRelease"
 run = "gradle lintRelease"
 
 [tasks.publish]
-run = "gradle publishToMavenLocal"
+run = "gradle publishReleasePublicationToCloudsmithRepository"
 
 [tasks.test]
 depends = ["visual-parity:prepare"]
