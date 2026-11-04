@@ -163,7 +163,13 @@ private class TWNativeTextShadowNode(
                 if (!range.collapsed) {
                     val path = actual.getPathForRange(range.min, range.max)
                     val paint = androidx.compose.ui.graphics.Paint().apply { color = config.selectionColor }
-                    Canvas(native).drawPath(path, paint)
+                    val selectionSave = native.save()
+                    try {
+                        if (config.clipSelectionToLayout && actual.hasVisualOverflow && actual.layoutInput.overflow != androidx.compose.ui.text.style.TextOverflow.Visible) {
+                            native.clipRect(0f, 0f, actual.size.width.toFloat(), actual.size.height.toFloat())
+                        }
+                        Canvas(native).drawPath(path, paint)
+                    } finally { native.restoreToCount(selectionSave) }
                 }
             }
             // Native input draws its selection path before paragraph backgrounds.

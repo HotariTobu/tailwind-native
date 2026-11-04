@@ -7,6 +7,7 @@ import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.selection.SelectionState
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.runtime.Composable
@@ -38,7 +39,19 @@ private const val backgroundTag = "dev.tailwind.nativeui.text-shadow-background"
 internal val nativeTextShadowOverride = SpanStyle(background = Color.Transparent)
 
 /** Native BasicText parameters; pass all three properties to the original control. */
-class TWTextShadow internal constructor(val text: AnnotatedString, val style: TextStyle, val modifier: Modifier)
+class TWTextShadow internal constructor(
+    val text: AnnotatedString,
+    val style: TextStyle,
+    val modifier: Modifier,
+    val onTextLayout: (TextLayoutResult) -> Unit = {},
+    private val colors: TextSelectionColors? = null
+) {
+    /** Enclose only this original BasicText, so unrelated selectable siblings keep native colors. */
+    @Composable
+    fun Provide(content: @Composable () -> Unit) {
+        CompositionLocalProvider(LocalTextSelectionColors provides (colors ?: LocalTextSelectionColors.current), content = content)
+    }
+}
 
 /** Multiple glyph shadows, with native inline backgrounds painted before the shadows. */
 fun TW.textShadow(
@@ -57,6 +70,89 @@ fun TW.textShadow(
     val nativeStyle = style.copy(background = Color.Transparent, shadow = Shadow.None)
     return TWTextShadow(prepared, nativeStyle, textShadowMask(modifier, layout, nativeStyle, layers, origin,
         background = TWTextShadowBackground(style.background, backgroundTag)))
+}
+
+/**
+ * SelectionContainer-aware parameters for its original BasicText. Pass the container's actual
+ * SelectionState, and pass this configuration's text, style, modifier and onTextLayout to the text
+ * inside its Provide. Source annotations identify UTF-16 positions without matching visible strings.
+ */
+@Composable
+fun TW.textShadow(
+    text: AnnotatedString,
+    modifier: Modifier,
+    style: TextStyle,
+    layers: List<TW.TextShadow>,
+    selection: SelectionState,
+    origin: () -> Offset = { Offset.Zero },
+    active: Boolean = true,
+    onTextLayout: ((TextLayoutResult) -> Unit)? = null
+): TWTextShadow {
+    val namespace = remember { "dev.tailwind.nativeui.text-shadow-selection.${java.util.UUID.randomUUID()}." }
+    val tag = remember(text) { namespace + java.util.UUID.randomUUID() }
+    val marked = remember(text, tag) {
+        AnnotatedString.Builder(text).apply {
+            for (index in 0 until text.length) addStringAnnotation(tag, index.toString(), index, index + 1)
+        }.toAnnotatedString()
+    }
+    var actual by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val caller by rememberUpdatedState(onTextLayout)
+    val callback: (TextLayoutResult) -> Unit = remember {
+        { result ->
+            actual = result
+            val current = Snapshot.withoutReadObservation { caller }
+            current?.invoke(result)
+        }
+    }
+    val nativeColors = LocalTextSelectionColors.current
+    fun selectedRange(parts: List<AnnotatedString>): Pair<Boolean, TextRange?> {
+        val indices = parts.flatMap { part ->
+            part.getStringAnnotations(tag, 0, part.length).map { range ->
+                val index = range.item.toIntOrNull()
+                if (index == null || index !in text.indices || range.end != range.start + 1 ||
+                    range.start !in part.indices || part[range.start] != text[index]) return false to null
+                index
+            }
+        }.sorted()
+        if (indices.isEmpty()) return true to null
+        if (!indices.zipWithNext().all { (first, second) -> second == first + 1 }) return false to null
+        return true to TextRange(indices.first(), indices.last() + 1)
+    }
+    val selected = selection.selectedTexts
+    // A source-generation change must not hide a still-native highlight from an old layout.
+    val ready = actual?.layoutInput?.text?.let { current ->
+        current.text == text.text && current.getStringAnnotations(tag, 0, current.length).let { indices ->
+            indices.size == text.length && indices.withIndex().all { (index, range) ->
+                range.start == index && range.end == index + 1 && range.item == index.toString()
+            }
+        }
+    } == true && selectedRange(selected).first && selected.none { part ->
+        part.getStringAnnotations(0, part.length).any { it.tag.startsWith(namespace) && it.tag != tag }
+    }
+    val render = active && layers.any { it.color.alpha != 0f } && ready
+    val range: () -> TextRange? = {
+        selectedRange(selection.selectedTexts).second?.let { selectedRange ->
+            actual?.let { result ->
+                val lastLine = if (!result.didOverflowHeight || result.multiParagraph.didExceedMaxLines) {
+                    result.lineCount - 1
+                } else {
+                    var line = result.getLineForVerticalPosition(result.size.height.toFloat()).coerceAtMost(result.lineCount - 1)
+                    while (line >= 0 && result.getLineTop(line) >= result.size.height) line--
+                    line.coerceAtLeast(0)
+                }
+                val end = result.getLineEnd(lastLine, visibleEnd = true)
+                TextRange(selectedRange.min.coerceAtMost(end), selectedRange.max.coerceAtMost(end))
+            }
+        }
+    }
+    if (!render) return TWTextShadow(marked, style, modifier, callback)
+    val prepared = textShadow(marked, modifier, { actual }, style, layers, origin)
+    val shadowModifier = textShadowMask(modifier, { actual }, prepared.style, layers, origin,
+        background = TWTextShadowBackground(style.background, backgroundTag,
+            selection = range, selectionColor = nativeColors.backgroundColor,
+            clipSelectionToLayout = true))
+    return TWTextShadow(prepared.text, prepared.style, shadowModifier, callback,
+        TextSelectionColors(nativeColors.handleColor, Color.Transparent))
 }
 
 /**
@@ -187,7 +283,8 @@ internal data class TWTextShadowBackground(
     val color: Color,
     val tag: String?,
     val selection: (() -> TextRange?)? = null,
-    val selectionColor: Color = Color.Transparent
+    val selectionColor: Color = Color.Transparent,
+    val clipSelectionToLayout: Boolean = false
 )
 
 private class TWTextShadowInputLayout {
