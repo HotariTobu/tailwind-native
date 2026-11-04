@@ -172,14 +172,45 @@ public extension View {
     func textRight() -> some View { modifier(TWPhysicalTextAlignment(right: true)) }
 }
 
+/// Changes only the intended slant; native face matching may otherwise quantize unrelated axes.
+func twFontWithItalic(_ font: CTFont, _ italic: Bool) -> CTFont {
+    guard CTFontGetSymbolicTraits(font).contains(.traitItalic) != italic else { return font }
+    guard let styled = CTFontCreateCopyWithSymbolicTraits(font, 0, nil,
+        italic ? .traitItalic : [], .traitItalic) else { return font }
+    let targetAxes = CTFontCopyVariationAxes(styled) as? [[String: Any]] ?? []
+    let sourceAxes = CTFontCopyVariationAxes(font) as? [[String: Any]] ?? []
+    let sourceValues = CTFontCopyVariation(font) as? [NSNumber: NSNumber] ?? [:]
+    var values = CTFontCopyVariation(styled) as? [NSNumber: NSNumber] ?? [:]
+    for axis in sourceAxes {
+        guard let identifier = axis[kCTFontVariationAxisIdentifierKey as String] as? NSNumber,
+              identifier.uint32Value != 0x6974616C, identifier.uint32Value != 0x736C6E74,
+              let target = targetAxes.first(where: {
+                  ($0[kCTFontVariationAxisIdentifierKey as String] as? NSNumber) == identifier
+              }),
+              let minimum = target[kCTFontVariationAxisMinimumValueKey as String] as? NSNumber,
+              let maximum = target[kCTFontVariationAxisMaximumValueKey as String] as? NSNumber,
+              let source = sourceValues[identifier] ?? axis[kCTFontVariationAxisDefaultValueKey as String] as? NSNumber else { continue }
+        values[identifier] = NSNumber(value: min(maximum.doubleValue, max(minimum.doubleValue, source.doubleValue)))
+    }
+    var attributes: [CFString: Any] = [:]
+    if !values.isEmpty { attributes[kCTFontVariationAttribute] = values as CFDictionary }
+    for key in [kCTFontFeatureSettingsAttribute, kCTFontOpticalSizeAttribute,
+                kCTFontCascadeListAttribute, kCTFontDescriptorLanguageAttribute] {
+        if let value = CTFontCopyAttribute(font, key) { attributes[key] = value }
+    }
+    let descriptor = CTFontDescriptorCreateCopyWithAttributes(CTFontCopyFontDescriptor(styled), attributes as CFDictionary)
+    var matrix = CTFontGetMatrix(font)
+    return CTFontCreateCopyWithAttributes(styled, CTFontGetSize(font), &matrix, descriptor)
+}
+
 private struct TWFontStyle: ViewModifier {
     @Environment(\.font) private var font
     @Environment(\.fontResolutionContext) private var context
     let italic: Bool
     func body(content: Content) -> some View {
-        let inherited = (font ?? .body).resolve(in: context).ctFont
-        let styled = CTFontCreateCopyWithSymbolicTraits(inherited, 0, nil,
-            italic ? .traitItalic : [], .traitItalic) ?? inherited
-        content.font(Font(styled))
+        let source = font ?? .body
+        let inherited = source.resolve(in: context).ctFont
+        let styled = twFontWithItalic(inherited, italic)
+        content.font(styled === inherited ? source : Font(styled))
     }
 }
