@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.constrainHeight
@@ -70,7 +71,8 @@ data class TWTableCellBorders(val top: TWTableBorder = TWTableBorder.None, val e
 
 internal data class TWTableCellData(val row: Int, val column: Int, val rowSpan: Int, val columnSpan: Int,
                                     val width: Float?, val alignment: Alignment, val borders: TWTableCellBorders,
-                                    val onPlaced: ((Int, Int) -> Unit)? = null, val widthFromSizing: Boolean = false)
+                                    val onPlaced: ((Int, Int) -> Unit)? = null, val widthFromSizing: Boolean = false,
+                                    val minWidth: Float? = null, val maxWidth: Float? = null)
 
 private data class TWTableCellElement(val data: TWTableCellData) : ModifierNodeElement<TWTableCellNode>() {
     override fun create() = TWTableCellNode(data)
@@ -108,7 +110,10 @@ fun Modifier.tableCell(row: Int = 0, column: Int = 0, rowSpan: Int = 1, columnSp
     require(row >= 0 && column >= 0 && rowSpan > 0 && columnSpan > 0)
     require(width == null || width.isFinite() && width >= 0)
     if (!active) return this
-    return then(TWTableCellElement(TWTableCellData(row, column, rowSpan, columnSpan, width, alignment, borders)))
+    val inherited = sizing()
+    val chain = if (width != null && (inherited.width != null || inherited.widthFraction != null || inherited.widthIntrinsic != null))
+        sizing(TWSizing(width = width.dp)) else this
+    return chain.then(TWTableCellElement(TWTableCellData(row, column, rowSpan, columnSpan, width, alignment, borders)))
 }
 
 internal data class TWTablePlacedCell(val data: TWTableCellData, val row: Int, val column: Int)
@@ -224,8 +229,12 @@ class TWTableLayout internal constructor(private val columns: Int, private val m
             cells.indices.sortedWith(compareBy({ cells[it].data.columnSpan }, { cells[it].column }, { cells[it].row })).forEach { index ->
                 val cell = cells[index]; val inset = insets[index]
                 val insetWidth = inset.left + inset.right
-                val minimum = measurables[index].minIntrinsicWidth(Constraints.Infinity).toFloat() + if (cell.data.widthFromSizing) 0f else insetWidth
-                val maximum = measurables[index].maxIntrinsicWidth(Constraints.Infinity).toFloat() + if (cell.data.widthFromSizing) 0f else insetWidth
+                val low = (cell.data.minWidth ?: 0f) * density
+                val high = max(low, (cell.data.maxWidth ?: Float.POSITIVE_INFINITY) * density)
+                val nativeMinimum = measurables[index].minIntrinsicWidth(Constraints.Infinity).toFloat() + if (cell.data.widthFromSizing) 0f else insetWidth
+                val nativeMaximum = measurables[index].maxIntrinsicWidth(Constraints.Infinity).toFloat() + if (cell.data.widthFromSizing) 0f else insetWidth
+                val minimum = max(nativeMinimum.coerceIn(low, high), insetWidth)
+                val maximum = max(minimum, nativeMaximum.coerceIn(low, high))
                 val specified = cell.data.width?.times(density) ?: 0f
                 ensureTableSpan(minimums, cell.column, cell.data.columnSpan, max(minimum, specified) - gapX * (cell.data.columnSpan - 1))
                 ensureTableSpan(maximums, cell.column, cell.data.columnSpan, max(maximum, specified) - gapX * (cell.data.columnSpan - 1))
@@ -254,8 +263,10 @@ class TWTableLayout internal constructor(private val columns: Int, private val m
         for (column in 0 until columns) x[column + 1] = x[column] + tracks[column] + gapX
         val placeables = measurables.mapIndexed { index, measurable ->
             val cell = cells[index]; val inset = insets[index]
-            val cellWidth = (x[cell.column + cell.data.columnSpan] - x[cell.column] - gapX - inset.left - inset.right).coerceAtLeast(0f).roundToInt()
-            measurable.measure(Constraints.fixedWidth(cellWidth))
+            val allocated = (x[cell.column + cell.data.columnSpan] - x[cell.column] - gapX - inset.left - inset.right).coerceAtLeast(0f)
+            val low = ((cell.data.minWidth ?: 0f) * density - inset.left - inset.right).coerceAtLeast(0f)
+            val high = max(low, (cell.data.maxWidth ?: Float.POSITIVE_INFINITY) * density - inset.left - inset.right)
+            measurable.measure(Constraints.fixedWidth(allocated.coerceIn(low, high).roundToInt()))
         }
         val heights = FloatArray(rows)
         cells.indices.sortedWith(compareBy({ cells[it].data.rowSpan }, { cells[it].row }, { cells[it].column })).forEach { index ->
@@ -311,7 +322,10 @@ class TWTableLayout internal constructor(private val columns: Int, private val m
         cells.indices.sortedWith(compareBy({ cells[it].data.columnSpan }, { cells[it].column }, { cells[it].row })).forEach { index ->
             val cell = cells[index]; val inset = tableInsets(cell, edges, separate, density, layoutDirection)
             val measured = if (maximum) measurables[index].maxIntrinsicWidth(Constraints.Infinity) else measurables[index].minIntrinsicWidth(Constraints.Infinity)
-            ensureTableSpan(tracks, cell.column, cell.data.columnSpan, max(measured.toFloat() + if (cell.data.widthFromSizing) 0f else inset.left + inset.right, cell.data.width?.times(density) ?: 0f) - gap * (cell.data.columnSpan - 1))
+            val low = (cell.data.minWidth ?: 0f) * density
+            val high = max(low, (cell.data.maxWidth ?: Float.POSITIVE_INFINITY) * density)
+            val natural = measured.toFloat() + if (cell.data.widthFromSizing) 0f else inset.left + inset.right
+            ensureTableSpan(tracks, cell.column, cell.data.columnSpan, max(natural.coerceIn(low, high), cell.data.width?.times(density) ?: 0f) - gap * (cell.data.columnSpan - 1))
         }
         for (index in tracks.indices) if (columnWidths.getOrNull(index) is TWTableColumn.Points) tracks[index] = max(tracks[index], (columnWidths[index] as TWTableColumn.Points).value * density)
         return ceil((tracks.sum() + extras).toDouble()).toInt()
@@ -343,7 +357,11 @@ class TWTableLayout internal constructor(private val columns: Int, private val m
 private fun tableCellData(parentData: Any?): TWTableCellData {
     val data = parentData as? TWLayoutData
     val cell = data?.tableCell ?: defaultTableCell()
-    return data?.sizing?.width?.let { cell.copy(width = it.value, widthFromSizing = true) } ?: cell
+    val sizing = data?.sizing ?: return cell
+    val low = sizing.minWidth?.value ?: 0f
+    val high = max(low, sizing.maxWidth?.value ?: Float.POSITIVE_INFINITY)
+    return cell.copy(width = (sizing.width?.value ?: cell.width)?.coerceIn(low, high),
+        widthFromSizing = sizing.width != null, minWidth = sizing.minWidth?.value, maxWidth = sizing.maxWidth?.value)
 }
 private fun defaultTableCell() = TWTableCellData(0, 0, 1, 1, null, Alignment.TopStart, TWTableCellBorders())
 internal fun placeTableCells(data: List<TWTableCellData>, columns: Int): List<TWTablePlacedCell> {

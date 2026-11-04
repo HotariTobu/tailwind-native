@@ -326,3 +326,149 @@ extension NativeControlTests {
     }
 }
 #endif
+
+#if os(macOS)
+@MainActor @Test func tableNativeSizingDeclarationsReachFixedColumnsInBothModifierOrders() throws {
+    let red = Color(.sRGB, red: 1, green: 0, blue: 0)
+    let green = Color(.sRGB, red: 0, green: 1, blue: 0)
+    for outside in [false, true] {
+        for bounded in [false, true] {
+            let image = try #require(ImageRenderer(content: TWTableLayout(columns: 2, mode: .fixed, width: 120) {
+                if outside {
+                    red.frame(height: 10).tableCell(row: 1, column: 1).w(10).minW(bounded ? 15 : 0).maxW(20)
+                } else {
+                    red.frame(height: 10).w(10).minW(bounded ? 15 : 0).maxW(20).tableCell(row: 1, column: 1)
+                }
+                green.frame(height: 10).tableCell(row: 1, column: 2)
+            }).cgImage)
+            let boundary = bounded ? 60 : 40
+            #expect(image.width == 120)
+            #expect(try pixel(image: image, x: boundary - 1, y: 5) == [255, 0, 0, 255])
+            #expect(try pixel(image: image, x: boundary + 1, y: 5) == [0, 255, 0, 255])
+        }
+    }
+}
+@MainActor @Test func tableAutoUsesDeclaredMaximumAndMinimumWithoutInferringAWidthFromText() throws {
+    let red = Color(.sRGB, red: 1, green: 0, blue: 0)
+    let green = Color(.sRGB, red: 0, green: 1, blue: 0)
+    for outside in [false, true] {
+        let image = try #require(ImageRenderer(content: TWTableLayout(columns: 2) {
+            if outside {
+                red.frame(height: 10).tableCell(row: 1, column: 1).w(30).minW(10).maxW(20)
+            } else {
+                red.frame(height: 10).w(30).minW(10).maxW(20).tableCell(row: 1, column: 1)
+            }
+            green.frame(height: 10).w(10).tableCell(row: 1, column: 2)
+        }).cgImage)
+        #expect(image.width == 120)
+        #expect(try pixel(image: image, x: 79, y: 5) == [255, 0, 0, 255])
+        #expect(try pixel(image: image, x: 81, y: 5) == [0, 255, 0, 255])
+    }
+}
+@MainActor @Test func tableDeclaredWidthOrderAndMinimumWinningOverMaximumArePreserved() throws {
+    let red = Color(.sRGB, red: 1, green: 0, blue: 0), green = Color(.sRGB, red: 0, green: 1, blue: 0)
+    for outerWidth in [false, true] {
+        let image = try #require(ImageRenderer(content: TWTableLayout(columns: 2, mode: .fixed, width: 120) {
+            if outerWidth { red.frame(height: 10).tableCell(row: 1, column: 1, width: 80).w(10) }
+            else { red.frame(height: 10).w(10).tableCell(row: 1, column: 1, width: 80) }
+            green.frame(height: 10).tableCell(row: 1, column: 2)
+        }).cgImage)
+        let boundary = outerWidth ? 40 : 80
+        #expect(try pixel(image: image, x: boundary - 1, y: 5) == [255, 0, 0, 255])
+        #expect(try pixel(image: image, x: boundary + 1, y: 5) == [0, 255, 0, 255])
+    }
+    let image = try #require(ImageRenderer(content: TWTableLayout(columns: 2, mode: .fixed, width: 120) {
+        red.frame(height: 10).tableCell(row: 1, column: 1).w(30).minW(20).maxW(10)
+        green.frame(height: 10).tableCell(row: 1, column: 2)
+    }).cgImage)
+    #expect(try pixel(image: image, x: 79, y: 5) == [255, 0, 0, 255])
+    #expect(try pixel(image: image, x: 81, y: 5) == [0, 255, 0, 255])
+}
+
+private struct TableNativeSizingInputScene: View {
+    @Bindable var state: TableInputState
+    let outside: Bool
+    private var input: some View {
+        TextField("Input", text: $state.text).textFieldStyle(.plain).frame(height: 30)
+    }
+    var body: some View {
+        TWTableLayout(columns: 2, mode: state.changed ? .fixed : .auto, width: 240,
+                      borderModel: state.changed ? .separate : .collapse) {
+            if outside {
+                input.tableCell(row: 1, column: 1, borders: TW.TableCellBorders(TW.TableBorder(.red, width: 2)))
+                    .w(state.changed ? 20 : 10).minW(15).maxW(18)
+            } else {
+                input.w(state.changed ? 20 : 10).minW(15).maxW(18)
+                    .tableCell(row: 1, column: 1, borders: TW.TableCellBorders(TW.TableBorder(.red, width: 2)))
+            }
+            Color.green.frame(height: 30).tableCell(row: 1, column: 2)
+        }.environment(\.layoutDirection, state.changed ? .rightToLeft : .leftToRight)
+    }
+}
+extension NativeControlTests {
+    @Test func tableSizingChangesInBothOrdersPreserveNativeEditorIdentityAndActiveComposition() async throws {
+        _ = NSApplication.shared
+        for outside in [false, true] {
+            let state = TableInputState()
+            let host = NSHostingView(rootView: TableNativeSizingInputScene(state: state, outside: outside))
+            let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 240, height: 60), styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false; window.contentView = host; window.makeKeyAndOrderFront(nil)
+            defer { window.close() }
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(60))
+            let field = try #require(tableField(in: host))
+            try #require(window.makeFirstResponder(field))
+            let editor = try #require(field.currentEditor() as? NSTextView)
+            let role = field.accessibilityRole()
+            editor.setMarkedText("入力", selectedRange: NSRange(location: 2, length: 0), replacementRange: NSRange(location: 1, length: 2))
+            try #require(editor.hasMarkedText())
+            let selection = editor.selectedRange(), marked = editor.markedRange(), text = editor.string
+            for changed in [true, false, true, false] {
+                state.changed = changed; host.layoutSubtreeIfNeeded()
+                try await Task.sleep(for: .milliseconds(60))
+                #expect(tableField(in: host) === field)
+                #expect(field.currentEditor() === editor && window.firstResponder === editor)
+                #expect(editor.hasMarkedText() && editor.markedRange() == marked)
+                #expect(editor.selectedRange() == selection && editor.string == text)
+                #expect(field.isEditable && field.isSelectable && field.accessibilityRole() == role)
+            }
+            editor.unmarkText(); editor.insertText("!", replacementRange: editor.selectedRange())
+            try #require(window.makeFirstResponder(nil))
+            #expect(state.text == field.stringValue && state.text.contains("!"))
+        }
+    }
+}
+#endif
+#if os(macOS)
+@MainActor @Test func tableStandaloneWidthBoundsReachAutoSizingInBothOrders() throws {
+    let red = Color(.sRGB, red: 1, green: 0, blue: 0), green = Color(.sRGB, red: 0, green: 1, blue: 0)
+    for outside in [false, true] {
+        let minimum = try #require(ImageRenderer(content: TWTableLayout(columns: 2) {
+            if outside { red.frame(height: 10).tableCell().minW(15) }
+            else { red.frame(height: 10).minW(15).tableCell() }
+            green.frame(height: 10).w(10).tableCell()
+        }).cgImage)
+        #expect(minimum.width == 100)
+        #expect(try pixel(image: minimum, x: 59, y: 5) == [255, 0, 0, 255])
+        #expect(try pixel(image: minimum, x: 61, y: 5) == [0, 255, 0, 255])
+        let maximum = try #require(ImageRenderer(content: TWTableLayout(columns: 2) {
+            if outside { red.frame(width: 100, height: 10).tableCell().maxW(20) }
+            else { red.frame(width: 100, height: 10).maxW(20).tableCell() }
+            green.frame(height: 10).w(10).tableCell()
+        }).cgImage)
+        #expect(maximum.width == 120)
+        #expect(try pixel(image: maximum, x: 79, y: 5) == [255, 0, 0, 255])
+        #expect(try pixel(image: maximum, x: 81, y: 5) == [0, 255, 0, 255])
+    }
+}
+@MainActor @Test func tableFixedAllocationKeepsNativeStandaloneMaximumInsideItsCell() throws {
+    let image = try #require(ImageRenderer(content: TWTableLayout(columns: 2, mode: .fixed, width: 120) {
+        Color(.sRGB, red: 1, green: 0, blue: 0).frame(height: 10).tableCell().maxW(10)
+        Color(.sRGB, red: 0, green: 1, blue: 0).frame(height: 10).tableCell()
+    }.background(Color.white)).cgImage)
+    #expect(image.width == 120)
+    #expect(try pixel(image: image, x: 39, y: 5) == [255, 0, 0, 255])
+    #expect(try pixel(image: image, x: 41, y: 5) == [255, 255, 255, 255])
+    #expect(try pixel(image: image, x: 61, y: 5) == [0, 255, 0, 255])
+}
+#endif

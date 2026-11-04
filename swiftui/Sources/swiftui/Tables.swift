@@ -36,6 +36,9 @@ struct TWTableCell: Equatable, Sendable {
     var rowSpan = 1
     var columnSpan = 1
     var width: CGFloat? = nil
+    var minWidth: CGFloat? = nil
+    var maxWidth: CGFloat? = nil
+    var sizingContext: TWPreferredSizeContext? = nil
     var borders: TW.TableCellBorders = .none
 }
 private struct TWTableCellKey: LayoutValueKey { static let defaultValue = TWTableCell() }
@@ -65,9 +68,60 @@ public extension View {
         precondition(width == nil || width!.isFinite && width! >= 0, "Invalid table cell width")
         let cell = TWTableCell(row: row, column: column, rowSpan: rowSpan, columnSpan: columnSpan,
                                width: width, borders: borders)
-        return frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
-            .layoutValue(key: TWTableCellKey.self, value: cell)
-            .containerValue(\.twTableCell, cell)
+        return TWTableCellView(content: self, cell: cell, alignment: alignment)
+    }
+}
+
+/// Table sizing consumes the existing sizing declaration, rather than guessing a
+/// declared width from a native control's intrinsic measurements.
+private struct TWTableCellView<Content: View>: View, TWSizingSource {
+    let content: Content
+    let cell: TWTableCell
+    let alignment: Alignment
+    var twSizeOptions: TWSizeOptions {
+        let inherited = (content as? any TWSizingSource)?.twSizeOptions ?? TWSizeOptions()
+        return inherited.merged(TWSizeOptions(width: cell.width.map(TWSizeLength.points)))
+    }
+    func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+                        context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
+        let traits = metadata.traits()
+        var resolved = cell
+        resolved.minWidth = traits.minWidth
+        resolved.maxWidth = traits.maxWidth
+        resolved.sizingContext = metadata.widthFraction == nil ? context : nil
+        resolved.width = metadata.width.map { value in
+            min(max(value, traits.minWidth ?? 0), max(traits.minWidth ?? 0, traits.maxWidth ?? .infinity))
+        }
+        // The table owns horizontal allocation. Passing the same declaration to
+        // the cell again would force a second width inside the resolved border box.
+        var native = options
+        native.width = nil; native.minWidth = nil; native.maxWidth = nil
+        let source: any TWSizingSource = (content as? any TWSizingSource)
+            ?? TWPreferredSize(content: content, options: TWSizeOptions())
+        return AnyView(TWTableCellContentLayout(context: context) {
+            source.twSizedContent(native, metadata: metadata, context: context, theme: theme)
+        }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
+            .layoutValue(key: TWTableCellKey.self, value: resolved)
+            .containerValue(\.twTableCell, resolved))
+    }
+    var body: some View {
+        TWPreferredSize(content: self, options: TWSizeOptions())
+    }
+}
+
+private struct TWTableCellContentLayout: Layout {
+    let context: TWPreferredSizeContext
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let allocation = context.configuration
+        let allocated = allocation.axes.contains(.horizontal) && proposal.width.map { $0.isFinite && $0 > 0 } == true
+        let measured = subviews[0].sizeThatFits(ProposedViewSize(width: allocated ? allocation.width : proposal.width, height: proposal.height))
+        return CGSize(width: allocated ? (proposal.width ?? measured.width) : measured.width, height: measured.height)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let allocation = context.configuration
+        subviews[0].place(at: bounds.origin, anchor: .topLeading,
+            proposal: ProposedViewSize(width: allocation.axes.contains(.horizontal) ? allocation.width : proposal.width, height: bounds.height))
     }
 }
 
@@ -271,8 +325,12 @@ public struct TWTableLayout: Layout {
                     for column in missing { specified[column] = share }
                 }
             } else {
-                let minimum = max(subviews[index].sizeThatFits(ProposedViewSize(width: 0, height: nil)).width + horizontal, cell.width ?? 0)
-                let maximum = max(minimum, subviews[index].sizeThatFits(.unspecified).width + horizontal, cell.width ?? 0)
+                let lower = max(0, cell.minWidth ?? 0)
+                let upper = max(lower, cell.maxWidth ?? .infinity)
+                let nativeMinimum = subviews[index].sizeThatFits(ProposedViewSize(width: 0, height: nil)).width + horizontal
+                let nativeMaximum = subviews[index].sizeThatFits(.unspecified).width + horizontal
+                let minimum = max(min(max(nativeMinimum, lower), upper), cell.width ?? 0, horizontal)
+                let maximum = max(minimum, min(max(nativeMaximum, lower), upper), cell.width ?? 0)
                 twTableGrow(&minima, cell.column, cell.columnSpan, minimum - CGFloat(cell.columnSpan - 1) * gapX)
                 twTableGrow(&maxima, cell.column, cell.columnSpan, maximum - CGFloat(cell.columnSpan - 1) * gapX)
             }
@@ -329,7 +387,11 @@ public struct TWTableLayout: Layout {
         }) {
             let cell = resolved.cells[index], inset = insets[index]
             let area = widths[cell.column..<(cell.column + cell.columnSpan)].reduce(0, +) + CGFloat(cell.columnSpan - 1) * gapX
-            let size = subviews[index].sizeThatFits(ProposedViewSize(width: max(0, area - inset.leading - inset.trailing), height: nil))
+            let contentWidth = max(0, area - inset.leading - inset.trailing)
+            let low = max(0, (cell.minWidth ?? 0) - inset.leading - inset.trailing)
+            let high = max(low, (cell.maxWidth ?? .infinity) - inset.leading - inset.trailing)
+            cell.sizingContext?.configure(.horizontal, width: min(max(contentWidth, low), high), height: nil)
+            let size = subviews[index].sizeThatFits(ProposedViewSize(width: contentWidth, height: nil))
             twTableGrow(&heights, cell.row, cell.rowSpan, size.height + inset.top + inset.bottom - CGFloat(cell.rowSpan - 1) * gapY)
         }
         return Geometry(resolved: resolved, widths: widths, heights: heights, insets: insets,
