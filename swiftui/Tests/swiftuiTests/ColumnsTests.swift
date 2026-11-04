@@ -43,7 +43,7 @@ import AppKit
             Color(.sRGB, red: 0, green: 0, blue: 1).frame(height: 10)
             Color(.sRGB, red: 1, green: 1, blue: 0).frame(height: 40)
             Color(.sRGB, red: 1, green: 0, blue: 1).frame(height: 20)
-            Color(.sRGB, red: 1, green: 0.5, blue: 0).frame(height: 10).colSpanAll()
+            Color(.sRGB, red: 1, green: 0.5, blue: 0).frame(height: 10).columnSpanAll()
             Color(.sRGB, red: 0, green: 1, blue: 1).frame(height: 20)
             Color(.sRGB, red: 0, green: 0, blue: 0).frame(height: 20)
         }.frame(width: 210).environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)

@@ -8,6 +8,9 @@ import androidx.compose.ui.layout.ParentDataModifier
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.resolveDefaults
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import kotlin.math.floor
@@ -42,7 +45,7 @@ private fun Modifier.columnFragment(update: (TWColumnFragment) -> TWColumnFragme
 }
 fun Modifier.breakBeforeColumn(active: Boolean = true): Modifier = columnFragment { it.copy(before = active) }
 fun Modifier.breakAfterColumn(active: Boolean = true): Modifier = columnFragment { it.copy(after = active) }
-fun Modifier.colSpanAll(active: Boolean = true): Modifier = columnFragment { it.copy(spansAll = active) }
+fun Modifier.columnSpanAll(active: Boolean = true): Modifier = columnFragment { it.copy(spansAll = active) }
 
 internal data class TWColumnGeometry(val count: Int, val width: Int)
 internal fun columnGeometry(width: Int, count: Int?, preferredWidth: Int?, gap: Int): TWColumnGeometry {
@@ -87,16 +90,18 @@ internal fun columnRun(blocks: List<TWColumnBlock>, count: Int, fill: TWColumnFi
 }
 
 /** Use as the measurePolicy of the standard Layout composable; children retain their native state.
- * Supply a column gap in dp; use the current font size for CSS normal. */
+ * A null gap is one em resolved from textStyle with native font scaling. Pass the same standard
+ * TextStyle supplied to native text children; Material or node-inherited styles are not read here. */
 @Composable
-fun TW.columns(count: Int? = null, columnWidth: Dp? = null, columnGap: Dp,
-               fill: TWColumnFill = TWColumnFill.Balance): MeasurePolicy {
+fun TW.columns(count: Int? = null, columnWidth: Dp? = null, columnGap: Dp? = null,
+               fill: TWColumnFill = TWColumnFill.Balance, textStyle: TextStyle = TextStyle.Default): MeasurePolicy {
     require(count == null || count > 0) { "Column count must be positive" }
     require(columnWidth == null || (columnWidth.value.isFinite() && columnWidth.value >= 0)) { "Column width must be finite and nonnegative" }
-    require(columnGap.value.isFinite() && columnGap.value >= 0) { "Column gap must be finite and nonnegative" }
-    return remember(count, columnWidth, columnGap, fill) {
+    require(columnGap == null || (columnGap.value.isFinite() && columnGap.value >= 0)) { "Column gap must be finite and nonnegative" }
+    val fontSize = resolveDefaults(textStyle, LocalLayoutDirection.current).fontSize
+    return remember(count, columnWidth, columnGap, fill, fontSize) {
         MeasurePolicy { measurables, constraints ->
-            val gap = columnGap.roundToPx()
+            val gap = columnGap?.roundToPx() ?: fontSize.roundToPx()
             val preferred = columnWidth?.roundToPx()
             val ideal = if (!constraints.hasBoundedWidth && preferred == null)
                 measurables.maxOfOrNull { it.maxIntrinsicWidth(Constraints.Infinity) } ?: 0 else 0

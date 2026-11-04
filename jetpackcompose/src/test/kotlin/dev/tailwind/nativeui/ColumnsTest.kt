@@ -31,6 +31,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -79,7 +81,7 @@ class ColumnsTest {
             CompositionLocalProvider(LocalDensity provides Density(1f), LocalLayoutDirection provides if (rtl.value) LayoutDirection.Rtl else LayoutDirection.Ltr) {
                 Layout(content = {
                     listOf(20, 30, 10, 40, 20).forEachIndexed { index, h -> Box(Modifier.fillMaxWidth().height(h.dp).testTag("item$index")) }
-                    Box(Modifier.fillMaxWidth().height(10.dp).colSpanAll().testTag("span"))
+                    Box(Modifier.fillMaxWidth().height(10.dp).columnSpanAll().testTag("span"))
                     Box(Modifier.height(20.dp).testTag("after0"))
                     Box(Modifier.height(20.dp).testTag("after1"))
                 }, modifier = Modifier.width(210.dp).testTag("parent"), measurePolicy = TW.columns(count = 2, columnGap = 10.dp, fill = fill.value))
@@ -120,12 +122,12 @@ class ColumnsTest {
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f)) {
                 Row(Modifier.width(300.dp).testTag("row")) {
-                    val inactive = Modifier.breakBeforeColumn(false).breakAfterColumn(false).colSpanAll(false)
+                    val inactive = Modifier.breakBeforeColumn(false).breakAfterColumn(false).columnSpanAll(false)
                     val utility = when (mode.value) {
                         0 -> Modifier
                         1 -> inactive
-                        2 -> Modifier.breakBeforeColumn().breakBeforeColumn(false).colSpanAll().colSpanAll(false)
-                        else -> Modifier.breakBeforeColumn().colSpanAll()
+                        2 -> Modifier.breakBeforeColumn().breakBeforeColumn(false).columnSpanAll().columnSpanAll(false)
+                        else -> Modifier.breakBeforeColumn().columnSpanAll()
                     }
                     Box(Modifier.weight(1f).then(utility).height(20.dp).testTag("first"))
                     Box(utility.then(Modifier.weight(2f)).height(20.dp).testTag("second"))
@@ -141,7 +143,7 @@ class ColumnsTest {
         }
         val density = Density(1f)
         val source = TWLayoutData(flex = TWFlexCell(grow = 1.0), grid = GridCell())
-        val modified = Modifier.breakBeforeColumn().colSpanAll().foldOut<Any?>(source) { element, value ->
+        val modified = Modifier.breakBeforeColumn().columnSpanAll().foldOut<Any?>(source) { element, value ->
             if (element is androidx.compose.ui.layout.ParentDataModifier) with(element) { with(density) { modifyParentData(value) } } else value
         } as TWLayoutData
         assertEquals(source.flex, modified.flex)
@@ -153,17 +155,22 @@ class ColumnsTest {
         val forced = mutableStateOf(false)
         val rtl = mutableStateOf(false)
         val requester = FocusRequester()
+        val font = mutableStateOf(20)
+        val fontScale = mutableStateOf(1f)
+        val dark = mutableStateOf(false)
         var request: PlatformTextInputMethodRequest? = null
         val interceptor = PlatformTextInputInterceptor { value, _ -> request = value; awaitCancellation() }
         lateinit var state: TextFieldState
         compose.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(1f), LocalLayoutDirection provides if (rtl.value) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+            CompositionLocalProvider(LocalDensity provides Density(1f, fontScale.value), LocalLayoutDirection provides if (rtl.value) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                LocalTWDarkTheme provides dark.value) {
                 state = rememberTextFieldState("Kept")
                 InterceptPlatformTextInput(interceptor) { Layout(content = {
                     Box(Modifier.height(20.dp))
-                    BasicTextField(state, Modifier.height(30.dp).focusRequester(requester).breakBeforeColumn(forced.value).testTag("input"))
+                    BasicTextField(state, Modifier.height(30.dp).focusRequester(requester).breakBeforeColumn(forced.value)
+                        .dark { breakBeforeColumn() }.rtl { columnSpanAll() }.testTag("input"), textStyle = TextStyle(fontSize = 16.sp))
                     Box(Modifier.height(20.dp))
-                }, modifier = Modifier.width(310.dp), measurePolicy = TW.columns(count = columns.value, columnGap = 10.dp)) }
+                }, modifier = Modifier.width(310.dp), measurePolicy = TW.columns(count = columns.value, textStyle = TextStyle(fontSize = font.value.sp))) }
             }
         }
         val original = state
@@ -177,8 +184,8 @@ class ColumnsTest {
         val connection = compose.runOnIdle { requireNotNull(request).createInputConnection(EditorInfo()) }
         compose.runOnIdle { assertTrue(connection.setComposingText("仮", 1)) }
         compose.waitForIdle()
-        for (count in listOf(3, 1, 2)) for (direction in listOf(true, false)) {
-            compose.runOnIdle { columns.value = count; rtl.value = direction }
+        for (count in listOf(3, 1, 2)) for (direction in listOf(true, false)) for (points in listOf(20, 40)) for (scale in listOf(1f, 1.5f)) {
+            compose.runOnIdle { columns.value = count; rtl.value = direction; font.value = points; fontScale.value = scale; dark.value = !dark.value }
             compose.onNodeWithTag("input").assertIsFocused()
             compose.runOnIdle {
                 assertSame(original, state)
