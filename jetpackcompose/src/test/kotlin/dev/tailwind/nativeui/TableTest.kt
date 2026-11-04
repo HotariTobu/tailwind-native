@@ -257,7 +257,8 @@ class TableTest {
                 InterceptPlatformTextInput(interceptor) {
                     Layout(content = {
                         BasicTextField(input, Modifier.tableCell(row = 1, column = 1,
-                            borders = TWTableCellBorders(TWTableBorder(2f, Color.Blue))).testTag("input"))
+                            borders = TWTableCellBorders(TWTableBorder(2f, Color.Blue)))
+                            .w(if (fixed.value) 20 else 10).minW(15).maxW(18).testTag("input"))
                         BasicText("Label", Modifier.tableCell(row = 1, column = 2))
                     }, modifier = Modifier.tableBorders(table), measurePolicy = table)
                 }
@@ -309,6 +310,62 @@ class TableTest {
             fun width(tag: String) = compose.onNodeWithTag(tag).getUnclippedBoundsInRoot().let { it.right - it.left }
             assertEquals(40.dp, width("sized")); assertEquals(160.dp, width("remainder"))
             assertEquals(50.dp, width("weighted1")); assertEquals(150.dp, width("weighted2"))
+        }
+    }
+
+    @Test fun nativeWidthMinimumAndMaximumMetadataUseTheSameBoundsInEitherCellModifierOrder() {
+        val outside = mutableStateOf(false)
+        val profile = mutableStateOf(0)
+        compose.setContent {
+            val table = TW.table(2, mode = TWTableLayoutMode.Fixed, width = 120f)
+            Layout(content = {
+                val width = if (profile.value >= 2) 30 else 10
+                val minimum = when (profile.value) { 1 -> 15; 3 -> 20; else -> 0 }
+                val maximum = if (profile.value == 3) 10 else 20
+                val sized = if (outside.value) Modifier.tableCell(row = 1, column = 1, width = if (profile.value == 4) 80f else null)
+                    .w(if (profile.value == 4) 10 else width).minW(minimum).maxW(maximum)
+                else Modifier.w(if (profile.value == 4) 10 else width).minW(minimum).maxW(maximum)
+                    .tableCell(row = 1, column = 1, width = if (profile.value == 4) 80f else null)
+                Box(sized.height(10.dp).testTag("sized"))
+                Box(Modifier.height(10.dp).tableCell(row = 1, column = 2).testTag("other"))
+            }, measurePolicy = table)
+        }
+        for (order in listOf(false, true)) for (case in 0..4) {
+            compose.runOnIdle { outside.value = order; profile.value = case }
+            val expected = when (case) { 0 -> 40; 1 -> 60; 4 -> if (order) 40 else 80; else -> 80 }
+            val first = compose.onNodeWithTag("sized").getUnclippedBoundsInRoot()
+            val other = compose.onNodeWithTag("other").getUnclippedBoundsInRoot()
+            assertEquals(expected.dp, first.right - first.left)
+            assertEquals((120 - expected).dp, other.right - other.left)
+        }
+    }
+
+    @Test fun standaloneWidthBoundsAffectAutoTracksAndKeepNativeFixedCellContentBounded() {
+        val outside = mutableStateOf(false)
+        val profile = mutableStateOf(0)
+        compose.setContent {
+            val table = TW.table(2, mode = if (profile.value == 2) TWTableLayoutMode.Fixed else TWTableLayoutMode.Auto,
+                width = if (profile.value == 2) 120f else null)
+            Layout(content = {
+                val native = if (profile.value == 1) Modifier.width(100.dp) else Modifier
+                val sized = if (outside.value) {
+                    val cell = native.tableCell()
+                    if (profile.value == 0) cell.minW(15) else cell.maxW(if (profile.value == 2) 10 else 20)
+                } else {
+                    val bounded = if (profile.value == 0) native.minW(15) else native.maxW(if (profile.value == 2) 10 else 20)
+                    bounded.tableCell()
+                }
+                Box(sized.height(10.dp).testTag("first"))
+                Box((if (profile.value == 2) Modifier else Modifier.w(10)).height(10.dp).tableCell().testTag("second"))
+            }, modifier = Modifier.tableBorders(table).testTag("table"), measurePolicy = table)
+        }
+        for (order in listOf(false, true)) for (case in 0..2) {
+            compose.runOnIdle { outside.value = order; profile.value = case }
+            val first = compose.onNodeWithTag("first").getUnclippedBoundsInRoot()
+            val table = compose.onNodeWithTag("table").getUnclippedBoundsInRoot()
+            val expected = when (case) { 0 -> 60; 1 -> 80; else -> 40 }
+            assertEquals(expected.dp, first.right - first.left)
+            assertEquals(if (case == 0) 100.dp else 120.dp, table.right - table.left)
         }
     }
 
