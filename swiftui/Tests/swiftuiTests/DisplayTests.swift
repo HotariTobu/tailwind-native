@@ -211,88 +211,11 @@ private struct DisplayControlScene: View {
     try #require(state.text == "KXXt!")
 }
 
-private let displayAXChildEnvironment = "TAILWIND_NATIVE_DISPLAY_AX_CHILD"
-private let displayAXPassMarker = "TAILWIND_NATIVE_DISPLAY_AX_PASS"
-
-@MainActor private final class DisplayAXApplicationDelegate: NSObject, NSApplicationDelegate {
-    func applicationDidFinishLaunching(_ notification: Notification) {
-        FileHandle.standardOutput.write(Data("DISPLAY_AX_CHILD_DID_FINISH\n".utf8))
-        Task { @MainActor in
-            FileHandle.standardOutput.write(Data("DISPLAY_AX_CHILD_CHECK_START\n".utf8))
-            do {
-                try await checkDisplayNativeControlsAndAccessibility()
-                FileHandle.standardOutput.write(Data((displayAXPassMarker + "\n").utf8))
-                Darwin.exit(0)
-            } catch {
-                FileHandle.standardError.write(Data(("Display AX fixture failed: \(error)\n").utf8))
-                Darwin.exit(1)
-            }
-        }
-    }
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
-}
-
-@MainActor private func runDisplayAXChildApplication() {
-    // Run from a Core Foundation run-loop callback, after the test task suspends.
-    // A GCD main-queue block would prevent nested NSApp.run from servicing MainActor tasks.
-    FileHandle.standardOutput.write(Data("DISPLAY_AX_CHILD_LOOP_START\n".utf8))
-    let application = NSApplication.shared
-    let delegate = DisplayAXApplicationDelegate()
-    application.delegate = delegate
-    guard application.setActivationPolicy(.accessory) else { Darwin.exit(3) }
-    withExtendedLifetime(delegate) { application.run() }
-    Darwin.exit(4)
-}
-
-private struct DisplayAXChildResult: Sendable {
-    let status: Int32
-    let output: String
-}
-
 extension NativeControlTests {
     @Test func displayNoneKeepsLocalStateAndTheNativeControlWhileRemovingItsGapFocusAndAccessibility() async throws {
-        if ProcessInfo.processInfo.environment[displayAXChildEnvironment] == "1" {
-            FileHandle.standardOutput.write(Data("DISPLAY_AX_CHILD_SCHEDULED\n".utf8))
-            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 15) {
-                FileHandle.standardError.write(Data("Display AX fixture watchdog expired\n".utf8))
-                Darwin.exit(2)
-            }
-            let loop = CFRunLoopGetMain()
-            CFRunLoopPerformBlock(loop, CFRunLoopMode.defaultMode.rawValue) {
-                MainActor.assumeIsolated { runDisplayAXChildApplication() }
-            }
-            CFRunLoopWakeUp(loop)
-            try await Task.sleep(for: .seconds(20))
-            Issue.record("Display AX child application returned without an explicit result")
-            return
-        }
-        if NSApplication.shared.isRunning {
+        try await withNativeApplication(testName: "displayNoneKeepsLocalStateAndTheNativeControlWhileRemovingItsGapFocusAndAccessibility") {
             try await checkDisplayNativeControlsAndAccessibility()
-            return
         }
-        // SwiftPM's CLI helper has no NSApplication lifecycle. Isolate that lifecycle
-        // in the same test executable, preserving its compiler/runtime and test bundle.
-        let executable = try #require(Bundle.main.executableURL)
-        let bundleArgument = try #require(CommandLine.arguments.firstIndex(of: "--test-bundle-path"))
-        let bundle = CommandLine.arguments[bundleArgument + 1]
-        let environment = ProcessInfo.processInfo.environment.merging([displayAXChildEnvironment: "1"]) { _, child in child }
-        let result = try await Task.detached {
-            let process = Process()
-            process.executableURL = executable
-            process.arguments = ["--test-bundle-path", bundle, "--testing-library", "swift-testing", "--filter",
-                "displayNoneKeepsLocalStateAndTheNativeControlWhileRemovingItsGapFocusAndAccessibility"]
-            process.environment = environment
-            let output = Pipe()
-            process.standardOutput = output
-            process.standardError = output
-            try process.run()
-            try? output.fileHandleForWriting.close()
-            let data = try output.fileHandleForReading.readToEnd() ?? Data()
-            process.waitUntilExit()
-            return DisplayAXChildResult(status: process.terminationStatus, output: String(decoding: data, as: UTF8.self))
-        }.value
-        try #require(result.status == 0, "\(result.output)")
-        #expect(result.output.contains(displayAXPassMarker), "\(result.output)")
     }
 }
 

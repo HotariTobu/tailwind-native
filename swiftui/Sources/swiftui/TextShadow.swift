@@ -73,7 +73,7 @@ struct TWTextShadowRenderer: TextRenderer {
                 x: layer.x, y: layer.y, options: .shadowOnly))
             for line in layout { shadow.draw(line) }
         }
-        for line in layout { context.draw(line) }
+        twDrawTextBackgroundForeground(layout: layout, in: &context)
     }
 }
 
@@ -85,6 +85,7 @@ private struct TWTextShadowModifier: ViewModifier {
     var additional: [TW.TextShadow] = []
     func body(content: Content) -> some View {
         content.textRenderer(TWTextShadowRenderer(color: color, blur: blur, x: x, y: y, additional: additional))
+            .environment(\.twTextShadowLayers, [TW.TextShadow(color: color, blur: blur, x: x, y: y)] + additional)
     }
 }
 
