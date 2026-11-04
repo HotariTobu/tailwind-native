@@ -209,25 +209,25 @@ public struct TWGridLayout: Layout {
     private var gapY: CGFloat { numericGapY }
 
     public init(columns: Int, rows: Int = 0, flow: TW.GridFlow = .row,
-                gap: Double? = nil, gapX: Double? = nil, gapY: Double? = nil, autoRows: [TW.GridTrack] = [], autoColumns: [TW.GridTrack] = [.auto], justifyContent: TW.Justify = .stretch, alignContent: TW.Justify = .start, justifySafe: Bool = false, alignSafe: Bool = false) {
+                gap: Double? = nil, gapX: Double? = nil, gapY: Double? = nil, autoRows: [TW.GridTrack] = [], autoColumns: [TW.GridTrack] = [.auto], justifyContent: TW.Justify = .stretch, alignContent: TW.Justify = .stretch, justifySafe: Bool = false, alignSafe: Bool = false) {
         precondition(columns > 0, "Grid columns must be positive")
         self.init(columns: Array(repeating: .fr(1), count: columns), rows: rows, flow: flow, gap: gap, gapX: gapX, gapY: gapY, autoRows: autoRows, autoColumns: autoColumns, justifyContent: justifyContent, alignContent: alignContent, justifySafe: justifySafe, alignSafe: alignSafe)
     }
 
     public init(columns: [TW.GridTrack], rows: Int = 0, flow: TW.GridFlow = .row,
-                gap: Double? = nil, gapX: Double? = nil, gapY: Double? = nil, autoRows: [TW.GridTrack] = [], autoColumns: [TW.GridTrack] = [.auto], justifyContent: TW.Justify = .stretch, alignContent: TW.Justify = .start, justifySafe: Bool = false, alignSafe: Bool = false) {
+                gap: Double? = nil, gapX: Double? = nil, gapY: Double? = nil, autoRows: [TW.GridTrack] = [], autoColumns: [TW.GridTrack] = [.auto], justifyContent: TW.Justify = .stretch, alignContent: TW.Justify = .stretch, justifySafe: Bool = false, alignSafe: Bool = false) {
         precondition(rows >= 0, "Grid row count must be nonnegative")
         self.init(columns: columns, rows: Array(repeating: .fr(1), count: rows), flow: flow, gap: gap, gapX: gapX, gapY: gapY, autoRows: autoRows, autoColumns: autoColumns, justifyContent: justifyContent, alignContent: alignContent, justifySafe: justifySafe, alignSafe: alignSafe)
     }
 
     public init(columns: Int, rows: [TW.GridTrack], flow: TW.GridFlow = .row,
-                gap: Double? = nil, gapX: Double? = nil, gapY: Double? = nil, autoRows: [TW.GridTrack] = [], autoColumns: [TW.GridTrack] = [.auto], justifyContent: TW.Justify = .stretch, alignContent: TW.Justify = .start, justifySafe: Bool = false, alignSafe: Bool = false) {
+                gap: Double? = nil, gapX: Double? = nil, gapY: Double? = nil, autoRows: [TW.GridTrack] = [], autoColumns: [TW.GridTrack] = [.auto], justifyContent: TW.Justify = .stretch, alignContent: TW.Justify = .stretch, justifySafe: Bool = false, alignSafe: Bool = false) {
         precondition(columns > 0, "Grid columns must be positive")
         self.init(columns: Array(repeating: .fr(1), count: columns), rows: rows, flow: flow, gap: gap, gapX: gapX, gapY: gapY, autoRows: autoRows, autoColumns: autoColumns, justifyContent: justifyContent, alignContent: alignContent, justifySafe: justifySafe, alignSafe: alignSafe)
     }
 
     public init(columns: [TW.GridTrack], rows: [TW.GridTrack], flow: TW.GridFlow = .row,
-                gap: Double? = nil, gapX: Double? = nil, gapY: Double? = nil, autoRows: [TW.GridTrack] = [], autoColumns: [TW.GridTrack] = [.auto], justifyContent: TW.Justify = .stretch, alignContent: TW.Justify = .start, justifySafe: Bool = false, alignSafe: Bool = false) {
+                gap: Double? = nil, gapX: Double? = nil, gapY: Double? = nil, autoRows: [TW.GridTrack] = [], autoColumns: [TW.GridTrack] = [.auto], justifyContent: TW.Justify = .stretch, alignContent: TW.Justify = .stretch, justifySafe: Bool = false, alignSafe: Bool = false) {
         precondition(!columns.isEmpty, "Grid columns must be nonempty")
         precondition(!autoColumns.isEmpty, "Implicit column definitions must be nonempty")
         for track in columns + rows + autoRows + autoColumns {
