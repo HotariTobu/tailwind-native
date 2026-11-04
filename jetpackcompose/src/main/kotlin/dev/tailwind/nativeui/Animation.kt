@@ -60,6 +60,23 @@ fun <T> TW.transition(duration: Int = 150, delay: Int = 0, ease: TW.Ease = TW.Ea
     return tween(durationMillis = duration, delayMillis = delay, easing = ease.native)
 }
 
+/** Animates only the selected native property value; other modifier values remain independent. */
+@Composable
+fun <T, V : androidx.compose.animation.core.AnimationVector> TW.transition(
+    targetValue: T, typeConverter: androidx.compose.animation.core.TwoWayConverter<T, V>,
+    duration: Int = 150, delay: Int = 0, ease: TW.Ease = TW.Ease.InOut,
+    enabled: Boolean = true, label: String = "Tailwind transition",
+): androidx.compose.runtime.State<T> {
+    val timing = transition<T>(duration, delay, ease)
+    val animation = androidx.compose.runtime.remember {
+        androidx.compose.animation.core.Animatable(targetValue, typeConverter, label = label)
+    }
+    androidx.compose.runtime.LaunchedEffect(targetValue, timing, enabled) {
+        if (enabled) animation.animateTo(targetValue, timing) else animation.snapTo(targetValue)
+    }
+    return animation.asState()
+}
+
 /** Use with native animateFloat, Animatable, or TargetBasedAnimation. */
 fun TW.keyframes(initialValue: Float, frames: List<TW.Keyframe>): androidx.compose.animation.core.KeyframesSpec<Float> {
     require(initialValue.isFinite() && frames.isNotEmpty()) { "A finite initial value and at least one keyframe are required" }

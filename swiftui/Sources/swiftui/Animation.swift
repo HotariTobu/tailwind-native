@@ -35,6 +35,69 @@ private struct TWTransitionModifier<Value: Equatable>: ViewModifier {
     }
 }
 
+private final class TWTransitionGate: Sendable {
+    private let state = Mutex(UInt64(0))
+    var generation: UInt64 { state.withLock { $0 } }
+    func cancel() { state.withLock { $0 &+= 1 } }
+    func contains(_ generation: UInt64) -> Bool {
+        state.withLock { $0 == generation }
+    }
+}
+
+private struct TWScopedTransitionAnimation: CustomAnimation {
+    let base: Animation
+    let gate: TWTransitionGate
+    let generation: UInt64
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.base == rhs.base && lhs.gate === rhs.gate && lhs.generation == rhs.generation
+    }
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(base); hasher.combine(ObjectIdentifier(gate)); hasher.combine(generation)
+    }
+    func animate<V: VectorArithmetic>(value: V, time: TimeInterval, context: inout AnimationContext<V>) -> V? {
+        guard gate.contains(generation) else { return nil }
+        return base.animate(value: value, time: time, context: &context)
+    }
+    func velocity<V: VectorArithmetic>(value: V, time: TimeInterval, context: AnimationContext<V>) -> V? {
+        gate.contains(generation) ? base.velocity(value: value, time: time, context: context) : .zero
+    }
+    func shouldMerge<V: VectorArithmetic>(previous: Animation, value: V, time: TimeInterval,
+        context: inout AnimationContext<V>) -> Bool {
+        guard gate.contains(generation) else { return false }
+        let previousTiming: Animation
+        if let previous = previous.base as? Self {
+            guard previous.gate === gate && previous.generation == generation else { return false }
+            previousTiming = previous.base
+        } else { previousTiming = previous }
+        return base.shouldMerge(previous: previousTiming, value: value, time: time, context: &context)
+    }
+}
+
+@MainActor private final class TWTransitionGateOwner: ObservableObject {
+    let gate = TWTransitionGate()
+}
+
+private struct TWScopedTransition<Base: View, AnimatedContent: View>: View {
+    let base: Base
+    let animation: Animation
+    let enabled: Bool
+    let content: (PlaceholderContentView<Base>) -> AnimatedContent
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @StateObject private var gateOwner = TWTransitionGateOwner()
+
+    var body: some View {
+        let active = enabled && !reduceMotion
+        let gate = gateOwner.gate
+        let generation = gate.generation
+        let timing = Animation(TWScopedTransitionAnimation(base: animation, gate: gate, generation: generation))
+        base.animation(active ? timing : nil, body: content)
+            .onChange(of: active, initial: true) { _, active in
+                if !active { gate.cancel() }
+            }
+    }
+}
+
 private struct TWSpinModifier: ViewModifier {
     let enabled: Bool
     let paused: Bool
@@ -121,6 +184,14 @@ public extension View {
     func transition<Value: Equatable>(value: Value, duration: Double = 150, delay: Double = 0,
                                       ease: TW.Ease = .inOut) -> some View {
         modifier(TWTransitionModifier(value: value, animation: TW.transition(duration: duration, delay: delay, ease: ease)))
+    }
+
+    /// Applies Tailwind timing to the modifiers selected by the native animation body.
+    func transition<AnimatedContent: View>(duration: Double = 150, delay: Double = 0,
+        ease: TW.Ease = .inOut, enabled: Bool = true,
+        @ViewBuilder body: @escaping (PlaceholderContentView<Self>) -> AnimatedContent) -> some View {
+        TWScopedTransition(base: self, animation: TW.transition(duration: duration, delay: delay, ease: ease),
+            enabled: enabled, content: body)
     }
 }
 
