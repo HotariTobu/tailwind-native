@@ -16,6 +16,7 @@ private struct PreflightListScene: View {
     @Bindable var state: PreflightListState
     let nativeReference: Bool
     var explicitRowInsets: EdgeInsets? = nil
+    var explicitInsetStyle = false
     @ViewBuilder private func row<V: View>(_ view: V) -> some View {
         if let explicitRowInsets {
             if nativeReference { view.listRowInsets(explicitRowInsets).listRowInsets(.all, 0) }
@@ -34,17 +35,20 @@ private struct PreflightListScene: View {
             } header: {
                 Color.green.frame(height: 4)
             }
-        }.listStyle(.plain)
+        }
             .transformEnvironment(\.defaultMinListRowHeight) { if let value = state.rowMinimum { $0 = value } }
             .transformEnvironment(\.defaultMinListHeaderHeight) { if let value = state.headerMinimum { $0 = value } }
+    }
+    @ViewBuilder private var styledList: some View {
+        if explicitInsetStyle { list.listStyle(.inset) } else { list }
     }
     var body: some View {
         Group {
             if nativeReference {
-                list.environment(\.defaultMinListRowHeight, 0)
+                styledList.listStyle(.plain).environment(\.defaultMinListRowHeight, 0)
                     .environment(\.defaultMinListHeaderHeight, 0)
             } else {
-                list.preflight()
+                styledList.preflight()
             }
         }.frame(width: 240, height: 240)
     }
@@ -59,6 +63,38 @@ private struct PreflightListScene: View {
 }
 
 extension NativeControlTests {
+    @Test func preflightResetsTheDefaultListStyleAndKeepsAnExplicitNativeListStyle() async throws {
+        _ = NSApplication.shared
+        for explicit in [false, true] {
+            let reference = NSHostingView(rootView: PreflightListScene(state: PreflightListState(), nativeReference: true, explicitInsetStyle: explicit))
+            let actual = NSHostingView(rootView: PreflightListScene(state: PreflightListState(), nativeReference: false, explicitInsetStyle: explicit))
+            let referenceWindow = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 240, height: 240), styleMask: [.titled], backing: .buffered, defer: false)
+            let window = NSWindow(contentRect: referenceWindow.frame, styleMask: [.titled], backing: .buffered, defer: false)
+            referenceWindow.isReleasedWhenClosed = false; window.isReleasedWhenClosed = false
+            referenceWindow.contentView = reference; window.contentView = actual
+            defer { referenceWindow.close(); window.close() }
+            reference.layoutSubtreeIfNeeded(); actual.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(80))
+            let expected = try #require(preflightTables(in: reference).first)
+            let table = try #require(preflightTables(in: actual).first)
+            #expect(table.style == expected.style)
+            #expect(table.numberOfRows == expected.numberOfRows)
+            for row in 0..<table.numberOfRows {
+                let actualRect = actual.convert(table.rect(ofRow: row), from: table)
+                let expectedRect = reference.convert(expected.rect(ofRow: row), from: expected)
+                #expect(abs(actualRect.minX - expectedRect.minX) < 0.01)
+                #expect(abs(actualRect.width - expectedRect.width) < 0.01)
+                #expect(abs(actualRect.height - expectedRect.height) < 0.01)
+            }
+            let referenceField = try #require(preflightListField(in: reference))
+            let field = try #require(preflightListField(in: actual))
+            let referenceBounds = reference.convert(referenceField.bounds, from: referenceField)
+            let bounds = actual.convert(field.bounds, from: field)
+            #expect(abs(bounds.minX - referenceBounds.minX) < 0.01)
+            #expect(abs(bounds.maxX - referenceBounds.maxX) < 0.01)
+        }
+    }
+
     @Test func explicitRowInsetsKeepNativePrecedenceWhenPreflightWrapsTheRow() async throws {
         _ = NSApplication.shared
         for amount in [CGFloat(3), CGFloat(8)] {

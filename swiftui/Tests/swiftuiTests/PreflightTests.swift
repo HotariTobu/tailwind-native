@@ -22,6 +22,25 @@ import Testing
     }
 }
 
+@MainActor @Test func preflightInheritsNativeForegroundStyles() throws {
+    for scheme in [ColorScheme.light, .dark] {
+        let actual = Rectangle().fill(.foreground).size(5).preflight()
+            .foregroundStyle(Color.red).environment(\.colorScheme, scheme)
+        let expected = Rectangle().fill(.foreground).size(5)
+            .foregroundStyle(Color.red).environment(\.colorScheme, scheme)
+        #expect(try pixel(actual, x: 10, y: 10) == pixel(expected, x: 10, y: 10))
+        let nested = VStack {
+            Rectangle().fill(.foreground).frame(width: 20, height: 20).preflight()
+        }.foregroundStyle(Color.blue).environment(\.colorScheme, scheme)
+        let nativeNested = VStack {
+            Rectangle().fill(.foreground).frame(width: 20, height: 20)
+        }.foregroundStyle(Color.blue).environment(\.colorScheme, scheme)
+        let expectedPixel = try pixel(nativeNested, x: 10, y: 10)
+        #expect(expectedPixel[3] == 255)
+        #expect(try pixel(nested, x: 10, y: 10) == expectedPixel)
+    }
+}
+
 @MainActor @Test func preflightKeepsExplicitTextUtilitiesAndNativeFonts() throws {
     let red = Color(.sRGB, red: 1, green: 0, blue: 0)
     let blue = Color(.sRGB, red: 0, green: 0, blue: 1)
