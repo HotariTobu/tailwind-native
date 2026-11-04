@@ -13,6 +13,7 @@ struct TWSubgridContribution: Sendable {
     var range: Range<Int>
     var minimum: CGFloat
     var maximum: CGFloat
+    var minimumContribution: CGFloat? = nil
 }
 
 final class TWSubgridTracksContext: Observable, Sendable, Equatable {
@@ -30,6 +31,7 @@ final class TWSubgridTracksContext: Observable, Sendable, Equatable {
             var value = value
             let adjustment = (gap - config.gap) / 2 * CGFloat((value.range.lowerBound > 0 ? 1 : 0) + (value.range.upperBound < count ? 1 : 0))
             value.minimum += adjustment; value.maximum += adjustment
+            if let minimum = value.minimumContribution { value.minimumContribution = minimum + adjustment }
             if config.rtl != rtl {
                 value.range = (count - value.range.upperBound)..<(count - value.range.lowerBound)
             }

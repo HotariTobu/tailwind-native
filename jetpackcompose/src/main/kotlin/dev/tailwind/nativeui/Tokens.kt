@@ -144,6 +144,11 @@ object TW {
         data class Fr(val value: Float) : GridMaximum
     }
     sealed interface GridTrack {
+        data object MinContent : GridTrack
+        /** Content-sized track capped in dp, without reducing its automatic minimum. */
+        data class FitContent(val value: Float) : GridTrack {
+            init { require(value.isFinite() && value >= 0) { "Grid track values must be finite and nonnegative" } }
+        }
         data object MaxContent : GridTrack
         data object Auto : GridTrack
         /** Percentage of the container axis before gaps; 100 means the full axis. */

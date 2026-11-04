@@ -10,7 +10,7 @@ import androidx.compose.ui.unit.Density
 
 internal data class SubgridTracksConfiguration(val sizes: List<Int>, val gap: Float, val rtl: Boolean, val intrinsic: Boolean = false)
 
-internal data class SubgridContribution(val range: IntRange, val minimum: Float, val maximum: Float)
+internal data class SubgridContribution(val range: IntRange, val minimum: Float, val maximum: Float, val minimumContribution: Float? = null)
 
 /** Resolved parent tracks shared with a native Layout using TW.grid. */
 @Stable
@@ -90,5 +90,6 @@ internal fun subgridTrackSizes(sizes: List<Int>, parentGap: Float, gap: Float): 
 
 private fun subgridContributions(values: List<SubgridContribution>, count: Int, parentGap: Float, gap: Float): List<SubgridContribution> = values.map {
     val adjustment = (gap - parentGap) / 2 * ((if (it.range.first > 0) 1 else 0) + (if (it.range.last + 1 < count) 1 else 0))
-    it.copy(minimum = it.minimum + adjustment, maximum = it.maximum + adjustment)
+    it.copy(minimum = it.minimum + adjustment, maximum = it.maximum + adjustment,
+        minimumContribution = it.minimumContribution?.plus(adjustment))
 }

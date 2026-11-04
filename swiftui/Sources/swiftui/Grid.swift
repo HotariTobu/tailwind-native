@@ -5,13 +5,18 @@ public extension TW {
     /// Flexible tracks use a zero minimum, matching Tailwind numbered grid tracks.
     enum GridMaximum: Sendable, Equatable { case points(Double), fr(Double) }
     enum GridTrack: Sendable, Equatable {
-        case points(Double), fr(Double), minmax(minimum: Double, maximum: GridMaximum), maxContent, auto
+        case points(Double), fr(Double), minmax(minimum: Double, maximum: GridMaximum), minContent, maxContent, auto
+        /// Content-sized track capped in points, without reducing its automatic minimum.
+        case fitContent(Double)
         /// Percentage of the container axis before gaps; 100 means the full axis.
         case percent(Double)
         public static func minmax(minimum: Double, fr: Double) -> Self { .minmax(minimum: minimum, maximum: .fr(fr)) }
         public static func minmax(minimum: Double, maximum: Double) -> Self { .minmax(minimum: minimum, maximum: .points(maximum)) }
         var base: CGFloat { switch self { case let .points(value), let .minmax(value, _): return value; default: return 0 } }
         var factor: CGFloat { switch self { case let .fr(value), let .minmax(_, .fr(value)): return value; default: return 0 } }
+        var isIntrinsic: Bool { switch self { case .auto, .minContent, .maxContent, .fitContent: true; default: false } }
+        var hasMaxContentLimit: Bool { switch self { case .auto, .maxContent, .fitContent: true; default: false } }
+        var fitContentLimit: CGFloat { if case let .fitContent(value) = self { CGFloat(value) } else { .infinity } }
         var limit: CGFloat { switch self { case let .minmax(minimum, .points(value)): return max(minimum, value); default: return base } }
     }
     enum GridFlow: Sendable { case row, column, rowDense, columnDense }
@@ -271,12 +276,12 @@ public struct TWGridLayout: Layout {
         precondition(!autoColumns.isEmpty, "Implicit column definitions must be nonempty")
         for track in columns + rows + autoRows + autoColumns {
             switch track {
-            case .maxContent, .auto: break
+            case .minContent, .maxContent, .auto: break
             case let .minmax(minimum, maximum):
                 let value: Double
                 switch maximum { case let .points(amount), let .fr(amount): value = amount }
                 precondition(minimum.isFinite && minimum >= 0 && value.isFinite && value >= 0, "Grid track values must be finite and nonnegative")
-            case let .points(value), let .percent(value), let .fr(value):
+            case let .points(value), let .percent(value), let .fr(value), let .fitContent(value):
                 precondition(value.isFinite && value >= 0, "Grid track values must be finite and nonnegative")
             }
         }
@@ -445,7 +450,9 @@ public struct TWGridLayout: Layout {
         }
         var fixed = definitions.map { $0.base }
         let factors = definitions.map { $0.factor }
-        let intrinsic = definitions.map { $0 == .auto || $0 == .maxContent }
+        let intrinsic = definitions.map { $0.isIntrinsic }
+        let intrinsicCaps: [CGFloat]? = definitions.contains { if case .fitContent = $0 { true } else { false } }
+            ? definitions.map { $0.fitContentLimit } : nil
         let columnValues: [TWSubgridContribution] = subviews.indices.flatMap { index in
             let start = placement.cells[index].column
             let span = items[index].columnSpan
@@ -455,7 +462,7 @@ public struct TWGridLayout: Layout {
                 _ = subviews[index].sizeThatFits(.unspecified)
                 return context.contributions.map { value in
                     TWSubgridContribution(range: (start + value.range.lowerBound)..<(start + value.range.upperBound),
-                                          minimum: value.minimum, maximum: value.maximum)
+                                          minimum: value.minimum, maximum: value.maximum, minimumContribution: value.minimumContribution)
                 }
             }
             let range = start..<(start + span)
@@ -463,27 +470,31 @@ public struct TWGridLayout: Layout {
             let measuredMinimum = subviews[index].sizeThatFits(ProposedViewSize(width: 0, height: nil)).width
             let minimum = max(measuredMinimum, subviews[index][TWGridMinimumContextKey.self]?.minimum ?? 0)
             let maximum = subviews[index].sizeThatFits(.unspecified).width
-            return [TWSubgridContribution(range: range, minimum: minimum, maximum: maximum)]
+            let traits = TWSizingTraits(subviews[index])
+            let minimumContribution = traits.hasWidth && traits.widthFraction == nil ? minimum : traits.minWidth ?? minimum
+            return [TWSubgridContribution(range: range, minimum: minimum, maximum: maximum, minimumContribution: minimumContribution)]
         }
         intrinsicColumnContext?.report(columnValues, gap: gapX, rtl: allSubviews.layoutDirection == .rightToLeft)
         let columnGroups = Dictionary(grouping: columnValues.indices, by: { columnValues[$0].range.count }).sorted { $0.key < $1.key }
-        func columnContributions(_ indices: [Int], maximum: Bool) -> [(Range<Int>, CGFloat)] {
+        func columnContributions(_ indices: [Int], maximum: Bool, automatic: Bool = false) -> [(Range<Int>, CGFloat)] {
             indices.compactMap { index in
                 let value = columnValues[index]
                 guard !value.range.contains(where: { factors[$0] > 0 }) else { return nil }
-                return (value.range, maximum ? value.maximum : value.minimum)
+                return (value.range, maximum ? value.maximum : automatic ? value.minimumContribution ?? value.minimum : value.minimum)
             }
         }
         for (_, indices) in columnGroups {
             twGridGrowIntrinsic(bases: &fixed, eligible: intrinsic,
+                                contributions: columnContributions(indices, maximum: false, automatic: true), gap: gapX)
+            twGridGrowIntrinsic(bases: &fixed, eligible: definitions.map { $0 == .minContent || $0 == .maxContent },
                                 contributions: columnContributions(indices, maximum: false), gap: gapX)
             twGridGrowIntrinsic(bases: &fixed, eligible: definitions.map { $0 == .maxContent },
                                 contributions: columnContributions(indices, maximum: true), gap: gapX)
         }
         var limits = definitions.indices.map { max(fixed[$0], definitions[$0].limit) }
         for (_, indices) in columnGroups {
-            twGridGrowIntrinsic(bases: &limits, eligible: intrinsic,
-                                contributions: columnContributions(indices, maximum: true), gap: gapX)
+            twGridGrowIntrinsic(bases: &limits, eligible: definitions.map { $0.hasMaxContentLimit },
+                                contributions: columnContributions(indices, maximum: true), gap: gapX, caps: intrinsicCaps)
         }
         let offered = proposal.width.flatMap { $0.isFinite ? max(0, $0) : nil }
         twGridMaximize(bases: &fixed, limits: limits, space: offered.map { $0 - horizontalGaps })
@@ -518,11 +529,12 @@ public struct TWGridLayout: Layout {
 
         var heights = Array(repeating: CGFloat.zero, count: placement.rows)
         var ideals = Array(repeating: CGFloat.zero, count: items.count)
+        var minimumIdeals = Array(repeating: CGFloat.zero, count: items.count)
         for index in subviews.indices.sorted(by: { items[$0].rowSpan < items[$1].rowSpan }) {
             let item = items[index], position = placement.cells[index]
             if intrinsicRowContext == nil, TWSizingTraits(subviews[index]).subgridRows == nil,
                sizedRows, let height = proposal.height, height.isFinite,
-               (position.row..<(position.row + item.rowSpan)).allSatisfy({ rowDefinitions[$0] != nil && rowDefinitions[$0] != .maxContent && rowDefinitions[$0] != .auto }) { continue }
+               (position.row..<(position.row + item.rowSpan)).allSatisfy({ rowDefinitions[$0].map { !$0.isIntrinsic } ?? false }) { continue }
             let cellWidth = widths[position.column..<(position.column + item.columnSpan)].reduce(0, +) + distributedGapX * CGFloat(item.columnSpan - 1)
             let traits = TWSizingTraits(subviews[index])
             let measuredWidth = twGridStretchAxes(traits).contains(.horizontal)
@@ -530,24 +542,27 @@ public struct TWGridLayout: Layout {
             traits.subgridRows?.configure(sizes: Array(repeating: 0, count: item.rowSpan), gap: gapY, rtl: false, intrinsic: true)
             let ideal = subviews[index].sizeThatFits(ProposedViewSize(width: measuredWidth, height: nil))
             ideals[index] = ideal.height
+            // A zero-height proposal can truncate native Text; block min-content is its fully laid-out height.
+            let heightTraits = TWSizingTraits(subviews[index])
+            minimumIdeals[index] = heightTraits.hasHeight && heightTraits.heightFraction == nil ? ideal.height : heightTraits.minHeight ?? ideal.height
         }
         let rowValues: [TWSubgridContribution] = subviews.indices.flatMap { index in
             let start = placement.cells[index].row
             if let context = TWSizingTraits(subviews[index]).subgridRows {
                 return context.contributions.map { value in
                     TWSubgridContribution(range: (start + value.range.lowerBound)..<(start + value.range.upperBound),
-                                          minimum: value.minimum, maximum: value.maximum)
+                                          minimum: value.minimum, maximum: value.maximum, minimumContribution: value.minimumContribution)
                 }
             }
-            return [TWSubgridContribution(range: start..<(start + items[index].rowSpan), minimum: ideals[index], maximum: ideals[index])]
+            return [TWSubgridContribution(range: start..<(start + items[index].rowSpan), minimum: ideals[index], maximum: ideals[index], minimumContribution: minimumIdeals[index])]
         }
         intrinsicRowContext?.report(rowValues, gap: gapY)
         let rowGroups = Dictionary(grouping: rowValues.indices, by: { rowValues[$0].range.count }).sorted { $0.key < $1.key }
-        func rowContributions(_ indices: [Int], factors: [CGFloat]) -> [(Range<Int>, CGFloat)] {
+        func rowContributions(_ indices: [Int], factors: [CGFloat], maximum: Bool = true, automatic: Bool = false) -> [(Range<Int>, CGFloat)] {
             indices.compactMap { index in
                 let value = rowValues[index]
                 guard !value.range.contains(where: { factors[$0] > 0 }) else { return nil }
-                return (value.range, value.maximum)
+                return (value.range, maximum ? value.maximum : automatic ? value.minimumContribution ?? value.minimum : value.minimum)
             }
         }
         if !sizedRows {
@@ -567,10 +582,19 @@ public struct TWGridLayout: Layout {
                 return track.factor
             }
             for (_, indices) in rowGroups {
-                twGridGrowIntrinsic(bases: &fixed, eligible: rowDefinitions.map { $0 == nil || $0 == .auto || $0 == .maxContent },
+                twGridGrowIntrinsic(bases: &fixed, eligible: rowDefinitions.map { $0?.isIntrinsic ?? true },
+                                    contributions: rowContributions(indices, factors: factors, maximum: false, automatic: true), gap: gapY)
+                twGridGrowIntrinsic(bases: &fixed, eligible: rowDefinitions.map { $0 == .minContent || $0 == .maxContent },
                                     contributions: rowContributions(indices, factors: factors), gap: gapY)
             }
-            twGridMaximize(bases: &fixed, limits: fixed.indices.map { max(fixed[$0], rowDefinitions[$0]?.limit ?? fixed[$0]) }, space: offeredHeight.map { $0 - verticalGaps })
+            var limits = fixed.indices.map { max(fixed[$0], rowDefinitions[$0]?.limit ?? fixed[$0]) }
+            let caps: [CGFloat]? = rowDefinitions.contains { if case .fitContent? = $0 { true } else { false } }
+                ? rowDefinitions.map { $0?.fitContentLimit ?? .infinity } : nil
+            for (_, indices) in rowGroups {
+                twGridGrowIntrinsic(bases: &limits, eligible: rowDefinitions.map { $0?.hasMaxContentLimit ?? true },
+                                    contributions: rowContributions(indices, factors: factors), gap: gapY, caps: caps)
+            }
+            twGridMaximize(bases: &fixed, limits: limits, space: offeredHeight.map { $0 - verticalGaps })
             let unit: CGFloat
             if let offeredHeight {
                 unit = twGridFraction(bases: fixed, factors: factors, space: offeredHeight - verticalGaps)
@@ -678,14 +702,33 @@ func twGridFraction(bases: [CGFloat], factors: [CGFloat], space: CGFloat) -> CGF
     }
 }
 
-func twGridGrowIntrinsic(bases: inout [CGFloat], eligible: [Bool], contributions: [(Range<Int>, CGFloat)], gap: CGFloat) {
+func twGridGrowIntrinsic(bases: inout [CGFloat], eligible: [Bool], contributions: [(Range<Int>, CGFloat)], gap: CGFloat,
+                         caps: [CGFloat]? = nil) {
     var increases = Array(repeating: CGFloat.zero, count: bases.count)
     for (range, content) in contributions {
         let targets = range.filter { eligible[$0] }
         guard !targets.isEmpty else { continue }
         let existing = range.reduce(CGFloat.zero) { $0 + bases[$1] } + gap * CGFloat(range.count - 1)
-        let addition = max(0, content - existing) / CGFloat(targets.count)
-        for index in targets { increases[index] = max(increases[index], addition) }
+        var remaining = max(0, content - existing)
+        guard let caps else {
+            let addition = remaining / CGFloat(targets.count)
+            for index in targets { increases[index] = max(increases[index], addition) }
+            continue
+        }
+        var item = Array(repeating: CGFloat.zero, count: bases.count)
+        var active = targets.filter { max(bases[$0], caps[$0]) > bases[$0] }
+        while remaining > 0 && !active.isEmpty {
+            let share = remaining / CGFloat(active.count)
+            var distributed: CGFloat = 0
+            for index in active {
+                let addition = min(share, max(0, max(bases[index], caps[index]) - bases[index] - item[index]))
+                item[index] += addition; distributed += addition
+            }
+            guard distributed > 0 else { break }
+            remaining = max(0, remaining - distributed)
+            active = active.filter { bases[$0] + item[$0] < max(bases[$0], caps[$0]) }
+        }
+        for index in targets { increases[index] = max(increases[index], item[index]) }
     }
     for index in bases.indices { bases[index] += increases[index] }
 }
