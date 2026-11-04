@@ -8,6 +8,7 @@ import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.ParentDataModifier
 import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
@@ -95,4 +96,64 @@ internal fun MeasureScope.measureAbsolute(measurable: Measurable, width: Int, he
         if (top == null && bottom == null) y = it.y
     }
     return TWAbsoluteMeasured(child, x + (child.measuredWidth - child.width) / 2, y + (child.measuredHeight - child.height) / 2)
+}
+
+/** Controls sibling drawing and hit-test order, without moving nodes in the native view tree. */
+fun Modifier.z(value: Int): Modifier = foldIn<Modifier>(Modifier) { result, element ->
+    if (element is TWZElement) result else result.then(element)
+}.then(TWZElement(value))
+
+fun Modifier.zAuto(): Modifier = z(0)
+
+private data class TWZElement(val value: Int) : androidx.compose.ui.node.ModifierNodeElement<TWZNode>() {
+    override fun create() = TWZNode(value)
+    override fun update(node: TWZNode) { node.value = value }
+    override fun androidx.compose.ui.platform.InspectorInfo.inspectableProperties() {
+        name = "z"
+        properties["value"] = value
+    }
+}
+
+private class TWZNode(var value: Int) : Modifier.Node(), androidx.compose.ui.node.LayoutModifierNode {
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): androidx.compose.ui.layout.MeasureResult {
+        val child = measurable.measure(constraints)
+        return layout(child.width, child.height) { child.place(0, 0, zIndex = value.toFloat()) }
+    }
+}
+
+/**
+ * Places a child in a standard Box viewport, outside any scrolling sibling.
+ * The native matchParentSize parent data keeps the fixed child out of the Box's size calculation.
+ * Apply inside a viewport Box, not inside its scrolling content.
+ */
+fun androidx.compose.foundation.layout.BoxScope.fixed(
+    top: Number? = null, right: Number? = null, bottom: Number? = null, left: Number? = null,
+    start: Number? = null, end: Number? = null,
+): Modifier {
+    val position = TWAbsolutePosition(top?.let(TW::signedSpacing), right?.let(TW::signedSpacing),
+        bottom?.let(TW::signedSpacing), left?.let(TW::signedSpacing), start?.let(TW::signedSpacing), end?.let(TW::signedSpacing))
+    return Modifier.matchParentSize().composed {
+        val direction = LocalLayoutDirection.current
+        Modifier.layout { measurable, constraints ->
+            val width = constraints.maxWidth
+            val height = constraints.maxHeight
+            val edges = position.horizontal(direction == LayoutDirection.Rtl)
+            val left = edges.first?.roundToPx()
+            val right = edges.second?.roundToPx()
+            val top = position.top?.roundToPx()
+            val bottom = position.bottom?.roundToPx()
+            val availableWidth = (width - (left ?: 0) - (right ?: 0)).coerceAtLeast(0)
+            val availableHeight = (height - (top ?: 0) - (bottom ?: 0)).coerceAtLeast(0)
+            val child = measurable.measure(Constraints(
+                minWidth = if (left != null && right != null) availableWidth else 0,
+                maxWidth = availableWidth,
+                minHeight = if (top != null && bottom != null) availableHeight else 0,
+                maxHeight = availableHeight,
+            ))
+            val x = left ?: right?.let { width - it - child.width }
+                ?: if (direction == LayoutDirection.Rtl) width - child.width else 0
+            val y = top ?: bottom?.let { height - it - child.height } ?: 0
+            layout(width, height) { child.place(x, y) }
+        }
+    }
 }

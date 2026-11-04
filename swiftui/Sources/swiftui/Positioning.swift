@@ -79,3 +79,64 @@ func twPlaceAbsolute(_ child: LayoutSubview, position: TWAbsolutePosition, bound
     }
     child.place(at: origin, anchor: .topLeading, proposal: proposal)
 }
+
+/// Keeps stacking on the native SwiftUI layout parent; it does not reorder the view tree.
+public struct TWZModifier: ViewModifier {
+    fileprivate let value: Int
+    public func body(content: Content) -> some View { content.zIndex(Double(value)) }
+}
+
+public extension View {
+    /// Controls sibling paint and hit-test order without changing layout or accessibility order.
+    func z(_ value: Int) -> ModifiedContent<Self, TWZModifier> { modifier(TWZModifier(value: value)) }
+    func zAuto() -> ModifiedContent<Self, TWZModifier> { z(0) }
+}
+
+public extension ModifiedContent where Content: View, Modifier == TWZModifier {
+    /// Adjacent utilities replace the preceding z value rather than accumulating it.
+    func z(_ value: Int) -> ModifiedContent<Content, TWZModifier> { content.modifier(TWZModifier(value: value)) }
+    func zAuto() -> ModifiedContent<Content, TWZModifier> { z(0) }
+}
+
+public extension View {
+    /// Adds fixed content to this native viewport's overlay, outside its scrolling content.
+    /// Apply to the ScrollView or other viewport, not to a descendant inside its scroll content.
+    func fixed<Fixed: View>(top: Double? = nil, right: Double? = nil, bottom: Double? = nil, left: Double? = nil,
+                            start: Double? = nil, end: Double? = nil,
+                            @ViewBuilder content: () -> Fixed) -> some View {
+        overlay {
+            TWFixedViewport(position: TWAbsolutePosition(top: top.map(TW.signedSpacing), right: right.map(TW.signedSpacing),
+                bottom: bottom.map(TW.signedSpacing), left: left.map(TW.signedSpacing),
+                start: start.map(TW.signedSpacing), end: end.map(TW.signedSpacing)), fixed: content())
+        }
+    }
+}
+
+private struct TWFixedViewport<Fixed: View>: View {
+    @Environment(\.layoutDirection) private var direction
+    let position: TWAbsolutePosition
+    let fixed: Fixed
+    var body: some View {
+        TWFixedViewportLayout(position: position, rtl: direction == .rightToLeft) { fixed }
+    }
+}
+
+private struct TWFixedViewportLayout: Layout {
+    let position: TWAbsolutePosition
+    let rtl: Bool
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions(by: .zero)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let edges = position.horizontal(rtl: rtl)
+        let width = max(0, bounds.width - (edges.left ?? 0) - (edges.right ?? 0))
+        let height = max(0, bounds.height - (position.top ?? 0) - (position.bottom ?? 0))
+        for child in subviews {
+            let measured = child.sizeThatFits(ProposedViewSize(width: width, height: height))
+            let x = edges.left ?? edges.right.map { bounds.width - $0 - measured.width } ?? (rtl ? bounds.width - measured.width : 0)
+            let y = position.top ?? position.bottom.map { bounds.height - $0 - measured.height } ?? 0
+            child.place(at: CGPoint(x: bounds.minX + (rtl ? bounds.width - x - measured.width : x), y: bounds.minY + y),
+                        anchor: .topLeading, proposal: ProposedViewSize(width: width, height: height))
+        }
+    }
+}
