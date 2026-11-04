@@ -38,7 +38,6 @@ struct TWTextShadowGeometry: VectorArithmetic, Animatable {
 }
 
 struct TWTextShadowRenderer: TextRenderer {
-    var direction: LayoutDirection
     var color: Color
     var blur: Double
     var x: Double
@@ -71,7 +70,7 @@ struct TWTextShadowRenderer: TextRenderer {
         for layer in layers.reversed() {
             var shadow = context
             shadow.addFilter(.shadow(color: layer.color, radius: layer.blur / 2,
-                x: direction == .rightToLeft ? -layer.x : layer.x, y: layer.y, options: .shadowOnly))
+                x: layer.x, y: layer.y, options: .shadowOnly))
             for line in layout { shadow.draw(line) }
         }
         for line in layout { context.draw(line) }
@@ -79,14 +78,13 @@ struct TWTextShadowRenderer: TextRenderer {
 }
 
 private struct TWTextShadowModifier: ViewModifier {
-    @Environment(\.layoutDirection) private var direction
     var color: Color
     var blur: Double
     var x: Double
     var y: Double
     var additional: [TW.TextShadow] = []
     func body(content: Content) -> some View {
-        content.textRenderer(TWTextShadowRenderer(direction: direction, color: color, blur: blur, x: x, y: y, additional: additional))
+        content.textRenderer(TWTextShadowRenderer(color: color, blur: blur, x: x, y: y, additional: additional))
     }
 }
 
