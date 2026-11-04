@@ -11,6 +11,14 @@ public extension TW {
             bottom: spacing(bottom ?? y ?? value), trailing: spacing(end ?? x ?? value))
     }
 
+    /// Signed outsets of a target's snap area; this does not add layout spacing.
+    static func scrollMargin(_ value: Double = 0, x: Double? = nil, y: Double? = nil,
+                             top: Double? = nil, end: Double? = nil,
+                             bottom: Double? = nil, start: Double? = nil) -> EdgeInsets {
+        EdgeInsets(top: signedSpacing(top ?? y ?? value), leading: signedSpacing(start ?? x ?? value),
+            bottom: signedSpacing(bottom ?? y ?? value), trailing: signedSpacing(end ?? x ?? value))
+    }
+
     /// Pass explicit target measurements to the native scrollTargetBehavior modifier.
     static func snap(_ alignment: SnapAlign = .start, enabled: Bool = true, padding: EdgeInsets = EdgeInsets(), targets: SnapTargets,
                      strictness: SnapStrictness = .mandatory) -> AnyScrollTargetBehavior {

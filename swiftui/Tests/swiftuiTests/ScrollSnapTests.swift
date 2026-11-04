@@ -21,6 +21,21 @@ import Testing
     #expect(TW.scrollPadding(0.5) == EdgeInsets(top: 2, leading: 2, bottom: 2, trailing: 2))
 }
 
+@Test func scrollMarginsExpandOnlyTheSnapAreaAndUseSignedLogicalSpacing() throws {
+    let frame = CGRect(x: 100, y: 200, width: 80, height: 40)
+    let margin = TW.scrollMargin(1, x: 2, y: 3, top: -1, end: 5)
+    #expect(margin == EdgeInsets(top: -4, leading: 8, bottom: 12, trailing: 20))
+    let ltr = twSnapArea(frame, margin: margin, rtl: false)
+    let rtl = twSnapArea(frame, margin: margin, rtl: true)
+    #expect(ltr == CGRect(x: 92, y: 204, width: 108, height: 48))
+    #expect(rtl == CGRect(x: 80, y: 204, width: 108, height: 48))
+    #expect(twSnapArea(frame, margin: EdgeInsets(), rtl: false) == frame)
+    for (alignment, expected) in zip(TW.SnapAlign.allCases, [CGFloat(92), 86, 80]) {
+        #expect(try #require(twMeasuredSnapOffset(frames: [ltr], horizontal: true,
+            proposed: expected, viewport: 120, alignment: alignment, before: 0, after: 0)) == expected)
+    }
+}
+
 @Test func measuredSnapUsesEachItemsOwnSizeAndPadding() throws {
     let frames = [CGRect(x: 0, y: 0, width: 100, height: 40), CGRect(x: 0, y: 40, width: 100, height: 80),
                   CGRect(x: 0, y: 120, width: 100, height: 60), CGRect(x: 0, y: 180, width: 100, height: 100)]
@@ -126,6 +141,8 @@ import Observation
     var variable = false
     var length: CGFloat = 80
     var padding = EdgeInsets()
+    var margin = EdgeInsets()
+    var marginIndex: Int?
     var horizontal = false
     var rtl = false
     var alignment: TW.SnapAlign = .start
@@ -139,13 +156,13 @@ private struct NativeSnapScene: View {
             if state.horizontal {
                 HStack(spacing: 0) {
                     ForEach(0..<20) { index in
-                        Text("Item \(index)").frame(width: state.variable && index % 2 == 1 ? 100 : state.length, height: 80).id(index).snapTarget(in: state.explicitTargets ? state.targets : nil)
+                        Text("Item \(index)").frame(width: state.variable && index % 2 == 1 ? 100 : state.length, height: 80).id(index).snapTarget(in: state.explicitTargets ? state.targets : nil, margin: state.marginIndex == nil || state.marginIndex == index ? state.margin : EdgeInsets())
                     }
                 }.snapTargetLayout(in: state.explicitTargets ? state.targets : nil)
             } else {
                 VStack(spacing: 0) {
                     ForEach(0..<20) { index in
-                        Text("Item \(index)").frame(width: 80, height: state.variable && index % 2 == 1 ? 100 : state.length).id(index).snapTarget(in: state.explicitTargets ? state.targets : nil)
+                        Text("Item \(index)").frame(width: 80, height: state.variable && index % 2 == 1 ? 100 : state.length).id(index).snapTarget(in: state.explicitTargets ? state.targets : nil, margin: state.marginIndex == nil || state.marginIndex == index ? state.margin : EdgeInsets())
                     }
                 }.snapTargetLayout(in: state.explicitTargets ? state.targets : nil)
             }
@@ -193,7 +210,7 @@ private struct NativeSnapInputScene: View {
             VStack(spacing: 0) {
                 Color.clear.frame(height: state.prefix).snapTarget()
                 TextField("Input", text: $state.text).textFieldStyle(.plain)
-                    .frame(height: 80).snapTarget()
+                    .frame(height: 80).snapTarget(margin: state.margin)
                 Color.clear.frame(height: 400).snapTarget()
             }.snapTargetLayout()
         }
@@ -284,10 +301,67 @@ extension NativeControlTests {
         #expect(editor.markedRange() == marked)
         #expect(editor.selectedRange() == selection)
         #expect(editor.string == text)
+        for margin in [TW.scrollMargin(top: 3), EdgeInsets()] {
+            state.margin = margin
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(200))
+            #expect(abs(scroll.contentView.bounds.minY - (240 - margin.top)) < 1)
+            #expect(findField(host) === field)
+            #expect(window.firstResponder === editor)
+            #expect(editor.hasMarkedText())
+            #expect(editor.markedRange() == marked)
+            #expect(editor.selectedRange() == selection)
+            #expect(editor.string == text)
+        }
         editor.unmarkText()
         let expected = (editor.string as NSString).replacingCharacters(in: editor.selectedRange(), with: "!")
         editor.insertText("!", replacementRange: editor.selectedRange())
         #expect(state.text == expected)
+    }
+
+    @Test func nativeSnapMarginsChangeTheSnapAreaWithoutChangingLayout() async throws {
+        for horizontal in [false, true] { for rtl in [false, true] {
+            let state = NativeSnapState()
+            state.horizontal = horizontal; state.rtl = rtl
+            state.strictness = .mandatory
+            state.marginIndex = 3
+            state.margin = horizontal ? TW.scrollMargin(start: 3) : TW.scrollMargin(top: 3)
+            let host = NSHostingView(rootView: NativeSnapScene(state: state))
+            let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 100, height: 100),
+                styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false; window.contentView = host
+            window.makeKeyAndOrderFront(nil)
+            defer { window.close() }
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(100))
+            func findScroll(_ view: NSView) -> NSScrollView? {
+                if let scroll = view as? NSScrollView { return scroll }
+                return view.subviews.lazy.compactMap { findScroll($0) }.first
+            }
+            let scroll = try #require(findScroll(host)), document = try #require(scroll.documentView)
+            let originalContentSize = document.bounds.size
+            #expect(state.targets.frames().filter { (horizontal ? $0.width : $0.height) == 92 }.count == 1)
+            for alignment in TW.SnapAlign.allCases {
+                state.alignment = alignment
+                if horizontal { state.position.scrollTo(x: 230) } else { state.position.scrollTo(y: 230) }
+                host.layoutSubtreeIfNeeded()
+                try await Task.sleep(for: .milliseconds(200))
+                let bounds = scroll.contentView.bounds
+                let offset = horizontal ? (rtl ? document.bounds.width - bounds.maxX : bounds.minX) : bounds.minY
+                let fraction: CGFloat = switch alignment { case .start: 0; case .center: 0.5; case .end: 1 }
+                #expect(abs(offset - (228 - 8 * fraction)) < 1,
+                    "Scroll margin horizontal=\(horizontal) RTL=\(rtl) \(alignment): \(offset)")
+                #expect(document.bounds.size == originalContentSize)
+            }
+            state.margin = EdgeInsets()
+            state.alignment = .start
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(200))
+            let bounds = scroll.contentView.bounds
+            let offset = horizontal ? (rtl ? document.bounds.width - bounds.maxX : bounds.minX) : bounds.minY
+            #expect(abs(offset - 240) < 1)
+            #expect(document.bounds.size == originalContentSize)
+        } }
     }
 
     @Test func snapSettlingUpdatesItsAnchorAndStopsWhenDisabled() async throws {

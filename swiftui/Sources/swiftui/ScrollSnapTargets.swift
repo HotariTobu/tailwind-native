@@ -142,8 +142,8 @@ public extension View {
         modifier(TWSnapTargetLayoutModifier(targets: targets))
     }
     /// Measure this item without replacing its native view or control.
-    func snapTarget(in targets: TW.SnapTargets? = nil) -> some View {
-        modifier(TWSnapTargetModifier(targets: targets))
+    func snapTarget(in targets: TW.SnapTargets? = nil, margin: EdgeInsets = EdgeInsets()) -> some View {
+        modifier(TWSnapTargetModifier(targets: targets, margin: margin))
     }
 }
 
@@ -190,14 +190,16 @@ private final class TWSnapRegistration: ObservableObject {
     let id = UUID()
     var frame: CGRect?
     private var targets: TW.SnapTargets?
-    func attach(to value: TW.SnapTargets) {
+    func attach(to value: TW.SnapTargets, margin: EdgeInsets, rtl: Bool) {
         if targets !== value { targets?.set(id, frame: nil); targets = value }
-        value.set(id, frame: frame)
+        value.set(id, frame: frame.map { twSnapArea($0, margin: margin, rtl: rtl) })
     }
     func detach() { targets?.set(id, frame: nil); targets = nil }
 }
 private struct TWSnapTargetModifier: ViewModifier {
     let targets: TW.SnapTargets?
+    let margin: EdgeInsets
+    @Environment(\.layoutDirection) private var direction
     @Environment(\.twSnapTargets) private var inheritedTargets
     @Environment(\.twSnapSpace) private var space
     @StateObject private var registration = TWSnapRegistration()
@@ -209,14 +211,29 @@ private struct TWSnapTargetModifier: ViewModifier {
             return proxy.frame(in: .named(space.name))
         }) { value in
             registration.frame = value
-            if let resolved { registration.attach(to: resolved) } else { registration.detach() }
+            if let resolved { registration.attach(to: resolved, margin: margin, rtl: direction == .rightToLeft) } else { registration.detach() }
         }
-        .onAppear { if let resolved { registration.attach(to: resolved) } }
+        .onAppear { if let resolved { registration.attach(to: resolved, margin: margin, rtl: direction == .rightToLeft) } }
         .onChange(of: resolved.map { ObjectIdentifier($0) }) {
-            if let resolved { registration.attach(to: resolved) } else { registration.detach() }
+            if let resolved { registration.attach(to: resolved, margin: margin, rtl: direction == .rightToLeft) } else { registration.detach() }
+        }
+        .onChange(of: margin) {
+            if let resolved { registration.attach(to: resolved, margin: margin, rtl: direction == .rightToLeft) }
+        }
+        .onChange(of: direction) {
+            if let resolved { registration.attach(to: resolved, margin: margin, rtl: direction == .rightToLeft) }
         }
         .onDisappear { registration.detach() }
     }
+}
+
+func twSnapArea(_ frame: CGRect, margin: EdgeInsets, rtl: Bool) -> CGRect {
+    precondition([margin.top, margin.leading, margin.bottom, margin.trailing].allSatisfy(\.isFinite),
+        "Scroll margins must be finite")
+    let left = rtl ? margin.trailing : margin.leading
+    let right = rtl ? margin.leading : margin.trailing
+    return CGRect(x: frame.minX - left, y: frame.minY - margin.top,
+        width: max(0, frame.width + left + right), height: max(0, frame.height + margin.top + margin.bottom))
 }
 
 struct TWMeasuredSnap: ScrollTargetBehavior {

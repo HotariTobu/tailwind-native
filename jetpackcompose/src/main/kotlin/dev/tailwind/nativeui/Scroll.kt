@@ -16,6 +16,24 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+
+/** Signed snap-area outsets; these do not change the lazy item's layout bounds. */
+fun TW.scrollMargin(value: Number = 0, x: Number = value, y: Number = value,
+                    top: Number = y, end: Number = x,
+                    bottom: Number = y, start: Number = x): PaddingValues =
+    TWScrollMarginValues(start = signedSpacing(start), top = signedSpacing(top), end = signedSpacing(end), bottom = signedSpacing(bottom))
+
+// PaddingValues' stock implementation rejects negative lengths, while scroll margins are signed.
+private data class TWScrollMarginValues(val start: Dp, val top: Dp, val end: Dp, val bottom: Dp) : PaddingValues {
+    override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp =
+        if (layoutDirection == LayoutDirection.Ltr) start else end
+    override fun calculateTopPadding(): Dp = top
+    override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp =
+        if (layoutDirection == LayoutDirection.Ltr) end else start
+    override fun calculateBottomPadding(): Dp = bottom
+}
 
 fun TW.scrollPadding(value: Number = 0, x: Number = value, y: Number = value,
                      top: Number = y, end: Number = x,
@@ -48,7 +66,8 @@ fun TW.snap(state: LazyListState, alignment: TW.SnapAlign = TW.SnapAlign.Start, 
             minimum to maximum
         }
     }
-    val position = paddedPosition(alignment.position(layout.first), layout.second, padding, layout.first, itemOffset, bounds)
+    val margins = androidx.compose.runtime.remember(state) { TWSnapMarginLookup() }
+    val position = paddedPosition(alignment.position(layout.first), layout.second, padding, layout.first, itemOffset, bounds, margins)
     val provider = androidx.compose.runtime.remember(state, position) { SnapLayoutInfoProvider(state, position) }
     val snapped = rememberSnapFlingBehavior(provider)
     val unsnapped = ScrollableDefaults.flingBehavior()
@@ -56,7 +75,7 @@ fun TW.snap(state: LazyListState, alignment: TW.SnapAlign = TW.SnapAlign.Start, 
         else proximityFling(unsnapped, snapped, provider) {
             state.layoutInfo.let { if (it.orientation == Orientation.Horizontal) it.viewportSize.width else it.viewportSize.height }
         }
-    return rememberTrackedSnap(state, behavior, position, enabled, { state.isScrollInProgress }, {
+    return rememberTrackedSnap(state, behavior, position, enabled, margins, { state.isScrollInProgress }, {
         val info = state.layoutInfo
         TWSnapLayoutInfo(info, info.visibleItemsInfo.map { TWSnapLayoutItem(it.key, it.index, it.offset, it.size) },
             if (info.orientation == Orientation.Horizontal) info.viewportSize.width else info.viewportSize.height,
@@ -93,7 +112,8 @@ fun TW.snap(state: LazyGridState, alignment: TW.SnapAlign = TW.SnapAlign.Start, 
             minimum to maximum
         }
     }
-    val position = paddedPosition(alignment.position(layout.first), layout.second, padding, layout.first, itemOffset, bounds)
+    val margins = androidx.compose.runtime.remember(state) { TWSnapMarginLookup() }
+    val position = paddedPosition(alignment.position(layout.first), layout.second, padding, layout.first, itemOffset, bounds, margins)
     val provider = androidx.compose.runtime.remember(state, position) { SnapLayoutInfoProvider(state, position) }
     val snapped = rememberSnapFlingBehavior(provider)
     val unsnapped = ScrollableDefaults.flingBehavior()
@@ -101,7 +121,7 @@ fun TW.snap(state: LazyGridState, alignment: TW.SnapAlign = TW.SnapAlign.Start, 
         else proximityFling(unsnapped, snapped, provider) {
             state.layoutInfo.let { if (it.orientation == Orientation.Horizontal) it.viewportSize.width else it.viewportSize.height }
         }
-    return rememberTrackedSnap(state, behavior, position, enabled, { state.isScrollInProgress }, {
+    return rememberTrackedSnap(state, behavior, position, enabled, margins, { state.isScrollInProgress }, {
         val info = state.layoutInfo
         val horizontal = info.orientation == Orientation.Horizontal
         TWSnapLayoutInfo(info, info.visibleItemsInfo.map {
@@ -131,7 +151,7 @@ private fun proximityFling(natural: FlingBehavior, snapped: FlingBehavior,
     }
 
 @Composable
-private fun paddedPosition(base: SnapPosition, orientation: Orientation, padding: PaddingValues, reverse: Boolean, itemOffset: (Int) -> Int?, bounds: () -> Pair<Int?, Int?>): SnapPosition {
+private fun paddedPosition(base: SnapPosition, orientation: Orientation, padding: PaddingValues, reverse: Boolean, itemOffset: (Int) -> Int?, bounds: () -> Pair<Int?, Int?>, margins: TWSnapMarginLookup): SnapPosition {
     val direction = LocalLayoutDirection.current
     val before = if (orientation == Orientation.Vertical) padding.calculateTopPadding() else padding.calculateStartPadding(direction)
     val after = if (orientation == Orientation.Vertical) padding.calculateBottomPadding() else padding.calculateEndPadding(direction)
@@ -143,19 +163,25 @@ private fun paddedPosition(base: SnapPosition, orientation: Orientation, padding
     val afterPixels = with(density) { after.roundToPx() }
     val start = if (reverse) afterPixels else beforePixels
     val end = if (reverse) beforePixels else afterPixels
-    return androidx.compose.runtime.remember(base, start, end, itemOffset, bounds) {
+    return androidx.compose.runtime.remember(base, start, end, itemOffset, bounds, margins, reverse, orientation, direction) {
         object : SnapPosition {
             override fun position(layoutSize: Int, itemSize: Int, beforeContentPadding: Int, afterContentPadding: Int,
                                   itemIndex: Int, itemCount: Int): Int {
                 val available = (layoutSize - start - end).coerceAtLeast(0)
                 val current = itemOffset(itemIndex)
-                val desired = if (available > 0 && itemSize > available && current != null) {
+                val margin = margins.read(itemIndex, orientation == Orientation.Horizontal, direction == LayoutDirection.Rtl)
+                val marginBefore = if (reverse) margin.second else margin.first
+                val marginAfter = if (reverse) margin.first else margin.second
+                val areaSize = (itemSize + marginBefore + marginAfter).coerceAtLeast(0)
+                val currentArea = current?.minus(marginBefore)
+                val desiredArea = if (available > 0 && areaSize > available && currentArea != null) {
                     // Any interior position covering the snapport remains readable.
-                    current.coerceIn(layoutSize - end - itemSize - beforeContentPadding, start - beforeContentPadding)
+                    currentArea.coerceIn(layoutSize - end - areaSize - beforeContentPadding, start - beforeContentPadding)
                 } else {
                     // Lazy item offsets exclude content padding; snap anchors use the full viewport.
-                    start - beforeContentPadding + base.position(available, itemSize, 0, 0, itemIndex, itemCount)
+                    start - beforeContentPadding + base.position(available, areaSize, 0, 0, itemIndex, itemCount)
                 }
+                val desired = desiredArea + marginBefore
                 if (current == null) return desired
                 val (minimum, maximum) = bounds()
                 val distance = (current - desired).coerceIn(minimum ?: Int.MIN_VALUE, maximum ?: Int.MAX_VALUE)
