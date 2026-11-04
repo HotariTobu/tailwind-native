@@ -61,6 +61,18 @@ private struct ShapeThemeTestScene: View {
     #expect(try pixel(image: image, x: 19, y: 40) == [0, 0, 255, 255])
 }
 @MainActor @Test func nativeGradientShapeStylesReachTheStrokeWithoutChangingGeometry() throws {
+    // CGImage storage may use different row strides; compare the displayed sRGB pixels.
+    func rgbaPixels(_ image: CGImage) throws -> [UInt8] {
+        var bytes = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        try bytes.withUnsafeMutableBytes { storage in
+            let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+            let context = try #require(CGContext(data: storage.baseAddress, width: image.width, height: image.height,
+                bitsPerComponent: 8, bytesPerRow: image.width * 4, space: space,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        }
+        return bytes
+    }
     let red = Color(.sRGB, red: 1, green: 0, blue: 0)
     let blue = Color(.sRGB, red: 0, green: 0, blue: 1)
     let white = Color(.sRGB, red: 1, green: 1, blue: 1)
@@ -86,7 +98,8 @@ private struct ShapeThemeTestScene: View {
                 .frame(width: 80, height: 80).background(white).environment(\.layoutDirection, direction)
             let empty = try #require(ImageRenderer(content: zero).cgImage)
             let filled = try #require(ImageRenderer(content: noStroke).cgImage)
-            #expect(Array(try #require(empty.dataProvider?.data) as Data) == Array(try #require(filled.dataProvider?.data) as Data))
+            #expect(empty.width == filled.width && empty.height == filled.height)
+            #expect(try rgbaPixels(empty) == rgbaPixels(filled))
         }
     }
 }
