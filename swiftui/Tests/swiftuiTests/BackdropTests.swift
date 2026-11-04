@@ -130,6 +130,19 @@ private struct BackdropPixels {
     let fence = try #require(queue.makeCommandBuffer())
     fence.commit(); fence.waitUntilCompleted()
 }
+@MainActor private func clearBackdropTarget(_ texture: MTLTexture, queue: MTLCommandQueue) throws {
+    let command = try #require(queue.makeCommandBuffer())
+    let pass = MTLRenderPassDescriptor()
+    pass.colorAttachments[0].texture = texture
+    pass.colorAttachments[0].loadAction = .clear
+    pass.colorAttachments[0].storeAction = .store
+    pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+    let encoder = try #require(command.makeRenderCommandEncoder(descriptor: pass))
+    encoder.endEncoding()
+    // The renderer and its completion fence use this same queue.
+    command.commit()
+}
+
 @MainActor private func backdropPixels(_ host: NSView) async throws -> BackdropPixels {
     host.layoutSubtreeIfNeeded(); host.displayIfNeeded()
     let device = try #require(MTLCreateSystemDefaultDevice())
@@ -146,6 +159,7 @@ private struct BackdropPixels {
     CATransaction.flush()
     try await Task.sleep(for: .milliseconds(30))
     for _ in 0..<2 {
+        try clearBackdropTarget(texture, queue: queue)
         renderer.beginFrame(atTime: CACurrentMediaTime(), timeStamp: nil)
         renderer.addUpdate(renderer.bounds)
         renderer.render(); renderer.endFrame()
@@ -179,6 +193,27 @@ private struct BackdropPixels {
 }
 
 extension NativeControlTests {
+    @Test func backdropCapturePreservesTransparentAlphaAcrossRepeatedFrames() async throws {
+        let host = NSView(frame: CGRect(x: 0, y: 0, width: 40, height: 40))
+        host.wantsLayer = true
+        let source = CALayer()
+        source.frame = CGRect(x: 4, y: 4, width: 32, height: 32)
+        try #require(host.layer).addSublayer(source)
+        let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+        for alpha: CGFloat in [0.25, 0.5, 0.75] {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            source.backgroundColor = CGColor(colorSpace: space, components: [1, 0, 0, alpha])
+            CATransaction.commit()
+            let captured = try await backdropPixels(host)
+            let expectedAlpha = Int((alpha * 255).rounded())
+            let center = ((captured.height - 10 - 1) * captured.width + 10) * 4
+            #expect(abs(Int(captured.bytes[center + 3]) - expectedAlpha) <= 1)
+            #expect(zip(captured.rgb(10, 10), [expectedAlpha, 0, 0]).allSatisfy { abs($0 - $1) <= 1 })
+            #expect(captured.bytes[3] == 0 && captured.rgb(0, 0) == [0, 0, 0])
+        }
+    }
+
     @Test func backdropInvertChangesOnlyItsBoundsAndKeepsNativeButtonActivation() async throws {
         _ = NSApplication.shared
         let state = BackdropState()
