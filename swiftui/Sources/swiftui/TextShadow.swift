@@ -37,6 +37,8 @@ struct TWTextShadowGeometry: VectorArithmetic, Animatable {
     }
 }
 
+private struct TWWholeTextShadowNoneAttribute: TextAttribute {}
+
 struct TWTextShadowRenderer: TextRenderer {
     var color: Color
     var blur: Double
@@ -71,7 +73,9 @@ struct TWTextShadowRenderer: TextRenderer {
             var shadow = context
             shadow.addFilter(.shadow(color: layer.color, radius: layer.blur / 2,
                 x: layer.x, y: layer.y, options: .shadowOnly))
-            for line in layout { shadow.draw(line) }
+            for line in layout where !line.allSatisfy({ $0[TWWholeTextShadowNoneAttribute.self] != nil }) {
+                shadow.draw(line)
+            }
         }
         twDrawTextBackgroundForeground(layout: layout, in: &context)
     }
@@ -87,6 +91,11 @@ private struct TWTextShadowModifier: ViewModifier {
         content.textRenderer(TWTextShadowRenderer(color: color, blur: blur, x: x, y: y, additional: additional))
             .environment(\.twTextShadowLayers, [TW.TextShadow(color: color, blur: blur, x: x, y: y)] + additional)
     }
+}
+
+public extension Text {
+    /// Removes inherited Tailwind shadows from this complete Text value, preserving native layout.
+    func textShadowNone() -> some View { customAttribute(TWWholeTextShadowNoneAttribute()) }
 }
 
 public extension View {
