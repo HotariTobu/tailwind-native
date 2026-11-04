@@ -353,7 +353,13 @@ public struct TWGridLayout: Layout {
             let traits = TWSizingTraits(child)
             traits.gridCell?.stretchContext?.configure(twGridStretchAxes(traits), width: nil, height: nil)
         }
+        // Order changes grid placement, not the caller's native child identities.
         let indices = allSubviews.indices.filter { TWSizingTraits(allSubviews[$0]).absolutePosition == nil }
+            .sorted { first, second in
+                let lhs = TWSizingTraits(allSubviews[first]).order ?? 0
+                let rhs = TWSizingTraits(allSubviews[second]).order ?? 0
+                return lhs == rhs ? first < second : lhs < rhs
+            }
         let subviews = indices.map { allSubviews[$0] }
         var resolved = twGridResolve(subviews.map { TWSizingTraits($0).gridCell ?? TWGridCell() }, columns: columns, rows: rows, boundedColumns: inheritedColumnBounds, boundedRows: inheritedRowBounds)
         var items = resolved.items

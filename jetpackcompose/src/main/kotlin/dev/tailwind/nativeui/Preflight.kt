@@ -4,23 +4,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 
 val LocalTWDarkTheme = staticCompositionLocalOf<Boolean?> { null }
-val LocalTWTextStyle = staticCompositionLocalOf { TextStyle(color = Color.Black).text(TW.TextSize.Base) }
+private val preflightTextStyle = TextStyle.Default.text(TW.TextSize.Base)
+val LocalTWTextStyle = staticCompositionLocalOf { preflightTextStyle }
 
-/** An explicit base text environment, independent of Material typography and colors. */
+/** Supplies inherited text defaults for TextStyle.preflight and environment variants. */
 @Composable
-fun TWPreflight(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    val foreground = if (dark) Color.White else Color.Black
+fun TWPreflight(dark: Boolean = LocalTWDarkTheme.current ?: isSystemInDarkTheme(), content: @Composable () -> Unit) {
+    val inherited = preflightTextStyle.merge(LocalTWTextStyle.current)
     CompositionLocalProvider(
         LocalTWDarkTheme provides dark,
-        LocalTWTextStyle provides TextStyle(color = foreground).text(TW.TextSize.Base)
+        LocalTWTextStyle provides inherited
     ) {
         content()
     }
 }
 
 @Composable
-fun TextStyle.preflight(): TextStyle = LocalTWTextStyle.current.merge(this)
+fun TextStyle.preflight(): TextStyle = preflightTextStyle.merge(LocalTWTextStyle.current).merge(this)

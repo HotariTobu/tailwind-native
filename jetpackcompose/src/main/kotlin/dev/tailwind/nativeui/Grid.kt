@@ -158,6 +158,13 @@ fun TW.grid(columns: List<TW.GridTrack>, rows: List<TW.GridTrack>, flow: TW.Grid
         justifySafe, alignSafe, horizontalGap, verticalGap, explicitGapX, explicitGapY, subgridColumns, subgridRows)
 }
 
+// Use order-modified indices for placement while retaining the original native children.
+private fun <T : IntrinsicMeasurable> gridOrderedFlowChildren(children: List<T>): List<T> =
+    children.withIndex().filter { (it.value.parentData as? TWLayoutData)?.absolute == null }
+        .sortedWith(compareBy<IndexedValue<T>> { (it.value.parentData as? TWLayoutData)?.flex?.order ?: 0 }
+            .thenBy { it.index })
+        .map { it.value }
+
 private fun gridMeasurePolicy(columns: List<TW.GridTrack>, rows: List<TW.GridTrack>, flow: TW.GridFlow,
     autoRows: List<TW.GridTrack>, autoColumns: List<TW.GridTrack>, justifyContent: TW.Justify, alignContent: TW.Justify,
     justifySafe: Boolean, alignSafe: Boolean, horizontalGap: Dp, verticalGap: Dp, explicitGapX: Boolean,
@@ -207,7 +214,7 @@ private fun gridMeasurePolicy(columns: List<TW.GridTrack>, rows: List<TW.GridTra
         val columns = inheritedWidths?.let { sizes -> subgridTrackSizes(sizes, inherited.gap, usedGapX).map {
             if (inherited.intrinsic) TW.GridTrack.Auto else TW.GridTrack.Points(it / density)
         } } ?: definedColumns.map { resolve(it, true) }
-        val measurables = allMeasurables.filter { (it.parentData as? TWLayoutData)?.absolute == null }
+        val measurables = gridOrderedFlowChildren(allMeasurables)
         val positioned = allMeasurables.filter { (it.parentData as? TWLayoutData)?.absolute != null }
         val data = measurables.map { it.parentData as? TWLayoutData }
         val sizing = data.map { it?.flex }
@@ -519,7 +526,7 @@ private fun gridMeasurePolicy(columns: List<TW.GridTrack>, rows: List<TW.GridTra
     fun IntrinsicMeasureScope.inheritedColumnWidth(measurables: List<IntrinsicMeasurable>, height: Int, maximum: Boolean): Int? {
         val config = subgridColumns?.columnQuery?.takeIf { it.intrinsic } ?: return null
         val usedGap = if (explicitGapX) horizontalGap.toPx() else config.gap
-        val children = measurables.filter { (it.parentData as? TWLayoutData)?.absolute == null }
+        val children = gridOrderedFlowChildren(measurables)
         val data = children.map { it.parentData as? TWLayoutData }
         val resolved = resolveGrid(data.map { it?.grid ?: GridCell() }, config.sizes.size, definedRows.size, boundedColumns = true)
         val placement = gridPlacement(resolved.items, config.sizes.size, definedRows.size + resolved.rowOffset, flow)
