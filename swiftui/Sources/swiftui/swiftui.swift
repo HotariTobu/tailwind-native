@@ -1,5 +1,16 @@
 import SwiftUI
 
+private struct TWTextColorKey: EnvironmentKey {
+    static var defaultValue: Color? { nil }
+}
+
+extension EnvironmentValues {
+    var twTextColor: Color? {
+        get { self[TWTextColorKey.self] }
+        set { self[TWTextColorKey.self] = newValue }
+    }
+}
+
 public extension View {
     func p(_ value: Double) -> some View { padding(TW.spacing(value)) }
     func px(_ value: Double) -> some View { padding(.horizontal, TW.spacing(value)) }
@@ -28,7 +39,9 @@ public extension View {
         TWPreferredSize(content: self, maxHeight: TW.spacing(value))
     }
     func bg(_ color: Color) -> some View { background(color) }
-    func text(_ color: Color) -> some View { foregroundStyle(color) }
+    func text(_ color: Color) -> some View {
+        foregroundStyle(color).environment(\.twTextColor, color)
+    }
     func text(_ size: TW.TextSize) -> some View { modifier(TWTextSizeModifier(size)) }
     func font(_ weight: TW.Weight) -> some View { fontWeight(weight.native) }
     func rounded(_ radius: TW.Radius = .sm) -> some View {
