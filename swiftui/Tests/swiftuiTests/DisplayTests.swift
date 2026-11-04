@@ -64,7 +64,7 @@ import Darwin
 }
 
 @MainActor @Test func displayAwareGridDoesNotReserveAnAutomaticCellForTheHiddenChild() throws {
-    let sample = TWGridLayout(columns: [.points(20), .points(20)], gap: 2).displayAware() {
+    let sample = TWGridLayout(columns: [.points(20), .points(20)], gap: 2) {
         Color.red.frame(width: 20, height: 20)
         Color.black.frame(width: 20, height: 100).gridItem(columnSpan: 2).displayNone()
         Color.blue.frame(width: 20, height: 20)

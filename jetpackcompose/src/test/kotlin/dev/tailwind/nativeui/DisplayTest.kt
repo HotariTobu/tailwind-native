@@ -131,7 +131,7 @@ class DisplayTest {
         val interceptor = PlatformTextInputInterceptor { value, _ -> request = value; awaitCancellation() }
         compose.setContent {
             Layout(modifier = Modifier.size(200.dp, 100.dp).testTag("parent"),
-                measurePolicy = if (grid.value) TW.grid(2, gap = 2).displayAware() else TW.flexLayout(gap = 2), content = {
+                measurePolicy = if (grid.value) TW.grid(2, gap = 2) else TW.flexLayout(gap = 2), content = {
                     Box(Modifier.size(20.dp).testTag("first"))
                     InterceptPlatformTextInput(interceptor) {
                         DisplayLocalInput(Modifier.w(20).h(8).focusRequester(requester)
@@ -194,17 +194,21 @@ class DisplayTest {
         assertEquals(30.dp, bounds.bottom - bounds.top)
     }
 
-    @Test fun allHiddenChildrenProduceZeroNativeIntrinsicWidthAndHeight() {
+    @Test fun allHiddenChildrenProduceZeroNativeIntrinsicDimensionsAndCanBeRestored() {
+        val hidden = mutableStateOf(true)
         compose.setContent {
             Layout(modifier = Modifier.width(IntrinsicSize.Max).wrapContentHeight(unbounded = true).testTag("parent"),
                 measurePolicy = TW.flexLayout(gap = 2), content = {
-                    Box(Modifier.size(100.dp).displayNone())
-                    Box(Modifier.size(200.dp).displayNone())
+                    Box(Modifier.size(20.dp).displayNone().displayNone(hidden.value))
+                    Box(Modifier.size(30.dp).displayNone().displayNone(hidden.value))
                 })
         }
-        val bounds = compose.onNodeWithTag("parent").getUnclippedBoundsInRoot()
-        assertEquals(0.dp, bounds.right - bounds.left)
-        assertEquals(0.dp, bounds.bottom - bounds.top)
+        for (none in listOf(true, false, true, false)) {
+            compose.runOnIdle { hidden.value = none }
+            val bounds = compose.onNodeWithTag("parent").getUnclippedBoundsInRoot()
+            assertEquals((if (none) 0 else 58).dp, bounds.right - bounds.left)
+            assertEquals((if (none) 0 else 30).dp, bounds.bottom - bounds.top)
+        }
     }
 
     @Test fun hiddenAbsoluteChildDoesNotPaintOrInterceptPhysicalPointerInputAndCanBeRestored() {
