@@ -15,6 +15,7 @@ extension EnvironmentValues {
 }
 
 func twFontWithFeatures(_ font: CTFont, _ settings: [String: Int]) -> CTFont {
+    guard !settings.isEmpty else { return font }
     var features = CTFontCopyAttribute(font, kCTFontFeatureSettingsAttribute) as? [[String: Any]] ?? []
     for tag in settings.keys.sorted() {
         precondition(tag.utf8.count == 4 && tag.utf8.allSatisfy { (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) }, "OpenType tags must contain four ASCII letters or digits")
@@ -31,9 +32,10 @@ private struct TWFontFeatures: ViewModifier {
     @Environment(\.twFontFeatures) private var inherited
     let settings: [String: Int]
     func body(content: Content) -> some View {
-        let resolved = (font ?? .body).resolve(in: context)
+        let source = font ?? .body
         let combined = inherited.merging(settings) { _, new in new }
-        content.font(Font(twFontWithFeatures(resolved.ctFont, combined)))
+        let decorated = combined.isEmpty ? source : Font(twFontWithFeatures(source.resolve(in: context).ctFont, combined))
+        content.font(decorated)
             .environment(\.twFontFeatures, combined)
     }
 }
