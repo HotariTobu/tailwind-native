@@ -10,7 +10,7 @@ import Testing
             Color(.sRGB, red: 1, green: 0, blue: 0).frame(width: 10, height: 10)
         }.frame(width: 140, height: 60, alignment: rtl ? .topTrailing : .topLeading)
             .background(Color(.sRGB, red: 0, green: 1, blue: 0))
-            .textShadow(color: Color(.sRGB, red: 0, green: 0, blue: 1), x: 60)
+            .textShadow(color: Color(.sRGB, red: 0, green: 0, blue: 1), x: rtl ? -60 : 60)
             .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
         let image = try #require(ImageRenderer(content: view).cgImage)
         var blue = 0
@@ -61,7 +61,7 @@ import Testing
 @MainActor @Test func nativeTimelineInterpolatesEveryTextShadowLayer() throws {
     let blue = Color(.sRGB, red: 0, green: 0, blue: 1)
     let red = Color(.sRGB, red: 1, green: 0, blue: 0)
-    var renderer = TWTextShadowRenderer(direction: .leftToRight, color: blue, blur: 0, x: 40, y: 0,
+    var renderer = TWTextShadowRenderer(color: blue, blur: 0, x: 40, y: 0,
         additional: [TW.TextShadow(color: red, x: 80)])
     #expect(renderer.animatableData - renderer.animatableData == .zero)
     #expect(renderer.animatableData + .zero == renderer.animatableData)
@@ -88,4 +88,30 @@ import Testing
     renderer.animatableData = .zero
     #expect(renderer.x == 0 && renderer.additional[0].x == 0)
 }
+@MainActor @Test func textShadowOffsetsStayPhysicalInBothLayoutDirections() throws {
+    for rtl in [false, true] {
+        let view = Text("H").font(.system(size: 30, design: .monospaced)).foregroundStyle(Color.black)
+            .textShadow(color: Color(.sRGB, red: 0, green: 0, blue: 1), x: 40, y: 12)
+            .offset(x: rtl ? 60 : -60).padding(80).background(Color.white)
+            .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
+        let image = try #require(ImageRenderer(content: view).cgImage)
+        var glyphX: [Int] = []; var glyphY: [Int] = []
+        var shadowX: [Int] = []; var shadowY: [Int] = []
+        for y in 0..<image.height { for x in 0..<image.width {
+            let color = try pixel(image: image, x: x, y: y)
+            if color[0] < 20 && color[1] < 20 {
+                if color[2] < 20 { glyphX.append(x); glyphY.append(y) }
+                else if color[2] > 200 { shadowX.append(x); shadowY.append(y) }
+            }
+        } }
+        let glyphLeft = try #require(glyphX.min())
+        let glyphTop = try #require(glyphY.min())
+        let shadowLeft = try #require(shadowX.min())
+        let shadowTop = try #require(shadowY.min())
+        #expect(glyphX.count > 50 && shadowX.count == glyphX.count)
+        #expect(shadowLeft - glyphLeft == 40)
+        #expect(shadowTop - glyphTop == 12)
+    }
+}
+
 #endif
