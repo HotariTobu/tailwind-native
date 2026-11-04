@@ -17,6 +17,8 @@ import kotlin.math.ceil
 import kotlin.math.roundToInt
 import android.graphics.Matrix
 import android.graphics.Shader
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Size
@@ -27,11 +29,14 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 
+/** Border/padding are explicit native layout insets in dp; native modifiers are not inspected. */
 fun Modifier.bgImage(image: ImageBitmap, size: TW.BackgroundSize = TW.BackgroundSize.Auto,
                      position: ObjectPosition = ObjectPosition.TopLeft,
                      repeat: TW.BackgroundRepeat = TW.BackgroundRepeat.Repeat,
                      filterQuality: FilterQuality = FilterQuality.Low,
-                     attachment: TW.BackgroundAttachment = TW.BackgroundAttachment.Scroll): Modifier {
+                     attachment: TW.BackgroundAttachment = TW.BackgroundAttachment.Scroll,
+                     origin: BackgroundBox = BackgroundBox.Padding, clip: BackgroundBox = BackgroundBox.Border,
+                     border: PaddingValues = PaddingValues(0.dp), padding: PaddingValues = PaddingValues(0.dp)): Modifier {
     val axes = when (repeat) {
         TW.BackgroundRepeat.Repeat -> TW.BackgroundAxisRepeat.Repeat to TW.BackgroundAxisRepeat.Repeat
         TW.BackgroundRepeat.RepeatX -> TW.BackgroundAxisRepeat.Repeat to TW.BackgroundAxisRepeat.NoRepeat
@@ -40,14 +45,17 @@ fun Modifier.bgImage(image: ImageBitmap, size: TW.BackgroundSize = TW.Background
         TW.BackgroundRepeat.Space -> TW.BackgroundAxisRepeat.Space to TW.BackgroundAxisRepeat.Space
         TW.BackgroundRepeat.Round -> TW.BackgroundAxisRepeat.Round to TW.BackgroundAxisRepeat.Round
     }
-    return bgImage(image, size, position, axes.first, axes.second, filterQuality, attachment)
+    return bgImage(image, size, position, axes.first, axes.second, filterQuality, attachment, origin, clip, border, padding)
 }
 
+/** Border/padding are explicit native layout insets in dp; native modifiers are not inspected. */
 fun Modifier.bgImage(image: ImageBitmap, size: TW.BackgroundSize = TW.BackgroundSize.Auto,
                      position: ObjectPosition = ObjectPosition.TopLeft,
                      repeatX: TW.BackgroundAxisRepeat, repeatY: TW.BackgroundAxisRepeat,
                      filterQuality: FilterQuality = FilterQuality.Low,
-                     attachment: TW.BackgroundAttachment = TW.BackgroundAttachment.Scroll): Modifier = composed {
+                     attachment: TW.BackgroundAttachment = TW.BackgroundAttachment.Scroll,
+                     origin: BackgroundBox = BackgroundBox.Padding, clip: BackgroundBox = BackgroundBox.Border,
+                     border: PaddingValues = PaddingValues(0.dp), padding: PaddingValues = PaddingValues(0.dp)): Modifier = composed {
     var viewport by remember { mutableStateOf<TWViewportBounds?>(null) }
     var viewportRect by remember { mutableStateOf<Rect?>(null) }
     modifierLocalConsumer { viewport = LocalTWViewportBounds.current }
@@ -56,7 +64,9 @@ fun Modifier.bgImage(image: ImageBitmap, size: TW.BackgroundSize = TW.Background
             viewportRect = if (attachment == TW.BackgroundAttachment.Fixed && region != null)
                 Rect(own.localPositionOf(region, Offset.Zero), Size(region.size.width.toFloat(), region.size.height.toFloat())) else null
         }.drawWithCache {
-    val reference = if (attachment == TW.BackgroundAttachment.Fixed) viewportRect ?: Rect(Offset.Zero, this.size) else Rect(Offset.Zero, this.size)
+    val paintBox = backgroundRect(this.size, clip, border, padding, layoutDirection)
+    val originBox = backgroundRect(this.size, origin, border, padding, layoutDirection)
+    val reference = if (attachment == TW.BackgroundAttachment.Fixed) viewportRect ?: Rect(Offset.Zero, this.size) else originBox
     val box = reference.size
     val natural = Size(image.width.toFloat(), image.height.toFloat())
     fun intrinsicSize(width: Float?, height: Float?) =
@@ -98,8 +108,8 @@ fun Modifier.bgImage(image: ImageBitmap, size: TW.BackgroundSize = TW.Background
             tile = Size(tile.width * tile.height / initial.height, tile.height)
     }
     val spaced = repeatX == TW.BackgroundAxisRepeat.Space || repeatY == TW.BackgroundAxisRepeat.Space
-    val xs = if (spaced && tile.width > 0) backgroundTilePositions(box.width, tile.width, position.x, repeatX, position.offsetXPx).map { it + reference.left } else emptyList()
-    val ys = if (spaced && tile.height > 0) backgroundTilePositions(box.height, tile.height, position.y, repeatY, position.offsetYPx).map { it + reference.top } else emptyList()
+    val xs = if (spaced && tile.width > 0) backgroundTilePositions(box.width, tile.width, position.x, repeatX, position.offsetXPx, paintBox.left - reference.left, paintBox.right - reference.left).map { it + reference.left } else emptyList()
+    val ys = if (spaced && tile.height > 0) backgroundTilePositions(box.height, tile.height, position.y, repeatY, position.offsetYPx, paintBox.top - reference.top, paintBox.bottom - reference.top).map { it + reference.top } else emptyList()
     val x = reference.left + (box.width - tile.width) * position.x + position.offsetXPx
     val y = reference.top + (box.height - tile.height) * position.y + position.offsetYPx
     val repeatsX = repeatX == TW.BackgroundAxisRepeat.Repeat || repeatX == TW.BackgroundAxisRepeat.Round
@@ -117,23 +127,25 @@ fun Modifier.bgImage(image: ImageBitmap, size: TW.BackgroundSize = TW.Background
         this.filterQuality = filterQuality
     } else null
     onDrawBehind {
-        if (paint != null && spaced) clipRect {
-            drawIntoCanvas { canvas ->
-                val bitmapPaint = paint.asFrameworkPaint()
-                for (top in ys) for (left in xs) {
-                    canvas.nativeCanvas.drawBitmap(image.asAndroidBitmap(), null,
-                        RectF(left, top, left + tile.width, top + tile.height), bitmapPaint)
+        clipRect(paintBox.left, paintBox.top, paintBox.right, paintBox.bottom) {
+            if (paint != null && spaced) clipRect {
+                drawIntoCanvas { canvas ->
+                    val bitmapPaint = paint.asFrameworkPaint()
+                    for (top in ys) for (left in xs) {
+                        canvas.nativeCanvas.drawBitmap(image.asAndroidBitmap(), null,
+                            RectF(left, top, left + tile.width, top + tile.height), bitmapPaint)
+                    }
                 }
+            } else if (paint != null && right > left && bottom > top) clipRect(left, top, right, bottom) {
+                drawIntoCanvas { it.drawRect(androidx.compose.ui.geometry.Rect(0f, 0f, this.size.width, this.size.height), paint) }
             }
-        } else if (paint != null && right > left && bottom > top) clipRect(left, top, right, bottom) {
-            drawIntoCanvas { it.drawRect(androidx.compose.ui.geometry.Rect(0f, 0f, this.size.width, this.size.height), paint) }
         }
     }
 }
 
 }
 
-internal fun backgroundTilePositions(length: Float, tile: Float, position: Float, repetition: TW.BackgroundAxisRepeat, offset: Float = 0f): List<Float> {
+internal fun backgroundTilePositions(length: Float, tile: Float, position: Float, repetition: TW.BackgroundAxisRepeat, offset: Float = 0f, paintStart: Float = 0f, paintEnd: Float = length): List<Float> {
     val origin = (length - tile) * position + offset
     if (repetition == TW.BackgroundAxisRepeat.NoRepeat) return listOf(origin)
     if (repetition == TW.BackgroundAxisRepeat.Space) {
@@ -141,6 +153,6 @@ internal fun backgroundTilePositions(length: Float, tile: Float, position: Float
         if (count <= 1) return listOf(origin)
         return List(count) { it * (length - tile) / (count - 1) }
     }
-    val start = origin - ceil(origin / tile) * tile
-    return List(ceil((length - start) / tile).toInt().coerceAtLeast(0)) { start + it * tile }
+    val start = origin + floor((paintStart - origin) / tile) * tile
+    return List(ceil((paintEnd - start) / tile).toInt().coerceAtLeast(0)) { start + it * tile }
 }

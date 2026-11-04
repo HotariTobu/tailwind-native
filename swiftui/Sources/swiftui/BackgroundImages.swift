@@ -59,13 +59,18 @@ func twBackgroundImageSize(natural: CGSize, box: CGSize, size: TW.BackgroundSize
 }
 
 public extension View {
+    /// Insets describe the native layout in points; existing padding and border modifiers are not inspected.
     func bgImage(_ image: Image, size: TW.BackgroundSize = .auto,
-                 position: TW.ObjectPosition = .topLeft, repeat repetition: TW.BackgroundRepeat = .repeat, attachment: TW.BackgroundAttachment = .scroll) -> some View {
-        bgImage(image, size: size, position: position, repeatX: repetition.axes.0, repeatY: repetition.axes.1, attachment: attachment)
+                 position: TW.ObjectPosition = .topLeft, repeat repetition: TW.BackgroundRepeat = .repeat, attachment: TW.BackgroundAttachment = .scroll,
+                 origin: TW.BackgroundBox = .padding, clip: TW.BackgroundBox = .border,
+                 border: EdgeInsets = EdgeInsets(), padding: EdgeInsets = EdgeInsets()) -> some View {
+        bgImage(image, size: size, position: position, repeatX: repetition.axes.0, repeatY: repetition.axes.1, attachment: attachment, origin: origin, clip: clip, border: border, padding: padding)
     }
     func bgImage(_ image: Image, size: TW.BackgroundSize = .auto,
                  position: TW.ObjectPosition = .topLeft,
-                 repeatX: TW.BackgroundAxisRepeat, repeatY: TW.BackgroundAxisRepeat, attachment: TW.BackgroundAttachment = .scroll) -> some View {
+                 repeatX: TW.BackgroundAxisRepeat, repeatY: TW.BackgroundAxisRepeat, attachment: TW.BackgroundAttachment = .scroll,
+                 origin: TW.BackgroundBox = .padding, clip: TW.BackgroundBox = .border,
+                 border: EdgeInsets = EdgeInsets(), padding: EdgeInsets = EdgeInsets()) -> some View {
         switch size {
         case let .points(width, height), let .fraction(width, height):
             precondition([width, height].compactMap { $0 }.allSatisfy { $0.isFinite && $0 >= 0 },
@@ -73,19 +78,24 @@ public extension View {
         default: break
         }
         return background {
-            TWBackgroundImage(image: image, size: size, position: position, repeatX: repeatX, repeatY: repeatY, attachment: attachment)
+            TWBackgroundImage(image: image, size: size, position: position, repeatX: repeatX, repeatY: repeatY, attachment: attachment, origin: origin, clip: clip, border: border, padding: padding)
         }
     }
 }
 
 private struct TWBackgroundImage: View, Animatable {
     @Environment(\.twViewportSpace) private var viewport
+    @Environment(\.layoutDirection) private var direction
     let image: Image
     let size: TW.BackgroundSize
     nonisolated var position: TW.ObjectPosition
     let repeatX: TW.BackgroundAxisRepeat
     let repeatY: TW.BackgroundAxisRepeat
     let attachment: TW.BackgroundAttachment
+    let origin: TW.BackgroundBox
+    let clip: TW.BackgroundBox
+    let border: EdgeInsets
+    let padding: EdgeInsets
     nonisolated var animatableData: AnimatablePair<AnimatablePair<Double, Double>, AnimatablePair<Double, Double>> {
         get { AnimatablePair(AnimatablePair(position.x, position.y), AnimatablePair(position.offsetX, position.offsetY)) }
         set {
@@ -97,21 +107,24 @@ private struct TWBackgroundImage: View, Animatable {
         GeometryReader { geometry in
             let positioning = attachment == .fixed ? viewport.flatMap { geometry.bounds(of: .named($0)) } : nil
             Canvas { context, painting in
-                let reference = positioning ?? CGRect(origin: .zero, size: painting)
+                let paintBox = twBackgroundRect(size: painting, box: self.clip, border: border, padding: padding, direction: direction)
+                context.clip(to: Path(paintBox))
+                let reference = positioning ?? twBackgroundRect(size: painting, box: self.origin, border: border, padding: padding, direction: direction)
                 let box = reference.size
                 let resolved = context.resolve(image)
                 let natural = resolved.size
                 var tile = twBackgroundImageSize(natural: natural, box: box, size: size)
-                guard tile.width > 0, tile.height > 0, box.width > 0, box.height > 0 else { return }
+                guard tile.width > 0, tile.height > 0 else { return }
                 let initial = tile
                 if repeatX == .round { tile.width = box.width / max(1, (box.width / tile.width).rounded()) }
                 if repeatY == .round { tile.height = box.height / max(1, (box.height / tile.height).rounded()) }
                 let automatic = twBackgroundAutoAxes(size)
                 if repeatX == .round && repeatY != .round && automatic.height { tile.height *= tile.width / initial.width }
                 if repeatY == .round && repeatX != .round && automatic.width { tile.width *= tile.height / initial.height }
+                guard tile.width > 0, tile.height > 0 else { return }
                 if repeatX == .space || repeatY == .space {
-                    let xs = twBackgroundTilePositions(length: box.width, tile: tile.width, position: position.x, repetition: repeatX, offset: position.offsetX)
-                    let ys = twBackgroundTilePositions(length: box.height, tile: tile.height, position: position.y, repetition: repeatY, offset: position.offsetY)
+                    let xs = twBackgroundTilePositions(length: box.width, tile: tile.width, position: position.x, repetition: repeatX, offset: position.offsetX, painting: (paintBox.minX - reference.minX)...(paintBox.maxX - reference.minX))
+                    let ys = twBackgroundTilePositions(length: box.height, tile: tile.height, position: position.y, repetition: repeatY, offset: position.offsetY, painting: (paintBox.minY - reference.minY)...(paintBox.maxY - reference.minY))
                     context.clip(to: Path(CGRect(origin: .zero, size: painting)))
                     for y in ys { for x in xs {
                         context.draw(resolved, in: CGRect(x: reference.minX + x, y: reference.minY + y, width: tile.width, height: tile.height))
@@ -149,7 +162,7 @@ func twBackgroundAutoAxes(_ size: TW.BackgroundSize) -> (width: Bool, height: Bo
     case .contain, .cover: return (false, false)
     }
 }
-func twBackgroundTilePositions(length: CGFloat, tile: CGFloat, position: Double, repetition: TW.BackgroundAxisRepeat, offset: CGFloat = 0) -> [CGFloat] {
+func twBackgroundTilePositions(length: CGFloat, tile: CGFloat, position: Double, repetition: TW.BackgroundAxisRepeat, offset: CGFloat = 0, painting: ClosedRange<CGFloat>? = nil) -> [CGFloat] {
     let origin = (length - tile) * position + offset
     if repetition == .noRepeat { return [origin] }
     if repetition == .space {
@@ -157,7 +170,9 @@ func twBackgroundTilePositions(length: CGFloat, tile: CGFloat, position: Double,
         guard count > 1 else { return [origin] }
         return (0..<count).map { CGFloat($0) * (length - tile) / CGFloat(count - 1) }
     }
-    let start = origin - ceil(origin / tile) * tile
-    let count = Int(ceil((length - start) / tile))
+    let lower = painting?.lowerBound ?? 0
+    let upper = painting?.upperBound ?? length
+    let start = origin + floor((lower - origin) / tile) * tile
+    let count = max(0, Int(ceil((upper - start) / tile)))
     return (0..<count).map { start + CGFloat($0) * tile }
 }
