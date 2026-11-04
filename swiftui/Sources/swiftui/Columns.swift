@@ -1,0 +1,165 @@
+import SwiftUI
+
+public extension TW {
+    enum ColumnFill: Sendable { case auto, balance }
+}
+
+struct TWColumnFragment: Sendable, Equatable {
+    var before = false
+    var after = false
+    var spansAll = false
+}
+private struct TWColumnBeforeKey: LayoutValueKey { static let defaultValue = false }
+private struct TWColumnAfterKey: LayoutValueKey { static let defaultValue = false }
+private struct TWColumnSpanKey: LayoutValueKey { static let defaultValue = false }
+
+public extension View {
+    /// Force a column break before this block without replacing its native content.
+    func breakBeforeColumn(_ active: Bool = true) -> some View {
+        layoutValue(key: TWColumnBeforeKey.self, value: active)
+    }
+    func breakAfterColumn(_ active: Bool = true) -> some View {
+        layoutValue(key: TWColumnAfterKey.self, value: active)
+    }
+    func colSpanAll(_ active: Bool = true) -> some View {
+        layoutValue(key: TWColumnSpanKey.self, value: active)
+    }
+}
+
+struct TWColumnGeometry: Equatable {
+    var count: Int
+    var width: CGFloat
+}
+func twColumnGeometry(width: CGFloat, count: Int?, preferredWidth: CGFloat?, gap: CGFloat) -> TWColumnGeometry {
+    let fit: Int
+    if let preferredWidth {
+        fit = max(1, Int(min(CGFloat(Int.max / 2), floor((width + gap) / (max(1, preferredWidth) + gap)))))
+    } else { fit = count ?? 1 }
+    let used = max(1, count.map { min($0, fit) } ?? fit)
+    return TWColumnGeometry(count: used, width: max(0, (width - gap * CGFloat(used - 1)) / CGFloat(used)))
+}
+
+struct TWColumnBlock {
+    var height: CGFloat
+    var fragment: TWColumnFragment
+}
+struct TWColumnPlacement {
+    var column: Int
+    var y: CGFloat
+}
+struct TWColumnRun {
+    var placements: [TWColumnPlacement]
+    var height: CGFloat
+    var columns: Int
+}
+
+/// Only whole native subviews are fragmented here. Text inside a subview remains native and atomic.
+func twColumnRun(_ blocks: [TWColumnBlock], count: Int, fill: TW.ColumnFill, height: CGFloat?) -> TWColumnRun {
+    guard !blocks.isEmpty else { return TWColumnRun(placements: [], height: 0, columns: 0) }
+    func distribute(_ limit: CGFloat) -> TWColumnRun {
+        var placements: [TWColumnPlacement] = []
+        var column = 0
+        var y: CGFloat = 0
+        var maximum: CGFloat = 0
+        for (index, block) in blocks.enumerated() {
+            let forced = index > 0 && (block.fragment.before || blocks[index - 1].fragment.after)
+            if forced || (y > 0 && y + block.height > limit) {
+                maximum = max(maximum, y)
+                column += 1; y = 0
+            }
+            placements.append(TWColumnPlacement(column: column, y: y))
+            y += block.height
+        }
+        return TWColumnRun(placements: placements, height: max(maximum, y), columns: column + 1)
+    }
+    var limit: CGFloat = .infinity
+    if fill == .balance {
+        // Forced breaks establish a lower bound on the number of required columns.
+        let forced = blocks.indices.dropFirst().filter {
+            blocks[$0].fragment.before || blocks[$0 - 1].fragment.after
+        }.count + 1
+        let available = max(count, forced)
+        var low = blocks.map(\.height).max() ?? 0
+        var high = blocks.reduce(0) { $0 + $1.height }
+        for _ in 0..<48 {
+            let middle = (low + high) / 2
+            if distribute(middle).columns <= available { high = middle } else { low = middle }
+        }
+        limit = high
+    }
+    if let height { limit = min(limit, max(0, height)) }
+    return distribute(limit)
+}
+
+public extension TW {
+    /// Multicolumn flow for atomic native blocks. Paragraphs within a child are not split.
+    /// Supply the desired column gap in points; use the current font size for CSS `normal`.
+    /// Native child identity, focus and accessibility remain in the original view hierarchy.
+    struct ColumnsLayout: Layout {
+        public var count: Int?
+        public var columnWidth: CGFloat?
+        public var columnGap: CGFloat
+        public var fill: ColumnFill
+
+        public init(count: Int? = nil, columnWidth: CGFloat? = nil, columnGap: CGFloat,
+                    fill: ColumnFill = .balance) {
+            precondition(count == nil || count! > 0, "Column count must be positive")
+            precondition(columnWidth == nil || (columnWidth!.isFinite && columnWidth! >= 0), "Column width must be finite and nonnegative")
+            precondition(columnGap.isFinite && columnGap >= 0, "Column gap must be finite and nonnegative")
+            self.count = count; self.columnWidth = columnWidth; self.columnGap = columnGap
+            self.fill = fill
+        }
+
+        private struct Plan {
+            var size: CGSize
+            var origins: [CGPoint]
+            var widths: [CGFloat]
+        }
+        private func plan(_ proposal: ProposedViewSize, subviews: Subviews) -> Plan {
+            let idealCount = count ?? 1
+            let proposedWidth = proposal.width.flatMap { $0.isFinite ? $0 : nil }
+            let ideal = proposedWidth == nil && columnWidth == nil
+                ? subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0 : 0
+            let width = max(0, proposedWidth ?? ((columnWidth ?? ideal) * CGFloat(idealCount) + columnGap * CGFloat(idealCount - 1)))
+            let geometry = twColumnGeometry(width: width, count: count, preferredWidth: columnWidth, gap: columnGap)
+            var origins = Array(repeating: CGPoint.zero, count: subviews.count)
+            var widths = Array(repeating: geometry.width, count: subviews.count)
+            var y: CGFloat = 0
+            var start = 0
+            let maximumHeight = proposal.height.flatMap { $0.isFinite ? max(0, $0) : nil }
+            func flush(_ end: Int) {
+                guard start < end else { return }
+                let blocks = (start..<end).map { index in
+                    TWColumnBlock(height: max(0, subviews[index].sizeThatFits(ProposedViewSize(width: geometry.width, height: nil)).height),
+                                  fragment: TWColumnFragment(before: subviews[index][TWColumnBeforeKey.self], after: subviews[index][TWColumnAfterKey.self], spansAll: subviews[index][TWColumnSpanKey.self]))
+                }
+                let remaining = maximumHeight.map { max(0, $0 - y) }
+                let run = twColumnRun(blocks, count: geometry.count, fill: end < subviews.count ? .balance : fill, height: remaining)
+                for (offset, position) in run.placements.enumerated() {
+                    let x = CGFloat(position.column) * (geometry.width + columnGap)
+                    origins[start + offset] = CGPoint(x: x, y: y + position.y)
+                }
+                y += run.height
+            }
+            for index in subviews.indices where subviews[index][TWColumnSpanKey.self] {
+                flush(index)
+                origins[index] = CGPoint(x: 0, y: y); widths[index] = width
+                y += max(0, subviews[index].sizeThatFits(ProposedViewSize(width: width, height: nil)).height)
+                start = index + 1
+            }
+            flush(subviews.count)
+            return Plan(size: CGSize(width: width, height: maximumHeight.map { min(y, $0) } ?? y), origins: origins, widths: widths)
+        }
+        public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            plan(proposal, subviews: subviews).size
+        }
+        public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            let result = plan(ProposedViewSize(width: bounds.width, height: proposal.height), subviews: subviews)
+            for index in subviews.indices {
+                let origin = result.origins[index]
+                subviews[index].place(at: CGPoint(x: bounds.minX + origin.x, y: bounds.minY + origin.y),
+                                     anchor: .topLeading, proposal: ProposedViewSize(width: result.widths[index], height: nil))
+            }
+        }
+    }
+}
