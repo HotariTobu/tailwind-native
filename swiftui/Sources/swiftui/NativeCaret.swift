@@ -66,6 +66,9 @@ public extension NSTextView {
             editor = current
             original = current.insertionPointColor
             objc_setAssociatedObject(current, &twEditorCaretOwnerKey, TWFieldCaretOwner(self), .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        } else if let installed, current.insertionPointColor != installed {
+            // Preserve native appearance or explicit user changes made while this utility is active.
+            original = current.insertionPointColor
         }
         if current.insertionPointColor != color { current.insertionPointColor = color }
         installed = color

@@ -139,6 +139,24 @@ extension NativeControlTests {
         }
     }
 
+    @Test func nativeFieldCaretRestoresNativeColorChangesObservedWhileActive() throws {
+        _ = NSApplication.shared
+        let field = NSTextField(string: "Kept")
+        field.frame = CGRect(x: 0, y: 0, width: 200, height: 40)
+        let window = NSWindow(contentRect: field.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false; window.contentView = field
+        defer { window.close() }
+        try #require(window.makeFirstResponder(field))
+        window.update()
+        let editor = try #require(field.currentEditor() as? NSTextView)
+        field.caret(.red)
+        editor.insertionPointColor = .purple
+        window.update()
+        #expect(editor.insertionPointColor == NSColor(Color.red))
+        field.caret(.red, false)
+        #expect(editor.insertionPointColor == .purple)
+    }
+
     @Test func nativeFieldCaretRemovalKeepsAnExternalCursorColorChange() throws {
         _ = NSApplication.shared
         let field = NSTextField(string: "Kept")
