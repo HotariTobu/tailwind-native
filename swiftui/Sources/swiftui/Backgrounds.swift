@@ -16,15 +16,34 @@ private func checkedStops(_ stops: [Gradient.Stop]) -> [Gradient.Stop] {
 }
 
 public extension View {
-    func bgLinear(_ stops: [Gradient.Stop], degrees: Double = 180, interpolation: TW.GradientInterpolation = .oklab) -> some View {
-        twBgLinear(stops, degrees: degrees, interpolation: interpolation, maskMode: .alpha)
+    /// Box insets are explicit native layout points, independent of other padding/border modifiers.
+    func bgLinear(_ stops: [Gradient.Stop], degrees: Double = 180, interpolation: TW.GradientInterpolation = .oklab,
+                  origin: TW.BackgroundBox = .padding, clip: TW.BackgroundBox = .border,
+                  border: EdgeInsets = EdgeInsets(), padding: EdgeInsets = EdgeInsets(), clipShape: some Shape = Rectangle()) -> some View {
+        background {
+            TWBackgroundTiles(origin: origin, clip: clip, border: border, padding: padding, clipShape: clipShape) {
+                Color.clear.twBgLinear(stops, degrees: degrees, interpolation: interpolation, maskMode: .alpha)
+            }
+        }
     }
     func bgRadial(_ stops: [Gradient.Stop], center: UnitPoint = .center,
-                  shape: TW.RadialShape = .ellipse, interpolation: TW.GradientInterpolation = .oklab) -> some View {
-        twBgRadial(stops, center: center, shape: shape, interpolation: interpolation, maskMode: .alpha)
+                  shape: TW.RadialShape = .ellipse, interpolation: TW.GradientInterpolation = .oklab,
+                  origin: TW.BackgroundBox = .padding, clip: TW.BackgroundBox = .border,
+                  border: EdgeInsets = EdgeInsets(), padding: EdgeInsets = EdgeInsets(), clipShape: some Shape = Rectangle()) -> some View {
+        background {
+            TWBackgroundTiles(origin: origin, clip: clip, border: border, padding: padding, clipShape: clipShape) {
+                Color.clear.twBgRadial(stops, center: center, shape: shape, interpolation: interpolation, maskMode: .alpha)
+            }
+        }
     }
-    func bgConic(_ stops: [Gradient.Stop], center: UnitPoint = .center, degrees: Double = 0, interpolation: TW.GradientInterpolation = .oklab) -> some View {
-        twBgConic(stops, center: center, degrees: degrees, interpolation: interpolation, maskMode: .alpha)
+    func bgConic(_ stops: [Gradient.Stop], center: UnitPoint = .center, degrees: Double = 0, interpolation: TW.GradientInterpolation = .oklab,
+                 origin: TW.BackgroundBox = .padding, clip: TW.BackgroundBox = .border,
+                 border: EdgeInsets = EdgeInsets(), padding: EdgeInsets = EdgeInsets(), clipShape: some Shape = Rectangle()) -> some View {
+        background {
+            TWBackgroundTiles(origin: origin, clip: clip, border: border, padding: padding, clipShape: clipShape) {
+                Color.clear.twBgConic(stops, center: center, degrees: degrees, interpolation: interpolation, maskMode: .alpha)
+            }
+        }
     }
 }
 

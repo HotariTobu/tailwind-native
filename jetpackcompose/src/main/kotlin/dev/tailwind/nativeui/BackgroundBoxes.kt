@@ -4,6 +4,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -32,7 +37,22 @@ internal fun Density.backgroundRect(size: Size, box: BackgroundBox, border: Padd
 
 /** Clips background paint only. Insets describe the native layout's border and padding. */
 fun Modifier.bg(color: Color, clip: BackgroundBox, border: PaddingValues = PaddingValues(0.dp),
-                padding: PaddingValues = PaddingValues(0.dp)): Modifier = drawWithCache {
+                padding: PaddingValues = PaddingValues(0.dp), clipShape: Shape = RectangleShape): Modifier = drawWithCache {
     val rect = backgroundRect(size, clip, border, padding, layoutDirection)
-    onDrawBehind { drawRect(color, rect.topLeft, rect.size) }
+    val path = backgroundClipPath(clipShape, rect, layoutDirection)
+    onDrawBehind { clipPath(path) { drawRect(color, rect.topLeft, rect.size) } }
+}
+
+internal fun Density.backgroundClipPath(shape: Shape, rect: Rect, direction: LayoutDirection): Path {
+    val path = Path()
+    when (val outline = shape.createOutline(rect.size, direction, this)) {
+        is Outline.Rectangle -> path.addRect(outline.rect)
+        is Outline.Rounded -> path.addRoundRect(outline.roundRect)
+        is Outline.Generic -> {
+            path.addPath(outline.path)
+            path.fillType = outline.path.fillType
+        }
+    }
+    path.translate(rect.topLeft)
+    return path
 }
