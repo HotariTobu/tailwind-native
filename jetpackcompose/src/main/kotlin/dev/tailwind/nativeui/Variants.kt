@@ -2,6 +2,7 @@ package dev.tailwind.nativeui
 
 import android.app.UiModeManager
 import android.os.Build
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -24,8 +25,23 @@ fun Modifier.contrastMore(transform: @Composable Modifier.() -> Modifier): Modif
 
 @Composable
 private fun systemContrast(): Float {
-    if (Build.VERSION.SDK_INT < 34) return 0f
-    return observedSystemContrast()
+    val contrast = if (Build.VERSION.SDK_INT >= 34) observedSystemContrast() else 0f
+    val textContrast = Build.VERSION.SDK_INT >= 36 && observedHighContrastText()
+    return if (textContrast) 1f else contrast
+}
+
+@androidx.annotation.RequiresApi(36)
+@Composable
+private fun observedHighContrastText(): Boolean {
+    val context = LocalContext.current
+    val manager = remember(context) { context.getSystemService(AccessibilityManager::class.java) }
+    val increased by produceState(manager.isHighContrastTextEnabled, manager) {
+        val listener = AccessibilityManager.HighContrastTextStateChangeListener { value = it }
+        manager.addHighContrastTextStateChangeListener(context.mainExecutor, listener)
+        value = manager.isHighContrastTextEnabled
+        awaitDispose { manager.removeHighContrastTextStateChangeListener(listener) }
+    }
+    return increased
 }
 
 @androidx.annotation.RequiresApi(34)
