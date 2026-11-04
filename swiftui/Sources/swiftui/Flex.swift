@@ -347,11 +347,13 @@ struct TWFlexLayout: Layout {
         return Plan(lines: lines, main: mainSize, cross: crossSize)
     }
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    func sizeThatFits(proposal: ProposedViewSize, subviews allSubviews: Subviews, cache: inout ()) -> CGSize {
+        let subviews = twDisplayedSubviews(allSubviews)
         let result = plan(proposal, subviews: subviews)
         return size(result.main, result.cross)
     }
-    func placeSubviews(in bounds: CGRect, proposal proposed: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    func placeSubviews(in bounds: CGRect, proposal proposed: ProposedViewSize, subviews allSubviews: Subviews, cache: inout ()) {
+        let subviews = twDisplayedSubviews(allSubviews)
         let reference = ProposedViewSize(
             width: proposed.width.flatMap { $0.isFinite ? bounds.width : nil },
             height: proposed.height.flatMap { $0.isFinite ? bounds.height : nil })

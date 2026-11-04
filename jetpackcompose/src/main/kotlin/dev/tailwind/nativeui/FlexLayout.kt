@@ -191,7 +191,7 @@ fun TW.flexLayout(direction: TW.FlexDirection = TW.FlexDirection.Row, wrap: TW.F
             FlexLine(group, lengths, naturalCross)
         }
         val naturalCross = lines.sumOf { it.cross } + crossGap * (lines.size - 1).coerceAtLeast(0)
-        val crossSize = if (crossMax == Constraints.Infinity) naturalCross.coerceAtLeast(crossMin) else crossMax
+        var crossSize = if (crossMax == Constraints.Infinity) naturalCross.coerceAtLeast(crossMin) else crossMax
         if (wrap == TW.FlexWrap.NoWrap) lines.firstOrNull()?.cross = crossSize
         else if (contentAlignment == TW.AlignContent.Stretch && lines.isNotEmpty() && crossSize > naturalCross) {
             val extra = crossSize - naturalCross
@@ -199,6 +199,7 @@ fun TW.flexLayout(direction: TW.FlexDirection = TW.FlexDirection.Row, wrap: TW.F
         }
         val placeables = arrayOfNulls<Placeable>(measurables.size)
         lines.forEach { line ->
+            val measureStretched = mutableListOf<() -> Unit>()
             line.indices.forEachIndexed { offset, i ->
                 val cell = cells[i]
                 val alignment = cell.alignment ?: items
@@ -209,12 +210,18 @@ fun TW.flexLayout(direction: TW.FlexDirection = TW.FlexDirection.Row, wrap: TW.F
                 val minimum = (if (horizontal) cell.minHeight else cell.minWidth).pixels()
                 val maximum = (if (horizontal) cell.maxHeight else cell.maxWidth).pixels().coerceAtLeast(minimum)
                 val stretched = alignment == TW.Align.Stretch && autos[i].crossCount == 0 && preferred == null && !fixedFraction
-                val fixedCross = (if (preferred != null || fixedFraction) intrinsicCrossSizes[i].toDouble() else if (stretched) line.cross.toDouble() else null)?.coerceIn(minimum, maximum)?.roundToInt()
-                val main = line.pixelLengths[offset]
-                val crossLow = fixedCross ?: minimum.roundToInt()
-                val crossHigh = fixedCross ?: if (maximum.isFinite()) maximum.roundToInt() else Constraints.Infinity
-                val childConstraints = if (horizontal) Constraints(main, main, crossLow, crossHigh) else Constraints(crossLow, crossHigh, main, main)
-                placeables[i] = measurables[i].measure(childConstraints)
+                val measureChild = {
+                    val fixedCross = (if (preferred != null || fixedFraction) intrinsicCrossSizes[i].toDouble()
+                        else if (stretched) line.cross.toDouble() else null)?.coerceIn(minimum, maximum)?.roundToInt()
+                    val main = line.pixelLengths[offset]
+                    val crossLow = fixedCross ?: minimum.roundToInt()
+                    val crossHigh = fixedCross ?: if (maximum.isFinite()) maximum.roundToInt() else Constraints.Infinity
+                    val childConstraints = if (horizontal) Constraints(main, main, crossLow, crossHigh) else Constraints(crossLow, crossHigh, main, main)
+                    placeables[i] = measurables[i].measure(childConstraints)
+                }
+                // Baseline ascent/descent can enlarge the line. Measure stretched siblings only
+                // after that native information is available, while still measuring each child once.
+                if (stretched) measureStretched.add(measureChild) else measureChild()
             }
             if (horizontal) {
                 val baselineItems = line.indices.filter { (cells[it].alignment ?: items) == TW.Align.Baseline && autos[it].crossCount == 0 }
@@ -223,6 +230,10 @@ fun TW.flexLayout(direction: TW.FlexDirection = TW.FlexDirection.Row, wrap: TW.F
                 val descent = baselineItems.maxOfOrNull { placeables[it]!!.measuredHeight - baseline(it) } ?: 0
                 line.cross = maxOf(line.cross, line.baseline + descent)
             }
+            measureStretched.forEach { it() }
+        }
+        if (crossMax == Constraints.Infinity) {
+            crossSize = (lines.sumOf { it.cross } + crossGap * (lines.size - 1).coerceAtLeast(0)).coerceAtLeast(crossMin)
         }
         val width = constraints.constrainWidth(if (horizontal) mainSize else crossSize)
         val height = constraints.constrainHeight(if (horizontal) crossSize else mainSize)
@@ -278,5 +289,5 @@ fun TW.flexLayout(direction: TW.FlexDirection = TW.FlexDirection.Row, wrap: TW.F
             }
             absolute.forEach { it.child.place(it.x, it.y) }
         }
-    }
+    }.displayAware()
 }
