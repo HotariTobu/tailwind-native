@@ -28,7 +28,7 @@ public extension View {
         TWPreferredSize(content: self, maxHeight: TW.spacing(value))
     }
     func bg(_ color: Color) -> some View { background(color) }
-    func text(_ color: Color) -> some View { foregroundStyle(color).environment(\.twExplicitTextColor, color) }
+    func text(_ color: Color) -> some View { foregroundStyle(color) }
     func text(_ size: TW.TextSize) -> some View { modifier(TWTextSizeModifier(size)) }
     func font(_ weight: TW.Weight) -> some View { fontWeight(weight.native) }
     func rounded(_ radius: TW.Radius = .sm) -> some View {
@@ -67,6 +67,8 @@ public extension View {
         return aspectRatio(ratio, contentMode: .fit)
     }
     /// Removes framework control decoration. Does not remove accessibility or interaction.
+    /// For lists, apply this to the List and to each row and Section to reset
+    /// their supported native traits.
     func preflight() -> some View {
         modifier(TWPreflightModifier())
     }

@@ -62,7 +62,68 @@ private struct PreflightListScene: View {
     return view.subviews.lazy.compactMap { preflightListField(in: $0) }.first
 }
 
+private enum PreflightSeparatorMode { case visible, hidden, preflight }
+private struct PreflightSeparatorScene: View {
+    let mode: PreflightSeparatorMode
+    @ViewBuilder private var row: some View {
+        let content = Color.white.frame(height: 28)
+            .listRowSeparatorTint(Color(.sRGB, red: 1, green: 0, blue: 1))
+        switch mode {
+        case .visible: content.listRowSeparator(.visible)
+        case .hidden: content.listRowSeparator(.hidden)
+        case .preflight: content.preflight()
+        }
+    }
+    private var section: some View {
+        Section { row; row; row } header: { Color.white.frame(height: 12) }
+    }
+    @ViewBuilder private var styledSection: some View {
+        switch mode {
+        case .visible: section.listSectionSeparator(.visible)
+        case .hidden: section.listSectionSeparator(.hidden)
+        case .preflight: section.preflight()
+        }
+    }
+    var body: some View {
+        List { styledSection; styledSection }
+            .listStyle(.plain).scrollContentBackground(.hidden)
+            .environment(\.defaultMinListRowHeight, 0)
+            .environment(\.defaultMinListHeaderHeight, 0)
+            .font(.system(size: 16)).lineHeight(.exact(points: 24))
+            .frame(width: 240, height: 300).background(Color.white)
+    }
+}
+
 extension NativeControlTests {
+    @Test func preflightErasesActuallyRenderedNativeRowSeparators() async throws {
+        _ = NSApplication.shared
+        var pixelCounts: [Int] = []
+        for mode in [PreflightSeparatorMode.visible, .hidden, .preflight] {
+            let host = NSHostingView(rootView: PreflightSeparatorScene(mode: mode))
+            let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 240, height: 300),
+                styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            defer { window.close() }
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(80))
+            host.displayIfNeeded()
+            let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            var pixels = 0
+            for y in 0..<bitmap.pixelsHigh { for x in 0..<bitmap.pixelsWide {
+                let color = try #require(bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
+                // AppKit renders native separator tints with vibrancy/alpha. Detect
+                // magenta chroma, rather than assuming an opaque CSS RGB pixel.
+                if min(color.redComponent, color.blueComponent) - color.greenComponent > 0.1 { pixels += 1 }
+            } }
+            pixelCounts.append(pixels)
+        }
+        #expect(pixelCounts[0] > 0, "The visible native control must actually draw separators")
+        #expect(pixelCounts[1] == 0, "Native .hidden reference")
+        #expect(pixelCounts[2] == 0, "Preflight on native rows")
+    }
+
     @Test func preflightResetsTheDefaultListStyleAndKeepsAnExplicitNativeListStyle() async throws {
         _ = NSApplication.shared
         for explicit in [false, true] {
