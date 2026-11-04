@@ -11,6 +11,11 @@ struct TWSnapViewport {
     func snapViewport(rtl: Bool) -> TWSnapViewport?
     func scrollSnap(to offset: CGPoint, rtl: Bool)
 }
+private struct TWSnapLayoutLease {
+    let id: UUID
+    weak var registration: TWSnapLayoutRegistration?
+}
+
 private struct TWSnapSelection {
     let x: UUID?
     let y: UUID?
@@ -22,6 +27,10 @@ public extension TW {
     final class SnapTargets: @unchecked Sendable {
         private let lock = NSLock()
         private var entries: [UUID: CGRect] = [:]
+        private var entryOwners: [UUID: UUID] = [:]
+        private var layoutOwners: [TWSnapLayoutLease] = []
+        private var activeContentOwner: UUID?
+        private var usesLayoutOwnership = false
         private var contentOrigin: (owner: UUID, point: CGPoint)?
         private weak var viewport: (any TWSnapViewportReader)?
         private var axes: Axis.Set = []
@@ -29,15 +38,44 @@ public extension TW {
         private var settlementScheduled = false
         private var selection: TWSnapSelection?
         public init() {}
-        func set(_ id: UUID, frame: CGRect?) {
+        func set(_ id: UUID, frame: CGRect?, layoutOwner: UUID? = nil) {
             lock.lock()
-            let changed = entries[id] != frame
+            let nextOwner = frame == nil ? nil : layoutOwner
+            let changed = entries[id] != frame || entryOwners[id] != nextOwner
             entries[id] = frame
+            entryOwners[id] = nextOwner
             lock.unlock()
             if changed { scheduleSettlement() }
         }
+        func activateLayout(_ registration: TWSnapLayoutRegistration) {
+            lock.lock()
+            layoutOwners.removeAll { $0.id == registration.id || $0.registration == nil }
+            layoutOwners.append(TWSnapLayoutLease(id: registration.id, registration: registration))
+            let changed = activeContentOwner != registration.id
+            activeContentOwner = registration.id
+            usesLayoutOwnership = true
+            if changed { contentOrigin = nil; viewport = nil }
+            lock.unlock()
+            registration.publishCachedOrigin(to: self)
+            if changed { scheduleSettlement() }
+        }
+        func deactivateLayout(_ id: UUID) {
+            lock.lock()
+            let previous = activeContentOwner
+            layoutOwners.removeAll { $0.id == id || $0.registration == nil }
+            let fallback = layoutOwners.last?.registration
+            activeContentOwner = layoutOwners.last?.id
+            let changed = previous != activeContentOwner
+            if changed { contentOrigin = nil; viewport = nil }
+            lock.unlock()
+            if changed {
+                fallback?.publishCachedOrigin(to: self)
+                scheduleSettlement()
+            }
+        }
         func setContentOrigin(_ point: CGPoint?, owner: UUID, viewport: (any TWSnapViewportReader)? = nil) {
             lock.lock()
+            guard !usesLayoutOwnership || activeContentOwner == owner else { lock.unlock(); return }
             let old = contentOrigin
             if let point, point.x.isFinite, point.y.isFinite {
                 contentOrigin = (owner, point); self.viewport = viewport
@@ -127,11 +165,14 @@ public extension TW {
         func frames() -> [CGRect] {
             targetFrames().map(\.frame)
         }
+        func registrationIDs() -> Set<UUID> { Set(targetFrames().map(\.id)) }
         private func targetFrames() -> [(id: UUID, frame: CGRect)] {
             lock.lock(); defer { lock.unlock() }
             let origin = contentOrigin?.point ?? .zero
-            return entries.map { (id: $0.key, frame: $0.value.offsetBy(dx: origin.x, dy: origin.y)) }
-                .sorted { $0.frame.minY == $1.frame.minY ? $0.frame.minX < $1.frame.minX : $0.frame.minY < $1.frame.minY }
+            return entries.compactMap { entry -> (id: UUID, frame: CGRect)? in
+                if let owner = entryOwners[entry.key], owner != activeContentOwner { return nil }
+                return (id: entry.key, frame: entry.value.offsetBy(dx: origin.x, dy: origin.y))
+            }.sorted { $0.frame.minY == $1.frame.minY ? $0.frame.minX < $1.frame.minX : $0.frame.minY < $1.frame.minY }
         }
     }
 }
@@ -157,44 +198,97 @@ extension EnvironmentValues {
     }
 }
 
-private struct TWSnapSpace: Sendable {
+struct TWSnapSpace: Sendable {
     let name: UUID
     let targets: TW.SnapTargets
 }
 private struct TWSnapSpaceKey: EnvironmentKey {
     static let defaultValue: TWSnapSpace? = nil
 }
-private extension EnvironmentValues {
+extension EnvironmentValues {
     var twSnapSpace: TWSnapSpace? {
         get { self[TWSnapSpaceKey.self] }
         set { self[TWSnapSpaceKey.self] = newValue }
     }
 }
+final class TWSnapLayoutRegistration: ObservableObject {
+    let id = UUID()
+    private var isActive = false
+    private var point: CGPoint?
+    private weak var viewport: (any TWSnapViewportReader)?
+    private weak var targets: TW.SnapTargets?
+
+    func updateTargets(in targets: TW.SnapTargets?) {
+        guard self.targets !== targets else { return }
+        if isActive { self.targets?.deactivateLayout(id) }
+        self.targets = targets
+        if isActive { targets?.activateLayout(self) }
+    }
+    func updateOrigin(_ point: CGPoint?, viewport: (any TWSnapViewportReader)? = nil, in targets: TW.SnapTargets?) {
+        self.point = point; self.viewport = viewport
+        updateTargets(in: targets)
+        if let targets { publishCachedOrigin(to: targets) }
+    }
+    func appear(in targets: TW.SnapTargets?) {
+        updateTargets(in: targets)
+        isActive = true
+        targets?.activateLayout(self)
+    }
+    func disappear() {
+        isActive = false
+        targets?.deactivateLayout(id)
+        targets = nil
+    }
+    func publishCachedOrigin(to targets: TW.SnapTargets) {
+        guard isActive, self.targets === targets else { return }
+        targets.setContentOrigin(point, owner: id, viewport: viewport)
+    }
+}
+
 private struct TWSnapTargetLayoutModifier: ViewModifier {
     let targets: TW.SnapTargets?
     @Environment(\.twSnapTargets) private var inheritedTargets
-    @State private var name = UUID()
+    @StateObject private var registration = TWSnapLayoutRegistration()
     @State private var layoutFrame = CGRect.null
     func body(content: Content) -> some View {
         let resolved = targets ?? inheritedTargets
+        let name = registration.id
         content.coordinateSpace(name: name)
             .background(TWSnapContentFrameReader(trigger: layoutFrame) {
-                resolved?.setContentOrigin($0, owner: name, viewport: $1)
+                registration.updateOrigin($0, viewport: $1, in: resolved)
             })
             .environment(\.twSnapSpace, resolved.map { TWSnapSpace(name: name, targets: $0) })
             .scrollTargetLayout()
             .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { layoutFrame = $0 }
+            .onAppear { registration.appear(in: resolved) }
+            .onChange(of: resolved.map { ObjectIdentifier($0) }) { registration.updateTargets(in: resolved) }
+            .onDisappear { registration.disappear() }
     }
 }
-private final class TWSnapRegistration: ObservableObject {
+struct TWSnapMeasurement: Equatable {
+    let layoutOwner: UUID?
+    let frame: CGRect?
+}
+
+final class TWSnapRegistration: ObservableObject {
     let id = UUID()
-    var frame: CGRect?
+    private var isActive = false
+    private var measurement = TWSnapMeasurement(layoutOwner: nil, frame: nil)
     private var targets: TW.SnapTargets?
-    func attach(to value: TW.SnapTargets, margin: EdgeInsets, rtl: Bool) {
-        if targets !== value { targets?.set(id, frame: nil); targets = value }
-        value.set(id, frame: frame.map { twSnapArea($0, margin: margin, rtl: rtl) })
+    func measure(_ value: TWSnapMeasurement) { measurement = value }
+    func appear(to value: TW.SnapTargets?, margin: EdgeInsets, rtl: Bool, layoutOwner: UUID? = nil) {
+        isActive = true
+        if let value { attach(to: value, margin: margin, rtl: rtl, layoutOwner: layoutOwner) }
+        else { disconnect() }
     }
-    func detach() { targets?.set(id, frame: nil); targets = nil }
+    func attach(to value: TW.SnapTargets, margin: EdgeInsets, rtl: Bool, layoutOwner: UUID? = nil) {
+        guard isActive else { return }
+        if targets !== value { targets?.set(id, frame: nil); targets = value }
+        let frame = measurement.layoutOwner == layoutOwner ? measurement.frame : nil
+        value.set(id, frame: frame.map { twSnapArea($0, margin: margin, rtl: rtl) }, layoutOwner: layoutOwner)
+    }
+    func disconnect() { targets?.set(id, frame: nil); targets = nil }
+    func detach() { isActive = false; disconnect() }
 }
 private struct TWSnapTargetModifier: ViewModifier {
     let targets: TW.SnapTargets?
@@ -206,22 +300,25 @@ private struct TWSnapTargetModifier: ViewModifier {
     func body(content: Content) -> some View {
         let resolved = targets ?? inheritedTargets
         let space = space
-        content.onGeometryChange(for: CGRect?.self, of: { proxy in
-            guard let resolved, let space, space.targets === resolved else { return nil }
-            return proxy.frame(in: .named(space.name))
-        }) { value in
-            registration.frame = value
-            if let resolved { registration.attach(to: resolved, margin: margin, rtl: direction == .rightToLeft) } else { registration.detach() }
+        let coordinateOwner = resolved.flatMap { resolved in
+            space.flatMap { $0.targets === resolved ? $0.name : nil }
         }
-        .onAppear { if let resolved { registration.attach(to: resolved, margin: margin, rtl: direction == .rightToLeft) } }
+        content.onGeometryChange(for: TWSnapMeasurement.self, of: { proxy in
+            guard let coordinateOwner else { return TWSnapMeasurement(layoutOwner: nil, frame: nil) }
+            return TWSnapMeasurement(layoutOwner: coordinateOwner, frame: proxy.frame(in: .named(coordinateOwner)))
+        }) { value in
+            registration.measure(value)
+            if let resolved { registration.attach(to: resolved, margin: margin, rtl: direction == .rightToLeft, layoutOwner: coordinateOwner) } else { registration.disconnect() }
+        }
+        .onAppear { registration.appear(to: resolved, margin: margin, rtl: direction == .rightToLeft, layoutOwner: coordinateOwner) }
         .onChange(of: resolved.map { ObjectIdentifier($0) }) {
-            if let resolved { registration.attach(to: resolved, margin: margin, rtl: direction == .rightToLeft) } else { registration.detach() }
+            if let resolved { registration.attach(to: resolved, margin: margin, rtl: direction == .rightToLeft, layoutOwner: coordinateOwner) } else { registration.disconnect() }
         }
         .onChange(of: margin) {
-            if let resolved { registration.attach(to: resolved, margin: margin, rtl: direction == .rightToLeft) }
+            if let resolved { registration.attach(to: resolved, margin: margin, rtl: direction == .rightToLeft, layoutOwner: coordinateOwner) }
         }
         .onChange(of: direction) {
-            if let resolved { registration.attach(to: resolved, margin: margin, rtl: direction == .rightToLeft) }
+            if let resolved { registration.attach(to: resolved, margin: margin, rtl: direction == .rightToLeft, layoutOwner: coordinateOwner) }
         }
         .onDisappear { registration.detach() }
     }

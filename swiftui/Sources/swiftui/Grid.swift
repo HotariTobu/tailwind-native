@@ -605,10 +605,12 @@ public struct TWGridLayout: Layout {
                         explicitColumns: columns, explicitRows: rows)
     }
 
-    public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        geometry(proposal, subviews).size
+    public func sizeThatFits(proposal: ProposedViewSize, subviews allSubviews: Subviews, cache: inout ()) -> CGSize {
+        let subviews = twDisplayedSubviews(allSubviews)
+        return geometry(proposal, subviews).size
     }
-    public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews allSubviews: Subviews, cache: inout ()) {
+        let subviews = twDisplayedSubviews(allSubviews)
         let offeredWidth = proposal.width.flatMap { $0.isFinite ? bounds.width : nil }
         let offeredHeight = proposal.height.flatMap { $0.isFinite ? bounds.height : nil }
         let grid = geometry(ProposedViewSize(width: offeredWidth, height: offeredHeight), subviews)

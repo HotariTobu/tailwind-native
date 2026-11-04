@@ -558,7 +558,7 @@ private fun gridMeasurePolicy(columns: List<TW.GridTrack>, rows: List<TW.GridTra
             inheritedColumnWidth(measurables, height, false) ?: with(intrinsicPolicy ?: policy) { minIntrinsicWidth(measurables, height) }
         override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
             inheritedColumnWidth(measurables, height, true) ?: with(intrinsicPolicy ?: policy) { maxIntrinsicWidth(measurables, height) }
-    }
+    }.displayAware()
 }
 
 // CSS Grid: find the size of an fr, freezing tracks that reach their minimum.

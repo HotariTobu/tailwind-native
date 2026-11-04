@@ -62,6 +62,7 @@ internal data class TWLayoutData(
     val sizing: TWSizing? = null,
     val columnFragment: TWColumnFragment? = null,
     val tableCell: TWTableCellData? = null,
+    val displayNone: Boolean = false,
 )
 
 private data class AutoMargins(val edges: Set<TW.Edge>) : androidx.compose.ui.layout.ParentDataModifier {
