@@ -1,4 +1,5 @@
 import SwiftUI
+import Synchronization
 
 public extension TW {
     /// Flexible tracks use a zero minimum, matching Tailwind numbered grid tracks.
@@ -41,24 +42,62 @@ public extension View {
     func gridItem(row: Int = 0, column: Int = 0, rowSpan: Int? = nil, columnSpan: Int? = nil, alignment: UnitPoint = .topLeading, rowEnd: Int = 0, columnEnd: Int = 0, autoMargins: Set<TW.Edge> = [], stretchWidth: Bool = false, stretchHeight: Bool = false, justifySafe: Bool = false, alignSafe: Bool = false) -> some View {
         precondition((rowSpan ?? 1) > 0 && (columnSpan ?? 1) > 0, "Invalid grid cell or span")
         precondition(alignment.x.isFinite && alignment.y.isFinite, "Grid alignment must be finite")
-        return modifier(TWGridItem(cell: TWGridCell(row: row, column: column, rowSpan: rowSpan ?? 1, columnSpan: columnSpan ?? 1, alignment: alignment, rowEnd: rowEnd, columnEnd: columnEnd, autoMargins: autoMargins, rowSpanSpecified: rowSpan != nil, columnSpanSpecified: columnSpan != nil, stretchWidth: stretchWidth, stretchHeight: stretchHeight, justifySafe: justifySafe, alignSafe: alignSafe)))
+        return modifier(TWGridItem(sourceAware: self is any TWTextIntrinsicSource, cell: TWGridCell(row: row, column: column, rowSpan: rowSpan ?? 1, columnSpan: columnSpan ?? 1, alignment: alignment, rowEnd: rowEnd, columnEnd: columnEnd, autoMargins: autoMargins, rowSpanSpecified: rowSpan != nil, columnSpanSpecified: columnSpan != nil, stretchWidth: stretchWidth, stretchHeight: stretchHeight, justifySafe: justifySafe, alignSafe: alignSafe)))
     }
 }
 
 
+// Preserve the native child measurement that an expanding frame otherwise masks.
+private final class TWGridMinimumContext: Sendable {
+    private let storage = Mutex<CGFloat?>(nil)
+    var minimum: CGFloat? { storage.withLock { $0 } }
+    func record(_ minimum: CGFloat) { storage.withLock { $0 = minimum } }
+}
+private struct TWGridMinimumContextKey: LayoutValueKey {
+    static let defaultValue: TWGridMinimumContext? = nil
+}
+private struct TWGridMinimumBridge: Layout {
+    let context: TWGridMinimumContext
+    let traitsContext: TWPreferredSizeContext
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let size = subviews[0].sizeThatFits(proposal)
+        traitsContext.inherit(TWSizingTraits(subviews[0]))
+        if proposal.width == 0 { context.record(size.width) }
+        return size
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews[0].place(at: bounds.origin, anchor: .topLeading, proposal: proposal)
+    }
+    func spacing(subviews: Subviews, cache: inout ()) -> ViewSpacing { subviews[0].spacing }
+    func explicitAlignment(of guide: HorizontalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGFloat? {
+        subviews[0].dimensions(in: proposal)[explicit: guide]
+    }
+    func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGFloat? {
+        subviews[0].dimensions(in: proposal)[explicit: guide]
+    }
+}
+
 private struct TWGridItem: ViewModifier {
     @State private var context = TWPreferredSizeContext()
+    @State private var minimumContext = TWGridMinimumContext()
+    let sourceAware: Bool
     var cell: TWGridCell
-    func body(content: Content) -> some View {
+    @ViewBuilder func body(content: Content) -> some View {
         let axes = context.axes
-        var resolved = cell
-        resolved.stretchContext = context
-        return content.frame(minWidth: axes.contains(.horizontal) ? 0 : nil,
-                             maxWidth: axes.contains(.horizontal) ? .infinity : nil,
-                             minHeight: axes.contains(.vertical) ? 0 : nil,
-                             maxHeight: axes.contains(.vertical) ? .infinity : nil,
-                             alignment: .topLeading)
-            .layoutValue(key: TWGridCellKey.self, value: resolved)
+        let resolved: TWGridCell = { var value = cell; value.stretchContext = context; return value }()
+        if sourceAware {
+            TWGridMinimumBridge(context: minimumContext, traitsContext: context) { content }
+                .frame(minWidth: axes.contains(.horizontal) ? 0 : nil, maxWidth: axes.contains(.horizontal) ? .infinity : nil,
+                       minHeight: axes.contains(.vertical) ? 0 : nil, maxHeight: axes.contains(.vertical) ? .infinity : nil, alignment: .topLeading)
+                .layoutValue(key: TWGridCellKey.self, value: resolved)
+                .layoutValue(key: TWGridMinimumContextKey.self, value: minimumContext)
+                .layoutValue(key: TWFractionContextKey.self, value: context)
+                .layoutValue(key: TWTextIntrinsicContextKey.self, value: context)
+        } else {
+            content.frame(minWidth: axes.contains(.horizontal) ? 0 : nil, maxWidth: axes.contains(.horizontal) ? .infinity : nil,
+                          minHeight: axes.contains(.vertical) ? 0 : nil, maxHeight: axes.contains(.vertical) ? .infinity : nil, alignment: .topLeading)
+                .layoutValue(key: TWGridCellKey.self, value: resolved)
+        }
     }
 }
 
@@ -421,7 +460,8 @@ public struct TWGridLayout: Layout {
             }
             let range = start..<(start + span)
             guard intrinsicColumnContext != nil || range.contains(where: { intrinsic[$0] }) else { return [] }
-            let minimum = subviews[index].sizeThatFits(ProposedViewSize(width: 0, height: nil)).width
+            let measuredMinimum = subviews[index].sizeThatFits(ProposedViewSize(width: 0, height: nil)).width
+            let minimum = max(measuredMinimum, subviews[index][TWGridMinimumContextKey.self]?.minimum ?? 0)
             let maximum = subviews[index].sizeThatFits(.unspecified).width
             return [TWSubgridContribution(range: range, minimum: minimum, maximum: maximum)]
         }

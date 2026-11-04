@@ -7,6 +7,7 @@ struct TWSizingTraits: Equatable, Sendable {
     var shrink: Double? = nil
     var basis: TW.FlexBasis? = nil
     var order: Int? = nil
+    var displayNone: Bool? = nil
     var alignment: TW.Align? = nil
     var alignmentSafe: Bool? = nil
     var minWidth: CGFloat? = nil
@@ -30,6 +31,7 @@ struct TWSizingTraits: Equatable, Sendable {
         shrink = child[TWShrinkKey.self] ?? inherited.shrink
         basis = child[TWBasisKey.self] ?? inherited.basis
         order = child[TWOrderKey.self] ?? inherited.order
+        displayNone = twOwnDisplayNone(child) ?? inherited.displayNone
         alignment = child[TWAlignKey.self] ?? inherited.alignment
         alignmentSafe = child[TWAlignSafeKey.self] ?? inherited.alignmentSafe
         minWidth = child[TWMinWidthKey.self] ?? inherited.minWidth
@@ -248,6 +250,7 @@ struct TWPreferredSize<Content: View>: View, TWSizingSource {
                 #endif
             }
             .layoutValue(key: TWFractionContextKey.self, value: context)
+            .layoutValue(key: TWTextIntrinsicContextKey.self, value: content is any TWTextIntrinsicSource ? context : nil)
             .layoutValue(key: TWPreferredWidthKey.self, value: options.width != nil || options.widthFraction != nil || options.widthMaxContent ? context : nil)
             .layoutValue(key: TWPreferredHeightKey.self, value: options.height != nil || options.heightFraction != nil || options.heightMaxContent ? context : nil)
     }

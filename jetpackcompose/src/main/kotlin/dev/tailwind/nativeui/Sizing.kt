@@ -197,7 +197,11 @@ internal fun Modifier.sizing(value: TWSizing): Modifier {
     return if (inserted) result else result.then(TWSizingElement(combined))
 }
 
-internal data class TWIntrinsic(val mode: IntrinsicSize, val context: TWFractionContext = TWFractionContext())
+internal data class TWIntrinsic(val mode: IntrinsicSize, val context: TWFractionContext = TWFractionContext()) {
+    // Allocation belongs to the attached node, not to the reusable declaration.
+    override fun equals(other: Any?): Boolean = other is TWIntrinsic && mode == other.mode
+    override fun hashCode(): Int = mode.hashCode()
+}
 
 internal data class TWFraction(val value: Float, val context: TWFractionContext, val viewportReference: Int? = null)
 internal data class TWFractionResolution(val allocatedAxis: Boolean, val reference: Int?)

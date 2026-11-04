@@ -1,16 +1,28 @@
 import SwiftUI
 
-private struct TWDisplayContainerKey: ContainerValueKey { static let defaultValue = false }
-private struct TWDisplayLayoutKey: LayoutValueKey { static let defaultValue = false }
+private struct TWDisplayContainerKey: ContainerValueKey { static let defaultValue: Bool? = nil }
+private struct TWDisplayLayoutKey: LayoutValueKey { static let defaultValue: Bool? = nil }
 private extension ContainerValues {
-    var twDisplayNone: Bool {
+    var twDisplayNone: Bool? {
         get { self[TWDisplayContainerKey.self] }
         set { self[TWDisplayContainerKey.self] = newValue }
     }
 }
 
+func twOwnDisplayNone(_ child: LayoutSubview) -> Bool? {
+    child[TWDisplayLayoutKey.self] ?? child.containerValues.twDisplayNone
+}
+private func twDisplayedSubviewIndices(_ subviews: LayoutSubviews) -> [Int] {
+    // Explicit-source adapters carry their native child's parent data through a
+    // layout boundary. Resolve only those adapters before deciding visibility;
+    // unrelated subgrid transient measurements must retain their native order.
+    for child in subviews where child[TWTextIntrinsicContextKey.self] != nil {
+        _ = child.sizeThatFits(.unspecified)
+    }
+    return subviews.indices.filter { TWSizingTraits(subviews[$0]).displayNone != true }
+}
 func twDisplayedSubviews(_ subviews: LayoutSubviews) -> LayoutSubviews {
-    subviews[subviews.indices.filter { !subviews[$0][TWDisplayLayoutKey.self] && !subviews[$0].containerValues.twDisplayNone }]
+    subviews[twDisplayedSubviewIndices(subviews)]
 }
 
 /// Retains the child graph while a display-aware parent excludes it from layout.
@@ -64,7 +76,7 @@ public struct TWDisplayLayout<Base: Layout>: Layout {
         base.updateCache(&cache.base, subviews: subviews[cache.indices])
     }
     private func displayedIndices(_ subviews: Subviews) -> [Int] {
-        subviews.indices.filter { !subviews[$0][TWDisplayLayoutKey.self] && !subviews[$0].containerValues.twDisplayNone }
+        twDisplayedSubviewIndices(subviews)
     }
     private func visible(_ subviews: Subviews, cache: inout Cache) -> Subviews {
         let indices = displayedIndices(subviews)
