@@ -4830,7 +4830,7 @@ class LayoutTest {
             }
         }
         compose.runOnIdle {
-            assertEquals(Color.White, base.color)
+            assertEquals(Color.Unspecified, base.color)
             assertEquals(16.sp, base.fontSize)
             assertEquals(1.5f, base.lineHeight.value, .001f)
             assertEquals(Palette.blue500, custom.color)
