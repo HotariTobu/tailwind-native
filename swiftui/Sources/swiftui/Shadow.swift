@@ -21,7 +21,7 @@ private struct TWBoxShadow: ViewModifier {
             let spreadBox = box.insetBy(dx: -layer.spread, dy: -layer.spread)
             guard spreadBox.width > 0 && spreadBox.height > 0 else { continue }
             let corner: CGFloat = radius == .full ? min(spreadBox.width, spreadBox.height) / 2
-                : CGFloat(twShadowCornerRadius(radius: radius.rawValue, spread: layer.spread))
+                : CGFloat(twShadowCornerRadius(radius: Double(radius.resolved(in: box.size)), spread: layer.spread))
             let path = Path(roundedRect: spreadBox, cornerSize: CGSize(width: corner, height: corner))
             var layerContext = context
             layerContext.clip(to: outline, options: .inverse)

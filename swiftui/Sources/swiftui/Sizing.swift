@@ -1,0 +1,415 @@
+import SwiftUI
+import Observation
+import Synchronization
+
+struct TWSizingTraits: Equatable, Sendable {
+    var grow: Double? = nil
+    var shrink: Double? = nil
+    var basis: TW.FlexBasis? = nil
+    var order: Int? = nil
+    var alignment: TW.Align? = nil
+    var alignmentSafe: Bool? = nil
+    var minWidth: CGFloat? = nil
+    var maxWidth: CGFloat? = nil
+    var minHeight: CGFloat? = nil
+    var maxHeight: CGFloat? = nil
+    var widthFraction: Double? = nil
+    var heightFraction: Double? = nil
+    var hasWidth = false
+    var hasHeight = false
+    var absolutePosition: TWAbsolutePosition? = nil
+    var autoMargins: Set<TW.Edge>? = nil
+    var gridCell: TWGridCell? = nil
+    var subgridRows: TWSubgridTracksContext? = nil
+    var subgridColumns: TWSubgridTracksContext? = nil
+
+    init() {}
+    init(_ child: LayoutSubview) {
+        let inherited = child[TWFractionContextKey.self]?.traits ?? TWSizingTraits()
+        grow = child[TWGrowKey.self] ?? inherited.grow
+        shrink = child[TWShrinkKey.self] ?? inherited.shrink
+        basis = child[TWBasisKey.self] ?? inherited.basis
+        order = child[TWOrderKey.self] ?? inherited.order
+        alignment = child[TWAlignKey.self] ?? inherited.alignment
+        alignmentSafe = child[TWAlignSafeKey.self] ?? inherited.alignmentSafe
+        minWidth = child[TWMinWidthKey.self] ?? inherited.minWidth
+        maxWidth = child[TWMaxWidthKey.self] ?? inherited.maxWidth
+        minHeight = child[TWMinHeightKey.self] ?? inherited.minHeight
+        maxHeight = child[TWMaxHeightKey.self] ?? inherited.maxHeight
+        widthFraction = child[TWFractionWidthKey.self] ?? inherited.widthFraction
+        heightFraction = child[TWFractionHeightKey.self] ?? inherited.heightFraction
+        hasWidth = child[TWPreferredWidthKey.self] != nil || inherited.hasWidth
+        hasHeight = child[TWPreferredHeightKey.self] != nil || inherited.hasHeight
+        absolutePosition = child[TWAbsoluteKey.self] ?? inherited.absolutePosition
+        autoMargins = child[TWAutoMarginsKey.self] ?? inherited.autoMargins
+        gridCell = child[TWGridCellKey.self] ?? inherited.gridCell
+        subgridRows = child[TWSubgridRowsKey.self] ?? inherited.subgridRows
+        subgridColumns = child[TWSubgridColumnsKey.self] ?? inherited.subgridColumns
+    }
+}
+
+struct TWPreferredWidthKey: LayoutValueKey {
+    static var defaultValue: TWPreferredSizeContext? { nil }
+}
+struct TWPreferredHeightKey: LayoutValueKey {
+    static var defaultValue: TWPreferredSizeContext? { nil }
+}
+
+struct TWSizingConfiguration: Equatable, Sendable {
+    var axes: Axis.Set = []
+    var width: CGFloat? = nil
+    var height: CGFloat? = nil
+}
+
+/// Shared native layout inputs invalidate measurements without replacing the content.
+final class TWPreferredSizeContext: Observable, Sendable, Equatable {
+    static func == (lhs: TWPreferredSizeContext, rhs: TWPreferredSizeContext) -> Bool { lhs === rhs }
+    private struct State: Sendable {
+        var configuration = TWSizingConfiguration()
+        var traits = TWSizingTraits()
+    }
+    private let storage = Mutex(State())
+    private let observation = ObservationRegistrar()
+    var configuration: TWSizingConfiguration {
+        observation.access(self, keyPath: \.configuration)
+        return storage.withLock { $0.configuration }
+    }
+    var axes: Axis.Set { configuration.axes }
+    var traits: TWSizingTraits {
+        observation.access(self, keyPath: \.traits)
+        return storage.withLock { $0.traits }
+    }
+    func configure(_ axes: Axis.Set, width: CGFloat?, height: CGFloat?) {
+        let value = TWSizingConfiguration(axes: axes, width: width, height: height)
+        guard storage.withLock({ $0.configuration != value }) else { return }
+        observation.withMutation(of: self, keyPath: \.configuration) {
+            storage.withLock { $0.configuration = value }
+        }
+    }
+    func inherit(_ traits: TWSizingTraits) {
+        guard storage.withLock({ $0.traits != traits }) else { return }
+        observation.withMutation(of: self, keyPath: \.traits) {
+            storage.withLock { $0.traits = traits }
+        }
+    }
+}
+
+enum TWSizeLength: Sendable {
+    case points(CGFloat)
+    case theme(TW.ThemeLength)
+    case maxContent
+    case viewport(fraction: Double, horizontal: Bool)
+    func resolve(_ theme: TW.Theme, viewport: CGSize?) -> CGFloat? {
+        switch self {
+        case let .points(value): value
+        case let .theme(token): CGFloat(theme.length(token))
+        case .maxContent: nil
+        case let .viewport(fraction, horizontal): viewport.map { (horizontal ? $0.width : $0.height) * fraction }
+        }
+    }
+    var isMaxContent: Bool { if case .maxContent = self { true } else { false } }
+    func applying(lengths: [String: Double], replace: Bool) -> Self {
+        guard case let .theme(token) = self else { return self }
+        if let value = lengths[token.name] { return .points(CGFloat(value)) }
+        return replace ? .points(CGFloat(token.fallback)) : self
+    }
+}
+struct TWSizeOptions: Sendable {
+    var width: TWSizeLength? = nil
+    var height: TWSizeLength? = nil
+    var minWidth: TWSizeLength? = nil
+    var maxWidth: TWSizeLength? = nil
+    var minHeight: TWSizeLength? = nil
+    var maxHeight: TWSizeLength? = nil
+    var widthFraction: Double? = nil
+    var heightFraction: Double? = nil
+    var usesViewport: Bool {
+        [width, height, minWidth, maxWidth, minHeight, maxHeight].contains {
+            if case .viewport = $0 { true } else { false }
+        }
+    }
+    func merged(_ outer: Self) -> Self {
+        Self(width: outer.widthFraction != nil ? nil : outer.width ?? width,
+             height: outer.heightFraction != nil ? nil : outer.height ?? height,
+             minWidth: outer.minWidth ?? minWidth, maxWidth: outer.maxWidth ?? maxWidth,
+             minHeight: outer.minHeight ?? minHeight, maxHeight: outer.maxHeight ?? maxHeight,
+             widthFraction: outer.width != nil ? nil : outer.widthFraction ?? widthFraction,
+             heightFraction: outer.height != nil ? nil : outer.heightFraction ?? heightFraction)
+    }
+    func applying(lengths: [String: Double], replace: Bool) -> Self {
+        Self(width: width?.applying(lengths: lengths, replace: replace), height: height?.applying(lengths: lengths, replace: replace),
+            minWidth: minWidth?.applying(lengths: lengths, replace: replace), maxWidth: maxWidth?.applying(lengths: lengths, replace: replace),
+            minHeight: minHeight?.applying(lengths: lengths, replace: replace), maxHeight: maxHeight?.applying(lengths: lengths, replace: replace),
+            widthFraction: widthFraction, heightFraction: heightFraction)
+    }
+    func resolved(_ theme: TW.Theme, viewport: CGSize? = nil) -> TWResolvedSizeOptions {
+        TWResolvedSizeOptions(width: width?.resolve(theme, viewport: viewport), height: height?.resolve(theme, viewport: viewport),
+            minWidth: minWidth?.resolve(theme, viewport: viewport), maxWidth: maxWidth?.resolve(theme, viewport: viewport),
+            minHeight: minHeight?.resolve(theme, viewport: viewport), maxHeight: maxHeight?.resolve(theme, viewport: viewport),
+            widthFraction: widthFraction, heightFraction: heightFraction,
+            widthMaxContent: width?.isMaxContent ?? false, heightMaxContent: height?.isMaxContent ?? false)
+    }
+}
+struct TWResolvedSizeOptions: Sendable {
+    var width: CGFloat? = nil
+    var height: CGFloat? = nil
+    var minWidth: CGFloat? = nil
+    var maxWidth: CGFloat? = nil
+    var minHeight: CGFloat? = nil
+    var maxHeight: CGFloat? = nil
+    var widthFraction: Double? = nil
+    var heightFraction: Double? = nil
+    var widthMaxContent = false
+    var heightMaxContent = false
+    var widthInset: CGFloat = 0
+    var heightInset: CGFloat = 0
+}
+protocol TWNativeSpacerSource: View {}
+extension Spacer: TWNativeSpacerSource {}
+extension ModifiedContent: TWNativeSpacerSource where Content: TWNativeSpacerSource, Modifier: ViewModifier {}
+
+protocol TWSizingSource: View {
+    var twSizeOptions: TWSizeOptions { get }
+    func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+        context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView
+}
+@MainActor protocol TWSizeThemeOverride {
+    func applySizingTheme(_ options: TWSizeOptions) -> TWSizeOptions
+    func applySizingEnvironment(_ theme: TW.Theme) -> TW.Theme
+}
+private protocol TWSizeBoundaryModifier {}
+extension _FrameLayout: TWSizeBoundaryModifier {}
+extension _FlexFrameLayout: TWSizeBoundaryModifier {}
+
+extension ModifiedContent: TWSizingSource where Content: TWSizingSource, Modifier: ViewModifier {
+    private var sizeBoundary: Bool {
+        modifier is any TWSizeBoundaryModifier || (modifier as? _PaddingLayout).map { $0.insets == nil } == true
+    }
+    var twSizeOptions: TWSizeOptions {
+        if sizeBoundary { return TWSizeOptions() }
+        let options = content.twSizeOptions
+        return (modifier as? any TWSizeThemeOverride)?.applySizingTheme(options) ?? options
+    }
+    func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+        context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
+        if sizeBoundary {
+            return AnyView(TWNativeSize(content: self, options: options, metadata: metadata, context: context,
+                spacer: self is any TWNativeSpacerSource, resetInheritedSizing: true))
+        }
+        var inner = options
+        if let padding = modifier as? _PaddingLayout, let insets = padding.insets {
+            let width = (padding.edges.contains(.leading) ? insets.leading : 0) + (padding.edges.contains(.trailing) ? insets.trailing : 0)
+            let height = (padding.edges.contains(.top) ? insets.top : 0) + (padding.edges.contains(.bottom) ? insets.bottom : 0)
+            inner = options.insetting(width: width, height: height)
+        }
+        let inherited = (modifier as? any TWSizeThemeOverride)?.applySizingEnvironment(theme) ?? theme
+        return AnyView(content.twSizedContent(inner, metadata: metadata, context: context, theme: inherited).modifier(modifier))
+    }
+}
+
+struct TWPreferredSize<Content: View>: View, TWSizingSource {
+    let content: Content
+    private let own: TWSizeOptions
+    @State private var context = TWPreferredSizeContext()
+    @State private var windowSize: CGSize?
+    @Environment(\.twTheme) private var theme
+    @Environment(\.twViewportSize) private var viewport
+    @Environment(\.twHasViewport) private var hasViewport
+    init(content: Content, width: CGFloat? = nil, height: CGFloat? = nil,
+        minWidth: CGFloat? = nil, maxWidth: CGFloat? = nil, minHeight: CGFloat? = nil, maxHeight: CGFloat? = nil,
+        widthFraction: Double? = nil, heightFraction: Double? = nil) {
+        self.content = content
+        own = TWSizeOptions(width: width.map(TWSizeLength.points), height: height.map(TWSizeLength.points),
+            minWidth: minWidth.map(TWSizeLength.points), maxWidth: maxWidth.map(TWSizeLength.points),
+            minHeight: minHeight.map(TWSizeLength.points), maxHeight: maxHeight.map(TWSizeLength.points),
+            widthFraction: widthFraction, heightFraction: heightFraction)
+    }
+    init(content: Content, options: TWSizeOptions) { self.content = content; own = options }
+    var twSizeOptions: TWSizeOptions { (content as? any TWSizingSource)?.twSizeOptions.merged(own) ?? own }
+    func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+        context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
+        if let inner = content as? any TWSizingSource {
+            return inner.twSizedContent(options, metadata: metadata, context: context, theme: theme)
+        }
+        return AnyView(TWNativeSize(content: content, options: options, metadata: metadata, context: context,
+            spacer: content is any TWNativeSpacerSource, resetInheritedSizing: false))
+    }
+    var body: some View {
+        let declared = twSizeOptions
+        let options = declared.resolved(theme, viewport: hasViewport ? viewport : windowSize)
+        return twSizedContent(options, metadata: options, context: context, theme: theme)
+            .background {
+                #if os(macOS) || os(iOS) || os(tvOS) || os(visionOS)
+                if declared.usesViewport && !hasViewport {
+                    TWWindowViewportReader { size in
+                        if windowSize != size { windowSize = size }
+                    }.accessibilityHidden(true)
+                }
+                #endif
+            }
+            .layoutValue(key: TWFractionContextKey.self, value: context)
+            .layoutValue(key: TWPreferredWidthKey.self, value: options.width != nil || options.widthFraction != nil || options.widthMaxContent ? context : nil)
+            .layoutValue(key: TWPreferredHeightKey.self, value: options.height != nil || options.heightFraction != nil || options.heightMaxContent ? context : nil)
+    }
+}
+extension TWPreferredSize: TWNativeSpacerSource where Content: TWNativeSpacerSource {}
+
+private struct TWNativeSize<Content: View>: View {
+    let content: Content
+    let options: TWResolvedSizeOptions
+    let metadata: TWResolvedSizeOptions
+    let context: TWPreferredSizeContext
+    let spacer: Bool
+    let resetInheritedSizing: Bool
+    @ViewBuilder var body: some View {
+        let configuration = context.configuration
+        if spacer && options.widthFraction == nil && options.heightFraction == nil && !options.widthMaxContent && !options.heightMaxContent {
+            let horizontal = dimension(options.width, minimum: options.minWidth, maximum: options.maxWidth,
+                allocated: configuration.axes.contains(.horizontal))
+            let vertical = dimension(options.height, minimum: options.minHeight, maximum: options.maxHeight,
+                allocated: configuration.axes.contains(.vertical))
+            let _ = context.inherit(metadata.traits())
+            content.frame(minWidth: horizontal.minimum, idealWidth: horizontal.ideal, maxWidth: horizontal.maximum,
+                minHeight: vertical.minimum, idealHeight: vertical.ideal, maxHeight: vertical.maximum)
+        } else {
+            TWUnifiedSizeLayout(options: options, metadata: metadata, context: context,
+                configuration: configuration, resetInheritedSizing: resetInheritedSizing) { content }
+        }
+    }
+    private func dimension(_ fixed: CGFloat?, minimum: CGFloat?, maximum: CGFloat?, allocated: Bool) -> (minimum: CGFloat?, ideal: CGFloat?, maximum: CGFloat?) {
+        let high = maximum.map { max(minimum ?? 0, $0) }
+        guard let fixed else { return (minimum, high, high) }
+        let preferred = min(high ?? .infinity, max(minimum ?? 0, fixed))
+        return allocated ? (0, preferred, .infinity) : (preferred, preferred, preferred)
+    }
+}
+
+extension TWResolvedSizeOptions {
+    func insetting(width: CGFloat, height: CGFloat) -> Self {
+        Self(width: self.width.map { max(0, $0 - width) }, height: self.height.map { max(0, $0 - height) },
+            minWidth: minWidth.map { max(0, $0 - width) }, maxWidth: maxWidth.map { max(0, $0 - width) },
+            minHeight: minHeight.map { max(0, $0 - height) }, maxHeight: maxHeight.map { max(0, $0 - height) },
+            widthFraction: widthFraction, heightFraction: heightFraction,
+            widthMaxContent: widthMaxContent, heightMaxContent: heightMaxContent,
+            widthInset: widthInset + width, heightInset: heightInset + height)
+    }
+    func traits() -> TWSizingTraits {
+        var traits = TWSizingTraits()
+        traits.minWidth = minWidth; traits.maxWidth = maxWidth
+        traits.minHeight = minHeight; traits.maxHeight = maxHeight
+        traits.widthFraction = widthFraction; traits.heightFraction = heightFraction
+        traits.hasWidth = width != nil || widthFraction != nil || widthMaxContent
+        traits.hasHeight = height != nil || heightFraction != nil || heightMaxContent
+        return traits
+    }
+}
+
+private struct TWUnifiedSizeLayout: Layout {
+    let options: TWResolvedSizeOptions
+    let metadata: TWResolvedSizeOptions
+    let context: TWPreferredSizeContext
+    let configuration: TWSizingConfiguration
+    let resetInheritedSizing: Bool
+
+    private func prepare(_ proposal: ProposedViewSize, _ subviews: Subviews) -> TWResolvedSizeOptions {
+        let child = subviews[0]
+        let config = context.configuration
+        for inner in [child[TWPreferredWidthKey.self], child[TWPreferredHeightKey.self], child[TWFractionContextKey.self]] {
+            inner?.configure(config.axes, width: config.width, height: config.height)
+        }
+        let combined = options
+        var traits = TWSizingTraits(child)
+        let declared = metadata.traits()
+        traits.minWidth = declared.minWidth ?? (resetInheritedSizing ? nil : traits.minWidth)
+        traits.maxWidth = declared.maxWidth ?? (resetInheritedSizing ? nil : traits.maxWidth)
+        traits.minHeight = declared.minHeight ?? (resetInheritedSizing ? nil : traits.minHeight)
+        traits.maxHeight = declared.maxHeight ?? (resetInheritedSizing ? nil : traits.maxHeight)
+        traits.widthFraction = declared.widthFraction ?? (metadata.width != nil || metadata.widthMaxContent || resetInheritedSizing ? nil : traits.widthFraction)
+        traits.heightFraction = declared.heightFraction ?? (metadata.height != nil || metadata.heightMaxContent || resetInheritedSizing ? nil : traits.heightFraction)
+        traits.hasWidth = declared.hasWidth || (!resetInheritedSizing && traits.hasWidth)
+        traits.hasHeight = declared.hasHeight || (!resetInheritedSizing && traits.hasHeight)
+        context.inherit(traits)
+        return combined
+    }
+    private func childProposal(_ proposal: ProposedViewSize, options: TWResolvedSizeOptions) -> ProposedViewSize {
+        let config = context.configuration
+        func dimension(_ proposed: CGFloat?, fixed: CGFloat?, fraction: Double?, maxContent: Bool, minimum: CGFloat?, maximum: CGFloat?, reference: CGFloat?, inset: CGFloat, axis: Axis.Set) -> CGFloat? {
+            if config.axes.contains(axis), let proposed, proposed.isFinite { return max(0, proposed) }
+            let low = minimum ?? 0
+            let high = max(low, maximum ?? .infinity)
+            let value: CGFloat?
+            if let fixed { value = fixed }
+            else if let fraction {
+                if !config.axes.isEmpty && reference == nil { value = nil }
+                else {
+                    let available = reference ?? proposed.flatMap { $0.isFinite ? $0 + inset : nil }
+                    value = available.map { max(0, $0 * fraction - inset) }
+                }
+            } else { value = maxContent ? nil : proposed }
+            return value.map { min(high, max(low, $0)) }
+        }
+        return ProposedViewSize(width: dimension(proposal.width, fixed: options.width, fraction: options.widthFraction, maxContent: options.widthMaxContent,
+            minimum: options.minWidth, maximum: options.maxWidth, reference: config.width, inset: options.widthInset, axis: .horizontal),
+            height: dimension(proposal.height, fixed: options.height, fraction: options.heightFraction, maxContent: options.heightMaxContent,
+            minimum: options.minHeight, maximum: options.maxHeight, reference: config.height, inset: options.heightInset, axis: .vertical))
+    }
+    private func plan(_ proposal: ProposedViewSize, _ subviews: Subviews) -> (size: CGSize, child: ProposedViewSize) {
+        let combined = prepare(proposal, subviews)
+        var child = childProposal(proposal, options: combined)
+        var size = subviews[0].sizeThatFits(child)
+        func dimension(_ measured: CGFloat, target: CGFloat?, fixed: Bool, minimum: CGFloat?, maximum: CGFloat?) -> CGFloat {
+            let result = fixed ? target ?? measured : measured
+            return min(max(minimum ?? 0, maximum ?? .infinity), max(minimum ?? 0, result))
+        }
+        func result(_ measured: CGSize) -> CGSize {
+            CGSize(width: dimension(measured.width, target: child.width, fixed: combined.width != nil || combined.widthFraction != nil || combined.widthMaxContent,
+                minimum: combined.minWidth, maximum: combined.maxWidth),
+                height: dimension(measured.height, target: child.height, fixed: combined.height != nil || combined.heightFraction != nil || combined.heightMaxContent,
+                minimum: combined.minHeight, maximum: combined.maxHeight))
+        }
+        let first = result(size)
+        let reflowWidth = child.width == nil && first.width != size.width
+        let reflowHeight = child.height == nil && first.height != size.height
+        if reflowWidth || reflowHeight {
+            if reflowWidth { child.width = first.width }
+            if reflowHeight { child.height = first.height }
+                size = subviews[0].sizeThatFits(child)
+        }
+        var final = result(size)
+        if reflowWidth { final.width = first.width }
+        if reflowHeight { final.height = first.height }
+        return (final, child)
+    }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        plan(proposal, subviews).size
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var child = plan(proposal, subviews).child
+        // A native frame can replace an axis proposal with this layout's measured size.
+        // Placement uses that resolved size rather than applying the percentage again.
+        if options.widthFraction != nil { child.width = bounds.width }
+        if options.heightFraction != nil { child.height = bounds.height }
+        subviews[0].place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center, proposal: child)
+    }
+
+}
+
+// Native horizontal text flow uses width for the inline axis and height for the block axis.
+public extension View {
+    func inlineSize(_ value: Double) -> some View { w(value) }
+    func blockSize(_ value: Double) -> some View { h(value) }
+    func minInlineSize(_ value: Double) -> some View { minW(value) }
+    func maxInlineSize(_ value: Double) -> some View { maxW(value) }
+    func minBlockSize(_ value: Double) -> some View { minH(value) }
+    func maxBlockSize(_ value: Double) -> some View { maxH(value) }
+    func inlineFraction(_ fraction: Double) -> some View { wFraction(fraction) }
+    func blockFraction(_ fraction: Double) -> some View { hFraction(fraction) }
+    func inlineFull() -> some View { wFull() }
+    func blockFull() -> some View { hFull() }
+    func inlineSize(_ token: TW.ThemeLength) -> some View { w(token) }
+    func blockSize(_ token: TW.ThemeLength) -> some View { h(token) }
+    func minInlineSize(_ token: TW.ThemeLength) -> some View { minW(token) }
+    func maxInlineSize(_ token: TW.ThemeLength) -> some View { maxW(token) }
+    func minBlockSize(_ token: TW.ThemeLength) -> some View { minH(token) }
+    func maxBlockSize(_ token: TW.ThemeLength) -> some View { maxH(token) }
+}

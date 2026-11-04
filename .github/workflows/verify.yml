@@ -45,9 +45,9 @@ jobs:
       - name: Build Apple device targets
         working-directory: swiftui
         run: |
-          mise run build -- --sdk "$(xcrun --sdk iphoneos --show-sdk-path)" --triple arm64-apple-ios16.0 --scratch-path .build/ios
-          mise run build -- --sdk "$(xcrun --sdk appletvos --show-sdk-path)" --triple arm64-apple-tvos16.0 --scratch-path .build/tvos
-          mise run build -- --sdk "$(xcrun --sdk watchos --show-sdk-path)" --triple arm64_32-apple-watchos9.0 --scratch-path .build/watchos
+          mise run build -- --sdk "$(xcrun --sdk iphoneos --show-sdk-path)" --triple arm64-apple-ios26.0 --scratch-path .build/ios
+          mise run build -- --sdk "$(xcrun --sdk appletvos --show-sdk-path)" --triple arm64-apple-tvos26.0 --scratch-path .build/tvos
+          mise run build -- --sdk "$(xcrun --sdk watchos --show-sdk-path)" --triple arm64_32-apple-watchos26.0 --scratch-path .build/watchos
       - name: Test iOS Simulator
         working-directory: swiftui
         run: |

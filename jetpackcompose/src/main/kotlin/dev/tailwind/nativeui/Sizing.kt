@@ -1,0 +1,230 @@
+package dev.tailwind.nativeui
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.ParentDataModifierNode
+import androidx.compose.ui.node.LayoutModifierNode
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.constrainWidth
+import androidx.compose.ui.unit.constrainHeight
+import kotlin.math.roundToInt
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.IntrinsicSize
+
+/** Size metadata stays on the native modifier chain and preserves other parent data. */
+internal data class TWSizing(
+    val width: Dp? = null, val height: Dp? = null,
+    val minWidth: Dp? = null, val minHeight: Dp? = null,
+    val maxWidth: Dp? = null, val maxHeight: Dp? = null,
+    val widthFraction: TWFraction? = null, val heightFraction: TWFraction? = null,
+    val widthIntrinsic: TWIntrinsic? = null, val heightIntrinsic: TWIntrinsic? = null,
+) {
+    fun merged(other: TWSizing) = TWSizing(
+        if (other.widthFraction != null || other.widthIntrinsic != null) null else other.width ?: width,
+        if (other.heightFraction != null || other.heightIntrinsic != null) null else other.height ?: height,
+        other.minWidth ?: minWidth, other.minHeight ?: minHeight,
+        other.maxWidth ?: maxWidth, other.maxHeight ?: maxHeight,
+        if (other.width != null || other.widthIntrinsic != null) null else other.widthFraction ?: widthFraction,
+        if (other.height != null || other.heightIntrinsic != null) null else other.heightFraction ?: heightFraction,
+        if (other.width != null || other.widthFraction != null) null else other.widthIntrinsic ?: widthIntrinsic,
+        if (other.height != null || other.heightFraction != null) null else other.heightIntrinsic ?: heightIntrinsic)
+}
+
+private data class TWSizingElement(val sizing: TWSizing) : ModifierNodeElement<TWSizingNode>() {
+    override fun create() = TWSizingNode(sizing)
+    override fun update(node: TWSizingNode) { node.sizing = sizing }
+}
+
+// A reusable Modifier describes sizes; each attached node owns its allocation state.
+private class TWSizingNode(initial: TWSizing) : Modifier.Node(), ParentDataModifierNode, LayoutModifierNode {
+    private var widthContext: TWFractionContext? = null
+    private var heightContext: TWFractionContext? = null
+    var sizing: TWSizing = localSizing(initial)
+        set(value) { field = localSizing(value) }
+
+    private fun allocation(horizontal: Boolean): TWFractionContext {
+        val existing = if (horizontal) widthContext else heightContext
+        if (existing != null) return existing
+        return TWFractionContext().also { if (horizontal) widthContext = it else heightContext = it }
+    }
+
+    private fun localSizing(value: TWSizing): TWSizing {
+        if (value.widthFraction == null && value.heightFraction == null &&
+            value.widthIntrinsic == null && value.heightIntrinsic == null) return value
+        return value.copy(
+            widthFraction = value.widthFraction?.copy(context = allocation(true)),
+            heightFraction = value.heightFraction?.copy(context = allocation(false)),
+            widthIntrinsic = value.widthIntrinsic?.copy(context = allocation(true)),
+            heightIntrinsic = value.heightIntrinsic?.copy(context = allocation(false)))
+    }
+
+    override fun onDetach() {
+        widthContext?.clear()
+        heightContext?.clear()
+    }
+
+    override fun Density.modifyParentData(parentData: Any?): Any? {
+        // Leave native Row, FlexBox, and other parent-specific data intact.
+        if (parentData != null && parentData !is TWLayoutData) return parentData
+        val data = parentData as? TWLayoutData ?: TWLayoutData()
+        return data.copy(flex = (data.flex ?: TWFlexCell()).withSizing(sizing), sizing = sizing)
+    }
+
+    private fun Density.bounds(minimum: Dp?, maximum: Dp?): IntRange {
+        val low = minimum?.roundToPx()?.coerceAtLeast(0) ?: 0
+        return low..maxOf(low, maximum?.roundToPx()?.coerceAtLeast(0) ?: Constraints.Infinity)
+    }
+
+    private fun Density.axis(minimum: Int, maximum: Int, fixed: Dp?, fraction: TWFraction?, low: Dp?, high: Dp?, content: Int? = null): IntRange {
+        val bounds = bounds(low, high)
+        val resolution = fraction?.context?.resolution
+        val useFraction = fraction != null && resolution?.allocatedAxis != true &&
+            (fraction.viewportReference != null ||
+                (!(resolution != null && resolution.reference == null) &&
+                    (resolution?.reference != null || maximum != Constraints.Infinity)))
+        val preferred = if (useFraction) {
+            ((fraction.viewportReference ?: resolution?.reference ?: maximum) * fraction.value).roundToInt()
+        } else content ?: fixed?.roundToPx()
+        if (preferred != null) {
+            var target = preferred.coerceIn(bounds)
+            target = if (content != null) target else if (useFraction) target.coerceAtLeast(minimum) else target.coerceIn(minimum, maximum)
+            return target..target
+        }
+        return bounds.first.coerceIn(minimum, maximum)..bounds.last.coerceIn(minimum, maximum)
+    }
+
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
+        val intrinsicWidth = sizing.widthIntrinsic?.takeUnless { it.context.resolution?.allocatedAxis == true }?.let {
+            if (it.mode == IntrinsicSize.Max) measurable.maxIntrinsicWidth(crossProposal(constraints.maxHeight, false, measurable))
+            else measurable.minIntrinsicWidth(crossProposal(constraints.maxHeight, false, measurable))
+        }
+        val width = axis(constraints.minWidth, constraints.maxWidth, sizing.width, sizing.widthFraction, sizing.minWidth, sizing.maxWidth, intrinsicWidth)
+        val crossWidth = if (width.first == width.last) width.first else width.last
+        val intrinsicHeight = sizing.heightIntrinsic?.takeUnless { it.context.resolution?.allocatedAxis == true }?.let {
+            if (it.mode == IntrinsicSize.Max) measurable.maxIntrinsicHeight(crossWidth)
+            else measurable.minIntrinsicHeight(crossWidth)
+        }
+        val height = axis(constraints.minHeight, constraints.maxHeight, sizing.height, sizing.heightFraction, sizing.minHeight, sizing.maxHeight, intrinsicHeight)
+        val child = measurable.measure(Constraints(width.first, width.last, height.first, height.last))
+        val activeWidth = sizing.widthIntrinsic != null || sizing.widthFraction?.let { it.viewportReference != null || it.context.resolution != null } == true
+        val activeHeight = sizing.heightIntrinsic != null || sizing.heightFraction?.let { it.viewportReference != null || it.context.resolution != null } == true
+        return layout(if (activeWidth) child.measuredWidth else constraints.constrainWidth(child.width),
+            if (activeHeight) child.measuredHeight else constraints.constrainHeight(child.height)) {
+            child.placeRelative(if (activeWidth) (child.measuredWidth - child.width) / 2 else 0,
+                if (activeHeight) (child.measuredHeight - child.height) / 2 else 0)
+        }
+    }
+
+    private fun Density.crossProposal(available: Int, horizontal: Boolean, measurable: IntrinsicMeasurable? = null): Int {
+        val fixed = if (horizontal) sizing.width else sizing.height
+        val fraction = if (horizontal) sizing.widthFraction else sizing.heightFraction
+        val range = bounds(if (horizontal) sizing.minWidth else sizing.minHeight,
+            if (horizontal) sizing.maxWidth else sizing.maxHeight)
+        fixed?.let { return it.roundToPx().coerceIn(range) }
+        val content = if (horizontal) sizing.widthIntrinsic else sizing.heightIntrinsic
+        if (content != null && measurable != null && content.context.resolution?.allocatedAxis != true) {
+            val other = crossProposal(Constraints.Infinity, !horizontal)
+            val value = if (horizontal) {
+                if (content.mode == IntrinsicSize.Max) measurable.maxIntrinsicWidth(other) else measurable.minIntrinsicWidth(other)
+            } else {
+                if (content.mode == IntrinsicSize.Max) measurable.maxIntrinsicHeight(other) else measurable.minIntrinsicHeight(other)
+            }
+            return value.coerceIn(range)
+        }
+        val resolution = fraction?.context?.resolution
+        if (fraction == null || resolution?.allocatedAxis == true ||
+            (resolution != null && resolution.reference == null && fraction.viewportReference == null)) return available.coerceIn(range)
+        val reference = fraction.viewportReference ?: resolution?.reference ?: available
+        return if (reference == Constraints.Infinity) reference.coerceIn(range)
+            else (reference * fraction.value).roundToInt().coerceIn(range)
+    }
+    private fun Density.intrinsic(value: Int, horizontal: Boolean): Int {
+        val fixed = if (horizontal) sizing.width else sizing.height
+        val fraction = if (horizontal) sizing.widthFraction else sizing.heightFraction
+        val viewport = fraction?.viewportReference?.let { (it * fraction.value).roundToInt() }
+        return (fixed?.roundToPx() ?: viewport ?: value).coerceIn(bounds(
+            if (horizontal) sizing.minWidth else sizing.minHeight,
+            if (horizontal) sizing.maxWidth else sizing.maxHeight))
+    }
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int): Int =
+        intrinsic(if (sizing.widthIntrinsic?.mode == IntrinsicSize.Max) measurable.maxIntrinsicWidth(crossProposal(height, false, measurable)) else measurable.minIntrinsicWidth(crossProposal(height, false, measurable)), true)
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int): Int =
+        intrinsic(measurable.maxIntrinsicWidth(crossProposal(height, false, measurable)), true)
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int): Int =
+        intrinsic(if (sizing.heightIntrinsic?.mode == IntrinsicSize.Max) measurable.maxIntrinsicHeight(crossProposal(width, true, measurable)) else measurable.minIntrinsicHeight(crossProposal(width, true, measurable)), false)
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int): Int =
+        intrinsic(measurable.maxIntrinsicHeight(crossProposal(width, true, measurable)), false)
+
+}
+
+internal fun Modifier.sizing(): TWSizing = foldIn(TWSizing()) { value, element ->
+    if (element is TWSizingElement) value.merged(element.sizing) else value
+}
+
+internal fun TWFlexCell.withSizing(sizing: TWSizing): TWFlexCell = copy(
+    width = if (sizing.widthFraction != null || sizing.widthIntrinsic != null) null else sizing.width ?: width,
+    height = if (sizing.heightFraction != null || sizing.heightIntrinsic != null) null else sizing.height ?: height,
+    widthFraction = if (sizing.width != null || sizing.widthIntrinsic != null) null else sizing.widthFraction ?: widthFraction,
+    heightFraction = if (sizing.height != null || sizing.heightIntrinsic != null) null else sizing.heightFraction ?: heightFraction,
+    widthIntrinsic = if (sizing.width != null || sizing.widthFraction != null) null else sizing.widthIntrinsic ?: widthIntrinsic,
+    heightIntrinsic = if (sizing.height != null || sizing.heightFraction != null) null else sizing.heightIntrinsic ?: heightIntrinsic,
+    minWidth = sizing.minWidth ?: minWidth, minHeight = sizing.minHeight ?: minHeight,
+    maxWidth = sizing.maxWidth ?: maxWidth, maxHeight = sizing.maxHeight ?: maxHeight,
+)
+
+internal fun Modifier.sizing(value: TWSizing): Modifier {
+    val combined = sizing().merged(value)
+    var inserted = false
+    val result = foldIn<Modifier>(Modifier) { chain, element ->
+        when (element) {
+            is TWFlexCell -> chain.then(element.withSizing(combined))
+            is TWSizingElement -> if (inserted) chain else {
+                inserted = true
+                chain.then(TWSizingElement(combined))
+            }
+            else -> chain.then(element)
+        }
+    }
+    return if (inserted) result else result.then(TWSizingElement(combined))
+}
+
+internal data class TWIntrinsic(val mode: IntrinsicSize, val context: TWFractionContext = TWFractionContext())
+
+internal data class TWFraction(val value: Float, val context: TWFractionContext, val viewportReference: Int? = null)
+internal data class TWFractionResolution(val allocatedAxis: Boolean, val reference: Int?)
+internal class TWFractionContext {
+    var resolution by mutableStateOf<TWFractionResolution?>(null)
+        private set
+    fun clear() { resolution = null }
+    fun resolve(allocatedAxis: Boolean, reference: Int?) {
+        val next = TWFractionResolution(allocatedAxis, reference)
+        if (resolution != next) resolution = next
+    }
+}
+
+// Native horizontal text flow uses width for the inline axis and height for the block axis.
+fun Modifier.inlineSize(value: Number) = w(value)
+fun Modifier.blockSize(value: Number) = h(value)
+fun Modifier.minInlineSize(value: Number) = minW(value)
+fun Modifier.maxInlineSize(value: Number) = maxW(value)
+fun Modifier.minBlockSize(value: Number) = minH(value)
+fun Modifier.maxBlockSize(value: Number) = maxH(value)
+fun Modifier.inlineFraction(fraction: Float) = wFraction(fraction)
+fun Modifier.blockFraction(fraction: Float) = hFraction(fraction)
+fun Modifier.inlineFull() = wFull()
+fun Modifier.blockFull() = hFull()
+@androidx.compose.runtime.Composable fun Modifier.inlineSize(token: TW.ThemeLength) = w(token)
+@androidx.compose.runtime.Composable fun Modifier.blockSize(token: TW.ThemeLength) = h(token)
+@androidx.compose.runtime.Composable fun Modifier.minInlineSize(token: TW.ThemeLength) = minW(token)
+@androidx.compose.runtime.Composable fun Modifier.maxInlineSize(token: TW.ThemeLength) = maxW(token)
+@androidx.compose.runtime.Composable fun Modifier.minBlockSize(token: TW.ThemeLength) = minH(token)
+@androidx.compose.runtime.Composable fun Modifier.maxBlockSize(token: TW.ThemeLength) = maxH(token)

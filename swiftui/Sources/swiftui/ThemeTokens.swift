@@ -3,17 +3,27 @@ import SwiftUI
 
 public extension TW {
     static let spacingUnit: Double = 4
-    enum Radius: Double, CaseIterable, Sendable {
-        case none = 0
-        case xs = 2
-        case sm = 4
-        case md = 6
-        case lg = 8
-        case xl = 12
-        case xxl = 16
-        case xxxl = 24
-        case x4l = 32
-        case full = 9999
+    struct Radius: RawRepresentable, Hashable, Sendable {
+        public let rawValue: Double
+        public init(_ points: Double) {
+            precondition(!points.isNaN && points >= 0, "Radius must be nonnegative")
+            rawValue = points == 0 ? 0 : points
+        }
+        public init?(rawValue: Double) {
+            guard !rawValue.isNaN && rawValue >= 0 else { return nil }
+            self.init(rawValue)
+        }
+        public static let none = Self(0)
+        public static let xs = Self(2)
+        public static let sm = Self(4)
+        public static let md = Self(6)
+        public static let lg = Self(8)
+        public static let xl = Self(12)
+        public static let xxl = Self(16)
+        public static let xxxl = Self(24)
+        public static let x4l = Self(32)
+        public static let full = Self(.infinity)
+        public static let presets: [Self] = [.none, .xs, .sm, .md, .lg, .xl, .xxl, .xxxl, .x4l, .full]
     }
     enum TextSize: Double, CaseIterable, Sendable {
         case xs = 12
@@ -80,6 +90,7 @@ public extension TW {
         case widest = 0.1
     }
     enum Leading: Double, CaseIterable, Sendable {
+        case none = 1
         case tight = 1.25
         case snug = 1.375
         case `normal` = 1.5

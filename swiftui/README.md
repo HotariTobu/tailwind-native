@@ -1,6 +1,6 @@
 # Tailwind Native for SwiftUI
 
-Clone this repository and add this directory as a local Swift Package dependency. Link the `swiftui` product. Requires Swift 6.4 and iOS 16 / macOS 14 / tvOS 16 / watchOS 9 or later.
+Clone this repository and add this directory as a local Swift Package dependency. Link the `swiftui` product. Requires Swift 6.4 and iOS 26 / macOS 26 / tvOS 26 / watchOS 26 or later.
 
 ```swift
 .package(path: "../tailwind-native/swiftui")
@@ -10,12 +10,15 @@ Clone this repository and add this directory as a local Swift Package dependency
 import SwiftUI
 import swiftui
 
-TWColumn(gap: 4) {
+VStack(alignment: .leading, spacing: TW.spacing(4)) {
     Text("Welcome").text(.xl).font(TW.Weight.bold)
     Button("Continue", action: continueAction)
         .preflight()
         .px(4).py(2)
-        .bg(TW.Palette.blue500).text(.white)
+        .text(.white)
+        .dark { view, active in
+            view.bg(active ? TW.Palette.blue700 : TW.Palette.blue500)
+        }
         .rounded(.lg)
 }
 .p(6)

@@ -4,38 +4,63 @@ public extension View {
     func p(_ value: Double) -> some View { padding(TW.spacing(value)) }
     func px(_ value: Double) -> some View { padding(.horizontal, TW.spacing(value)) }
     func py(_ value: Double) -> some View { padding(.vertical, TW.spacing(value)) }
+    func pbs(_ value: Double) -> some View { pt(value) }
+    func pbe(_ value: Double) -> some View { pb(value) }
     func pt(_ value: Double) -> some View { padding(.top, TW.spacing(value)) }
     func pb(_ value: Double) -> some View { padding(.bottom, TW.spacing(value)) }
     func ps(_ value: Double) -> some View { padding(.leading, TW.spacing(value)) }
     func pe(_ value: Double) -> some View { padding(.trailing, TW.spacing(value)) }
-    func w(_ value: Double) -> some View { frame(width: TW.spacing(value)) }
-    func h(_ value: Double) -> some View { frame(height: TW.spacing(value)) }
-    func size(_ value: Double) -> some View { frame(width: TW.spacing(value), height: TW.spacing(value)) }
-    func wFull() -> some View { frame(maxWidth: .infinity) }
-    func hFull() -> some View { frame(maxHeight: .infinity) }
-    func minW(_ value: Double) -> some View { frame(minWidth: TW.spacing(value)) }
-    func maxW(_ value: Double) -> some View { frame(maxWidth: TW.spacing(value)) }
-    func minH(_ value: Double) -> some View { frame(minHeight: TW.spacing(value)) }
-    func maxH(_ value: Double) -> some View { frame(maxHeight: TW.spacing(value)) }
+    func w(_ value: Double) -> some View { TWPreferredSize(content: self, width: TW.spacing(value)) }
+    func h(_ value: Double) -> some View { TWPreferredSize(content: self, height: TW.spacing(value)) }
+    func size(_ value: Double) -> some View { TWPreferredSize(content: self, width: TW.spacing(value), height: TW.spacing(value)) }
+    func wFull() -> some View { wFraction(1) }
+    func hFull() -> some View { hFraction(1) }
+    func minW(_ value: Double) -> some View {
+        TWPreferredSize(content: self, minWidth: TW.spacing(value))
+    }
+    func maxW(_ value: Double) -> some View {
+        TWPreferredSize(content: self, maxWidth: TW.spacing(value))
+    }
+    func minH(_ value: Double) -> some View {
+        TWPreferredSize(content: self, minHeight: TW.spacing(value))
+    }
+    func maxH(_ value: Double) -> some View {
+        TWPreferredSize(content: self, maxHeight: TW.spacing(value))
+    }
     func bg(_ color: Color) -> some View { background(color) }
-    func text(_ color: Color) -> some View { foregroundStyle(color) }
+    func text(_ color: Color) -> some View { foregroundStyle(color).environment(\.twExplicitTextColor, color) }
     func text(_ size: TW.TextSize) -> some View { modifier(TWTextSizeModifier(size)) }
     func font(_ weight: TW.Weight) -> some View { fontWeight(weight.native) }
     func rounded(_ radius: TW.Radius = .sm) -> some View {
         clipShape(TWRoundedShape(radius: radius))
     }
-    func border(_ color: Color, width: CGFloat = 1, radius: TW.Radius = .none) -> some View {
+    func rounded(_ points: Double) -> some View {
+        precondition(points.isFinite && points >= 0, "Corner radius must be finite and nonnegative")
+        return rounded(TW.Radius(points))
+    }
+    func border(_ color: Color, width: CGFloat = 1, radius: TW.Radius = .none,
+                style: TW.LineStyle = .solid) -> some View {
         precondition(width.isFinite && width >= 0, "Border width must be finite and nonnegative")
-        return overlay(TWRoundedShape(radius: radius).strokeBorder(color, lineWidth: width))
+        return outline(color, width: width, offset: -width, radius: radius, style: style)
     }
     func opacityPercent(_ value: Double) -> some View {
-        precondition((0...100).contains(value), "Opacity must be between 0 and 100")
-        return opacity(value / 100)
+        precondition(value.isFinite, "Opacity must be finite")
+        return opacity(min(100, max(0, value)) / 100)
     }
     func overflowHidden() -> some View { clipped() }
-    func rotate(_ degrees: Double) -> some View { rotationEffect(.degrees(TW.finite(degrees).truncatingRemainder(dividingBy: 360))) }
-    func scale(_ percent: Double) -> some View { scaleEffect(TW.finite(percent) / 100) }
-    func translateX(_ value: Double) -> some View { offset(x: TW.signedSpacing(value)) }
+    func rotate(_ degrees: Double, origin: UnitPoint = .center) -> some View {
+        modifier(TWDirectionalTransform(effect: TWPhysicalAffine(degrees: TW.finite(degrees).truncatingRemainder(dividingBy: 360), origin: origin)))
+    }
+    func scale(_ percent: Double, origin: UnitPoint = .center) -> some View {
+        modifier(TWDirectionalTransform(effect: TWPhysicalAffine(x: TW.finite(percent) / 100, y: TW.finite(percent) / 100, origin: origin)))
+    }
+    func scaleX(_ percent: Double, origin: UnitPoint = .center) -> some View {
+        modifier(TWDirectionalTransform(effect: TWPhysicalAffine(x: TW.finite(percent) / 100, origin: origin)))
+    }
+    func scaleY(_ percent: Double, origin: UnitPoint = .center) -> some View {
+        modifier(TWDirectionalTransform(effect: TWPhysicalAffine(y: TW.finite(percent) / 100, origin: origin)))
+    }
+    func translateX(_ value: Double) -> some View { modifier(TWPhysicalOffset(x: TW.signedSpacing(value))) }
     func translateY(_ value: Double) -> some View { offset(y: TW.signedSpacing(value)) }
     func aspect(_ ratio: CGFloat) -> some View {
         precondition(ratio.isFinite && ratio > 0, "Aspect ratio must be finite and positive")
@@ -45,27 +70,11 @@ public extension View {
     func preflight() -> some View {
         modifier(TWPreflightModifier())
     }
-    @ViewBuilder func variant<Content: View>(_ condition: Bool, @ViewBuilder transform: (Self) -> Content) -> some View {
-        if condition { transform(self) } else { self }
+    /// Vary modifier values using the supplied condition. The transform always
+    /// runs and returns one concrete view type, preserving native state and focus.
+    func variant<Content: View>(_ condition: Bool, transform: (Self, Bool) -> Content) -> Content {
+        transform(self, condition)
     }
 }
 
 /// Explicit zero-gap containers avoid platform-dependent default stack spacing.
-public struct TWRow<Content: View>: View {
-    let gap: Double
-    let alignment: VerticalAlignment
-    let content: Content
-    public init(gap: Double = 0, alignment: VerticalAlignment = .center, @ViewBuilder content: () -> Content) {
-        self.gap = gap; self.alignment = alignment; self.content = content()
-    }
-    public var body: some View { HStack(alignment: alignment, spacing: TW.spacing(gap)) { content } }
-}
-public struct TWColumn<Content: View>: View {
-    let gap: Double
-    let alignment: HorizontalAlignment
-    let content: Content
-    public init(gap: Double = 0, alignment: HorizontalAlignment = .leading, @ViewBuilder content: () -> Content) {
-        self.gap = gap; self.alignment = alignment; self.content = content()
-    }
-    public var body: some View { VStack(alignment: alignment, spacing: TW.spacing(gap)) { content } }
-}

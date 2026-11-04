@@ -3,31 +3,91 @@ import SwiftUI
 private struct DarkVariant<Base: View, Content: View>: View {
     @Environment(\.colorScheme) private var scheme
     let base: Base
-    let transform: (Base) -> Content
-    var body: some View { base.variant(scheme == .dark, transform: transform) }
+    let transform: (Base, Bool) -> Content
+    var body: some View { transform(base, scheme == .dark) }
+}
+private struct EnvironmentVariant<Base: View, Content: View>: View {
+    @Environment(\.self) private var environment
+    let base: Base
+    let matches: (EnvironmentValues) -> Bool
+    let transform: (Base, Bool) -> Content
+    var body: some View { transform(base, matches(environment)) }
 }
 private struct HoverVariant<Base: View, Content: View>: View {
     @State private var hovered = false
     let base: Base
-    let transform: (Base) -> Content
+    let transform: (Base, Bool) -> Content
     var body: some View {
         #if os(macOS) || os(iOS)
-        base.variant(hovered, transform: transform).onHover { hovered = $0 }
+        transform(base, hovered).onHover { hovered = $0 }
         #else
-        base
+        transform(base, false)
         #endif
     }
 }
 public extension View {
-    func dark<Content: View>(@ViewBuilder _ transform: @escaping (Self) -> Content) -> some View {
+    func contrastMore<Content: View>(_ transform: @escaping (Self, Bool) -> Content) -> some View {
+        EnvironmentVariant(base: self, matches: { $0.colorSchemeContrast == .increased }, transform: transform)
+    }
+    func rtl<Content: View>(_ transform: @escaping (Self, Bool) -> Content) -> some View {
+        EnvironmentVariant(base: self, matches: { $0.layoutDirection == .rightToLeft }, transform: transform)
+    }
+    func ltr<Content: View>(_ transform: @escaping (Self, Bool) -> Content) -> some View {
+        EnvironmentVariant(base: self, matches: { $0.layoutDirection == .leftToRight }, transform: transform)
+    }
+    func transparencyReduce<Content: View>(_ transform: @escaping (Self, Bool) -> Content) -> some View {
+        EnvironmentVariant(base: self, matches: { $0.accessibilityReduceTransparency }, transform: transform)
+    }
+    func transparencySafe<Content: View>(_ transform: @escaping (Self, Bool) -> Content) -> some View {
+        EnvironmentVariant(base: self, matches: { !$0.accessibilityReduceTransparency }, transform: transform)
+    }
+    func motionReduce<Content: View>(_ transform: @escaping (Self, Bool) -> Content) -> some View {
+        EnvironmentVariant(base: self, matches: { $0.accessibilityReduceMotion }, transform: transform)
+    }
+    func motionSafe<Content: View>(_ transform: @escaping (Self, Bool) -> Content) -> some View {
+        EnvironmentVariant(base: self, matches: { !$0.accessibilityReduceMotion }, transform: transform)
+    }
+    /// Receives the current dark-mode state; vary utility values without replacing the view.
+    func dark<Content: View>(_ transform: @escaping (Self, Bool) -> Content) -> some View {
         DarkVariant(base: self, transform: transform)
     }
-    /// Hover applies on platforms with pointing devices. Use variant for focus/pressed state owned by controls.
-    func hover<Content: View>(@ViewBuilder _ transform: @escaping (Self) -> Content) -> some View {
+    /// Receives hover state on platforms with pointing devices, or false elsewhere.
+    func hover<Content: View>(_ transform: @escaping (Self, Bool) -> Content) -> some View {
         HoverVariant(base: self, transform: transform)
     }
-    func at<Content: View>(_ breakpoint: TW.Breakpoint, width: Double,
-                           @ViewBuilder _ transform: (Self) -> Content) -> some View {
-        variant(breakpoint.matches(width: width), transform: transform)
+
+}
+
+public extension View {
+    /// Arbitrary point values support custom viewport or container breakpoints.
+    func at<Content: View>(minWidth: Double? = nil, maxWidth: Double? = nil, width: Double,
+                           _ transform: (Self, Bool) -> Content) -> Content {
+        variant(TW.matchesWidth(width, min: minWidth, max: maxWidth), transform: transform)
+    }
+}
+public extension TW {
+    static func matchesWidth(_ width: Double, min: Double? = nil, max: Double? = nil) -> Bool {
+        precondition(width.isFinite && width >= 0, "Width must be finite and nonnegative")
+        precondition(min.map { $0.isFinite && $0 >= 0 } ?? true, "Minimum width must be finite and nonnegative")
+        precondition(max.map { $0.isFinite && $0 >= 0 } ?? true, "Maximum width must be finite and nonnegative")
+        return (min.map { width >= $0 } ?? true) && (max.map { width < $0 } ?? true)
+    }
+}
+
+public extension TW {
+    enum Orientation: Sendable {
+        case portrait, landscape
+        public func matches(width: Double, height: Double) -> Bool {
+            precondition(width.isFinite && height.isFinite && width >= 0 && height >= 0, "Size must be finite and nonnegative")
+            return self == .portrait ? height >= width : width > height
+        }
+    }
+}
+public extension View {
+    func portrait<Content: View>(width: Double, height: Double, _ transform: (Self, Bool) -> Content) -> Content {
+        variant(TW.Orientation.portrait.matches(width: width, height: height), transform: transform)
+    }
+    func landscape<Content: View>(width: Double, height: Double, _ transform: (Self, Bool) -> Content) -> Content {
+        variant(TW.Orientation.landscape.matches(width: width, height: height), transform: transform)
     }
 }

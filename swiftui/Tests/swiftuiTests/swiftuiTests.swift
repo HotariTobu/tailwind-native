@@ -15,12 +15,12 @@ import Testing
     #expect(TW.TextSize.xxxl.rawValue == 30)
 }
 @MainActor @Test func utilityChainsCompile() {
-    let content = TWColumn(gap: 4) {
+    let content = VStack(alignment: .leading, spacing: TW.spacing(4)) {
         Text("Tailwind Native").text(.xl).font(TW.Weight.bold)
         Button("Continue") {}.preflight().px(4).py(2)
             .bg(.blue).text(.white).rounded(.lg)
     }.p(6).w(80).minH(20).border(.gray, radius: .lg)
-        .opacityPercent(90).translateX(-1).variant(true) { $0.rotate(5) }
+        .opacityPercent(90).translateX(-1).variant(true) { view, active in view.rotate(active ? 5 : 0) }
     #expect(String(describing: type(of: content)).contains("ModifiedContent"))
 }
 
@@ -35,7 +35,7 @@ import AppKit
 }
 
 @MainActor @Test func rowGapAffectsRenderedBounds() throws {
-    let renderer = ImageRenderer(content: TWRow(gap: 3) {
+    let renderer = ImageRenderer(content: HStack(spacing: TW.spacing(3)) {
         Color.red.size(5)
         Color.blue.size(5)
     })
@@ -69,15 +69,33 @@ import AppKit
 }
 
 @MainActor @Test func controlsAndVariantsCompile() {
-    _ = TWPreflight {
-        TWColumn {
-            TWInput("Name", text: .constant(""))
-            TWButton(action: {}) { Text("Save") }.pressed { $0.opacityPercent(80) }
-                .dark { $0.bg(TW.Palette.slate900) }
-                .hover { $0.opacityPercent(80) }
-                .at(.md, width: 800) { $0.p(8) }
-            Text("Heading").tracking(0.025, size: .xl).underlineText()
-                .text(.xl).textCenter().lineClamp(2)
-        }
+    _ = VStack(alignment: .leading, spacing: 0) {
+        TextField("Name", text: .constant(""))
+        Button(action: {}) { Text("Save") }.pressed { view, active in view.opacityPercent(active ? 80 : 100) }
+            .dark { view, active in view.bg(active ? TW.Palette.slate900 : .clear) }
+            .hover { view, active in view.opacityPercent(active ? 80 : 100) }
+            .at(.md, width: 800) { view, active in view.p(active ? 8 : 0) }
+        Text("Heading").tracking(0.025, size: .xl).underlineText()
+            .text(.xl).textCenter().lineClamp(2)
+    }.preflight()
+}
+
+@Test func childConditionsUseCSSOrdinalsAndComposeWithoutIntegerOverflow() {
+    func selected(_ condition: TW.ChildCondition, count: Int = 6) -> [Int] {
+        (0..<count).filter { TW.matchesChild(condition, index: $0, count: count) }.map { $0 + 1 }
     }
+    #expect(selected(.first) == [1])
+    #expect(selected(.last) == [6])
+    #expect(selected(.only).isEmpty)
+    #expect(selected(.only, count: 1) == [1])
+    #expect(selected(.odd) == [1, 3, 5])
+    #expect(selected(.even) == [2, 4, 6])
+    #expect(selected(.nth(a: 3, b: -1)) == [2, 5])
+    #expect(selected(.nth(a: -1, b: 3)) == [1, 2, 3])
+    #expect(selected(.nth(a: 0, b: 4)) == [4])
+    #expect(selected(.nthLast(a: 2, b: 1)) == [2, 4, 6])
+    #expect(selected(.all([.odd, .not(.first)])) == [3, 5])
+    #expect(selected(.any([.first, .last])) == [1, 6])
+    #expect(TW.matchesChild(.nth(a: Int.max, b: Int.min), index: Int.max - 2, count: Int.max))
+    #expect(TW.matchesChild(.nth(a: Int.min, b: Int.max), index: Int.max - 1, count: Int.max))
 }

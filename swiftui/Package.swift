@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "TailwindNative",
-    platforms: [.iOS(.v16), .macOS(.v14), .tvOS(.v16), .watchOS(.v9)],
+    platforms: [.iOS(.v26), .macOS(.v26), .tvOS(.v26), .watchOS(.v26)],
     products: [.library(name: "swiftui", targets: ["swiftui"])],
     targets: [
         .target(name: "swiftui", resources: [.copy("Resources/LICENSE.tailwind")]),

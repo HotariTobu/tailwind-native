@@ -10,12 +10,20 @@ Add `implementation("dev.tailwind:tailwind-jetpackcompose:0.1.0")` to your depen
 
 ```kotlin
 import dev.tailwind.nativeui.*
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 
-TWColumn(modifier = Modifier.p(6), gap = 4) {
-    TWText("Welcome", style = TextStyle.Default.text(TW.TextSize.Xl).font(FontWeight.Bold))
-    TWButton(onClick = ::continueAction,
-        modifier = Modifier.rounded(TW.Radius.Lg).bg(Palette.blue500).px(4).py(2)) {
-        TWText("Continue", style = TextStyle.Default.text(Palette.white))
+Column(modifier = Modifier.p(6), verticalArrangement = TW.gap(4)) {
+    BasicText("Welcome", style = TextStyle.Default.preflight().text(TW.TextSize.Xl).font(FontWeight.Bold))
+    Box(Modifier.rounded(TW.Radius.Lg).bg(Palette.blue500)
+        .clickable(role = Role.Button, onClick = ::continueAction).px(4).py(2)) {
+        BasicText("Continue", style = TextStyle.Default.preflight().text(Palette.white))
     }
 }
 ```

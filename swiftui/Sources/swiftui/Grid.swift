@@ -1,0 +1,696 @@
+import SwiftUI
+
+public extension TW {
+    /// Flexible tracks use a zero minimum, matching Tailwind numbered grid tracks.
+    enum GridMaximum: Sendable, Equatable { case points(Double), fr(Double) }
+    enum GridTrack: Sendable, Equatable {
+        case points(Double), fr(Double), minmax(minimum: Double, maximum: GridMaximum), maxContent, auto
+        /// Percentage of the container axis before gaps; 100 means the full axis.
+        case percent(Double)
+        public static func minmax(minimum: Double, fr: Double) -> Self { .minmax(minimum: minimum, maximum: .fr(fr)) }
+        public static func minmax(minimum: Double, maximum: Double) -> Self { .minmax(minimum: minimum, maximum: .points(maximum)) }
+        var base: CGFloat { switch self { case let .points(value), let .minmax(value, _): return value; default: return 0 } }
+        var factor: CGFloat { switch self { case let .fr(value), let .minmax(_, .fr(value)): return value; default: return 0 } }
+        var limit: CGFloat { switch self { case let .minmax(minimum, .points(value)): return max(minimum, value); default: return base } }
+    }
+    enum GridFlow: Sendable { case row, column, rowDense, columnDense }
+}
+
+struct TWGridCell: Sendable, Equatable {
+    var row = 0
+    var column = 0
+    var rowSpan = 1
+    var columnSpan = 1
+    var alignment: UnitPoint = .topLeading
+    var rowEnd = 0
+    var columnEnd = 0
+    var autoMargins: Set<TW.Edge> = []
+    var rowSpanSpecified = false
+    var columnSpanSpecified = false
+    var stretchWidth = false
+    var stretchHeight = false
+    var justifySafe = false
+    var alignSafe = false
+    var stretchContext: TWPreferredSizeContext? = nil
+}
+struct TWGridCellKey: LayoutValueKey { static let defaultValue: TWGridCell? = nil }
+
+public extension View {
+    /// Lines are one-based; negative values count from the explicit grid end, zero is automatic.
+    /// Omitted spans retain auto edges for absolutely positioned children.
+    func gridItem(row: Int = 0, column: Int = 0, rowSpan: Int? = nil, columnSpan: Int? = nil, alignment: UnitPoint = .topLeading, rowEnd: Int = 0, columnEnd: Int = 0, autoMargins: Set<TW.Edge> = [], stretchWidth: Bool = false, stretchHeight: Bool = false, justifySafe: Bool = false, alignSafe: Bool = false) -> some View {
+        precondition((rowSpan ?? 1) > 0 && (columnSpan ?? 1) > 0, "Invalid grid cell or span")
+        precondition(alignment.x.isFinite && alignment.y.isFinite, "Grid alignment must be finite")
+        return modifier(TWGridItem(cell: TWGridCell(row: row, column: column, rowSpan: rowSpan ?? 1, columnSpan: columnSpan ?? 1, alignment: alignment, rowEnd: rowEnd, columnEnd: columnEnd, autoMargins: autoMargins, rowSpanSpecified: rowSpan != nil, columnSpanSpecified: columnSpan != nil, stretchWidth: stretchWidth, stretchHeight: stretchHeight, justifySafe: justifySafe, alignSafe: alignSafe)))
+    }
+}
+
+
+private struct TWGridItem: ViewModifier {
+    @State private var context = TWPreferredSizeContext()
+    var cell: TWGridCell
+    func body(content: Content) -> some View {
+        let axes = context.axes
+        var resolved = cell
+        resolved.stretchContext = context
+        return content.frame(minWidth: axes.contains(.horizontal) ? 0 : nil,
+                             maxWidth: axes.contains(.horizontal) ? .infinity : nil,
+                             minHeight: axes.contains(.vertical) ? 0 : nil,
+                             maxHeight: axes.contains(.vertical) ? .infinity : nil,
+                             alignment: .topLeading)
+            .layoutValue(key: TWGridCellKey.self, value: resolved)
+    }
+}
+
+private func twGridStretchAxes(_ traits: TWSizingTraits) -> Axis.Set {
+    guard traits.absolutePosition == nil, let cell = traits.gridCell else { return [] }
+    let margins = traits.autoMargins ?? cell.autoMargins
+    var axes: Axis.Set = []
+    if cell.stretchWidth && !traits.hasWidth && traits.widthFraction == nil && margins.isDisjoint(with: [.left, .right, .start, .end]) { axes.insert(.horizontal) }
+    if cell.stretchHeight && !traits.hasHeight && traits.heightFraction == nil && margins.isDisjoint(with: [.top, .bottom]) { axes.insert(.vertical) }
+    return axes
+}
+
+struct TWGridResolved {
+    var items: [TWGridCell]
+    var columnOffset: Int
+    var rowOffset: Int
+}
+func twGridResolve(_ cells: [TWGridCell], columns: Int, rows: Int, boundedColumns: Bool = false, boundedRows: Bool = false) -> TWGridResolved {
+    func axis(_ start: Int, _ end: Int, _ span: Int, _ count: Int) -> (Int?, Int) {
+        func line(_ value: Int) -> Int? { value == 0 ? nil : (value > 0 ? value - 1 : count + 1 + value) }
+        let first = line(start), last = line(end)
+        if let first, let last, first != last { return (min(first, last), abs(last - first)) }
+        if let first { return (first, last == first ? 1 : span) }
+        if let last { return (last - span, span) }
+        return (nil, span)
+    }
+    let horizontal = cells.map { cell -> (Int?, Int) in
+        let value = axis(cell.column, cell.columnEnd, cell.columnSpan, columns)
+        guard boundedColumns else { return value }
+        guard let start = value.0 else { return (nil, min(columns, value.1)) }
+        let range = twSubgridTrackRange(start: start, span: value.1, count: columns)
+        return (range.start, range.span)
+    }
+    let vertical = cells.map { cell -> (Int?, Int) in
+        let value = axis(cell.row, cell.rowEnd, cell.rowSpan, rows)
+        guard boundedRows else { return value }
+        guard let start = value.0 else { return (nil, min(rows, value.1)) }
+        let range = twSubgridTrackRange(start: start, span: value.1, count: rows)
+        return (range.start, range.span)
+    }
+    let x = max(0, -(horizontal.compactMap { $0.0 }.min() ?? 0))
+    let y = max(0, -(vertical.compactMap { $0.0 }.min() ?? 0))
+    let items = cells.indices.map { index in
+        var cell = cells[index]
+        cell.column = horizontal[index].0.map { $0 + x + 1 } ?? 0
+        cell.row = vertical[index].0.map { $0 + y + 1 } ?? 0
+        cell.columnSpan = horizontal[index].1; cell.rowSpan = vertical[index].1
+        cell.columnEnd = 0; cell.rowEnd = 0
+        return cell
+    }
+    return TWGridResolved(items: items, columnOffset: x, rowOffset: y)
+}
+
+struct TWGridPosition: Hashable { var row: Int; var column: Int }
+struct TWGridPlacement {
+    var cells: [TWGridPosition]
+    var columns: Int
+    var rows: Int
+}
+
+func twGridPlacement(_ items: [TWGridCell], columns: Int, rows: Int, flow: TW.GridFlow) -> TWGridPlacement {
+    if items.isEmpty { return TWGridPlacement(cells: [], columns: columns, rows: rows) }
+    let dense = flow == .rowDense || flow == .columnDense
+    if flow == .column || flow == .columnDense {
+        let swapped = items.map { TWGridCell(row: $0.column, column: $0.row, rowSpan: $0.columnSpan, columnSpan: $0.rowSpan) }
+        let result = twGridPlacement(swapped, columns: max(1, rows), rows: columns, flow: dense ? .rowDense : .row)
+        return TWGridPlacement(cells: result.cells.map { TWGridPosition(row: $0.column, column: $0.row) },
+                               columns: result.rows, rows: result.columns)
+    }
+    var columnCount = max(columns, items.map { max($0.column, 1) + $0.columnSpan - 1 }.max() ?? 0)
+    var occupied = Set<TWGridPosition>()
+    var result = Array(repeating: TWGridPosition(row: 0, column: 0), count: items.count)
+    func free(_ row: Int, _ column: Int, _ item: TWGridCell) -> Bool {
+        for r in row..<(row + item.rowSpan) { for c in column..<(column + item.columnSpan) {
+            if occupied.contains(TWGridPosition(row: r, column: c)) { return false }
+        } }
+        return true
+    }
+    func reserve(_ index: Int, _ row: Int, _ column: Int) {
+        result[index] = TWGridPosition(row: row, column: column)
+        let item = items[index]
+        columnCount = max(columnCount, column + item.columnSpan)
+        for r in row..<(row + item.rowSpan) { for c in column..<(column + item.columnSpan) {
+            occupied.insert(TWGridPosition(row: r, column: c))
+        } }
+    }
+    for (index, item) in items.enumerated() where item.row > 0 && item.column > 0 {
+        reserve(index, item.row - 1, item.column - 1)
+    }
+    var lockedRowCursor: [Int: Int] = [:]
+    for (index, item) in items.enumerated() where item.row > 0 && item.column == 0 {
+        let row = item.row - 1
+        var column = dense ? 0 : lockedRowCursor[row, default: 0]
+        while !free(row, column, item) { column += 1 }
+        reserve(index, row, column)
+        lockedRowCursor[row] = column + item.columnSpan
+    }
+    var cursor = TWGridPosition(row: 0, column: 0)
+    for (index, item) in items.enumerated() where item.row == 0 {
+        var row = dense ? 0 : cursor.row
+        var column = item.column > 0 ? item.column - 1 : (dense ? 0 : cursor.column)
+        if item.column > 0 {
+            if !dense && column < cursor.column { row += 1 }
+            while !free(row, column, item) { row += 1 }
+        } else {
+            while true {
+                if column + item.columnSpan > columnCount { row += 1; column = 0 }
+                if free(row, column, item) { break }
+                column += 1
+            }
+        }
+        reserve(index, row, column)
+        cursor = TWGridPosition(row: row, column: column)
+    }
+    let rowCount = max(rows, zip(result, items).map { $0.row + $1.rowSpan }.max() ?? 0)
+    return TWGridPlacement(cells: result, columns: columnCount, rows: rowCount)
+}
+
+/// A SwiftUI Layout: children keep their native state while only their placement changes.
+public struct TWGridLayout: Layout {
+    private var transientSubgridMeasurement = false
+    private var intrinsicRowContext: TWSubgridTracksContext? = nil
+    private var intrinsicColumnContext: TWSubgridTracksContext? = nil
+    private var inheritedRowBounds = false
+    private var subgridRows: TWSubgridTracksContext? = nil
+    private var subgridRowSnapshot: TWSubgridTracksConfiguration? = nil
+    private var inheritedColumnBounds = false
+    private var subgridColumns: TWSubgridTracksContext? = nil
+    private var subgridSnapshot: TWSubgridTracksConfiguration? = nil
+    private var themedGapX: TW.ThemeLength? = nil
+    private var themedGapY: TW.ThemeLength? = nil
+    public var columns: Int { columnTracks.count }
+    public var rows: Int { rowTracks.count }
+    public let flow: TW.GridFlow
+    private var columnTracks: [TW.GridTrack]
+    private var rowTracks: [TW.GridTrack]
+    private var autoRows: [TW.GridTrack]
+    private var autoColumns: [TW.GridTrack]
+    private let justifyContent: TW.Justify
+    private let alignContent: TW.Justify
+    private let justifySafe: Bool
+    private let alignSafe: Bool
+    private var explicitGapX = false
+    private var explicitGapY = false
+    private var numericGapX: CGFloat
+    private var numericGapY: CGFloat
+    private var gapX: CGFloat { numericGapX }
+    private var gapY: CGFloat { numericGapY }
+
+    public init(columns: Int, rows: Int = 0, flow: TW.GridFlow = .row,
+                gap: Double? = nil, gapX: Double? = nil, gapY: Double? = nil, autoRows: [TW.GridTrack] = [], autoColumns: [TW.GridTrack] = [.auto], justifyContent: TW.Justify = .stretch, alignContent: TW.Justify = .start, justifySafe: Bool = false, alignSafe: Bool = false) {
+        precondition(columns > 0, "Grid columns must be positive")
+        self.init(columns: Array(repeating: .fr(1), count: columns), rows: rows, flow: flow, gap: gap, gapX: gapX, gapY: gapY, autoRows: autoRows, autoColumns: autoColumns, justifyContent: justifyContent, alignContent: alignContent, justifySafe: justifySafe, alignSafe: alignSafe)
+    }
+
+    public init(columns: [TW.GridTrack], rows: Int = 0, flow: TW.GridFlow = .row,
+                gap: Double? = nil, gapX: Double? = nil, gapY: Double? = nil, autoRows: [TW.GridTrack] = [], autoColumns: [TW.GridTrack] = [.auto], justifyContent: TW.Justify = .stretch, alignContent: TW.Justify = .start, justifySafe: Bool = false, alignSafe: Bool = false) {
+        precondition(rows >= 0, "Grid row count must be nonnegative")
+        self.init(columns: columns, rows: Array(repeating: .fr(1), count: rows), flow: flow, gap: gap, gapX: gapX, gapY: gapY, autoRows: autoRows, autoColumns: autoColumns, justifyContent: justifyContent, alignContent: alignContent, justifySafe: justifySafe, alignSafe: alignSafe)
+    }
+
+    public init(columns: Int, rows: [TW.GridTrack], flow: TW.GridFlow = .row,
+                gap: Double? = nil, gapX: Double? = nil, gapY: Double? = nil, autoRows: [TW.GridTrack] = [], autoColumns: [TW.GridTrack] = [.auto], justifyContent: TW.Justify = .stretch, alignContent: TW.Justify = .start, justifySafe: Bool = false, alignSafe: Bool = false) {
+        precondition(columns > 0, "Grid columns must be positive")
+        self.init(columns: Array(repeating: .fr(1), count: columns), rows: rows, flow: flow, gap: gap, gapX: gapX, gapY: gapY, autoRows: autoRows, autoColumns: autoColumns, justifyContent: justifyContent, alignContent: alignContent, justifySafe: justifySafe, alignSafe: alignSafe)
+    }
+
+    public init(columns: [TW.GridTrack], rows: [TW.GridTrack], flow: TW.GridFlow = .row,
+                gap: Double? = nil, gapX: Double? = nil, gapY: Double? = nil, autoRows: [TW.GridTrack] = [], autoColumns: [TW.GridTrack] = [.auto], justifyContent: TW.Justify = .stretch, alignContent: TW.Justify = .start, justifySafe: Bool = false, alignSafe: Bool = false) {
+        precondition(!columns.isEmpty, "Grid columns must be nonempty")
+        precondition(!autoColumns.isEmpty, "Implicit column definitions must be nonempty")
+        for track in columns + rows + autoRows + autoColumns {
+            switch track {
+            case .maxContent, .auto: break
+            case let .minmax(minimum, maximum):
+                let value: Double
+                switch maximum { case let .points(amount), let .fr(amount): value = amount }
+                precondition(minimum.isFinite && minimum >= 0 && value.isFinite && value >= 0, "Grid track values must be finite and nonnegative")
+            case let .points(value), let .percent(value), let .fr(value):
+                precondition(value.isFinite && value >= 0, "Grid track values must be finite and nonnegative")
+            }
+        }
+        self.columnTracks = columns; self.rowTracks = rows; self.flow = flow; self.autoRows = autoRows; self.autoColumns = autoColumns; self.justifyContent = justifyContent; self.alignContent = alignContent; self.justifySafe = justifySafe; self.alignSafe = alignSafe
+        self.explicitGapX = gapX != nil || gap != nil; self.explicitGapY = gapY != nil || gap != nil
+        self.numericGapX = TW.spacing(gapX ?? gap ?? 0); self.numericGapY = TW.spacing(gapY ?? gap ?? 0)
+    }
+
+    public func gap(_ token: TW.ThemeLength) -> Self {
+        var copy = self; copy.themedGapX = token; copy.themedGapY = token; copy.explicitGapX = true; copy.explicitGapY = true; return copy
+    }
+    public func gapX(_ token: TW.ThemeLength) -> Self { var copy = self; copy.themedGapX = token; copy.explicitGapX = true; return copy }
+    public func gapY(_ token: TW.ThemeLength) -> Self { var copy = self; copy.themedGapY = token; copy.explicitGapY = true; return copy }
+
+    @MainActor public func callAsFunction<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        ThemedGrid(layout: self, content: content())
+    }
+
+    private struct ThemedGrid<Content: View>: View {
+        @Environment(\.twTheme) private var theme
+        @Environment(\.twSubgridRows) private var inheritedRows
+        @Environment(\.twSubgridColumns) private var inheritedColumns
+        let layout: TWGridLayout
+        let content: Content
+        var body: some View {
+            var resolved = layout
+            resolved.subgridRows = inheritedRows
+            resolved.subgridRowSnapshot = inheritedRows?.configuration
+            resolved.subgridColumns = inheritedColumns
+            resolved.subgridSnapshot = inheritedColumns?.configuration
+            if let token = layout.themedGapX { resolved.numericGapX = CGFloat(theme.length(token)) }
+            if let token = layout.themedGapY { resolved.numericGapY = CGFloat(theme.length(token)) }
+            return AnyLayout(resolved) { content }.environment(\.twSubgridColumns, nil).environment(\.twSubgridRows, nil)
+        }
+    }
+
+    private struct Geometry {
+        var placement: TWGridPlacement
+        var columnWidths: [CGFloat]
+        var rowHeights: [CGFloat]
+        var size: CGSize
+        var horizontalStart: CGFloat
+        var verticalStart: CGFloat
+        var horizontalGap: CGFloat
+        var verticalGap: CGFloat
+        var indices: [Int]
+        var items: [TWGridCell]
+        var columnOffset: Int
+        var rowOffset: Int
+        var explicitColumns: Int
+        var explicitRows: Int
+    }
+    private func geometry(_ proposal: ProposedViewSize, _ allSubviews: Subviews) -> Geometry {
+        if let inherited = subgridRows?.configuration, let sizes = inherited.sizes {
+            var resolved = self
+            resolved.transientSubgridMeasurement = resolved.transientSubgridMeasurement || subgridRows?.isQuery == true
+            let usedGap = explicitGapY ? numericGapY : inherited.gap
+            let adjusted = twSubgridTrackSizes(sizes, parentGap: inherited.gap, gap: usedGap)
+            resolved.rowTracks = inherited.intrinsic ? sizes.map { _ in .auto } : adjusted.map { .points(Double($0)) }
+            if inherited.intrinsic { resolved.intrinsicRowContext = subgridRows }
+            resolved.numericGapY = usedGap
+            resolved.subgridRows = nil
+            resolved.inheritedRowBounds = true
+            return resolved.geometry(proposal, allSubviews)
+        }
+        if let inherited = subgridColumns?.configuration, let widths = inherited.sizes {
+            var resolved = self
+            let ordered = inherited.rtl == (allSubviews.layoutDirection == .rightToLeft) ? widths : widths.reversed().map { $0 }
+            resolved.transientSubgridMeasurement = resolved.transientSubgridMeasurement || subgridColumns?.isQuery == true
+            let usedGap = explicitGapX ? numericGapX : inherited.gap
+            let adjusted = twSubgridTrackSizes(ordered, parentGap: inherited.gap, gap: usedGap)
+            resolved.columnTracks = inherited.intrinsic ? ordered.map { _ in .auto } : adjusted.map { .points(Double($0)) }
+            if inherited.intrinsic { resolved.intrinsicColumnContext = subgridColumns }
+            resolved.numericGapX = usedGap
+            resolved.subgridColumns = nil
+            resolved.inheritedColumnBounds = true
+            return resolved.geometry(proposal, allSubviews)
+        }
+
+        // Resolve cyclic percentages only after deriving the container's intrinsic size.
+        if (columnTracks + autoColumns).contains(where: { $0.percentage != nil }) {
+            var intrinsic = self
+            intrinsic.columnTracks = columnTracks.map { $0.resolvingPercentage(nil) }
+            intrinsic.autoColumns = autoColumns.map { $0.resolvingPercentage(nil) }
+            intrinsic.rowTracks = rowTracks.map { $0.resolvingPercentage(proposal.height) }
+            intrinsic.autoRows = autoRows.map { $0.resolvingPercentage(proposal.height) }
+            let reference = proposal.width.flatMap { $0.isFinite ? $0 : nil }
+                ?? intrinsic.geometry(proposal, allSubviews).size.width
+            var resolved = self
+            resolved.columnTracks = columnTracks.map { $0.resolvingPercentage(reference) }
+            resolved.autoColumns = autoColumns.map { $0.resolvingPercentage(reference) }
+            return resolved.geometry(ProposedViewSize(width: reference, height: proposal.height), allSubviews)
+        }
+        if (rowTracks + autoRows).contains(where: { $0.percentage != nil }) {
+            var intrinsic = self
+            intrinsic.rowTracks = rowTracks.map { $0.resolvingPercentage(nil) }
+            intrinsic.autoRows = autoRows.map { $0.resolvingPercentage(nil) }
+            let reference = proposal.height.flatMap { $0.isFinite ? $0 : nil }
+                ?? intrinsic.geometry(proposal, allSubviews).size.height
+            var resolved = self
+            resolved.rowTracks = rowTracks.map { $0.resolvingPercentage(reference) }
+            resolved.autoRows = autoRows.map { $0.resolvingPercentage(reference) }
+            return resolved.geometry(ProposedViewSize(width: proposal.width, height: reference), allSubviews)
+        }
+
+        for child in allSubviews {
+            for context in [child[TWPreferredWidthKey.self], child[TWPreferredHeightKey.self], child[TWFractionContextKey.self]] {
+                context?.configure([], width: nil, height: nil)
+            }
+            if child[TWFractionContextKey.self] != nil { _ = child.sizeThatFits(.unspecified) }
+        }
+        for child in allSubviews {
+            let traits = TWSizingTraits(child)
+            traits.gridCell?.stretchContext?.configure(twGridStretchAxes(traits), width: nil, height: nil)
+        }
+        let indices = allSubviews.indices.filter { TWSizingTraits(allSubviews[$0]).absolutePosition == nil }
+        let subviews = indices.map { allSubviews[$0] }
+        var resolved = twGridResolve(subviews.map { TWSizingTraits($0).gridCell ?? TWGridCell() }, columns: columns, rows: rows, boundedColumns: inheritedColumnBounds, boundedRows: inheritedRowBounds)
+        var items = resolved.items
+        let explicitRows = resolved.rowOffset + rows
+        var placement = twGridPlacement(items, columns: columns + resolved.columnOffset, rows: explicitRows, flow: flow)
+        if inheritedColumnBounds {
+            for index in items.indices {
+                let range = twSubgridTrackRange(start: placement.cells[index].column - resolved.columnOffset,
+                    span: items[index].columnSpan, count: columns)
+                placement.cells[index].column = range.start
+                items[index].column = range.start + 1
+                items[index].columnSpan = range.span
+            }
+            resolved.items = items
+            resolved.columnOffset = 0
+            placement.columns = columns
+        }
+        if inheritedRowBounds {
+            for index in items.indices {
+                let range = twSubgridTrackRange(start: placement.cells[index].row - resolved.rowOffset,
+                    span: items[index].rowSpan, count: rows)
+                placement.cells[index].row = range.start
+                items[index].row = range.start + 1
+                items[index].rowSpan = range.span
+            }
+            resolved.items = items
+            resolved.rowOffset = 0
+            placement.rows = rows
+        }
+        let rowDefinitions: [TW.GridTrack?] = (0..<placement.rows).map { index in
+            if index >= resolved.rowOffset && index < explicitRows { return rowTracks[index - resolved.rowOffset] }
+            guard !autoRows.isEmpty else { return nil }
+            let position = (index < resolved.rowOffset ? index - resolved.rowOffset : index - explicitRows) % autoRows.count
+            return autoRows[(position + autoRows.count) % autoRows.count]
+        }
+        let sizedRows = rows > 0 || !autoRows.isEmpty
+        let columnCount = placement.columns
+        let horizontalGaps = CGFloat(max(0, columnCount - 1)) * gapX
+        let definitions = (0..<columnCount).map { index -> TW.GridTrack in
+            let explicitEnd = resolved.columnOffset + columns
+            if index >= resolved.columnOffset && index < explicitEnd { return columnTracks[index - resolved.columnOffset] }
+            let position = (index < resolved.columnOffset ? index - resolved.columnOffset : index - explicitEnd) % autoColumns.count
+            return autoColumns[(position + autoColumns.count) % autoColumns.count]
+        }
+        var fixed = definitions.map { $0.base }
+        let factors = definitions.map { $0.factor }
+        let intrinsic = definitions.map { $0 == .auto || $0 == .maxContent }
+        let columnValues: [TWSubgridContribution] = subviews.indices.flatMap { index in
+            let start = placement.cells[index].column
+            let span = items[index].columnSpan
+            if let context = TWSizingTraits(subviews[index]).subgridColumns {
+                context.configure(sizes: Array(repeating: 0, count: span), gap: gapX,
+                                  rtl: allSubviews.layoutDirection == .rightToLeft, intrinsic: true)
+                _ = subviews[index].sizeThatFits(.unspecified)
+                return context.contributions.map { value in
+                    TWSubgridContribution(range: (start + value.range.lowerBound)..<(start + value.range.upperBound),
+                                          minimum: value.minimum, maximum: value.maximum)
+                }
+            }
+            let range = start..<(start + span)
+            guard intrinsicColumnContext != nil || range.contains(where: { intrinsic[$0] }) else { return [] }
+            let minimum = subviews[index].sizeThatFits(ProposedViewSize(width: 0, height: nil)).width
+            let maximum = subviews[index].sizeThatFits(.unspecified).width
+            return [TWSubgridContribution(range: range, minimum: minimum, maximum: maximum)]
+        }
+        intrinsicColumnContext?.report(columnValues, gap: gapX, rtl: allSubviews.layoutDirection == .rightToLeft)
+        let columnGroups = Dictionary(grouping: columnValues.indices, by: { columnValues[$0].range.count }).sorted { $0.key < $1.key }
+        func columnContributions(_ indices: [Int], maximum: Bool) -> [(Range<Int>, CGFloat)] {
+            indices.compactMap { index in
+                let value = columnValues[index]
+                guard !value.range.contains(where: { factors[$0] > 0 }) else { return nil }
+                return (value.range, maximum ? value.maximum : value.minimum)
+            }
+        }
+        for (_, indices) in columnGroups {
+            twGridGrowIntrinsic(bases: &fixed, eligible: intrinsic,
+                                contributions: columnContributions(indices, maximum: false), gap: gapX)
+            twGridGrowIntrinsic(bases: &fixed, eligible: definitions.map { $0 == .maxContent },
+                                contributions: columnContributions(indices, maximum: true), gap: gapX)
+        }
+        var limits = definitions.indices.map { max(fixed[$0], definitions[$0].limit) }
+        for (_, indices) in columnGroups {
+            twGridGrowIntrinsic(bases: &limits, eligible: intrinsic,
+                                contributions: columnContributions(indices, maximum: true), gap: gapX)
+        }
+        let offered = proposal.width.flatMap { $0.isFinite ? max(0, $0) : nil }
+        twGridMaximize(bases: &fixed, limits: limits, space: offered.map { $0 - horizontalGaps })
+        let unit: CGFloat
+        if let offered {
+            unit = twGridFraction(bases: fixed, factors: factors, space: offered - horizontalGaps)
+        } else {
+            unit = subviews.indices.map { index -> CGFloat in
+                let cell = items[index], position = placement.cells[index]
+                let range = position.column..<(position.column + cell.columnSpan)
+                let factor = range.reduce(CGFloat.zero) { $0 + factors[$1] }
+                guard factor > 0 else { return 0 }
+                return twGridFraction(bases: range.map { fixed[$0] }, factors: range.map { factors[$0] },
+                                      space: subviews[index].sizeThatFits(.unspecified).width - gapX * CGFloat(cell.columnSpan - 1))
+            }.max() ?? 0
+        }
+        let intrinsicUnit = offered == nil ? definitions.indices.map { factors[$0] > 0 ? fixed[$0] / max(1, factors[$0]) : 0 }.max() ?? 0 : 0
+        var widths = definitions.indices.map { max(fixed[$0], max(unit, intrinsicUnit) * factors[$0]) }
+        let width = offered ?? (widths.reduce(0, +) + horizontalGaps)
+        if justifyContent == .stretch {
+            twGridStretch(bases: &widths, eligible: definitions.map { $0 == .auto }, space: width - horizontalGaps)
+        }
+        let horizontalFree = width - widths.reduce(0, +) - horizontalGaps
+        let horizontal = twFlexDistribution(justifyContent, free: justifySafe ? max(0, horizontalFree) : horizontalFree, count: widths.count)
+        let distributedGapX = gapX + horizontal.gap
+        for index in subviews.indices {
+            let item = items[index], position = placement.cells[index]
+            TWSizingTraits(subviews[index]).subgridColumns?.configure(
+                sizes: Array(widths[position.column..<(position.column + item.columnSpan)]),
+                gap: distributedGapX, rtl: allSubviews.layoutDirection == .rightToLeft, transient: transientSubgridMeasurement)
+        }
+
+        var heights = Array(repeating: CGFloat.zero, count: placement.rows)
+        var ideals = Array(repeating: CGFloat.zero, count: items.count)
+        for index in subviews.indices.sorted(by: { items[$0].rowSpan < items[$1].rowSpan }) {
+            let item = items[index], position = placement.cells[index]
+            if intrinsicRowContext == nil, TWSizingTraits(subviews[index]).subgridRows == nil,
+               sizedRows, let height = proposal.height, height.isFinite,
+               (position.row..<(position.row + item.rowSpan)).allSatisfy({ rowDefinitions[$0] != nil && rowDefinitions[$0] != .maxContent && rowDefinitions[$0] != .auto }) { continue }
+            let cellWidth = widths[position.column..<(position.column + item.columnSpan)].reduce(0, +) + distributedGapX * CGFloat(item.columnSpan - 1)
+            let traits = TWSizingTraits(subviews[index])
+            let measuredWidth = twGridStretchAxes(traits).contains(.horizontal)
+                ? min(max(cellWidth, traits.minWidth ?? 0), max(traits.minWidth ?? 0, traits.maxWidth ?? .infinity)) : cellWidth
+            traits.subgridRows?.configure(sizes: Array(repeating: 0, count: item.rowSpan), gap: gapY, rtl: false, intrinsic: true)
+            let ideal = subviews[index].sizeThatFits(ProposedViewSize(width: measuredWidth, height: nil))
+            ideals[index] = ideal.height
+        }
+        let rowValues: [TWSubgridContribution] = subviews.indices.flatMap { index in
+            let start = placement.cells[index].row
+            if let context = TWSizingTraits(subviews[index]).subgridRows {
+                return context.contributions.map { value in
+                    TWSubgridContribution(range: (start + value.range.lowerBound)..<(start + value.range.upperBound),
+                                          minimum: value.minimum, maximum: value.maximum)
+                }
+            }
+            return [TWSubgridContribution(range: start..<(start + items[index].rowSpan), minimum: ideals[index], maximum: ideals[index])]
+        }
+        intrinsicRowContext?.report(rowValues, gap: gapY)
+        let rowGroups = Dictionary(grouping: rowValues.indices, by: { rowValues[$0].range.count }).sorted { $0.key < $1.key }
+        func rowContributions(_ indices: [Int], factors: [CGFloat]) -> [(Range<Int>, CGFloat)] {
+            indices.compactMap { index in
+                let value = rowValues[index]
+                guard !value.range.contains(where: { factors[$0] > 0 }) else { return nil }
+                return (value.range, value.maximum)
+            }
+        }
+        if !sizedRows {
+            for (_, indices) in rowGroups {
+                twGridGrowIntrinsic(bases: &heights, eligible: heights.map { _ in true },
+                                    contributions: rowContributions(indices, factors: heights.map { _ in 0 }), gap: gapY)
+            }
+        }
+        let verticalGaps = CGFloat(max(0, heights.count - 1)) * gapY
+        let offeredHeight = sizedRows || alignContent != .start ? proposal.height.flatMap { $0.isFinite ? max(0, $0) : nil } : nil
+        if sizedRows {
+            var fixed = heights.indices.map { index -> CGFloat in
+                return rowDefinitions[index]?.base ?? 0
+            }
+            let factors = heights.indices.map { index -> CGFloat in
+                guard let track = rowDefinitions[index] else { return 0 }
+                return track.factor
+            }
+            for (_, indices) in rowGroups {
+                twGridGrowIntrinsic(bases: &fixed, eligible: rowDefinitions.map { $0 == nil || $0 == .auto || $0 == .maxContent },
+                                    contributions: rowContributions(indices, factors: factors), gap: gapY)
+            }
+            twGridMaximize(bases: &fixed, limits: fixed.indices.map { max(fixed[$0], rowDefinitions[$0]?.limit ?? fixed[$0]) }, space: offeredHeight.map { $0 - verticalGaps })
+            let unit: CGFloat
+            if let offeredHeight {
+                unit = twGridFraction(bases: fixed, factors: factors, space: offeredHeight - verticalGaps)
+            } else {
+                unit = items.indices.map { index -> CGFloat in
+                    let cell = items[index], start = placement.cells[index].row
+                    let range = start..<(start + cell.rowSpan)
+                    let factor = range.reduce(CGFloat.zero) { $0 + factors[$1] }
+                    guard factor > 0 else { return 0 }
+                    return twGridFraction(bases: range.map { fixed[$0] }, factors: range.map { factors[$0] },
+                                          space: ideals[index] - gapY * CGFloat(cell.rowSpan - 1))
+                }.max() ?? 0
+            }
+            let intrinsicUnit = offeredHeight == nil ? heights.indices.map { factors[$0] > 0 ? fixed[$0] / max(1, factors[$0]) : 0 }.max() ?? 0 : 0
+            heights = heights.indices.map { max(fixed[$0], max(unit, intrinsicUnit) * factors[$0]) }
+        }
+        let height = offeredHeight ?? (heights.reduce(0, +) + verticalGaps)
+        if alignContent == .stretch {
+            twGridStretch(bases: &heights, eligible: rowDefinitions.map { $0 == nil || $0 == .auto }, space: height - verticalGaps)
+        }
+        let verticalFree = height - heights.reduce(0, +) - verticalGaps
+        let vertical = twFlexDistribution(alignContent, free: alignSafe ? max(0, verticalFree) : verticalFree, count: heights.count)
+        for index in subviews.indices {
+            let item = items[index], position = placement.cells[index]
+            TWSizingTraits(subviews[index]).subgridRows?.configure(
+                sizes: Array(heights[position.row..<(position.row + item.rowSpan)]),
+                gap: gapY + vertical.gap, rtl: false, transient: transientSubgridMeasurement)
+        }
+        return Geometry(placement: placement, columnWidths: widths, rowHeights: heights,
+                        size: CGSize(width: width, height: height), horizontalStart: horizontal.start, verticalStart: vertical.start,
+                        horizontalGap: distributedGapX, verticalGap: gapY + vertical.gap,
+                        indices: indices, items: resolved.items, columnOffset: resolved.columnOffset, rowOffset: resolved.rowOffset,
+                        explicitColumns: columns, explicitRows: rows)
+    }
+
+    public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        geometry(proposal, subviews).size
+    }
+    public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let offeredWidth = proposal.width.flatMap { $0.isFinite ? bounds.width : nil }
+        let offeredHeight = proposal.height.flatMap { $0.isFinite ? bounds.height : nil }
+        let grid = geometry(ProposedViewSize(width: offeredWidth, height: offeredHeight), subviews)
+        var horizontal = [grid.horizontalStart]
+        for width in grid.columnWidths { horizontal.append(horizontal.last! + width + grid.horizontalGap) }
+        var offsets = [grid.verticalStart]
+        for height in grid.rowHeights { offsets.append(offsets.last! + height + grid.verticalGap) }
+        for (index, sourceIndex) in grid.indices.enumerated() {
+            let child = subviews[sourceIndex]
+            let cell = grid.items[index], position = grid.placement.cells[index]
+            let width = grid.columnWidths[position.column..<(position.column + cell.columnSpan)].reduce(0, +) + grid.horizontalGap * CGFloat(cell.columnSpan - 1)
+            let height = grid.rowHeights[position.row..<(position.row + cell.rowSpan)].reduce(0, +) + grid.verticalGap * CGFloat(cell.rowSpan - 1)
+            let traits = TWSizingTraits(child)
+            let axes = twGridStretchAxes(traits)
+            let cellProposal = ProposedViewSize(
+                width: axes.contains(.horizontal) ? min(max(width, traits.minWidth ?? 0), max(traits.minWidth ?? 0, traits.maxWidth ?? .infinity)) : width,
+                height: axes.contains(.vertical) ? min(max(height, traits.minHeight ?? 0), max(traits.minHeight ?? 0, traits.maxHeight ?? .infinity)) : height)
+            let size = child.sizeThatFits(cellProposal)
+            let rtl = subviews.layoutDirection == .rightToLeft
+            let margins = TWSizingTraits(child).autoMargins ?? cell.autoMargins
+            let leading = margins.contains(.start) || margins.contains(rtl ? .right : .left)
+            let trailing = margins.contains(.end) || margins.contains(rtl ? .left : .right)
+            let top = margins.contains(.top), bottom = margins.contains(.bottom)
+            let x = (leading || trailing) && width >= size.width ? (width - size.width) * (leading ? (trailing ? 0.5 : 1) : 0)
+                : (width - size.width) * (cell.justifySafe && size.width > width ? 0 : cell.alignment.x)
+            let y = (top || bottom) && height >= size.height ? (height - size.height) * (top ? (bottom ? 0.5 : 1) : 0)
+                : (height - size.height) * (cell.alignSafe && size.height > height ? 0 : cell.alignment.y)
+            child.place(at: CGPoint(x: bounds.minX + horizontal[position.column] + x,
+                                             y: bounds.minY + offsets[position.row] + y),
+                                 anchor: .topLeading, proposal: cellProposal)
+        }
+        for child in subviews {
+            let traits = TWSizingTraits(child)
+            guard let position = traits.absolutePosition else { continue }
+            let cell = traits.gridCell ?? TWGridCell()
+            let x = twGridAbsoluteAxis(start: cell.column, end: cell.columnEnd, span: cell.columnSpan,
+                spanSpecified: cell.columnSpanSpecified, explicit: grid.explicitColumns, offset: grid.columnOffset,
+                starts: horizontal, sizes: grid.columnWidths, container: bounds.width)
+            let y = twGridAbsoluteAxis(start: cell.row, end: cell.rowEnd, span: cell.rowSpan,
+                spanSpecified: cell.rowSpanSpecified, explicit: grid.explicitRows, offset: grid.rowOffset,
+                starts: offsets, sizes: grid.rowHeights, container: bounds.height)
+            twPlaceAbsolute(child, position: position,
+                bounds: CGRect(x: bounds.minX + x.start, y: bounds.minY + y.start, width: x.length, height: y.length),
+                rtl: subviews.layoutDirection == .rightToLeft, autoMargins: cell.autoMargins,
+                staticBounds: bounds, staticOffset: { used in
+                    CGPoint(x: (bounds.width - used.width) * (cell.justifySafe && used.width > bounds.width ? 0 : cell.alignment.x),
+                            y: (bounds.height - used.height) * (cell.alignSafe && used.height > bounds.height ? 0 : cell.alignment.y))
+                })
+        }
+
+    }
+}
+
+// CSS Grid: find the size of an fr, freezing tracks that reach their minimum.
+func twGridFraction(bases: [CGFloat], factors: [CGFloat], space: CGFloat) -> CGFloat {
+    var active = factors.map { $0 > 0 }
+    while true {
+        let fixed = bases.indices.reduce(CGFloat.zero) { $0 + (active[$1] ? 0 : bases[$1]) }
+        let sum = factors.indices.reduce(CGFloat.zero) { $0 + (active[$1] ? factors[$1] : 0) }
+        let unit = max(0, space - fixed) / max(1, sum)
+        let frozen = bases.indices.filter { active[$0] && unit * factors[$0] < bases[$0] }
+        if frozen.isEmpty { return unit }
+        for index in frozen { active[index] = false }
+    }
+}
+
+func twGridGrowIntrinsic(bases: inout [CGFloat], eligible: [Bool], contributions: [(Range<Int>, CGFloat)], gap: CGFloat) {
+    var increases = Array(repeating: CGFloat.zero, count: bases.count)
+    for (range, content) in contributions {
+        let targets = range.filter { eligible[$0] }
+        guard !targets.isEmpty else { continue }
+        let existing = range.reduce(CGFloat.zero) { $0 + bases[$1] } + gap * CGFloat(range.count - 1)
+        let addition = max(0, content - existing) / CGFloat(targets.count)
+        for index in targets { increases[index] = max(increases[index], addition) }
+    }
+    for index in bases.indices { bases[index] += increases[index] }
+}
+
+func twGridMaximize(bases: inout [CGFloat], limits: [CGFloat], space: CGFloat?) {
+    guard let space else { bases = limits; return }
+    var remaining = max(0, space - bases.reduce(0, +))
+    var active = bases.indices.filter { limits[$0] > bases[$0] }
+    while remaining > 0 && !active.isEmpty {
+        let share = remaining / CGFloat(active.count)
+        for index in active {
+            let increase = min(share, limits[index] - bases[index])
+            bases[index] += increase; remaining -= increase
+        }
+        active = active.filter { limits[$0] > bases[$0] }
+        if share <= CGFloat.ulpOfOne { break }
+    }
+}
+
+func twGridAbsoluteAxis(start: Int, end: Int, span: Int, spanSpecified: Bool, explicit: Int, offset: Int,
+                        starts: [CGFloat], sizes: [CGFloat], container: CGFloat) -> (start: CGFloat, length: CGFloat) {
+    func line(_ value: Int) -> Int? {
+        guard value != 0 else { return nil }
+        let raw = value > 0 ? value - 1 : explicit + 1 + value
+        guard raw >= -offset && raw <= sizes.count - offset else { return nil }
+        return raw + offset
+    }
+    var first = line(start), last = line(end)
+    if let a = first, let b = last {
+        if a > b { first = b; last = a }
+        else if a == b { last = nil }
+    }
+    if spanSpecified {
+        if let a = first, last == nil, span <= sizes.count - a { last = a + span }
+        else if let b = last, first == nil, span <= b { first = b - span }
+    }
+    let leading = first.map { $0 < sizes.count ? starts[$0] : (sizes.last.map { starts[sizes.count - 1] + $0 } ?? 0) } ?? 0
+    let trailing = last.map { $0 > 0 ? starts[$0 - 1] + sizes[$0 - 1] : starts[0] } ?? container
+    return (leading, max(0, trailing - leading))
+}
+
+func twGridStretch(bases: inout [CGFloat], eligible: [Bool], space: CGFloat) {
+    let targets = bases.indices.filter { eligible[$0] }
+    guard !targets.isEmpty else { return }
+    let share = max(0, space - bases.reduce(0, +)) / CGFloat(targets.count)
+    for index in targets { bases[index] += share }
+}
+
+private extension TW.GridTrack {
+    var percentage: Double? { if case let .percent(value) = self { value } else { nil } }
+    func resolvingPercentage(_ reference: CGFloat?) -> Self {
+        guard let percentage else { return self }
+        guard let reference, reference.isFinite else { return .auto }
+        return .points(TW.finite(reference * (percentage / 100)))
+    }
+}

@@ -27,7 +27,7 @@ fun Modifier.shadow(token: TW.Shadow, color: Color = Color.Black, radius: TW.Rad
 
 fun Modifier.shadow(layers: List<TW.ShadowLayer>, color: Color = Color.Black,
                     radius: TW.Radius = TW.Radius.None) = drawWithCache {
-    val corner = if (radius == TW.Radius.Full) size.minDimension / 2 else radius.points * density
+    val corner = radius.resolved(size, density)
     val outline = Path().apply { addRoundRect(RoundRect(Rect(Offset.Zero, size), CornerRadius(corner))) }
     val masks = layers.asReversed().mapNotNull { layer ->
         val spread = layer.spread * density

@@ -1,0 +1,162 @@
+import SwiftUI
+import Testing
+@testable import swiftui
+
+#if os(macOS)
+import AppKit
+import Combine
+
+@MainActor private final class OutlineTransitionState: ObservableObject {
+    @Published var amount: CGFloat = 0
+}
+
+final class ShapeAnimationGate: Hashable, @unchecked Sendable {
+    private let lock = NSLock()
+    private var released = false
+    var isReleased: Bool { lock.withLock { released } }
+    func release() { lock.withLock { released = true } }
+    static func == (lhs: ShapeAnimationGate, rhs: ShapeAnimationGate) -> Bool { lhs === rhs }
+    func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
+}
+
+struct HalfwayShapeAnimation: CustomAnimation {
+    let gate: ShapeAnimationGate
+    func animate<V>(value: V, time: TimeInterval, context: inout AnimationContext<V>) -> V? where V: VectorArithmetic {
+        guard !gate.isReleased else { return nil }
+        var result = value
+        result.scale(by: 0.5)
+        return result
+    }
+}
+
+private enum OutlineTransitionKind: CaseIterable { case outline, ring, insetRing }
+
+private struct OutlineTransitionScene: View {
+    @ObservedObject var state: OutlineTransitionState
+    let kind: OutlineTransitionKind
+    let gate: ShapeAnimationGate
+    var body: some View {
+        let base = Color.white.frame(width: 40, height: 20)
+        Group {
+            switch kind {
+            case .outline: base.outline(.black, width: state.amount, offset: state.amount)
+            case .ring: base.ring(.black, width: state.amount)
+            case .insetRing: base.ring(.black, width: state.amount, inset: true)
+            }
+        }.padding(40).background(.white)
+            .overlay { Color.black.frame(width: 4, height: 4) }
+            .animation(Animation(HalfwayShapeAnimation(gate: gate)), value: state.amount)
+    }
+}
+
+@MainActor struct OutlineOffsetTests {
+    @Test func outlinesAndRingsInterpolateFromZeroOnTheNativeView() async throws {
+        _ = NSApplication.shared
+        for kind in OutlineTransitionKind.allCases {
+            let points: (CGFloat, CGFloat)
+            switch kind {
+            case .outline: points = (33.5, 25.5)
+            case .ring: points = (37.5, 33.5)
+            case .insetRing: points = (41.5, 45.5)
+            }
+            let state = OutlineTransitionState()
+            let gate = ShapeAnimationGate()
+            let host = NSHostingView(rootView: OutlineTransitionScene(state: state, kind: kind, gate: gate))
+            let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 120, height: 100),
+                styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            window.makeKeyAndOrderFront(nil)
+            defer { gate.release(); window.close() }
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(50))
+            func samples() throws -> (CGFloat, CGFloat) {
+                host.layoutSubtreeIfNeeded()
+                host.displayIfNeeded()
+                let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+                host.cacheDisplay(in: host.bounds, to: bitmap)
+                let center = try #require(bitmap.colorAt(x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2))
+                #expect(center.greenComponent < 0.01, "The native snapshot must include the black center marker")
+                let scale = CGFloat(bitmap.pixelsWide) / host.bounds.width
+                let y = Int(50.5 * CGFloat(bitmap.pixelsHigh) / host.bounds.height)
+                return (try #require(bitmap.colorAt(x: Int(points.0 * scale), y: y)?.usingColorSpace(.sRGB)).greenComponent,
+                    try #require(bitmap.colorAt(x: Int(points.1 * scale), y: y)?.usingColorSpace(.sRGB)).greenComponent)
+            }
+            let initial = try samples()
+            #expect(initial.0 > 0.99 && initial.1 > 0.99)
+            state.amount = 8
+            var halfway = false
+            for _ in 0..<30 {
+                try await Task.sleep(for: .milliseconds(20))
+                let pixels = try samples()
+                if pixels.0 < 0.01 && pixels.1 > 0.99 { halfway = true; break }
+            }
+            #expect(halfway, "The native \(kind) must paint its intermediate width before reaching 8")
+            gate.release()
+            var reachedFinal = false
+            for _ in 0..<30 {
+                try await Task.sleep(for: .milliseconds(20))
+                let final = try samples()
+                let firstMatches = kind == .outline ? final.0 > 0.99 : final.0 < 0.01
+                if firstMatches && final.1 < 0.01 { reachedFinal = true; break }
+            }
+            #expect(reachedFinal, "The native \(kind) must finish after releasing its intermediate frame")
+        }
+    }
+
+    @Test func oversizedRingsKeepTheirInnerOrOuterPlacementAndPaintAlphaOnce() throws {
+        for inset in [false, true] {
+            for width: CGFloat in [0, 2, 5, 8, 20] {
+                let renderer = ImageRenderer(content: Color.white.frame(width: 20, height: 10)
+                    .ring(Color(.sRGB, red: 1, green: 0, blue: 0, opacity: 0.5), width: width, inset: inset)
+                    .padding(8).background(.white))
+                renderer.scale = 1
+                let image = try #require(renderer.cgImage)
+                #expect(image.width == 36 && image.height == 26)
+                let bitmap = NSBitmapImageRep(cgImage: image)
+                let body = CGRect(x: 8, y: 8, width: 20, height: 10)
+                let outer = inset ? body : body.insetBy(dx: -width, dy: -width)
+                let inner = inset ? body.insetBy(dx: width, dy: width) : body
+                let hasInner = !inset || (20 > 2 * width && 10 > 2 * width)
+                for y in 0..<26 { for x in 0..<36 {
+                    let point = CGPoint(x: CGFloat(x) + 0.5, y: CGFloat(y) + 0.5)
+                    let painted = width > 0 && outer.contains(point) && !(hasInner && inner.contains(point))
+                    let color = try #require(bitmap.colorAt(x: x, y: y))
+                    #expect(abs(color.greenComponent - (painted ? 0.5 : 1)) < 0.01,
+                        "inset \(inset), width \(width), pixel \(point)")
+                } }
+            }
+        }
+    }
+
+    @Test func negativeOutlineOffsetsKeepTheMinimumOuterSizeOnBothAxes() throws {
+        for width: CGFloat in [2, 4] {
+            for offset: CGFloat in [-100, -12, -4, 0, 3] {
+                let renderer = ImageRenderer(content: Color.white.frame(width: 40, height: 20)
+                    .outline(Color(.sRGB, red: 1, green: 0, blue: 0), width: width, offset: offset).padding(12).background(.white))
+                renderer.scale = 1
+                let image = try #require(renderer.cgImage)
+                #expect(image.width == 64 && image.height == 44)
+                let bitmap = NSBitmapImageRep(cgImage: image)
+                let x = max(offset, -20), y = max(offset, -10)
+                let outer = CGRect(x: 12 - x - width, y: 12 - y - width,
+                    width: 40 + 2 * (x + width), height: 20 + 2 * (y + width))
+                let inner = CGRect(x: 12 - x, y: 12 - y, width: 40 + 2 * x, height: 20 + 2 * y)
+                let samples = (0..<64).map { CGPoint(x: CGFloat($0) + 0.5, y: 22.5) }
+                    + (0..<44).map { CGPoint(x: 32.5, y: CGFloat($0) + 0.5) }
+                    + [CGPoint(x: outer.minX + 0.5, y: outer.minY + 0.5),
+                       CGPoint(x: outer.maxX - 0.5, y: outer.minY + 0.5),
+                       CGPoint(x: outer.minX + 0.5, y: outer.maxY - 0.5),
+                       CGPoint(x: outer.maxX - 0.5, y: outer.maxY - 0.5)]
+                for point in samples {
+                    let color = try #require(bitmap.colorAt(x: Int(point.x), y: Int(point.y)))
+                    let red = outer.contains(point) && !inner.contains(point)
+                    #expect(abs(color.greenComponent - (red ? 0 : 1)) < 0.01,
+                        "width \(width), offset \(offset), pixel \(point)")
+                    #expect(abs(color.redComponent - 1) < 0.01)
+                }
+            }
+        }
+    }
+}
+#endif

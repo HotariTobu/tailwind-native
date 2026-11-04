@@ -1,40 +1,46 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalGridApi::class)
+
 package dev.tailwind.nativeui
 
-import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyGridScope
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.GridConfigurationScope
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.foundation.layout.absoluteOffset
 
-@Composable
-fun TWStack(modifier: Modifier = Modifier, alignment: Alignment = Alignment.TopStart,
-            content: @Composable BoxScope.() -> Unit) {
-    Box(modifier, contentAlignment = alignment, content = content)
+fun TW.gap(value: Number): Arrangement.HorizontalOrVertical = Arrangement.spacedBy(spacing(value))
+
+fun GridConfigurationScope.gridCols(count: Int) {
+    require(count > 0) { "Grid columns must be positive" }
+    repeat(count) { column(minmax(0.dp, 1.fr)) }
 }
 
-@Composable
-fun TWGrid(columns: Int, modifier: Modifier = Modifier, gap: Number = 0, content: LazyGridScope.() -> Unit) {
-    require(columns > 0) { "Grid columns must be positive" }
-    LazyVerticalGrid(columns = GridCells.Fixed(columns), modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(TW.spacing(gap)),
-        verticalArrangement = Arrangement.spacedBy(TW.spacing(gap)), content = content)
+fun GridConfigurationScope.gridRows(count: Int) {
+    require(count > 0) { "Grid rows must be positive" }
+    repeat(count) { row(minmax(0.dp, 1.fr)) }
 }
 
-enum class ScrollAxis { Vertical, Horizontal }
+fun GridConfigurationScope.gap(value: Number) { gap(TW.spacing(value)) }
+fun GridConfigurationScope.gapX(value: Number) { columnGap(TW.spacing(value)) }
+fun GridConfigurationScope.gapY(value: Number) { rowGap(TW.spacing(value)) }
 
-/** Native scrolling without a Material scrollbar. Direct children form a zero-gap row/column. */
-@Composable
-fun TWScroll(modifier: Modifier = Modifier, axis: ScrollAxis = ScrollAxis.Vertical,
-             state: ScrollState = rememberScrollState(), content: @Composable () -> Unit) {
-    if (axis == ScrollAxis.Vertical) {
-        Column(modifier.verticalScroll(state)) { content() }
-    } else {
-        Row(modifier.horizontalScroll(state), verticalAlignment = Alignment.Top) { content() }
+/** Signed spacing units; keeps the original layout slot. Logical edges override their physical counterparts. */
+fun Modifier.relativeInset(top: Number? = null, right: Number? = null, bottom: Number? = null,
+                                               left: Number? = null, start: Number? = null, end: Number? = null): Modifier {
+    val t = top?.let(TW::signedSpacing)
+    val r = right?.let(TW::signedSpacing)
+    val b = bottom?.let(TW::signedSpacing)
+    val l = left?.let(TW::signedSpacing)
+    val s = start?.let(TW::signedSpacing)
+    val e = end?.let(TW::signedSpacing)
+    return composed {
+        val ltr = LocalLayoutDirection.current == LayoutDirection.Ltr
+        val leading = (if (ltr) s else e) ?: l
+        val trailing = (if (ltr) e else s) ?: r
+        val x = if (ltr) leading ?: trailing?.let { -it } ?: 0.dp else trailing?.let { -it } ?: leading ?: 0.dp
+        absoluteOffset(x = x, y = t ?: b?.let { -it } ?: 0.dp)
     }
 }
