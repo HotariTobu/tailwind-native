@@ -12,23 +12,23 @@ extension EnvironmentValues {
 }
 
 struct TWPreflightModifier: ViewModifier {
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.font) private var inheritedFont
     @Environment(\.lineHeight) private var inheritedLineHeight
     @Environment(\.fontResolutionContext) private var fontContext
-    @Environment(\.twExplicitTextColor) private var explicitColor
     @ScaledMetric(relativeTo: .body) private var baseSize = TW.TextSize.base.rawValue
     func body(content: Content) -> some View {
         let font = inheritedFont ?? .system(size: baseSize)
         let height = inheritedLineHeight ?? .exact(points: CTFontGetSize(font.resolve(in: fontContext).ctFont) * 1.5)
-        let foreground = explicitColor ?? (scheme == .dark ? TW.Palette.white : TW.Palette.black)
         let reset = content.buttonStyle(.plain).textFieldStyle(.plain).font(font).lineHeight(height)
-            .foregroundStyle(foreground).scrollContentBackground(.hidden)
+            .scrollContentBackground(.hidden)
+            .listStyle(.plain)
             .listRowInsets(.all, 0)
             .environment(\.defaultMinListRowHeight, 0)
             .environment(\.defaultMinListHeaderHeight, 0)
         #if os(iOS) || os(macOS) || os(visionOS)
         reset.textEditorStyle(.plain)
+            .listRowSeparator(.hidden)
+            .listSectionSeparator(.hidden)
         #else
         reset
         #endif

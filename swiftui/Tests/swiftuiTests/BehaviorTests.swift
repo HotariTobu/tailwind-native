@@ -867,11 +867,12 @@ private struct ReactiveMaskScene: View {
 }
 
 #if os(macOS)
-@MainActor @Test func preflightUsesSharedNeutralForegroundColors() throws {
-    let light = Rectangle().fill(.foreground).size(5).preflight().environment(\.colorScheme, .light)
-    let dark = Rectangle().fill(.foreground).size(5).preflight().environment(\.colorScheme, .dark)
-    #expect(try pixel(light, x: 10, y: 10) == [0, 0, 0, 255])
-    #expect(try pixel(dark, x: 10, y: 10) == [255, 255, 255, 255])
+@MainActor @Test func preflightInheritsNativeForegroundDefaults() throws {
+    for scheme in [ColorScheme.light, .dark] {
+        let actual = Rectangle().fill(.foreground).size(5).preflight().environment(\.colorScheme, scheme)
+        let native = Rectangle().fill(.foreground).size(5).environment(\.colorScheme, scheme)
+        #expect(try pixel(actual, x: 10, y: 10) == pixel(native, x: 10, y: 10))
+    }
 }
 #endif
 
