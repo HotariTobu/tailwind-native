@@ -21,8 +21,34 @@ public extension View {
     func breakAfterColumn(_ active: Bool = true) -> some View {
         layoutValue(key: TWColumnAfterKey.self, value: active)
     }
-    func colSpanAll(_ active: Bool = true) -> some View {
+    func columnSpanAll(_ active: Bool = true) -> some View {
         layoutValue(key: TWColumnSpanKey.self, value: active)
+    }
+}
+
+private struct TWColumnContent<Content: View>: View {
+    @Environment(\.font) private var font
+    @Environment(\.fontResolutionContext) private var fontContext
+    let count: Int?
+    let columnWidth: CGFloat?
+    let columnGap: CGFloat?
+    let fill: TW.ColumnFill
+    let content: Content
+
+    var body: some View {
+        TW.ColumnsLayout(count: count, columnWidth: columnWidth,
+            columnGap: columnGap ?? (font ?? .body).resolve(in: fontContext).pointSize, fill: fill) {
+            content
+        }
+    }
+}
+
+public extension TW {
+    /// Flow atomic native blocks into columns. The default gap is one em of the container's inherited font.
+    /// Use ColumnsLayout with an explicit gap when a native Layout value is needed, for example in AnyLayout.
+    static func columns<Content: View>(count: Int? = nil, columnWidth: CGFloat? = nil,
+        columnGap: CGFloat? = nil, fill: ColumnFill = .balance, @ViewBuilder content: () -> Content) -> some View {
+        TWColumnContent(count: count, columnWidth: columnWidth, columnGap: columnGap, fill: fill, content: content())
     }
 }
 
