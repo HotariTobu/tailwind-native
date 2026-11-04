@@ -1,16 +1,6 @@
 import SwiftUI
 import CoreText
 
-private struct TWExplicitTextColorKey: EnvironmentKey {
-    static let defaultValue: Color? = nil
-}
-extension EnvironmentValues {
-    var twExplicitTextColor: Color? {
-        get { self[TWExplicitTextColorKey.self] }
-        set { self[TWExplicitTextColorKey.self] = newValue }
-    }
-}
-
 struct TWPreflightModifier: ViewModifier {
     @Environment(\.font) private var inheritedFont
     @Environment(\.lineHeight) private var inheritedLineHeight
@@ -25,10 +15,19 @@ struct TWPreflightModifier: ViewModifier {
             .listRowInsets(.all, 0)
             .environment(\.defaultMinListRowHeight, 0)
             .environment(\.defaultMinListHeaderHeight, 0)
-        #if os(iOS) || os(macOS) || os(visionOS)
+        #if os(iOS) || os(visionOS)
         reset.textEditorStyle(.plain)
             .listRowSeparator(.hidden)
             .listSectionSeparator(.hidden)
+            .listRowSpacing(0)
+            .listSectionSpacing(0)
+            .listSectionMargins(.all, 0)
+        #elseif os(macOS)
+        reset.textEditorStyle(.plain)
+            .listRowSeparator(.hidden)
+            .listSectionSeparator(.hidden)
+        #elseif os(watchOS)
+        reset.listSectionSpacing(0)
         #else
         reset
         #endif
