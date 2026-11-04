@@ -4,6 +4,11 @@ import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.gestures.ScrollScope
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.lazy.layout.LazyLayoutPinnedItemList
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -44,7 +49,14 @@ internal data class TWSnapLayoutInfo(
     val scrolling: Boolean,
 )
 
+private data class TWSnapMargins(val left: Int = 0, val top: Int = 0, val right: Int = 0, val bottom: Int = 0)
+
+internal class TWSnapMarginLookup {
+    var read: (Int, Boolean, Boolean) -> Pair<Int, Int> = { _, _, _ -> 0 to 0 }
+}
+
 private class TWSnapTrackedItem {
+    var margins by mutableStateOf(TWSnapMargins())
     var container: PinnableContainer? = null
         private set
     var registry: TWSnapRegistry? = null
@@ -80,6 +92,12 @@ private class TWSnapRegistry {
         private set
     var itemCount by mutableIntStateOf(0)
         private set
+
+    fun margins(index: Int, horizontal: Boolean, rtl: Boolean): Pair<Int, Int> {
+        val margins = items.values.firstOrNull { it.native?.index == index }?.margins ?: TWSnapMargins()
+        return if (!horizontal) margins.top to margins.bottom
+            else if (rtl) margins.right to margins.left else margins.left to margins.right
+    }
 
     fun add(item: TWSnapTrackedItem) {
         item.native?.key?.let { items[it] = item }
@@ -141,6 +159,7 @@ private data class TWSnapTrackingSample(
     val info: TWSnapLayoutInfo,
     val targetIndex: Int?,
     val targetSize: IntSize?,
+    val targetMargins: TWSnapMargins?,
     val nativeScroll: Boolean,
 )
 
@@ -168,8 +187,14 @@ fun Modifier.snapTargetLayout(behavior: FlingBehavior): Modifier {
 private val LocalTWSnapRegistry = modifierLocalOf<TWSnapRegistry?> { null }
 
 /** Track this native lazy item without replacing its component or input state. */
-fun Modifier.snapTarget(): Modifier = composed {
+fun Modifier.snapTarget(margin: PaddingValues = PaddingValues(0.dp)): Modifier = composed {
     val item = remember { TWSnapTrackedItem() }
+    val direction = LocalLayoutDirection.current
+    val pixels = with(LocalDensity.current) {
+        TWSnapMargins(margin.calculateLeftPadding(direction).roundToPx(), margin.calculateTopPadding().roundToPx(),
+            margin.calculateRightPadding(direction).roundToPx(), margin.calculateBottomPadding().roundToPx())
+    }
+    SideEffect { item.margins = pixels }
     val container = LocalPinnableContainer.current
     DisposableEffect(container) {
         item.updateContainer(container)
@@ -185,11 +210,13 @@ internal fun rememberTrackedSnap(
     delegate: FlingBehavior,
     position: SnapPosition,
     enabled: Boolean,
+    margins: TWSnapMarginLookup,
     scrolling: () -> Boolean,
     info: () -> TWSnapLayoutInfo,
     scrollTo: suspend (Int, Int) -> Unit,
 ): FlingBehavior {
     val registry = remember(state) { TWSnapRegistry() }
+    margins.read = registry::margins
     val latest = rememberUpdatedState(TWSnapTrackingContext(delegate, position, enabled, scrolling, info, scrollTo))
     val behavior = remember(registry) { TWSnapTrackingBehavior(registry) { latest.value } }
     DisposableEffect(registry) { onDispose { registry.clear() } }
@@ -200,7 +227,7 @@ internal fun rememberTrackedSnap(
             snapshotFlow {
                 if (registry.itemCount == 0) null else {
                     val selected = registry.selected
-                    TWSnapTrackingSample(latest.value.info(), selected?.item?.native?.index, selected?.item?.size, registry.nativeScroll)
+                    TWSnapTrackingSample(latest.value.info(), selected?.item?.native?.index, selected?.item?.size, selected?.item?.margins, registry.nativeScroll)
                 }
             }.collect { sample ->
                 if (sample == null) return@collect
