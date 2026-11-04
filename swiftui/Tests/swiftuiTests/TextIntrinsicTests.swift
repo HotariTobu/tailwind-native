@@ -12,13 +12,29 @@ import Testing
     try #require(twTextIntrinsicMetrics(twTextIntrinsicAttributedString(source, environment: EnvironmentValues()), locale: Locale(identifier: "en_US"), wrapping: wrap, hyphens: hyphens))
 }
 @MainActor @Test func sourceIntrinsicUsesNativeWordWidthsAndUnicodeBreaks() throws {
-    for (text, word) in [("Alpha beta", "Alpha"), ("Alpha\u{00a0}beta", "Alpha\u{00a0}beta"), ("Alpha\u{200b}beta", "Alpha"), ("a\u{301}bc def", "a\u{301}bc")] {
+    for (text, word) in [("Alpha beta", "Alpha"), ("Alpha\u{00a0}beta", "Alpha\u{00a0}beta"), ("Alpha\u{200b}beta", "Alpha"), ("a\u{301}bc x", "a\u{301}bc"), ("漢字", "漢"), ("漢、字", "漢、"), ("（漢）字", "（漢）"), ("きゃく", "きゃ"), ("ภาษาไทย", "ภาษา"), ("👨‍👩‍👧‍👦", "👨‍👩‍👧‍👦")] {
         let source = intrinsicSource(text)
         let actual = try intrinsicMetrics(source)
         let reference = try intrinsicMetrics(intrinsicSource(word), wrap: .nowrap)
         #expect(abs(actual.minimum - reference.maximum) < 0.01)
         let original = String(source.characters)
-        _ = try #require(ImageRenderer(content: Text(source).wMin(source)).cgImage)
+        let rendered = try #require(ImageRenderer(content: Text(source).wMin(source)).cgImage)
+        let nativeWord = try #require(ImageRenderer(content: Text(intrinsicSource(word))).cgImage)
+        if text == "漢、字" || text == "（漢）字" {
+            // Isolated terminal punctuation is compressed differently from the
+            // same unit inside a paragraph. Keep its actual native context.
+            let measured = SourceIntrinsicPolicyCapture(), control = SourceIntrinsicPolicyCapture()
+            let measuredImage = try #require(ImageRenderer(content: Text(source)
+                .textRenderer(SourceIntrinsicPolicyRenderer(capture: measured)).wMin(source)).cgImage)
+            _ = try #require(ImageRenderer(content: Text(source).textRenderer(SourceIntrinsicPolicyRenderer(capture: control))
+                .frame(width: CGFloat(rendered.width))).cgImage)
+            #expect(measured.characters == [word.count, 1])
+            #expect(control.characters == measured.characters)
+            #expect(abs(measuredImage.width - rendered.width) <= 1)
+            #expect(zip(measured.lines, control.lines).allSatisfy { abs($0 - $1) <= 1 })
+        } else {
+            #expect(abs(rendered.width - nativeWord.width) <= 1)
+        }
         #expect(String(source.characters) == original)
     }
 }
@@ -41,6 +57,9 @@ import Testing
     let reference = try intrinsicMetrics(intrinsicSource("WW", size: 100), wrap: .nowrap)
     #expect(abs(actual.minimum - reference.minimum) < 0.01)
     #expect(actual.maximum > actual.minimum)
+    let rendered = try #require(ImageRenderer(content: Text(source).wMin(source)).cgImage)
+    let nativeWord = try #require(ImageRenderer(content: Text(intrinsicSource("WW", size: 100))).cgImage)
+    #expect(abs(rendered.width - nativeWord.width) <= 1)
 }
 @MainActor @Test func sourceIntrinsicNormalNoWrapAndManualHyphenAreDistinct() throws {
     let source = intrinsicSource("con\u{00ad}abc")
@@ -248,6 +267,183 @@ extension NativeControlTests {
         editor.unmarkText(); editor.insertText("!", replacementRange: editor.selectedRange())
         try #require(window.makeFirstResponder(nil))
         #expect(state.text == field.stringValue && state.text.contains("!"))
+    }
+}
+#endif
+
+#if os(macOS)
+@MainActor private func sourceIntrinsicImageBytes<V: View>(_ view: V) throws -> (Int, Int, Data) {
+    let image = try #require(ImageRenderer(content: view).cgImage)
+    return (image.width, image.height, try #require(image.dataProvider?.data as Data?))
+}
+@MainActor @Test func sourceIntrinsicDisplayRemovesItsCellAndGapInBothModifierOrdersAndRestoresOrderSizing() throws {
+    let source = intrinsicSource("Kept", size: 10)
+    let absent = TWGridLayout(columns: [.points(20), .points(20)], gap: 2) {
+        Color.red.frame(width: 20, height: 20)
+        Color.blue.frame(width: 20, height: 20)
+    }
+    let present = TWGridLayout(columns: [.points(20), .points(20)], gap: 2) {
+        Color.red.frame(width: 20, height: 20)
+        Text(source).textIntrinsic(source).w(10).minW(5).maxW(15).order(-20).gridItem(columnSpan: 2, stretchWidth: true)
+        Color.blue.frame(width: 20, height: 20)
+    }
+    let missingBytes = try sourceIntrinsicImageBytes(absent)
+    let visibleBytes = try sourceIntrinsicImageBytes(present)
+    for reverse in [false, true] {
+        for hidden in [true, false, true] {
+            let sample = TWGridLayout(columns: [.points(20), .points(20)], gap: 2) {
+                Color.red.frame(width: 20, height: 20)
+                if reverse {
+                    Text(source).displayNone(hidden).textIntrinsic(source).w(10).minW(5).maxW(15).order(-20)
+                        .gridItem(columnSpan: 2, stretchWidth: true)
+                } else {
+                    Text(source).textIntrinsic(source).displayNone(hidden).w(10).minW(5).maxW(15).order(-20)
+                        .gridItem(columnSpan: 2, stretchWidth: true)
+                }
+                Color.blue.frame(width: 20, height: 20)
+            }
+            let actual = try sourceIntrinsicImageBytes(sample)
+            #expect(actual == (hidden ? missingBytes : visibleBytes))
+            #expect(String(source.characters) == "Kept")
+        }
+    }
+}
+#endif
+
+#if os(macOS)
+private struct SourceIntrinsicReuseScene<First: View, Second: View>: View {
+    let first: First
+    let second: Second
+    let size: CGFloat
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            TWGridLayout(columns: [.auto, .points(10)], rows: [.points(80)], gap: 2) {
+                first
+                Color.red.frame(width: 10, height: 10)
+            }.font(.system(size: size, design: .monospaced)).frame(width: size * 2, height: 80)
+            TWGridLayout(columns: [.auto, .points(10)], rows: [.points(80)], gap: 2) {
+                second
+                Color.blue.frame(width: 10, height: 10)
+            }.font(.system(size: size * 3, design: .monospaced)).frame(width: size * 6, height: 80)
+        }.coordinateSpace(name: "source-intrinsic-reuse")
+    }
+}
+@MainActor private final class SourceIntrinsicReuseMeasurements {
+    var widths: [CGFloat: CGFloat] = [:]
+}
+@MainActor private func sourceIntrinsicNativeWordMinimum(_ size: CGFloat) throws -> CGFloat {
+    let state = SourceIntrinsicState()
+    _ = try #require(ImageRenderer(content: Text("Alpha").font(.system(size: size, design: .monospaced))
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { state.width = $0 }).cgImage)
+    return state.width
+}
+@MainActor @Test func sourceIntrinsicReusedViewHasIndependentNativeFontMeasurementsAtBothLocations() throws {
+    let source = AttributedString("Alpha beta")
+    let measurements = SourceIntrinsicReuseMeasurements()
+    let reused = Text(source).onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("source-intrinsic-reuse")) }) {
+        measurements.widths[$0.minY.rounded()] = $0.width
+    }.textIntrinsic(source).gridItem(stretchWidth: true)
+    let independentFirst = Text(source).textIntrinsic(source).gridItem(stretchWidth: true)
+    let independentSecond = Text(source).textIntrinsic(source).gridItem(stretchWidth: true)
+    let renderer = ImageRenderer(content: SourceIntrinsicReuseScene(first: reused, second: reused, size: 10))
+    let independent = ImageRenderer(content: SourceIntrinsicReuseScene(first: independentFirst, second: independentSecond, size: 10))
+    for size: CGFloat in [10, 20, 10] {
+        measurements.widths.removeAll()
+        renderer.content = SourceIntrinsicReuseScene(first: reused, second: reused, size: size)
+        independent.content = SourceIntrinsicReuseScene(first: independentFirst, second: independentSecond, size: size)
+        let actual = try #require(renderer.cgImage)
+        let distinct = try #require(independent.cgImage)
+        #expect(actual.width == distinct.width && actual.height == distinct.height)
+        #expect(try #require(actual.dataProvider?.data) as Data == #require(distinct.dataProvider?.data) as Data)
+        let widths = Array(measurements.widths.values)
+        try #require(widths.count >= 2)
+        let nativeSmall = try sourceIntrinsicNativeWordMinimum(size)
+        let nativeLarge = try sourceIntrinsicNativeWordMinimum(size * 3)
+        #expect(widths.contains { abs($0 - nativeSmall) <= 1 })
+        #expect(widths.contains { abs($0 - nativeLarge) <= 1 })
+        #expect(String(source.characters) == "Alpha beta")
+    }
+}
+#endif
+
+#if os(macOS)
+@MainActor private final class SourceIntrinsicPolicyCapture {
+    var lines: [CGFloat] = []
+    var characters: [Int] = []
+}
+private struct SourceIntrinsicPolicyRenderer: TextRenderer {
+    let capture: SourceIntrinsicPolicyCapture
+    func draw(layout: Text.Layout, in context: inout GraphicsContext) {
+        let widths = layout.map { $0.typographicBounds.rect.width }
+        let characters = layout.map { Set($0.flatMap { $0.characterIndices }).count }
+        MainActor.assumeIsolated { capture.lines = widths; capture.characters = characters }
+        for line in layout { context.draw(line) }
+    }
+}
+@MainActor private func sourceIntrinsicNativeIdeal(_ source: AttributedString) throws -> CGFloat {
+    let state = SourceIntrinsicState()
+    _ = try #require(ImageRenderer(content: Text(source)
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { state.width = $0 }).cgImage)
+    return state.width
+}
+@MainActor @Test func sourceIntrinsicDefaultPoliciesMatchNativeTrailingSpaceAndForcedBreakOracles() throws {
+    let wordWidth = try sourceIntrinsicNativeIdeal(intrinsicSource("con"))
+    for value in ["Alpha ", "Alpha\u{00a0}", "Alpha\nbeta", "con\u{00ad}\na", "con\u{00ad} a", " Alpha"] {
+        let source = intrinsicSource(value)
+        let normal = try intrinsicMetrics(source)
+        let nowrap = try intrinsicMetrics(source, wrap: .nowrap)
+        let native = try sourceIntrinsicNativeIdeal(source)
+        let capture = SourceIntrinsicPolicyCapture()
+        _ = try #require(ImageRenderer(content: Text(source).textRenderer(SourceIntrinsicPolicyRenderer(capture: capture))
+            .frame(width: wordWidth)).cgImage)
+        print("SOURCE_POLICY_NATIVE text=\(value.debugDescription) min=\(normal.minimum) max=\(normal.maximum) nowrap=\(nowrap.minimum) native=\(native) lines=\(capture.lines)")
+        #expect(abs(normal.maximum - native) <= 1)
+        #expect(abs(nowrap.maximum - native) <= 1)
+        if value == "con\u{00ad}\na" {
+            #expect(abs(normal.minimum - wordWidth) <= 1)
+            #expect(abs(try #require(capture.lines.first) - wordWidth) <= 1)
+        } else if value == "con\u{00ad} a" {
+            // CSS intrinsic sizing considers the optional SHY even though a
+            // particular native line can instead choose the later space break.
+            let hyphenated = try sourceIntrinsicNativeIdeal(intrinsicSource("con-"))
+            #expect(abs(normal.minimum - hyphenated) <= 1)
+        }
+        #expect(String(source.characters) == value)
+    }
+    var short = AttributedString("i\u{00ad}l")
+    short.font = .system(size: 20)
+    let actual = try intrinsicMetrics(short)
+    let native = try sourceIntrinsicNativeIdeal(short)
+    let capture = SourceIntrinsicPolicyCapture()
+    _ = try #require(ImageRenderer(content: Text(short).textRenderer(SourceIntrinsicPolicyRenderer(capture: capture))
+        .frame(width: native)).cgImage)
+    print("SOURCE_POLICY_NATIVE_SHORT min=\(actual.minimum) max=\(actual.maximum) native=\(native) lines=\(capture.lines)")
+    var prefix = AttributedString("i-")
+    prefix.font = .system(size: 20)
+    let nativePrefix = try sourceIntrinsicNativeIdeal(prefix)
+    #expect(abs(actual.minimum - nativePrefix) <= 1)
+    #expect(actual.maximum == actual.minimum)
+    #expect(abs(try intrinsicMetrics(short, wrap: .nowrap).minimum - native) <= 1)
+}
+#endif
+
+#if os(macOS)
+@MainActor @Test func sourceIntrinsicNativeUnicodeProposalPrecisionProbe() throws {
+    for value in ["Alpha\u{200b}beta", "漢字"] {
+        let source = intrinsicSource(value)
+        let minimum = try intrinsicMetrics(source).minimum
+        for scale: CGFloat in [1, 2, 3] {
+            for width in [minimum, ceil(minimum * scale) / scale, ceil(minimum)] {
+                let state = SourceIntrinsicState()
+                let view = Text(source).onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { state.width = $0 }
+                    .frame(width: width).environment(\.displayScale, scale)
+                let renderer = ImageRenderer(content: view)
+                renderer.scale = scale
+                _ = try #require(renderer.cgImage)
+                print("SOURCE_NATIVE_PRECISION text=\(value.debugDescription) scale=\(scale) proposed=\(width) actual=\(state.width)")
+                #expect(state.width < (try sourceIntrinsicNativeIdeal(source)) - 1)
+            }
+        }
     }
 }
 #endif

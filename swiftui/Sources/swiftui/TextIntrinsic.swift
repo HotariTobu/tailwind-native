@@ -11,6 +11,10 @@ public extension TW {
     enum TextIntrinsicHyphens: Sendable { case none, manual }
 }
 
+struct TWTextIntrinsicContextKey: LayoutValueKey {
+    static let defaultValue: TWPreferredSizeContext? = nil
+}
+
 struct TWTextIntrinsicMetrics: Equatable, Sendable {
     var minimum: CGFloat
     var maximum: CGFloat
@@ -72,10 +76,13 @@ private func twTextLineRanges(_ string: NSString) -> [NSRange] {
     }
     return result
 }
-private func twTextBreakRanges(_ string: NSString, locale: Locale, hyphens: TW.TextIntrinsicHyphens) -> [NSRange] {
+private func twTextBreakRanges(_ string: NSString, hyphens: TW.TextIntrinsicHyphens) -> [NSRange] {
     guard string.length > 0 else { return [] }
+    // The language-neutral line iterator follows Unicode opportunities. CF's
+    // Japanese dictionary path can instead return words, including breaks
+    // inside combining sequences. Actual run languages remain on the typesetter.
     let tokenizer = CFStringTokenizerCreate(nil, string as CFString, CFRange(location: 0, length: string.length),
-                                           kCFStringTokenizerUnitLineBreak, locale as CFLocale)
+                                           kCFStringTokenizerUnitLineBreak, Locale(identifier: "und") as CFLocale)
     var result: [NSRange] = []
     while CFStringTokenizerAdvanceToNextToken(tokenizer).rawValue != 0 {
         let value = CFStringTokenizerGetCurrentTokenRange(tokenizer)
@@ -107,14 +114,20 @@ func twTextIntrinsicMetrics(_ source: NSAttributedString, locale: Locale,
         return max(0, CTLineGetTypographicBounds(CTTypesetterCreateLine(typesetter,
             CFRange(location: range.location, length: range.length)), nil, nil, nil))
     }
-    let maximum = twTextLineRanges(string).map { width($0) }.max() ?? 0
+    let lines = twTextLineRanges(string)
+    let maximum = lines.map { width($0) }.max() ?? 0
     guard wrapping == .normal else { return TWTextIntrinsicMetrics(minimum: maximum, maximum: maximum) }
     var minimum: CGFloat = 0
-    for original in twTextBreakRanges(string, locale: locale, hyphens: hyphens) {
+    var lineIndex = 0
+    for original in twTextBreakRanges(string, hyphens: hyphens) {
         let range = twTextTrimCollapsibleEnds(original, string: string)
         guard range.length > 0 else { continue }
+        while lineIndex + 1 < lines.count && lines[lineIndex + 1].location <= range.location { lineIndex += 1 }
+        let lineEnd = lines.isEmpty ? string.length : NSMaxRange(lines[lineIndex])
         let measured: CGFloat
-        if hyphens == .manual, string.character(at: NSMaxRange(range) - 1) == 0x00ad, NSMaxRange(range) < string.length {
+        // A preserved newline ends a paragraph without taking its preceding
+        // discretionary hyphen, even when more paragraphs follow.
+        if hyphens == .manual, string.character(at: NSMaxRange(range) - 1) == 0x00ad, NSMaxRange(range) < lineEnd {
             // Ask the native language hyphenator for its insertion character. Never
             // measure the missing SHY font glyph or guess a fixed-width dash.
             var character: UTF32Char = 0
@@ -182,6 +195,7 @@ private struct TWTextIntrinsicModifier: ViewModifier {
             locale: environment.locale, wrapping: wrapping, hyphens: hyphens) : nil
         TWTextIntrinsicLayout(metrics: metrics, minimumWidth: minimumWidth && active, context: context) { content }
             .layoutValue(key: TWFractionContextKey.self, value: context)
+            .layoutValue(key: TWTextIntrinsicContextKey.self, value: context)
     }
 }
 public extension View {

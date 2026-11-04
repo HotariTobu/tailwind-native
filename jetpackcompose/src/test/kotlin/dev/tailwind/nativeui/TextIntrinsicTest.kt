@@ -2,6 +2,10 @@ package dev.tailwind.nativeui
 
 import android.content.Context
 import android.graphics.Typeface
+import android.graphics.Paint
+import android.os.Build
+import android.graphics.text.TextRunShaper
+import android.text.TextPaint
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
@@ -37,6 +41,9 @@ import androidx.compose.ui.text.font.AndroidFont
 import androidx.compose.ui.text.font.FontLoadingStrategy
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.TextGeometricTransform
+import androidx.compose.ui.text.style.TextMotion
+import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -315,6 +322,225 @@ class TextIntrinsicTest {
         assertTrue("Real native asynchronous font must change the fixture advance", expected != before)
         assertEquals(expected, actual, 0.01f)
         assertTrue("This tests resolver observation without a new captured layout", captured === frozen.value)
+    }
+
+    @Test fun defaultBreakPoliciesDistinguishAsciiSpacesNbspAndMandatoryLines() {
+        val fixtures = listOf(
+            "ascii" to ("Alpha   " to "Alpha"),
+            "nbsp" to ("Alpha\u00a0" to "Alpha\u00a0"),
+            "mandatory" to ("Alpha\nbeta" to "Alpha"),
+            "shyMandatory" to ("con\u00ad\na" to "con"),
+            "shySpace" to ("con\u00ad a" to "con"),
+        )
+        val results = mutableMapOf<String, TextLayoutResult>()
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                Column {
+                    val style = TextStyle(fontSize = 20.sp, fontFamily = FontFamily.Monospace, hyphens = Hyphens.Auto)
+                    BasicText("con\u00adabcdef", Modifier.width(50.dp), style,
+                        onTextLayout = { results["shySpace-hyphen"] = it })
+                    for ((name, pair) in fixtures) {
+                        BasicText(pair.first, style = style, onTextLayout = { results[name] = it })
+                        BasicText(pair.second, style = style, onTextLayout = { results["$name-reference"] = it })
+                    }
+                }
+            }
+        }
+        compose.runOnIdle {
+            val mismatches = mutableListOf<String>()
+            for ((name, pair) in fixtures) {
+                val input = results.getValue(name).layoutInput
+                val hyphenReference = results.getValue("shySpace-hyphen")
+                assertEquals(4, hyphenReference.getLineEnd(0))
+                val expected = if (name == "shySpace") ceil(hyphenReference.getLineRight(0) - hyphenReference.getLineLeft(0)).toInt()
+                    else ceil(width(results.getValue("$name-reference"))).toInt()
+                val actual = sourceMinimumWidth(input, normal, manual)
+                println("SOURCE_DEFAULT_EDGE $name expected=$expected manual=$actual none=${sourceMinimumWidth(input, normal, TWTextIntrinsicHyphens.None)} nowrap=${sourceMinimumWidth(input, TWTextIntrinsicWrap.NoWrap, manual)} nativeLines=${results.getValue(name).lineCount}")
+                if (expected != actual) mismatches.add("Normal/$name expected=$expected actual=$actual")
+                val none = sourceMinimumWidth(input, normal, TWTextIntrinsicHyphens.None)
+                val noneExpected = ceil(width(results.getValue("$name-reference"))).toInt()
+                if (noneExpected != none) mismatches.add("None/$name expected=$noneExpected actual=$none")
+                // The wrapping-only contract preserves native source whitespace and
+                // mandatory newlines; NoWrap equals the actual native unwrapped ideal.
+                val nowrapExpected = ceil(width(results.getValue(name))).toInt()
+                val nowrap = sourceMinimumWidth(input, TWTextIntrinsicWrap.NoWrap, manual)
+                if (nowrapExpected != nowrap) mismatches.add("NoWrap/$name expected=$nowrapExpected actual=$nowrap")
+                assertEquals(pair.first, input.text.text)
+            }
+            assertTrue(mismatches.joinToString("; "), mismatches.isEmpty())
+        }
+    }
+
+    @Test fun shortProportionalSoftHyphenCannotSilentlyUseAnEmergencyBreakWithoutItsGlyph() {
+        var source: TextLayoutResult? = null
+        val nativeWidths = mutableListOf<Pair<Int, TextLayoutResult>>()
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                val measurer = rememberTextMeasurer()
+                val style = TextStyle(fontSize = 20.sp, fontFamily = FontFamily.Serif, hyphens = Hyphens.Auto)
+                // Width probes retain the exact source and the actual renderer's resolver.
+                BasicText("i\u00adl", style = style, onTextLayout = { source = it })
+                val whole = measurer.measure("i\u00adl", style, softWrap = false)
+                for (proposal in 0..ceil(width(whole)).toInt()) {
+                    nativeWidths.add(proposal to measurer.measure("i\u00adl", style,
+                        constraints = androidx.compose.ui.unit.Constraints(maxWidth = proposal)))
+                }
+            }
+        }
+        compose.runOnIdle {
+            val input = source!!.layoutInput
+            val whole = width(source!!)
+            val actual = sourceMinimumWidth(input, normal, manual)
+            val paint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+                typeface = input.fontFamilyResolver.resolve(input.style.fontFamily,
+                    input.style.fontWeight ?: FontWeight.Normal, input.style.fontStyle ?: FontStyle.Normal,
+                    input.style.fontSynthesis ?: androidx.compose.ui.text.font.FontSynthesis.All).value as Typeface
+                textSize = with(input.density) { input.style.fontSize.toPx() }
+            }
+            val chars = input.text.text.toCharArray()
+            val nativePrefix = paint.getTextRunAdvances(chars, 0, 2, 0, chars.size, false, null, 0)
+            paint.endHyphenEdit = Paint.END_HYPHEN_EDIT_INSERT_HYPHEN
+            val nativeEdited = paint.getTextRunAdvances(chars, 0, 2, 0, chars.size, false, null, 0)
+            println("SOURCE_SHORT_NATIVE_PAINT prefix=$nativePrefix edited=$nativeEdited resolverTypeface=${paint.typeface.javaClass.name}")
+            val candidates = nativeWidths.filter { it.second.getLineEnd(0) == 2 && it.second.lineCount > 1 }
+            println("SOURCE_SHORT_SHY whole=$whole manual=$actual candidates=${candidates.map { (proposal, layout) -> proposal to (layout.getLineRight(0) - layout.getLineLeft(0)) }}")
+            assertTrue("The native edit must add a real glyph advance", nativeEdited > nativePrefix)
+            assertEquals("Do not accept an emergency break as the native conditional edit",
+                ceil(nativeEdited).toInt(), actual)
+            assertEquals(ceil(whole).toInt(), sourceMinimumWidth(input, TWTextIntrinsicWrap.NoWrap, manual))
+            assertEquals("i\u00adl", input.text.text)
+        }
+    }
+
+    @Test fun shyRunStylesUseActualNativeEditAndKeepMaxContentAtLeastMinContent() {
+        val source = buildAnnotatedString {
+            append("i\u00ad")
+            pushStyle(SpanStyle(fontSize = 1.sp))
+            append("l")
+            pop()
+        }
+        var nativeHyphen: TextLayoutResult? = null
+        var expectedWidth = 0
+        val captured = mutableStateOf<TextLayoutResult?>(null)
+        val publish: (TextLayoutResult) -> Unit = { captured.value = it }
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                Column {
+                    val style = TextStyle(fontSize = 20.sp, fontFamily = FontFamily.Serif, hyphens = Hyphens.Auto)
+                    BasicText(source, Modifier.wMax().textIntrinsic(captured.value).testTag("hyphenMax"), style,
+                        onTextLayout = publish)
+                    // Native same-font iSHY + a long suffix admits an actual edited line.
+                    BasicText("i\u00adabcdefgh", Modifier.width(13.dp), style,
+                        onTextLayout = { nativeHyphen = it })
+                }
+            }
+        }
+        compose.runOnIdle {
+            val result = captured.value!!
+            val reference = nativeHyphen!!
+            assertEquals(2, reference.getLineEnd(0))
+            val edited = ceil(reference.getLineRight(0) - reference.getLineLeft(0)).toInt()
+            expectedWidth = edited
+            val whole = ceil(width(result)).toInt()
+            assertTrue("Native SHY prefix edit must exceed the actual small-suffix whole word", edited > whole)
+            assertEquals(edited, sourceMinimumWidth(result.layoutInput, normal, manual))
+            assertEquals(whole, sourceMinimumWidth(result.layoutInput, TWTextIntrinsicWrap.NoWrap, manual))
+            assertEquals(source, result.layoutInput.text)
+        }
+        assertEquals(expectedWidth.toFloat(), compose.onNodeWithTag("hyphenMax").getUnclippedBoundsInRoot().let { (it.right - it.left).value }, 0.01f)
+    }
+
+    @Test fun explicitWrapPolicyDoesNotSilentlyInferFromNativeSoftWrapMetadata() {
+        var captured: TextLayoutResult? = null
+        var reference: TextLayoutResult? = null
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                Column {
+                    val style = TextStyle(fontSize = 20.sp, fontFamily = FontFamily.Monospace)
+                    BasicText("Alpha beta", softWrap = false, style = style, onTextLayout = { captured = it })
+                    BasicText("Alpha", style = style, onTextLayout = { reference = it })
+                }
+            }
+        }
+        compose.runOnIdle {
+            assertEquals(false, captured!!.layoutInput.softWrap)
+            val input = captured!!.layoutInput
+            val normalMetric = sourceMinimumWidth(input, normal, manual)
+            val nowrapMetric = sourceMinimumWidth(input, TWTextIntrinsicWrap.NoWrap, manual)
+            println("SOURCE_NATIVE_NOWRAP softWrap=${input.softWrap} maxLines=${input.maxLines} normal=$normalMetric nowrap=$nowrapMetric native=${width(captured!!)}")
+            assertEquals(ceil(width(reference!!)).toInt(), normalMetric)
+            assertEquals(ceil(width(captured!!)).toInt(), nowrapMetric)
+        }
+    }
+
+    @Test fun nativeHyphenEditKeepsActualFinalRunFontSpacingTransformAndDensity() {
+        val source = buildAnnotatedString {
+            append("con")
+            pushStyle(SpanStyle(fontSize = 40.sp, fontFamily = FontFamily.Serif,
+                fontWeight = FontWeight.Bold, fontFeatureSettings = "kern",
+                letterSpacing = 2.sp, textGeometricTransform = TextGeometricTransform(1.25f, 0.2f),
+                localeList = LocaleList("en")))
+            append("con\u00ad")
+            pop()
+            append("abcdef")
+        }
+        var captured: TextLayoutResult? = null
+        val probes = mutableListOf<TextLayoutResult>()
+        var prefix = 0f
+        var standaloneRun: TextLayoutResult? = null
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, 1.25f)) {
+                val measurer = rememberTextMeasurer()
+                val style = TextStyle(fontSize = 20.sp, fontFamily = FontFamily.Monospace,
+                    hyphens = Hyphens.Auto, textMotion = TextMotion.Animated)
+                BasicText(source, style = style, onTextLayout = { captured = it })
+                val whole = measurer.measure(source, style, softWrap = false)
+                standaloneRun = measurer.measure(source.subSequence(3, 7), style, softWrap = false)
+                prefix = width(measurer.measure(source.subSequence(0, 7), style, softWrap = false))
+                for (proposal in 1..ceil(width(whole)).toInt()) {
+                    probes.add(measurer.measure(source, style,
+                        constraints = androidx.compose.ui.unit.Constraints(maxWidth = proposal)))
+                }
+            }
+        }
+        compose.runOnIdle {
+            val edited = probes.filter { it.lineCount > 1 && it.getLineEnd(0) == 7 }
+                .maxOf { it.getLineRight(0) - it.getLineLeft(0) }
+            val input = captured!!.layoutInput
+            val finalStyle = source.spanStyles.single().item
+            val paint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG).apply {
+                hinting = Paint.HINTING_OFF
+                typeface = input.fontFamilyResolver.resolve(finalStyle.fontFamily, finalStyle.fontWeight!!,
+                    FontStyle.Normal, androidx.compose.ui.text.font.FontSynthesis.All).value as Typeface
+                textSize = with(input.density) { finalStyle.fontSize.toPx() }
+                textScaleX = finalStyle.textGeometricTransform!!.scaleX
+                textSkewX = finalStyle.textGeometricTransform!!.skewX
+                letterSpacing = with(input.density) { finalStyle.letterSpacing.toPx() } / (textSize * textScaleX)
+                fontFeatureSettings = finalStyle.fontFeatureSettings
+                textLocale = java.util.Locale.forLanguageTag(finalStyle.localeList!![0].toLanguageTag())
+            }
+            if (Build.VERSION.SDK_INT >= 35) paint.flags = paint.flags or Paint.TEXT_RUN_FLAG_RIGHT_EDGE
+            // Public glyph shaping is independent of the paragraph engine's choice
+            // to take this break. It produces the actual conditional glyph positions.
+            val calibrationPaint = TextPaint(paint)
+            if (Build.VERSION.SDK_INT >= 35) calibrationPaint.flags = calibrationPaint.flags or Paint.TEXT_RUN_FLAG_LEFT_EDGE
+            val calibrationGlyphs = TextRunShaper.shapeTextRun(source.text, 3, 4, 3, 4, 0f, 0f, false, calibrationPaint)
+            val nativeRun = standaloneRun!!
+            val nativeRunCaret = nativeRun.getHorizontalPosition(4, true) - nativeRun.getHorizontalPosition(0, true)
+            println("SOURCE_RICH_SHY_CALIBRATION glyphAdvance=${calibrationGlyphs.advance} nativeCaret=$nativeRunCaret")
+            assertEquals(nativeRunCaret, calibrationGlyphs.advance, 0.01f)
+            val rawGlyphs = TextRunShaper.shapeTextRun(source.text, 3, 4, 3, 4, 0f, 0f, false, paint)
+            paint.endHyphenEdit = Paint.END_HYPHEN_EDIT_INSERT_HYPHEN
+            val editedGlyphs = TextRunShaper.shapeTextRun(source.text, 3, 4, 3, 4, 0f, 0f, false, paint)
+            assertTrue("The native edit must increase the actual shaped advance", editedGlyphs.advance > rawGlyphs.advance)
+            val baseAdvance = captured!!.getHorizontalPosition(3, true) - captured!!.getHorizontalPosition(0, true)
+            val expected = ceil(baseAdvance + editedGlyphs.advance).toInt()
+            val actual = sourceMinimumWidth(input, normal, manual)
+            println("SOURCE_RICH_SHY_NATIVE prefix=$prefix wrapped=$edited rawGlyphs=${rawGlyphs.advance} editedGlyphs=${editedGlyphs.advance} base=$baseAdvance expected=$expected sourceMinimum=$actual")
+            assertEquals(expected, actual)
+            assertEquals(source, captured!!.layoutInput.text)
+            assertEquals(1.25f, captured!!.layoutInput.density.fontScale, 0f)
+        }
     }
 
     private class ControlledAsyncFont(pending: CompletableDeferred<Typeface>) : AndroidFont(

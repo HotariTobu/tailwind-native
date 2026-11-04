@@ -92,6 +92,7 @@ private struct TWGridItem: ViewModifier {
                 .layoutValue(key: TWGridCellKey.self, value: resolved)
                 .layoutValue(key: TWGridMinimumContextKey.self, value: minimumContext)
                 .layoutValue(key: TWFractionContextKey.self, value: context)
+                .layoutValue(key: TWTextIntrinsicContextKey.self, value: context)
         } else {
             content.frame(minWidth: axes.contains(.horizontal) ? 0 : nil, maxWidth: axes.contains(.horizontal) ? .infinity : nil,
                           minHeight: axes.contains(.vertical) ? 0 : nil, maxHeight: axes.contains(.vertical) ? .infinity : nil, alignment: .topLeading)
