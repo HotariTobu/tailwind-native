@@ -11,7 +11,7 @@ private struct AutomaticIntrinsicZeroQuery: Layout {
     let capture: AutomaticIntrinsicSizeCapture
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let size = subviews[0].sizeThatFits(ProposedViewSize(width: 0, height: nil))
-        capture.value.withLock { $0 = (size, $0.1 + 1, subviews[0][TWAutomaticTextIntrinsicMetricsKey.self]) }
+        capture.value.withLock { $0 = (size, $0.1 + 1, subviews[0][TWTextIntrinsicMetricsKey.self]?.metrics) }
         return size
     }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {

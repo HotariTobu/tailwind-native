@@ -398,7 +398,7 @@ private struct TWNativeSizeLeaf: View {
 private struct TWNativeSizingContextKey: ContainerValueKey {
     static let defaultValue: TWPreferredSizeContext? = nil
 }
-private extension ContainerValues {
+extension ContainerValues {
     var twNativeSizingContext: TWPreferredSizeContext? {
         get { self[TWNativeSizingContextKey.self] }
         set { self[TWNativeSizingContextKey.self] = newValue }
