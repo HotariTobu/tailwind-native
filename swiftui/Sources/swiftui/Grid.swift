@@ -68,6 +68,7 @@ struct TWGridCell: Sendable, Equatable {
     var justifySafe = false
     var alignSafe = false
     var stretchContext: TWPreferredSizeContext? = nil
+    var sourceAware = false
 }
 struct TWGridCellKey: LayoutValueKey { static let defaultValue: TWGridCell? = nil }
 
@@ -95,12 +96,21 @@ public extension Text {
 
 // Preserve the native child measurement that an expanding frame otherwise masks.
 private final class TWGridMinimumContext: Sendable {
-    private let storage = Mutex<CGFloat?>(nil)
-    var minimum: CGFloat? { storage.withLock { $0 } }
-    func record(_ minimum: CGFloat) { storage.withLock { $0 = minimum } }
-}
-private struct TWGridMinimumContextKey: LayoutValueKey {
-    static let defaultValue: TWGridMinimumContext? = nil
+    private struct Minimum: Sendable {
+        let authored: CGFloat?
+        let automatic: CGFloat?
+        let native: CGFloat
+    }
+    private let storage = Mutex<Minimum?>(nil)
+    func record(authored: CGFloat?, automatic: CGFloat?, native: CGFloat) {
+        storage.withLock { $0 = Minimum(authored: authored, automatic: automatic, native: native) }
+    }
+    func minimum(includeAutomatic: Bool) -> CGFloat? {
+        storage.withLock { value in
+            guard let value else { return nil }
+            return includeAutomatic ? value.automatic ?? (value.native > 0 ? value.native : nil) : value.authored
+        }
+    }
 }
 private struct TWGridMinimumBridge: Layout {
     let context: TWGridMinimumContext
@@ -108,7 +118,9 @@ private struct TWGridMinimumBridge: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let size = subviews[0].sizeThatFits(proposal)
         traitsContext.inherit(TWSizingTraits(subviews[0]))
-        if proposal.width == 0 { context.record(size.width) }
+        context.record(authored: twTextIntrinsicMinimum(subviews[0]),
+            automatic: twTextIntrinsicMinimum(subviews[0], includeAutomatic: true),
+            native: subviews[0].sizeThatFits(ProposedViewSize(width: 0, height: nil)).width)
         return size
     }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
@@ -136,13 +148,14 @@ private struct TWGridItem: ViewModifier {
     var cell: TWGridCell
     @ViewBuilder func body(content: Content) -> some View {
         let axes = context.axes
-        let resolved: TWGridCell = { var value = cell; value.stretchContext = context; return value }()
+        let resolved: TWGridCell = { var value = cell; value.stretchContext = context; value.sourceAware = sourceAware; return value }()
         if sourceAware {
-            TWGridMinimumBridge(context: minimumContext, traitsContext: context) { content }
-                .frame(minWidth: axes.contains(.horizontal) ? 0 : nil, maxWidth: axes.contains(.horizontal) ? .infinity : nil,
-                       minHeight: axes.contains(.vertical) ? 0 : nil, maxHeight: axes.contains(.vertical) ? .infinity : nil, alignment: .topLeading)
+            TWTextIntrinsicProjectionLayout(minimum: { minimumContext.minimum(includeAutomatic: $0) }) {
+                TWGridMinimumBridge(context: minimumContext, traitsContext: context) { content }
+                    .frame(minWidth: axes.contains(.horizontal) ? 0 : nil, maxWidth: axes.contains(.horizontal) ? .infinity : nil,
+                           minHeight: axes.contains(.vertical) ? 0 : nil, maxHeight: axes.contains(.vertical) ? .infinity : nil, alignment: .topLeading)
+            }
                 .layoutValue(key: TWGridCellKey.self, value: resolved)
-                .layoutValue(key: TWGridMinimumContextKey.self, value: minimumContext)
                 .layoutValue(key: TWFractionContextKey.self, value: context)
                 .layoutValue(key: TWTextIntrinsicContextKey.self, value: context)
         } else {
@@ -533,9 +546,10 @@ public struct TWGridLayout: Layout {
             let range = start..<(start + span)
             guard intrinsicColumnContext != nil || range.contains(where: { intrinsic[$0] }) else { return [] }
             let measuredMinimum = subviews[index].sizeThatFits(ProposedViewSize(width: 0, height: nil)).width
-            let minimum = max(measuredMinimum, subviews[index][TWGridMinimumContextKey.self]?.minimum ?? 0)
             let maximum = subviews[index].sizeThatFits(.unspecified).width
             let traits = TWSizingTraits(subviews[index])
+            let minimum = traits.hasWidth ? measuredMinimum
+                : twTextIntrinsicMinimum(subviews[index], includeAutomatic: true) ?? measuredMinimum
             let minimumContribution = traits.hasWidth && traits.widthFraction == nil ? minimum : traits.minWidth
             return [TWSubgridContribution(range: range, minimum: minimum, maximum: maximum, minimumContribution: minimumContribution)]
         }
@@ -583,7 +597,8 @@ public struct TWGridLayout: Layout {
             let cellWidth = widths[position.column..<(position.column + item.columnSpan)].reduce(0, +) + distributedGapX * CGFloat(item.columnSpan - 1)
             let traits = TWSizingTraits(subviews[index])
             let measuredWidth = twGridStretchAxes(traits).contains(.horizontal)
-                ? min(max(cellWidth, traits.minWidth ?? 0), max(traits.minWidth ?? 0, traits.maxWidth ?? .infinity)) : cellWidth
+                ? (traits.gridCell?.sourceAware == true ? max(cellWidth, traits.minWidth ?? 0)
+                    : min(max(cellWidth, traits.minWidth ?? 0), max(traits.minWidth ?? 0, traits.maxWidth ?? .infinity))) : cellWidth
             traits.subgridRows?.configure(sizes: Array(repeating: 0, count: item.rowSpan), gap: gapY, rtl: false, intrinsic: true)
             let ideal = subviews[index].sizeThatFits(ProposedViewSize(width: measuredWidth, height: nil))
             ideals[index] = ideal.height
@@ -684,7 +699,8 @@ public struct TWGridLayout: Layout {
             let traits = TWSizingTraits(child)
             let axes = twGridStretchAxes(traits)
             let cellProposal = ProposedViewSize(
-                width: axes.contains(.horizontal) ? min(max(width, traits.minWidth ?? 0), max(traits.minWidth ?? 0, traits.maxWidth ?? .infinity)) : width,
+                width: axes.contains(.horizontal) ? (traits.gridCell?.sourceAware == true ? max(width, traits.minWidth ?? 0)
+                    : min(max(width, traits.minWidth ?? 0), max(traits.minWidth ?? 0, traits.maxWidth ?? .infinity))) : width,
                 height: axes.contains(.vertical) ? min(max(height, traits.minHeight ?? 0), max(traits.minHeight ?? 0, traits.maxHeight ?? .infinity)) : height)
             let size = child.sizeThatFits(cellProposal)
             let rtl = subviews.layoutDirection == .rightToLeft

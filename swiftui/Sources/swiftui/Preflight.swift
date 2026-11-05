@@ -16,7 +16,7 @@ struct TWPreflightModifier: ViewModifier {
             .environment(\.defaultMinListRowHeight, 0)
             .environment(\.defaultMinListHeaderHeight, 0)
         #if os(iOS) || os(visionOS)
-        reset.textEditorStyle(.plain)
+        reset.textEditorStyle(TWUIKitPreflightTextEditorStyle())
             .groupBoxStyle(TWPreflightGroupBoxStyle())
             #if os(iOS)
             .background(TWNativePreflightRowBackground())

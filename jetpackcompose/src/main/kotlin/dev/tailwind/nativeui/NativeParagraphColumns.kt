@@ -75,19 +75,24 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
     fun updateFlow(value: TWParagraphColumnFlow, paints: List<TWParagraphColumnPaintFragment> = paragraphColumnPaintFragments(value)) {
         if (flow === value && paintFragments === paints) return
         paintFragments = paints
-        val replaced = flow.layout.layoutInput.text.text != value.layout.layoutInput.text.text
-        val mapped = if (replaced && selectionDefined) flow.whitespaceMapping?.let { old ->
+        val previousText = flow.layout.layoutInput.text
+        val currentText = value.layout.layoutInput.text
+        val displayTextChanged = previousText.text != currentText.text
+        val sourceReplaced = (flow.whitespaceMapping?.original ?: previousText.text) !=
+            (value.whitespaceMapping?.original ?: currentText.text)
+        val linksChanged = paragraphAccessibleLinks(previousText) != paragraphAccessibleLinks(currentText)
+        val mapped = if (!sourceReplaced && displayTextChanged && selectionDefined) flow.whitespaceMapping?.let { old ->
             value.whitespaceMapping?.let { old.remap(selectedRange, it) }
         } else null
         flow = value
-        if (mapped != null) {
-            selection = mapped
-        } else if (replaced) {
+        if (sourceReplaced) {
             val hadSelection = selectionDefined
             selectedRange = TextRange.Zero; selectionDefined = false; mode?.finish()
             if (hadSelection) sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED)
+        } else if (mapped != null) {
+            selection = mapped
         }
-        if (replaced) {
+        if (displayTextChanged || linksChanged) {
             val event = android.view.accessibility.AccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
             event.contentChangeTypes = android.view.accessibility.AccessibilityEvent.CONTENT_CHANGE_TYPE_TEXT
             if ((context.getSystemService(Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager).isEnabled) sendAccessibilityEventUnchecked(event)
@@ -107,13 +112,17 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
     init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES; isFocusable = true; isFocusableInTouchMode = true }
     override fun onInitializeAccessibilityNodeInfo(info: android.view.accessibility.AccessibilityNodeInfo) {
         super.onInitializeAccessibilityNodeInfo(info)
-        info.text = flow.layout.layoutInput.text.text
+        info.text = accessibleLinks.text(flow.layout.layoutInput.text)
         info.isEditable = false
         info.setTextSelection(if (selectionDefined) selection.start else -1, if (selectionDefined) selection.end else -1)
         if (android.os.Build.VERSION.SDK_INT >= 33) info.isTextSelectable = true
         info.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_SELECTION)
         if (!selection.collapsed && selectionDefined) info.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_COPY)
-        info.movementGranularities = android.view.accessibility.AccessibilityNodeInfo.MOVEMENT_GRANULARITY_CHARACTER
+        info.movementGranularities = android.view.accessibility.AccessibilityNodeInfo.MOVEMENT_GRANULARITY_CHARACTER or
+            android.view.accessibility.AccessibilityNodeInfo.MOVEMENT_GRANULARITY_WORD or
+            android.view.accessibility.AccessibilityNodeInfo.MOVEMENT_GRANULARITY_LINE or
+            android.view.accessibility.AccessibilityNodeInfo.MOVEMENT_GRANULARITY_PARAGRAPH or
+            android.view.accessibility.AccessibilityNodeInfo.MOVEMENT_GRANULARITY_PAGE
         info.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_NEXT_AT_MOVEMENT_GRANULARITY)
         info.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_PREVIOUS_AT_MOVEMENT_GRANULARITY)
         info.availableExtraData = listOf(android.view.accessibility.AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY)
@@ -130,21 +139,31 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
         val next = action == android.view.accessibility.AccessibilityNodeInfo.ACTION_NEXT_AT_MOVEMENT_GRANULARITY
         val previous = action == android.view.accessibility.AccessibilityNodeInfo.ACTION_PREVIOUS_AT_MOVEMENT_GRANULARITY
         if (next || previous) {
-            if (args?.getInt(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_MOVEMENT_GRANULARITY_INT) != android.view.accessibility.AccessibilityNodeInfo.MOVEMENT_GRANULARITY_CHARACTER) return false
-            val iterator = java.text.BreakIterator.getCharacterInstance(resources.configuration.locales[0])
-            iterator.setText(flow.layout.layoutInput.text.text)
+            val granularity = args?.getInt(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_MOVEMENT_GRANULARITY_INT) ?: return false
             val current = if (selectionDefined) selection.end else if (next) 0 else flow.layout.layoutInput.text.length
-            val boundary = if (next) iterator.following(current) else iterator.preceding(current)
-            if (boundary == java.text.BreakIterator.DONE) return false
-            val from = minOf(boundary, current)
-            val to = maxOf(boundary, current)
-            selection = if (args.getBoolean(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_EXTEND_SELECTION_BOOLEAN)) TextRange(if (selectionDefined) selection.start else current, boundary) else TextRange(boundary)
+            val visible = android.graphics.Rect()
+            if (!getLocalVisibleRect(visible) && granularity == android.view.accessibility.AccessibilityNodeInfo.MOVEMENT_GRANULARITY_PAGE) return false
+            val segment = paragraphColumnTraversal(flow, granularity, current, next, resources.configuration.locales[0],
+                visible.height() - paddingTop - paddingBottom) ?: return false
+            val boundary = if (next) segment.end else segment.start
+            val from = segment.start
+            val to = segment.end
+            val updated = if (args.getBoolean(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_EXTEND_SELECTION_BOOLEAN)) TextRange(if (selectionDefined) selection.start else if (next) from else to, boundary) else TextRange(boundary)
+            if (updated.min >= 0 && updated.max <= flow.layout.layoutInput.text.length) {
+                selection = updated
+            } else {
+                val changed = selectionDefined
+                selectionDefined = false
+                mode?.finish()
+                handlePopups.forEach { it.dismiss() }
+                if (changed) sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED)
+            }
             invalidate()
             val event = android.view.accessibility.AccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_TEXT_TRAVERSED_AT_MOVEMENT_GRANULARITY)
             onInitializeAccessibilityEvent(event)
             event.setSource(this)
             event.action = action
-            event.movementGranularity = android.view.accessibility.AccessibilityNodeInfo.MOVEMENT_GRANULARITY_CHARACTER
+            event.movementGranularity = granularity
             event.fromIndex = from; event.toIndex = to
             if ((context.getSystemService(Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager).isEnabled) parent?.requestSendAccessibilityEvent(this, event)
             return true
@@ -312,7 +331,7 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
     private fun copySelection(): Boolean {
         if (!selectionDefined || selection.collapsed) return false
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-        clipboard.setPrimaryClip(android.content.ClipData.newPlainText(null, flow.layout.layoutInput.text.text.substring(selection.min, selection.max)))
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText(null, paragraphColumnClipboard(flow, selection)))
         mode?.finish()
         return true
     }
@@ -345,6 +364,7 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
         }
     }
     internal var openUri: ((String) -> Unit)? = null
+    private val accessibleLinks = TWParagraphLinkAccessibility { activateLinkAnnotation(it) }
     internal fun activateLink(point: Offset): Boolean {
         val text = flow.layout.layoutInput.text
         val hit = sourceOffset(point)
@@ -354,6 +374,9 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
                     flow.layout.getBoundingBox(offset).translate(flow.lineForOffset(offset).translation).contains(point)
             }
         }?.item ?: return false
+        return activateLinkAnnotation(link)
+    }
+    private fun activateLinkAnnotation(link: androidx.compose.ui.text.LinkAnnotation): Boolean {
         val listener = link.linkInteractionListener
         if (listener != null) listener.onClick(link)
         else if (link is androidx.compose.ui.text.LinkAnnotation.Url) {
@@ -434,7 +457,7 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
     private val highlight = Paint().apply { color = selectionHighlightColor }
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        flow.selection(selection.start, selection.end).forEach { (_, path) -> canvas.drawPath(path.asAndroidPath(), highlight) }
+        if (selectionDefined) flow.selection(selection.start, selection.end).forEach { (_, path) -> canvas.drawPath(path.asAndroidPath(), highlight) }
         for (fragment in paintFragments) {
             canvas.save()
             canvas.translate(fragment.translation.x, fragment.translation.y)

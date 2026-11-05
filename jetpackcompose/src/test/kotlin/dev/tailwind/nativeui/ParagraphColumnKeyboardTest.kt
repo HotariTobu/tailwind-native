@@ -72,4 +72,52 @@ class ParagraphColumnKeyboardTest {
             assertEquals("bravo", clipboard())
         } finally { controller.pause().stop().destroy() }
     }
+    @Test fun actualCopyPreservesStandardNativeRichSpansAndOriginalRanges() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup().visible()
+        val activity = controller.get()
+        val source = AnnotatedString.Builder().apply {
+            append("alpha bravo link charlie")
+            addStyle(androidx.compose.ui.text.SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = androidx.compose.ui.graphics.Color.Red), 6, 11)
+            addLink(androidx.compose.ui.text.LinkAnnotation.Url("https://example.invalid/link"), 12, 16)
+        }.toAnnotatedString()
+        val flow = paragraphColumnFlow(TextMeasurer(createFontFamilyResolver(activity), Density(1f), LayoutDirection.Ltr), source, TextStyle(fontSize = 20.sp), 380, count = 2)
+        val view = TWNativeParagraphColumnView(activity, flow)
+        activity.setContentView(view)
+        try {
+            view.selection = TextRange(6, 16)
+            assertTrue(view.dispatchKeyShortcutEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_C, 0, KeyEvent.META_CTRL_ON)))
+            val copied = (activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip!!.getItemAt(0).text as android.text.Spanned
+            assertEquals("bravo link", copied.toString())
+            val bold = copied.getSpans(0, copied.length, android.text.style.StyleSpan::class.java).single()
+            assertEquals(android.graphics.Typeface.BOLD, bold.style)
+            assertEquals(0, copied.getSpanStart(bold)); assertEquals(5, copied.getSpanEnd(bold))
+            val color = copied.getSpans(0, copied.length, android.text.style.ForegroundColorSpan::class.java).single()
+            assertEquals(android.graphics.Color.RED, color.foregroundColor)
+            val link = copied.getSpans(0, copied.length, android.text.style.URLSpan::class.java).single()
+            assertEquals("https://example.invalid/link", link.url)
+            assertEquals(6, copied.getSpanStart(link)); assertEquals(10, copied.getSpanEnd(link))
+            assertSame(flow, view.flow)
+            assertEquals(TextRange(6, 16), view.selection)
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun overlappingClipboardStyleResetDoesNotRetainEarlierBoldOrUnderline() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val source = AnnotatedString.Builder().apply {
+            append("alpha bravo")
+            addStyle(androidx.compose.ui.text.SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline), 0, 11)
+            addStyle(androidx.compose.ui.text.SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.Normal, textDecoration = androidx.compose.ui.text.style.TextDecoration.None), 3, 8)
+        }.toAnnotatedString()
+        val flow = paragraphColumnFlow(TextMeasurer(createFontFamilyResolver(activity), Density(1f), LayoutDirection.Ltr), source, TextStyle(fontSize = 20.sp), 380, count = 2)
+        val copied = paragraphColumnClipboard(flow, TextRange(2, 9)) as android.text.Spanned
+        val spans = copied.getSpans(0, copied.length, android.text.style.StyleSpan::class.java)
+        assertEquals(3, spans.size)
+        val middle = spans.single { copied.getSpanStart(it) == 1 }
+        assertEquals(android.graphics.Typeface.NORMAL, middle.style)
+        assertEquals(6, copied.getSpanEnd(middle))
+        val underlines = copied.getSpans(0, copied.length, android.text.style.UnderlineSpan::class.java)
+        assertEquals(2, underlines.size)
+        assertTrue(underlines.none { copied.getSpanStart(it) < 6 && copied.getSpanEnd(it) > 1 })
+    }
+
 }
