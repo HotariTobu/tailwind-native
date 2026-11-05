@@ -38,6 +38,7 @@ final class TWNativeParagraphColumnsView: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         storage.addLayoutManager(manager)
+        manager.typesetter = TWNativeParagraphTypesetter(geometry: lineGeometry)
         manager.delegate = lineGeometry
     }
     required init?(coder: NSCoder) { return nil }

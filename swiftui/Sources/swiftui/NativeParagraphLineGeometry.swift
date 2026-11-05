@@ -23,13 +23,9 @@ final class TWNativeParagraphLineGeometry: NSObject, NSLayoutManagerDelegate {
     private(set) var unmatchedLineStarts: [Int] = []
     private(set) var unmatchedLines: [Mismatch] = []
 
-    func layoutManager(_ manager: NSLayoutManager, shouldSetLineFragmentRect rect: UnsafeMutablePointer<NSRect>,
-        lineFragmentUsedRect used: UnsafeMutablePointer<NSRect>, baselineOffset: UnsafeMutablePointer<CGFloat>,
-        in container: NSTextContainer, forGlyphRange glyphs: NSRange) -> Bool {
-        guard let storage = manager.textStorage, container.size.width > 0 else { return false }
-        let characters = manager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
-        guard characters.location < storage.length,
-              storage.attribute(.twNativeModernLineHeight, at: characters.location, effectiveRange: nil) as? Bool == true else { return false }
+    func line(at character: Int, manager: NSLayoutManager, container: NSTextContainer) -> Line? {
+        guard let storage = manager.textStorage, container.size.width > 0, character < storage.length,
+              storage.attribute(.twNativeModernLineHeight, at: character, effectiveRange: nil) as? Bool == true else { return nil }
         if width != container.size.width || source?.isEqual(to: storage) != true {
             source = NSAttributedString(attributedString: storage)
             width = container.size.width
@@ -55,7 +51,17 @@ final class TWNativeParagraphLineGeometry: NSObject, NSLayoutManagerDelegate {
                 return true
             }
         }
-        guard let line = lines[characters.location], line.characters == characters else {
+        return lines[character]
+    }
+
+    func layoutManager(_ manager: NSLayoutManager, shouldSetLineFragmentRect rect: UnsafeMutablePointer<NSRect>,
+        lineFragmentUsedRect used: UnsafeMutablePointer<NSRect>, baselineOffset: UnsafeMutablePointer<CGFloat>,
+        in container: NSTextContainer, forGlyphRange glyphs: NSRange) -> Bool {
+        let characters = manager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+        guard let storage = manager.textStorage, characters.location < storage.length,
+              storage.attribute(.twNativeModernLineHeight, at: characters.location, effectiveRange: nil) as? Bool == true else { return false }
+        let modern = line(at: characters.location, manager: manager, container: container)
+        guard let line = modern, line.characters == characters else {
             unmatchedLineStarts.append(characters.location)
             unmatchedLines.append(Mismatch(linked: characters, modern: lines[characters.location]?.characters))
             return false
@@ -64,6 +70,29 @@ final class TWNativeParagraphLineGeometry: NSObject, NSLayoutManagerDelegate {
         used.pointee.size.height = line.height
         baselineOffset.pointee = line.baseline
         return true
+    }
+}
+/// Supply modern row height before the native typesetter decides whether a row
+/// fits the remaining column; the final delegate then sets its exact baseline.
+final class TWNativeParagraphTypesetter: NSATSTypesetter {
+    private let geometry: TWNativeParagraphLineGeometry
+    init(geometry: TWNativeParagraphLineGeometry) {
+        self.geometry = geometry
+        super.init()
+    }
+    override func getLineFragmentRect(_ rect: NSRectPointer?, usedRect: NSRectPointer?, remaining: NSRectPointer?,
+        forStartingGlyphAt glyph: Int, proposedRect: NSRect, lineSpacing: CGFloat,
+        paragraphSpacingBefore: CGFloat, paragraphSpacingAfter: CGFloat) {
+        var proposed = proposedRect
+        var spacing = lineSpacing
+        if let manager = layoutManager, let container = currentTextContainer,
+           let line = geometry.line(at: manager.characterIndexForGlyph(at: glyph), manager: manager, container: container) {
+            proposed.size.height = line.height
+            spacing = 0
+        }
+        super.getLineFragmentRect(rect, usedRect: usedRect, remaining: remaining,
+            forStartingGlyphAt: glyph, proposedRect: proposed, lineSpacing: spacing,
+            paragraphSpacingBefore: paragraphSpacingBefore, paragraphSpacingAfter: paragraphSpacingAfter)
     }
 }
 #endif

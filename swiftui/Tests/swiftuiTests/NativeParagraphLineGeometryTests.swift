@@ -48,6 +48,7 @@ import Testing
         let storage = NSTextStorage(attributedString: source), linked = NSLayoutManager()
         let geometry = TWNativeParagraphLineGeometry()
         storage.addLayoutManager(linked)
+        linked.typesetter = TWNativeParagraphTypesetter(geometry: geometry)
         linked.delegate = geometry
         let column = NSTextContainer(size: CGSize(width: 180, height: 1000))
         column.lineFragmentPadding = 0
@@ -67,6 +68,27 @@ import Testing
             count: 1, preferredWidth: nil, gap: 0, fill: .auto)
         let modernHeight = modern.usageBoundsForTextContainer.maxY
         #expect(abs(plan.size.height - modernHeight) < 0.001)
+        #expect(plan.columnCount == 1)
     }
+}
+
+@MainActor @Test func paragraphModernMultipleFitsExactNativeColumnBoundary() throws {
+    let font = NSFont.systemFont(ofSize: 24)
+    let rule = try #require(TWEditorParagraphResolver().resolve(.default, font: font, height: .multiple(factor: 1.5)))
+    let source = NSAttributedString(string: "one\ntwo\nthree",
+        attributes: [.font: font, .paragraphStyle: rule, .twNativeModernLineHeight: true])
+    let native = TWNativeParagraphColumnsView(frame: CGRect(x: 0, y: 0, width: 240, height: 108))
+    native.count = 1
+    native.fill = .auto
+    native.committedPlan = twNativeParagraphPlan(source, proposal: ProposedViewSize(width: 240, height: 108),
+        count: 1, preferredWidth: nil, gap: 0, fill: .auto)
+    native.update(source: source, font: font)
+    native.layout()
+    #expect(native.manager.textContainers.count == 1)
+    let box = try #require(native.manager.textContainers.first)
+    #expect(native.manager.characterRange(forGlyphRange: native.manager.glyphRange(for: box), actualGlyphRange: nil) == NSRange(location: 0, length: source.length))
+    #expect(native.manager.usedRect(for: box).maxY == 108)
+    let geometry = try #require(native.manager.delegate as? TWNativeParagraphLineGeometry)
+    #expect(geometry.unmatchedLines.isEmpty)
 }
 #endif

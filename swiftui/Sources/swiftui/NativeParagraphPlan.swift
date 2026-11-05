@@ -55,6 +55,7 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
         #if os(macOS)
         manager.backgroundLayoutEnabled = false
         let lineGeometry = TWNativeParagraphLineGeometry()
+        manager.typesetter = TWNativeParagraphTypesetter(geometry: lineGeometry)
         manager.delegate = lineGeometry
         defer { withExtendedLifetime(lineGeometry) {} }
         #endif
