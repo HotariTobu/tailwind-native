@@ -45,9 +45,11 @@ class TouchActionRouteProbeTest {
     private data class Observation(val scroll: Int, val longPresses: Int)
 
     private fun exercise(route: Route, accessibilityWhileTouching: Boolean = false,
-                         initialTouchAllowed: Boolean = false, changedTouchAllowed: Boolean? = null): Observation {
+                         initialTouchAllowed: Boolean = false, changedTouchAllowed: Boolean? = null,
+                         initialEnabled: Boolean = true, changedEnabled: Boolean? = null): Observation {
         var longPresses = 0
         val touchAllowed = mutableStateOf(initialTouchAllowed)
+        val enabled = mutableStateOf(initialEnabled)
         var slop = 0f
         lateinit var state: ScrollState
         val blocker = object : NestedScrollConnection {
@@ -62,8 +64,8 @@ class TouchActionRouteProbeTest {
                 .then(if (route == Route.ParentNestedBlock) Modifier.nestedScroll(blocker) else Modifier)
                 .then(when (route) {
                     Route.NoScroll -> Modifier
-                    Route.NativeNodeGate -> Modifier.verticalScroll(scroll, touchAction = if (touchAllowed.value) TouchAction.Auto else TouchAction.None)
-                    else -> Modifier.verticalScroll(scroll)
+                    Route.NativeNodeGate -> Modifier.verticalScroll(scroll, touchAction = if (touchAllowed.value) TouchAction.Auto else TouchAction.None, enabled = enabled.value)
+                    else -> Modifier.verticalScroll(scroll, enabled = enabled.value)
                 })
             val surface = Modifier.size(200.dp, 600.dp)
                 .then(if (route == Route.ChildNestedBlock) Modifier.nestedScroll(blocker) else Modifier)
@@ -91,6 +93,10 @@ class TouchActionRouteProbeTest {
         }
         changedTouchAllowed?.let {
             compose.runOnIdle { touchAllowed.value = it }
+            compose.mainClock.advanceTimeByFrame()
+        }
+        changedEnabled?.let {
+            compose.runOnIdle { enabled.value = it }
             compose.mainClock.advanceTimeByFrame()
         }
         compose.onNodeWithTag("surface").performTouchInput {
@@ -123,6 +129,26 @@ class TouchActionRouteProbeTest {
         val result = exercise(Route.NativeNodeGate, initialTouchAllowed = true, changedTouchAllowed = false)
         assertTrue(result.scroll > 0)
         assertEquals(0, result.longPresses)
+    }
+    @Test fun nativeDisablingMidGestureStopsPanAndKeepsChildGesture() {
+        val result = exercise(Route.NativeScroll, initialEnabled = true, changedEnabled = false)
+        assertEquals(0, result.scroll)
+        assertEquals(1, result.longPresses)
+    }
+    @Test fun adaptedDisablingMidGestureMatchesNative() {
+        val result = exercise(Route.NativeNodeGate, initialTouchAllowed = true, initialEnabled = true, changedEnabled = false)
+        assertEquals(0, result.scroll)
+        assertEquals(1, result.longPresses)
+    }
+    @Test fun nativeEnablingMidGestureKeepsNativeStartBoundary() {
+        val result = exercise(Route.NativeScroll, initialEnabled = false, changedEnabled = true)
+        assertEquals(0, result.scroll)
+        assertEquals(1, result.longPresses)
+    }
+    @Test fun adaptedEnablingMidGestureMatchesNativeStartBoundary() {
+        val result = exercise(Route.NativeNodeGate, initialTouchAllowed = true, initialEnabled = false, changedEnabled = true)
+        assertEquals(0, result.scroll)
+        assertEquals(1, result.longPresses)
     }
     @Test fun explicitNativeNodeRouteBlocksOnlyItsOwnTouchHandlerAndPreservesChildLongPress() {
         val result = exercise(Route.NativeNodeGate)
