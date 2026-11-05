@@ -59,7 +59,8 @@ class NativeTextFlowTest {
         val nextParagraphLine = unbounded.getLineForOffset(nextParagraph)
         assertEquals("Native full-span margin restarts at the next paragraph", 70f,
             unbounded.getPrimaryHorizontal(unbounded.getLineStart(nextParagraphLine)), 0.01f)
-        val nativeEnd = unbounded.getLineStart(3)
+        val newline = source.indexOf('\n', unbounded.getLineStart(2))
+        val nativeEnd = if (newline >= 0) newline + 1 else source.length
         source.setSpan(region, 0, nativeEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         editor.breakStrategy = editor.breakStrategy
         settle()
@@ -93,4 +94,137 @@ class NativeTextFlowTest {
         assertSame(foreign, source.getSpans(0, source.length, android.text.style.StyleSpan::class.java).single())
         assertEquals(2, source.getSpanStart(foreign)); assertEquals(5, source.getSpanEnd(foreign))
     }
+    @Test fun leadingFlowHelperTracksNativeTextWidthAndFontAndPreservesOriginalInput() {
+        val controller = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().visible()
+        val activity = controller.get()
+        val root = android.widget.FrameLayout(activity)
+        val editor = EditText(activity).apply {
+            setPadding(0, 0, 0, 0); textSize = 20f
+            setText("Native 漢字 flowing source. ".repeat(4) + "\n" + "Following paragraph native source. ".repeat(4))
+        }
+        root.addView(editor, android.widget.FrameLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
+        activity.setContentView(root)
+        var width = 240
+        fun settle() {
+            repeat(8) {
+                root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.EXACTLY))
+                root.layout(0, 0, width, 1000)
+                val canceled = editor.viewTreeObserver.dispatchOnPreDraw()
+                if (!canceled && !root.isLayoutRequested) return
+            }
+            throw AssertionError("Original native layout must converge before drawing")
+        }
+        settle()
+        assertTrue(editor.isAttachedToWindow)
+        assertTrue(editor.requestFocus())
+        val input = editor.onCreateInputConnection(android.view.inputmethod.EditorInfo())!!
+        editor.setSelection(7, 9)
+        input.setComposingText("入力", 1)
+        val source = editor.editableText
+        val foreign = android.text.style.StyleSpan(android.graphics.Typeface.BOLD)
+        source.setSpan(foreign, 2, 5, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        val raw = source.toString()
+        val selected = editor.selectionStart to editor.selectionEnd
+        val composing = android.view.inputmethod.BaseInputConnection.getComposingSpanStart(source) to
+            android.view.inputmethod.BaseInputConnection.getComposingSpanEnd(source)
+        assertTrue(composing.first >= 0 && composing.second > composing.first)
+        fun unchanged() {
+            assertSame(source, editor.editableText)
+            assertEquals(raw, source.toString())
+            assertEquals(selected, editor.selectionStart to editor.selectionEnd)
+            assertEquals(composing, android.view.inputmethod.BaseInputConnection.getComposingSpanStart(source) to
+                android.view.inputmethod.BaseInputConnection.getComposingSpanEnd(source))
+            assertSame(foreign, source.getSpans(0, source.length, android.text.style.StyleSpan::class.java).single())
+        }
+        fun wrapped() {
+            val native = editor.layout
+            for (line in 0 until native.lineCount) {
+                assertEquals(if (line < 3) 70f else 0f,
+                    native.getPrimaryHorizontal(native.getLineStart(line)), 0.01f)
+            }
+            unchanged()
+        }
+        try {
+            editor.flowAroundLeading(70, 3); settle(); wrapped()
+            editor.flowAroundLeading(70, 3); settle(); wrapped()
+            width = 320; settle(); wrapped()
+            editor.textSize = 26f; settle(); wrapped()
+            editor.flowAroundLeading(active = false); settle(); unchanged()
+            assertTrue((0 until editor.layout.lineCount).all {
+                kotlin.math.abs(editor.layout.getPrimaryHorizontal(editor.layout.getLineStart(it))) < 0.01f
+            })
+            editor.flowAroundLeading(70, 3); settle(); wrapped()
+            input.finishComposingText()
+            val expectedCommit = source.toString().replaceRange(editor.selectionStart, editor.selectionEnd, "確")
+            input.commitText("確", 1); settle()
+            assertEquals(expectedCommit, source.toString())
+            assertEquals(-1, android.view.inputmethod.BaseInputConnection.getComposingSpanStart(source))
+            assertSame(source, editor.editableText)
+            // App-owned source replacement must not leave our span in the old buffer.
+            editor.setText("Short\n" + "Replacement 漢字 paragraph. ".repeat(5) + "\nFollowing paragraph."); settle()
+            assertTrue(source.getSpans(0, source.length, LeadingMarginSpan::class.java).isEmpty())
+            val current = editor.editableText
+            assertTrue(current.getSpans(0, current.length, LeadingMarginSpan::class.java).size == 1)
+            for (line in 0 until editor.layout.lineCount) {
+                assertEquals(if (line < 3) 70f else 0f,
+                    editor.layout.getPrimaryHorizontal(editor.layout.getLineStart(line)), 0.01f)
+            }
+            val own = current.getSpans(0, current.length, LeadingMarginSpan::class.java).single()
+            assertTrue(current.getSpanEnd(own) == current.length || current[current.getSpanEnd(own) - 1] == '\n')
+            root.removeView(editor); root.addView(editor); settle()
+            assertTrue(current.getSpans(0, current.length, LeadingMarginSpan::class.java).size == 1)
+            editor.flowAroundLeading(active = false); settle()
+            assertTrue(current.getSpans(0, current.length, LeadingMarginSpan::class.java).isEmpty())
+            assertSame(foreign, source.getSpans(0, source.length, android.text.style.StyleSpan::class.java).single())
+        } finally { editor.flowAroundLeading(active = false); controller.pause().stop().destroy() }
+    }
+
+    @Test fun leadingFlowUsesTheSameForeignIndentContractAsNativeParagraphSpan() {
+        val controller = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().visible()
+        val activity = controller.get()
+        val root = android.widget.FrameLayout(activity)
+        val text = "Native 漢字 flowing source. ".repeat(4) + "\n" + "Following native paragraph. ".repeat(4)
+        fun field(): EditText = EditText(activity).apply {
+            setPadding(0, 0, 0, 0); textSize = 20f; setText(text)
+            root.addView(this, android.widget.FrameLayout.LayoutParams(240, android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        val actual = field()
+        val reference = field()
+        val foreign = LeadingMarginSpan.Standard(12, 4)
+        actual.editableText.setSpan(foreign, 0, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        reference.editableText.setSpan(LeadingMarginSpan.Standard(12, 4), 0, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        val paragraphEnd = text.indexOf('\n') + 1
+        reference.editableText.setSpan(Region(70, 3), 0, paragraphEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        activity.setContentView(root)
+        fun settle() {
+            repeat(8) {
+                root.measure(View.MeasureSpec.makeMeasureSpec(240, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.EXACTLY))
+                root.layout(0, 0, 240, 1000)
+                if (!actual.viewTreeObserver.dispatchOnPreDraw() && !root.isLayoutRequested) return
+            }
+            throw AssertionError("Native paragraph layout must converge before drawing")
+        }
+        try {
+            actual.flowAroundLeading(70, 3); settle()
+            assertEquals(reference.layout.lineCount, actual.layout.lineCount)
+            for (line in 0 until reference.layout.lineCount) {
+                assertEquals(reference.layout.getLineStart(line), actual.layout.getLineStart(line))
+                assertEquals(reference.layout.getPrimaryHorizontal(reference.layout.getLineStart(line)),
+                    actual.layout.getPrimaryHorizontal(actual.layout.getLineStart(line)), 0.01f)
+            }
+            // This is the native shared-first-line-count contract, not an assertion
+            // that an authored first-line indent stays independently unchanged.
+            assertEquals(82f, actual.layout.getPrimaryHorizontal(actual.layout.getLineStart(1)), 0.01f)
+            assertEquals(0, actual.editableText.getSpanStart(foreign))
+            assertEquals(text.length, actual.editableText.getSpanEnd(foreign))
+            actual.flowAroundLeading(active = false); settle()
+            assertEquals(4f, actual.layout.getPrimaryHorizontal(actual.layout.getLineStart(1)), 0.01f)
+            assertEquals(0, actual.editableText.getSpanStart(foreign))
+            assertEquals(text.length, actual.editableText.getSpanEnd(foreign))
+        } finally { actual.flowAroundLeading(active = false); controller.pause().stop().destroy() }
+    }
+
 }
