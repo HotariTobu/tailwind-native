@@ -12,12 +12,8 @@ import androidx.compose.foundation.rememberOverscrollEffect
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.PointerType
-import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.node.DelegatingNode
@@ -93,11 +89,7 @@ private class TWTouchScrollNode(element: ModifierNodeElement<*>, private var act
     private var orientation: Orientation) : DelegatingNode(), PointerInputModifierNode, CompositionLocalConsumerModifierNode {
     private val native = delegate(element.create())
     private val pointer = native as PointerInputModifierNode
-    private var gestureAllowed: Boolean? = null
-    private var initialAxis: Orientation? = null
-    private var primary: PointerId? = null
-    private var movement = Offset.Zero
-    private var slop = 0f
+    private val gesture = TWTouchGesture()
 
     @Suppress("UNCHECKED_CAST")
     fun update(element: ModifierNodeElement<*>, action: TouchAction, orientation: Orientation) {
@@ -108,53 +100,18 @@ private class TWTouchScrollNode(element: ModifierNodeElement<*>, private var act
     }
 
     override fun onPointerEvent(pointerEvent: PointerEvent, pass: PointerEventPass, bounds: IntSize) {
-        val indirect = pointerEvent.type == PointerEventType.Scroll || pointerEvent.type == PointerEventType.PanStart ||
-            pointerEvent.type == PointerEventType.PanMove || pointerEvent.type == PointerEventType.PanEnd
-        val direct = !indirect && pointerEvent.changes.any {
-            it.type == PointerType.Touch || it.type == PointerType.Stylus || it.type == PointerType.Eraser
+        if (!pointerEvent.twIsDirectTouch()) {
+            pointer.onPointerEvent(pointerEvent, pass, bounds)
+            return
         }
-        if (direct && pass == PointerEventPass.Initial && gestureAllowed == null && pointerEvent.changes.any { it.pressed }) {
-            gestureAllowed = if (orientation == Orientation.Horizontal) action.horizontal else action.vertical
-            initialAxis = when (action) {
-                TouchAction.PanX -> Orientation.Horizontal
-                TouchAction.PanY -> Orientation.Vertical
-                else -> null
-            }
-            primary = pointerEvent.changes.first { it.pressed }.id
-            movement = Offset.Zero
-            slop = currentValueOf(LocalViewConfiguration).touchSlop
-        }
-        if (direct && pass == PointerEventPass.Initial && gestureAllowed == true && initialAxis != null) {
-            pointerEvent.changes.firstOrNull { it.id == primary }?.let { change ->
-                if (!change.pressed && change.previousPressed) {
-                    // Match the native slop detector: retain accumulated movement and switch
-                    // to the remaining pointer without counting the distance between fingers.
-                    primary = pointerEvent.changes.firstOrNull { it.pressed }?.id
-                } else {
-                    movement += change.position - change.previousPosition
-                }
-            }
-            val distance = movement.getDistance()
-            if (distance > 0f && distance >= slop) {
-                // Classify the initial movement as a vector, before the native single-axis
-                // detector commits. Large/coalesced events must not favor the allowed axis.
-                val horizontal = kotlin.math.abs(movement.x) > kotlin.math.abs(movement.y)
-                if (horizontal == (initialAxis == Orientation.Horizontal)) {
-                    initialAxis = null
-                } else {
-                    gestureAllowed = false
-                    // Only our native viewport's pending recognition is cancelled. The original
-                    // event remains unconsumed for child selection, taps and custom gestures.
-                    pointer.onCancelPointerInput()
-                }
-            }
-        }
-        if (!direct || gestureAllowed == true) pointer.onPointerEvent(pointerEvent, pass, bounds)
-        if (direct && pass == PointerEventPass.Final && pointerEvent.changes.none { it.pressed }) gestureAllowed = null
+        gesture.prepare(pointerEvent, pass, action, orientation, currentValueOf(LocalViewConfiguration).touchSlop)
+        if (gesture.rejectsInitialDirection(pointerEvent, pass)) pointer.onCancelPointerInput()
+        if (gesture.allowed) pointer.onPointerEvent(pointerEvent, pass, bounds)
+        gesture.finish(pointerEvent, pass)
     }
 
     override fun onCancelPointerInput() {
-        gestureAllowed = null
+        gesture.reset()
         pointer.onCancelPointerInput()
     }
 }
