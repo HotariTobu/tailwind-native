@@ -210,12 +210,13 @@ func twTextIntrinsicMinimum(_ child: LayoutSubview, includeAutomatic: Bool = fal
               let end = dimensions[explicit: twTextSourceProposal],
               let minimumEnd = dimensions[explicit: requiredGuide] else { return nil }
         let source = end - start, minimum = minimumEnd - start
-        guard dimensions.width.isFinite, source.isFinite, minimum.isFinite,
+        guard dimensions.width.isFinite, dimensions.width >= 0, source.isFinite, minimum.isFinite,
               source >= 0, minimum >= 0 else { return nil }
         return (dimensions.width, source, minimum)
     }
     guard let initial = query(0), initial.minimum > 0 else { return nil }
-    let firstProposal = initial.minimum
+    if initial.source >= initial.minimum { return zero }
+    let firstProposal = max(initial.minimum, initial.width + initial.minimum - initial.source)
     guard firstProposal.isFinite, let first = query(firstProposal) else { return nil }
     if first.source >= first.minimum { return max(zero, first.width) }
     let nextProposal = firstProposal + first.minimum - first.source
@@ -228,6 +229,33 @@ func twTextIntrinsicMinimum(_ child: LayoutSubview, includeAutomatic: Bool = fal
     // Standard padding/frame transforms either meet the source request or stop
     // at a native bound. Other transforms retain the original native minimum.
     return nil
+}
+
+/// An owned expanding frame exposes its already-measured contribution at its
+/// outer boundary. Native modifiers above it still receive ordinary proposals.
+struct TWTextIntrinsicProjectionLayout: Layout {
+    let minimum: @Sendable (_ includeAutomatic: Bool) -> CGFloat?
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews[0].sizeThatFits(proposal)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews[0].place(at: bounds.origin, anchor: .topLeading, proposal: proposal)
+    }
+    func spacing(subviews: Subviews, cache: inout ()) -> ViewSpacing { subviews[0].spacing }
+    func explicitAlignment(of guide: HorizontalAlignment, in bounds: CGRect, proposal: ProposedViewSize,
+                           subviews: Subviews, cache: inout ()) -> CGFloat? {
+        // Resolve the native child before reading a contribution recorded there.
+        let dimensions = subviews[0].dimensions(in: proposal)
+        if guide == twTextSourceStart { return minimum(true).map { _ in 0 } }
+        if guide == twTextSourceProposal { return minimum(true) == nil ? nil : dimensions.width }
+        if guide == twTextSourceMinimum { return minimum(true) }
+        if guide == twAuthoredTextSourceMinimum { return minimum(false) }
+        return dimensions[explicit: guide]
+    }
+    func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize,
+                           subviews: Subviews, cache: inout ()) -> CGFloat? {
+        subviews[0].dimensions(in: proposal)[explicit: guide]
+    }
 }
 
 private struct TWTextIntrinsicLayout: Layout {

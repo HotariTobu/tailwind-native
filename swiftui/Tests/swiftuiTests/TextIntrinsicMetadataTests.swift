@@ -131,4 +131,111 @@ private struct SourceMetadataUnknownTransform: Layout {
     // identify the source's outer minimum. Retain native measurement instead.
     #expect(expanded.first?.minimum == expanded.first?.sizes[0].width)
 }
+private final class SourceProjectionRecord: Sendable {
+    let values = Mutex<(CGFloat?, CGFloat?)>((nil, nil))
+}
+private struct SourceProjectionBridge: Layout {
+    let record: SourceProjectionRecord
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let native = subviews[0].sizeThatFits(proposal)
+        let originalZero = subviews[0].sizeThatFits(ProposedViewSize(width: 0, height: nil)).width
+        let authored = twTextIntrinsicMinimum(subviews[0])
+        let all = twTextIntrinsicMinimum(subviews[0], includeAutomatic: true) ?? (originalZero > 0 ? originalZero : nil)
+        record.values.withLock { $0 = (authored, all) }
+        return native
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews[0].place(at: bounds.origin, proposal: proposal)
+    }
+    func spacing(subviews: Subviews, cache: inout ()) -> ViewSpacing { subviews[0].spacing }
+    func explicitAlignment(of guide: HorizontalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGFloat? {
+        subviews[0].dimensions(in: proposal)[explicit: guide]
+    }
+    func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGFloat? {
+        subviews[0].dimensions(in: proposal)[explicit: guide]
+    }
+}
+@MainActor private func sourceProjected<V: View>(_ content: V, zeroMinimum: Bool = true) -> some View {
+    let record = SourceProjectionRecord()
+    return TWTextIntrinsicProjectionLayout(minimum: { automatic in record.values.withLock { automatic ? $0.1 : $0.0 } }) {
+        SourceProjectionBridge(record: record) { content }.frame(minWidth: zeroMinimum ? 0 : nil, maxWidth: .infinity, alignment: .topLeading)
+    }
+}
+@MainActor @Test func sourceMinimumUsesTheWholeNativeZeroBeforeLargePaddingQueries() throws {
+    let source = metadataSource()
+    let word = try #require(sourceMetadataMeasure(Text(source).wMin(source)).first?.sizes[1].width)
+    #expect(sourceMetadataMeasure(Text(source).textIntrinsic(source).padding(.horizontal, 100)).first?.minimum == word + 200)
+    #expect(sourceMetadataMeasure(sourceProjected(Text(source).textIntrinsic(source)).padding(.horizontal, 100)).first?.minimum == word + 200)
+    #expect(sourceMetadataMeasure(sourceProjected(Text(source).textIntrinsic(source).padding(.horizontal, 100))).first?.minimum == word + 200)
+}
+@MainActor @Test func controlledSourceProjectionPreservesOuterNativeCapsAndPadding() throws {
+    let source = metadataSource()
+    let capped = sourceProjected(Text(source).textIntrinsic(source).frame(maxWidth: 10)).padding(.horizontal, 10)
+    #expect(sourceMetadataMeasure(capped).first?.minimum == 30)
+    let outsideCap = sourceProjected(Text(source).textIntrinsic(source)).frame(maxWidth: 10).padding(.horizontal, 10)
+    #expect(sourceMetadataMeasure(outsideCap).first?.minimum == 30)
+    let outsideZero = sourceProjected(Text(source).textIntrinsic(source)).frame(width: 0).padding(.horizontal, 10)
+    #expect(sourceMetadataMeasure(outsideZero).first?.minimum == 20)
+    let unknown = SourceMetadataUnknownTransform { sourceProjected(Text(source).textIntrinsic(source)) }
+    let actual = try #require(sourceMetadataMeasure(unknown).first)
+    #expect(actual.minimum == actual.sizes[0].width)
+    let unknownInside = sourceProjected(SourceMetadataUnknownTransform { Text(source).textIntrinsic(source) })
+    let inside = try #require(sourceMetadataMeasure(unknownInside).first)
+    #expect(inside.minimum == inside.sizes[0].width)
+}
+@MainActor @Test func controlledSourceProjectionKeepsNativeMeasurementAndBaselinePixels() throws {
+    let source = metadataSource()
+    let native = Text(source).frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
+    let projected = sourceProjected(Text(source).textIntrinsic(source))
+    #expect(sourceMetadataMeasure(projected).map(\.sizes) == sourceMetadataMeasure(native).map(\.sizes))
+    let expected = try #require(ImageRenderer(content: HStack(alignment: .firstTextBaseline) {
+        native; Text("x").font(.system(size: 11))
+    }.frame(width: 200).background(.white)).cgImage)
+    let actual = try #require(ImageRenderer(content: HStack(alignment: .firstTextBaseline) {
+        projected; Text("x").font(.system(size: 11))
+    }.frame(width: 200).background(.white)).cgImage)
+    #expect(actual.width == expected.width && actual.height == expected.height)
+    #expect(actual.dataProvider?.data == expected.dataProvider?.data)
+}
+@MainActor @Test func controlledSourceProjectionHonorsNativeMinimumAndMaximumFrames() throws {
+    let source = metadataSource()
+    let text = Text(source).textIntrinsic(source)
+    #expect(sourceMetadataMeasure(text.frame(minWidth: 100)).first?.minimum == 100)
+    #expect(sourceMetadataMeasure(text.frame(minWidth: 100, maxWidth: .infinity)).first?.minimum == 100)
+    #expect(sourceMetadataMeasure(sourceProjected(text).frame(minWidth: 100)).first?.minimum == 100)
+    #expect(sourceMetadataMeasure(sourceProjected(text).frame(minWidth: 100, maxWidth: .infinity)).first?.minimum == 100)
+    #expect(sourceMetadataMeasure(sourceProjected(text.frame(minWidth: 100))).first?.minimum == 100)
+    #expect(sourceMetadataMeasure(sourceProjected(text, zeroMinimum: false).frame(maxWidth: 10).padding(.horizontal, 10)).first?.minimum == 30)
+}
+private struct SourceProjectionFixedRenderer: TextRenderer {
+    let width: CGFloat
+    func sizeThatFits(proposal: ProposedViewSize, text: TextProxy) -> CGSize { CGSize(width: width, height: 80) }
+    func draw(layout: Text.Layout, in context: inout GraphicsContext) { for line in layout { context.draw(line) } }
+}
+@MainActor @Test func controlledSourceProjectionPreservesPositiveNativeRendererFloorsAndScope() throws {
+    let source = metadataSource()
+    let metrics = try #require(twTextIntrinsicMetrics(twTextIntrinsicAttributedString(source, environment: EnvironmentValues()), locale: .current, wrapping: .normal, hyphens: .manual))
+    for width: CGFloat in [20, 200] {
+        for zeroMinimum in [true, false] {
+            let inferred = twTextIntrinsicContent(Text(source), metrics: metrics, context: TWPreferredSizeContext(), automatic: true)
+                .textRenderer(SourceProjectionFixedRenderer(width: width))
+            let projected = sourceProjected(inferred, zeroMinimum: zeroMinimum).padding(.horizontal, 10)
+            #expect(sourceMetadataMeasure(projected, automatic: true).first?.minimum == width + 20)
+            let authoredOnly = try #require(sourceMetadataMeasure(projected).first)
+            #expect(authoredOnly.minimum == authoredOnly.sizes[0].width)
+        }
+    }
+}
+@MainActor @Test func controlledSourceProjectionFindsLongWordsBehindAnOuterMinimumFrame() throws {
+    var source = AttributedString(String(repeating: "W", count: 30))
+    source.font = .system(size: 20)
+    let word = try #require(sourceMetadataMeasure(Text(source).wMin(source)).first?.sizes[1].width)
+    try #require(word > 100)
+    for zeroMinimum in [true, false] {
+        let projected = sourceProjected(Text(source).textIntrinsic(source), zeroMinimum: zeroMinimum).frame(minWidth: 100)
+        #expect(sourceMetadataMeasure(projected).first?.minimum == word)
+        let expanding = sourceProjected(Text(source).textIntrinsic(source), zeroMinimum: zeroMinimum).frame(minWidth: 100, maxWidth: .infinity)
+        #expect(sourceMetadataMeasure(expanding).first?.minimum == word)
+    }
+}
 #endif
