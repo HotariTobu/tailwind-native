@@ -172,8 +172,12 @@ private struct TWFieldSizingView<Content: View>: View, TWSizingSource, TWTextInt
             nativeSizing: TWFieldSizingNativeOptions(options: options, metadata: metadata, theme: theme)))
     }
     @ViewBuilder var body: some View {
-        if nativeSizing == nil { TWNativeSizingRoot(source: self) }
-        else { rendered }
+        Group(subviews: content) { subviews in
+            if !subviews.isEmpty {
+                if nativeSizing == nil { TWNativeSizingRoot(source: self) }
+                else { rendered }
+            }
+        }
     }
     private var rendered: some View {
         let owner = inherited ?? own
@@ -267,7 +271,7 @@ private struct TWFieldSizingLayout: Layout {
     var snapshot: TWNativeFieldContentSnapshot?
     #endif
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let child = subviews[0]
+        guard let child = subviews.first else { return .zero }
         let original = child.sizeThatFits(proposal)
         var traits = TWSizingTraits(child)
         let declaration = declared?.traits()
@@ -307,14 +311,14 @@ private struct TWFieldSizingLayout: Layout {
         return child.sizeThatFits(ProposedViewSize(width: width, height: height))
     }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        subviews[0].place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
     }
-    func spacing(subviews: Subviews, cache: inout ()) -> ViewSpacing { subviews[0].spacing }
+    func spacing(subviews: Subviews, cache: inout ()) -> ViewSpacing { subviews.first?.spacing ?? ViewSpacing() }
     func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGFloat? {
-        subviews[0].dimensions(in: ProposedViewSize(bounds.size))[explicit: guide]
+        subviews.first?.dimensions(in: ProposedViewSize(bounds.size))[explicit: guide]
     }
     func explicitAlignment(of guide: HorizontalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGFloat? {
-        subviews[0].dimensions(in: ProposedViewSize(bounds.size))[explicit: guide]
+        subviews.first?.dimensions(in: ProposedViewSize(bounds.size))[explicit: guide]
     }
 }
 
