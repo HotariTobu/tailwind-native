@@ -12,6 +12,10 @@ struct TWSnapViewport {
     func snapViewport(rtl: Bool) -> TWSnapViewport?
     func scrollSnap(to offset: CGPoint, rtl: Bool)
 }
+private struct TWSnapSettlementLease {
+    let id: UUID
+    weak var registration: TWSnapSettlementRegistration?
+}
 private struct TWSnapLayoutLease {
     let id: UUID
     weak var registration: TWSnapLayoutRegistration?
@@ -36,6 +40,8 @@ public extension TW {
         private weak var viewport: (any TWSnapViewportReader)?
         private var axes: Axis.Set = []
         private var settlement: (@MainActor @Sendable () -> Void)?
+        private var settlementOwners: [TWSnapSettlementLease] = []
+        private var activeSettlementOwner: UUID?
         private var settlementScheduled = false
         private var selection: TWSnapSelection?
         public init() {}
@@ -87,8 +93,29 @@ public extension TW {
             lock.unlock()
             if changed { scheduleSettlement() }
         }
-        func setSettlement(_ action: (@MainActor @Sendable () -> Void)?) {
+        func activateSettlement(_ registration: TWSnapSettlementRegistration) {
             lock.lock()
+            settlementOwners.removeAll { $0.id == registration.id || $0.registration == nil }
+            settlementOwners.append(TWSnapSettlementLease(id: registration.id, registration: registration))
+            if activeSettlementOwner != registration.id { settlement = nil; selection = nil }
+            activeSettlementOwner = registration.id
+            lock.unlock()
+            registration.publishCachedAction(to: self)
+        }
+        func deactivateSettlement(_ id: UUID) {
+            lock.lock()
+            let previous = activeSettlementOwner
+            settlementOwners.removeAll { $0.id == id || $0.registration == nil }
+            let fallback = settlementOwners.last?.registration
+            activeSettlementOwner = settlementOwners.last?.id
+            let changed = previous != activeSettlementOwner
+            if changed { settlement = nil; selection = nil }
+            lock.unlock()
+            if changed { fallback?.publishCachedAction(to: self) }
+        }
+        func setSettlement(_ action: (@MainActor @Sendable () -> Void)?, owner: UUID) {
+            lock.lock()
+            guard activeSettlementOwner == owner else { lock.unlock(); return }
             settlement = action
             if settlement == nil { selection = nil }
             lock.unlock()
@@ -107,7 +134,7 @@ public extension TW {
             settlementScheduled = false
             return settlement
         }
-        @MainActor private func performSettlement() { takeSettlement()?() }
+        @MainActor func performSettlement() { takeSettlement()?() }
         func setAxes(_ axes: Axis.Set) {
             lock.lock(); defer { lock.unlock() }
             self.axes = axes

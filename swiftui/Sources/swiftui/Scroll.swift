@@ -70,7 +70,49 @@ public extension View {
 
 private final class TWSnapOwner: ObservableObject {
     let targets = TW.SnapTargets()
+    let settlement = TWSnapSettlementRegistration()
 }
+final class TWSnapSettlementRegistration {
+    let id = UUID()
+    private var isActive = false
+    private var phase = ScrollPhase.idle
+    private weak var targets: TW.SnapTargets?
+    private var idleAction: (@MainActor @Sendable () -> Void)?
+    deinit { targets?.deactivateSettlement(id) }
+
+    func appear(in targets: TW.SnapTargets, action: (@MainActor @Sendable () -> Void)?) {
+        guard !isActive else { return }
+        self.targets = targets; idleAction = action; isActive = true
+        targets.activateSettlement(self)
+    }
+    func updateTargets(in targets: TW.SnapTargets, action: (@MainActor @Sendable () -> Void)?) {
+        idleAction = action
+        if self.targets !== targets {
+            self.targets?.deactivateSettlement(id)
+            self.targets = targets
+            if isActive { targets.activateSettlement(self) }
+        } else { publishCachedAction(to: targets) }
+    }
+    func configure(in expected: TW.SnapTargets, action: (@MainActor @Sendable () -> Void)?) {
+        guard targets === expected else { return }
+        idleAction = action
+        publishCachedAction(to: expected)
+    }
+    func updatePhase(_ phase: ScrollPhase) {
+        self.phase = phase
+        if let targets { publishCachedAction(to: targets) }
+    }
+    func scrollOffsetChanged() { if isActive { targets?.scrollOffsetChanged() } }
+    func disappear(from expected: TW.SnapTargets) {
+        guard isActive, targets === expected else { return }
+        isActive = false; targets?.deactivateSettlement(id); targets = nil; idleAction = nil
+    }
+    func publishCachedAction(to targets: TW.SnapTargets) {
+        guard isActive, self.targets === targets else { return }
+        targets.setSettlement(phase == .idle ? idleAction : nil, owner: id)
+    }
+}
+
 private struct TWSnapConfiguration: Equatable {
     let alignment: TW.SnapAlign
     let enabled: Bool
@@ -86,32 +128,29 @@ private struct TWSnapModifier: ViewModifier {
     let targets: TW.SnapTargets?
     let strictness: TW.SnapStrictness
     @StateObject private var owner = TWSnapOwner()
-    @State private var phase = ScrollPhase.idle
     @Environment(\.layoutDirection) private var direction
     func body(content: Content) -> some View {
         let resolved = targets ?? owner.targets
         let rtl = direction == .rightToLeft
         let alignment = alignment, padding = padding, strictness = strictness
         let configuration = TWSnapConfiguration(alignment: alignment, enabled: enabled, padding: padding, strictness: strictness, rtl: rtl)
-        let updateSettlement: (ScrollPhase) -> Void = { phase in
-            if phase == .idle, configuration.enabled {
-                resolved.setSettlement { [weak resolved] in
-                    resolved?.settle(alignment: alignment, padding: padding, strictness: strictness, rtl: rtl)
-                }
-            } else { resolved.setSettlement(nil) }
-        }
-        content.environment(\.twSnapTargets, resolved)
+        let action: (@MainActor @Sendable () -> Void)?
+        if configuration.enabled {
+            action = { [weak resolved] in
+                resolved?.settle(alignment: alignment, padding: padding, strictness: strictness, rtl: rtl)
+            }
+        } else { action = nil }
+        return content.environment(\.twSnapTargets, resolved)
             .scrollTargetBehavior(TW.snap(alignment, enabled: enabled, padding: padding, targets: resolved, strictness: strictness))
             .onScrollPhaseChange { _, newPhase in
-                phase = newPhase
-                updateSettlement(newPhase)
+                owner.settlement.updatePhase(newPhase)
             }
-            .onAppear { updateSettlement(phase) }
-            .onChange(of: configuration) { updateSettlement(phase) }
-            .onChange(of: ObjectIdentifier(resolved)) { updateSettlement(phase) }
+            .onAppear { owner.settlement.appear(in: resolved, action: action) }
+            .onChange(of: configuration) { owner.settlement.configure(in: resolved, action: action) }
+            .onChange(of: ObjectIdentifier(resolved)) { owner.settlement.updateTargets(in: resolved, action: action) }
             .onScrollGeometryChange(for: CGPoint.self, of: { $0.contentOffset }) { _, _ in
-                resolved.scrollOffsetChanged()
+                owner.settlement.scrollOffsetChanged()
             }
-            .onDisappear { resolved.setSettlement(nil) }
+            .onDisappear { owner.settlement.disappear(from: resolved) }
     }
 }
