@@ -30,7 +30,7 @@ class ParagraphColumnFlowTest {
             val measurer = TextMeasurer(createFontFamilyResolver(RuntimeEnvironment.getApplication()), Density(1f, scale), direction)
             val style = TextStyle(fontSize = 17.sp, lineHeight = 23.3.sp)
             val referenceMeasurer = TextMeasurer(createFontFamilyResolver(RuntimeEnvironment.getApplication()), Density(1f, scale), direction, cacheSize = 0)
-            val reference = referenceMeasurer.measure(source, style, constraints = Constraints(maxWidth = 120), layoutDirection = direction)
+            val reference = referenceMeasurer.measure(source, style, constraints = Constraints(minWidth = 120, maxWidth = 120), layoutDirection = direction)
             for (fill in TWColumnFill.entries) {
                 val plan = paragraphColumnFlow(measurer, source, style, 380, count = 3, gap = 10,
                     fill = fill, height = if (fill == TWColumnFill.Auto) 150 else null, direction = direction)

@@ -30,10 +30,12 @@ import java.time.Duration
 class ParagraphColumnLifecycleTest {
     @Test fun actualEmptyAndWhitespaceLongPressMatchesNativeMenuAvailability() {
         fun nativeMenu(source: String): Boolean {
-            val controller = Robolectric.buildActivity(Activity::class.java).setup().visible()
+            val controller = Robolectric.buildActivity(Activity::class.java).setup().visible().windowFocusChanged(true)
             val activity = controller.get()
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
+            org.robolectric.shadows.ShadowPausedAsyncTask.overrideExecutor(java.util.concurrent.Executor { it.run() })
             var created = false
-            val native = TextView(activity).apply { text = source; textSize = 18f; setTextIsSelectable(true) }
+            val native = TextView(activity).apply { text = source; textSize = 18f; setTextIsSelectable(true); setTextClassifier(android.view.textclassifier.TextClassifier.NO_OP) }
             native.customSelectionActionModeCallback = object : android.view.ActionMode.Callback {
                 override fun onCreateActionMode(mode: android.view.ActionMode, menu: android.view.Menu): Boolean { created = true; return true }
                 override fun onPrepareActionMode(mode: android.view.ActionMode, menu: android.view.Menu) = false
@@ -43,13 +45,17 @@ class ParagraphColumnLifecycleTest {
             activity.setContentView(native)
             native.measure(android.view.View.MeasureSpec.makeMeasureSpec(380, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(100, android.view.View.MeasureSpec.EXACTLY))
             native.layout(0, 0, 380, 100)
+            native.requestFocus()
             val down = android.os.SystemClock.uptimeMillis()
-            native.dispatchTouchEvent(MotionEvent.obtain(down, down, MotionEvent.ACTION_DOWN, native.totalPaddingLeft + 1f, native.totalPaddingTop + native.lineHeight / 2f, 0))
+            native.dispatchTouchEvent(MotionEvent.obtain(down, down, MotionEvent.ACTION_DOWN, native.totalPaddingLeft + 1f, native.totalPaddingTop + native.lineHeight / 2f, 0).apply { this.source = android.view.InputDevice.SOURCE_TOUCHSCREEN })
             shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(800))
+            native.dispatchTouchEvent(MotionEvent.obtain(down, android.os.SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, native.totalPaddingLeft + 1f, native.totalPaddingTop + native.lineHeight / 2f, 0).apply { this.source = android.view.InputDevice.SOURCE_TOUCHSCREEN })
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
             println("native blank length=${source.length} menu=$created selection=${native.selectionStart}:${native.selectionEnd}")
             controller.pause().stop().destroy()
             return created
         }
+        assertTrue("native word-positive mode in this same fixture", nativeMenu("alpha bravo"))
         val baselines = listOf("", "   ").associateWith { nativeMenu(it) }
         for ((source, expected) in baselines) {
             val controller = Robolectric.buildActivity(Activity::class.java).setup().visible()
@@ -59,7 +65,7 @@ class ParagraphColumnLifecycleTest {
             val view = TWNativeParagraphColumnView(activity, flow)
             activity.setContentView(view); view.layout(0, 0, 380, flow.run.height)
             val down = android.os.SystemClock.uptimeMillis()
-            view.dispatchTouchEvent(MotionEvent.obtain(down, down, MotionEvent.ACTION_DOWN, 1f, flow.run.height / 2f, 0))
+            view.dispatchTouchEvent(MotionEvent.obtain(down, down, MotionEvent.ACTION_DOWN, 1f, flow.run.height / 2f, 0).apply { this.source = android.view.InputDevice.SOURCE_TOUCHSCREEN })
             shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(800))
             assertEquals("blank source length=${source.length}", expected, view.mode != null)
             controller.pause().stop().destroy()
@@ -115,7 +121,7 @@ class ParagraphColumnLifecycleTest {
         activity.setContentView(view); view.layout(0, 0, 380, view.flow.run.height)
         val point = view.flow.layout.getBoundingBox(8).center
         val down = android.os.SystemClock.uptimeMillis()
-        view.dispatchTouchEvent(MotionEvent.obtain(down, down, MotionEvent.ACTION_DOWN, point.x, point.y, 0))
+        view.dispatchTouchEvent(MotionEvent.obtain(down, down, MotionEvent.ACTION_DOWN, point.x, point.y, 0).apply { this.source = android.view.InputDevice.SOURCE_TOUCHSCREEN })
         shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(800))
         val popup = view.handlePopups.first()
         fun fingerprint(drawable: android.graphics.drawable.Drawable): List<Int> {
@@ -130,7 +136,7 @@ class ParagraphColumnLifecycleTest {
         assertFalse(popup.isShowing)
         val rtlPoint = view.flow.layout.getBoundingBox(8).center
         val nextDown = android.os.SystemClock.uptimeMillis()
-        view.dispatchTouchEvent(MotionEvent.obtain(nextDown, nextDown, MotionEvent.ACTION_DOWN, rtlPoint.x, rtlPoint.y, 0))
+        view.dispatchTouchEvent(MotionEvent.obtain(nextDown, nextDown, MotionEvent.ACTION_DOWN, rtlPoint.x, rtlPoint.y, 0).apply { this.source = android.view.InputDevice.SOURCE_TOUCHSCREEN })
         shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(800))
         assertSame(popup, view.handlePopups.first())
         assertEquals(fingerprint(attrs.getDrawable(1)!!), fingerprint(popup.contentView.background))
@@ -138,6 +144,9 @@ class ParagraphColumnLifecycleTest {
         assertTrue(popup.isShowing)
         view.updateFlow(flow("")); view.selectionContentRect()
         assertTrue(view.handlePopups.none { it.isShowing })
+        val cleared = android.view.accessibility.AccessibilityNodeInfo.obtain().also { view.onInitializeAccessibilityNodeInfo(it) }
+        assertEquals(-1, cleared.textSelectionStart)
+        assertEquals(-1, cleared.textSelectionEnd)
         controller.pause().stop().destroy()
     }
 }

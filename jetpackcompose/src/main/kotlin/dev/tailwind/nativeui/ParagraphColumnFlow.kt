@@ -53,7 +53,7 @@ internal fun paragraphColumnFlow(
     require(width >= 0 && gap >= 0 && (count == null || count > 0))
     require(preferredWidth == null || preferredWidth >= 0)
     val geometry = columnGeometry(width, count, preferredWidth, gap)
-    val layout = measurer.measure(text, style, constraints = Constraints(maxWidth = geometry.width), layoutDirection = direction)
+    val layout = measurer.measure(text, style, constraints = Constraints(minWidth = geometry.width, maxWidth = geometry.width), layoutDirection = direction)
     val blocks = (0 until layout.lineCount).map { line ->
         TWColumnBlock(ceil(layout.getLineBottom(line).toDouble()).toInt() - ceil(layout.getLineTop(line).toDouble()).toInt())
     }

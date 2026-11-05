@@ -43,7 +43,7 @@ class ParagraphColumnInteractionTest {
         }
         fun event(action: Int, offset: Int, down: Long) {
             val position = point(offset)
-            surface.dispatchTouchEvent(MotionEvent.obtain(down, android.os.SystemClock.uptimeMillis(), action, position.x, position.y, 0))
+            surface.dispatchTouchEvent(MotionEvent.obtain(down, android.os.SystemClock.uptimeMillis(), action, position.x, position.y, 0).apply { this.source = android.view.InputDevice.SOURCE_TOUCHSCREEN })
         }
         for (target in listOf(22, flow.lines.first { it.column == 1 }.start + 7, 2)) {
             val down = android.os.SystemClock.uptimeMillis()
@@ -79,19 +79,30 @@ class ParagraphColumnInteractionTest {
             val bounds = flow.selection(surface.selection.start, surface.selection.end).map { it.second.getBounds() }
             assertEquals(kotlin.math.floor(bounds.minOf { it.left }).toInt(), actualContentRect.left)
             assertEquals(kotlin.math.ceil(bounds.maxOf { it.bottom }).toInt(), actualContentRect.bottom)
-            val beforeCopyMode = surface.mode
+            event(MotionEvent.ACTION_UP, target, down)
             val beforeCopySelection = surface.selection
             assertTrue(surface.mode!!.menu.performIdentifierAction(android.R.id.copy, 0))
-            assertSame(beforeCopyMode, surface.mode)
-            assertEquals(beforeCopySelection, surface.selection)
+            assertNull(surface.mode)
+            assertEquals(androidx.compose.ui.text.TextRange(beforeCopySelection.end), surface.selection)
+            assertTrue(surface.handlePopups.none { it.isShowing })
             val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             assertEquals(expected, clipboard.primaryClip!!.getItemAt(0).text.toString())
+            event(MotionEvent.ACTION_UP, target, down)
+            val handleDown = android.os.SystemClock.uptimeMillis()
+            event(MotionEvent.ACTION_DOWN, 8, handleDown)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(800))
+            event(MotionEvent.ACTION_UP, 8, handleDown)
             val handle = surface.handlePopups.first().contentView
             val owner = IntArray(2); surface.getLocationOnScreen(owner)
-            val handleTarget = point(3)
+            val handleTarget = androidx.compose.ui.geometry.Offset(flow.layout.getHorizontalPosition(8, true), flow.layout.getBoundingBox(8).center.y)
+            val moving = surface.selection.min
+            val line = flow.lineForOffset(moving)
+            val hitOrigin = androidx.compose.ui.geometry.Offset(surface.handleAnchor(moving, true).x, (line.nativeTop + line.nativeBottom) / 2 + line.translation.y)
+            handle.dispatchTouchEvent(MotionEvent.obtain(down, android.os.SystemClock.uptimeMillis(), MotionEvent.ACTION_DOWN, owner[0] + hitOrigin.x, owner[1] + hitOrigin.y, 0).apply { this.source = android.view.InputDevice.SOURCE_TOUCHSCREEN })
             handle.dispatchTouchEvent(MotionEvent.obtain(down, android.os.SystemClock.uptimeMillis(), MotionEvent.ACTION_MOVE,
                 owner[0] + handleTarget.x, owner[1] + handleTarget.y, 0))
             assertEquals(surface.sourceOffset(handleTarget), surface.selection.start)
+            handle.dispatchTouchEvent(MotionEvent.obtain(down, android.os.SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, owner[0] + handleTarget.x, owner[1] + handleTarget.y, 0).apply { this.source = android.view.InputDevice.SOURCE_TOUCHSCREEN })
             assertTrue(surface.handlePopups.all { it.isShowing })
             event(MotionEvent.ACTION_UP, target, down)
             surface.mode?.finish()
@@ -102,16 +113,21 @@ class ParagraphColumnInteractionTest {
         // SDK31 native drag enters a Magnifier path whose SurfaceInfo is absent in Robolectric.
         val targets = if (android.os.Build.VERSION.SDK_INT >= 37) listOf<Int?>(null, 22, 2) else listOf(null)
         for (target in targets) {
-            val controller = Robolectric.buildActivity(Activity::class.java).setup().visible()
+            val controller = Robolectric.buildActivity(Activity::class.java).setup().visible().windowFocusChanged(true)
             val activity = controller.get()
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
+            org.robolectric.shadows.ShadowPausedAsyncTask.overrideExecutor(java.util.concurrent.Executor { it.run() })
             val native = TextView(activity).apply {
                 text = "alpha bravo charlie delta echo foxtrot"
                 textSize = 20f
                 setTextIsSelectable(true)
+                // Isolate actual native Editor UI from host-default classifier completion.
+                setTextClassifier(android.view.textclassifier.TextClassifier.NO_OP)
             }
             var destroyedMode = false
+            var nativeMode: android.view.ActionMode? = null
             native.customSelectionActionModeCallback = object : android.view.ActionMode.Callback {
-                override fun onCreateActionMode(mode: android.view.ActionMode, menu: android.view.Menu) = true
+                override fun onCreateActionMode(mode: android.view.ActionMode, menu: android.view.Menu): Boolean { nativeMode = mode; return true }
                 override fun onPrepareActionMode(mode: android.view.ActionMode, menu: android.view.Menu) = false
                 override fun onActionItemClicked(mode: android.view.ActionMode, item: android.view.MenuItem) = false
                 override fun onDestroyActionMode(mode: android.view.ActionMode) { destroyedMode = true }
@@ -119,6 +135,7 @@ class ParagraphColumnInteractionTest {
             activity.setContentView(native)
             native.measure(android.view.View.MeasureSpec.makeMeasureSpec(400, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(250, android.view.View.MeasureSpec.EXACTLY))
             native.layout(0, 0, 400, 250)
+            native.requestFocus()
             fun point(offset: Int): Pair<Float, Float> {
                 val line = native.layout.getLineForOffset(offset)
                 return native.layout.getPrimaryHorizontal(offset) + native.totalPaddingLeft to
@@ -126,27 +143,31 @@ class ParagraphColumnInteractionTest {
             }
             val (x, y) = point(8)
             val time = android.os.SystemClock.uptimeMillis()
-            native.dispatchTouchEvent(MotionEvent.obtain(time, time, MotionEvent.ACTION_DOWN, x, y, 0))
+            native.dispatchTouchEvent(MotionEvent.obtain(time, time, MotionEvent.ACTION_DOWN, x, y, 0).apply { this.source = android.view.InputDevice.SOURCE_TOUCHSCREEN })
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(800))
             assertEquals("bravo", native.text.subSequence(native.selectionStart, native.selectionEnd).toString())
             if (target != null) {
                 val (targetX, targetY) = point(target)
-                native.dispatchTouchEvent(MotionEvent.obtain(time, android.os.SystemClock.uptimeMillis(), MotionEvent.ACTION_MOVE, targetX, targetY, 0))
+                native.dispatchTouchEvent(MotionEvent.obtain(time, android.os.SystemClock.uptimeMillis(), MotionEvent.ACTION_MOVE, targetX, targetY, 0).apply { this.source = android.view.InputDevice.SOURCE_TOUCHSCREEN })
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
             }
+            val (upX, upY) = point(target ?: 8)
+            native.dispatchTouchEvent(MotionEvent.obtain(time, android.os.SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, upX, upY, 0).apply { this.source = android.view.InputDevice.SOURCE_TOUCHSCREEN })
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+            assertNotNull("actual active native Editor mode", nativeMode)
             assertTrue(native.selectionEnd != native.selectionStart)
             val selected = native.text.subSequence(minOf(native.selectionStart, native.selectionEnd), maxOf(native.selectionStart, native.selectionEnd)).toString()
             println("native readonly fresh body drag target=$target selection=${native.selectionStart}:${native.selectionEnd} text=$selected")
             val beforeCopyStart = native.selectionStart
             val beforeCopyEnd = native.selectionEnd
-            assertTrue(native.onTextContextMenuItem(android.R.id.copy))
-            assertFalse(destroyedMode)
-            assertEquals(beforeCopyStart, native.selectionStart)
+            assertTrue(nativeMode!!.menu.performIdentifierAction(android.R.id.copy, 0))
+            assertTrue(destroyedMode)
+            assertEquals(beforeCopyEnd, native.selectionStart)
             assertEquals(beforeCopyEnd, native.selectionEnd)
             val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             assertEquals(selected, clipboard.primaryClip!!.getItemAt(0).text.toString())
             println("native after copy target=$target selection=${native.selectionStart}:${native.selectionEnd} destroyedMode=$destroyedMode")
-            native.dispatchTouchEvent(MotionEvent.obtain(time, android.os.SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, x, y, 0))
+            native.dispatchTouchEvent(MotionEvent.obtain(time, android.os.SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, x, y, 0).apply { this.source = android.view.InputDevice.SOURCE_TOUCHSCREEN })
             controller.pause().stop().destroy()
         }
     }
