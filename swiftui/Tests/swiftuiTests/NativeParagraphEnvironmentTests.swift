@@ -25,30 +25,6 @@ private struct ParagraphEnvironmentReference: View {
     try await Task.sleep(for: .milliseconds(25))
     host.layoutSubtreeIfNeeded()
 }
-private struct ParagraphEnvironmentMetrics {
-    let alignment: NSTextAlignment
-    let direction: NSWritingDirection
-    let lineRects: [CGRect]
-    let glyphLocations: [CGPoint]
-}
-@MainActor private func paragraphEnvironmentMetrics(_ text: NSTextView) throws -> ParagraphEnvironmentMetrics {
-    let storage = try #require(text.textStorage)
-    let paragraph = try #require(storage.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)
-    let manager = try #require(text.layoutManager)
-    let container = try #require(text.textContainer)
-    // Normalize only native text-container padding, not paragraph metrics or glyph positions.
-    container.lineFragmentPadding = 0
-    text.textContainerInset = .zero
-    manager.ensureLayout(for: container)
-    var lines: [CGRect] = [], glyphs: [CGPoint] = []
-    manager.enumerateLineFragments(forGlyphRange: manager.glyphRange(for: container)) { rect, _, _, range, _ in
-        lines.append(rect)
-        glyphs.append(manager.location(forGlyphAt: range.location))
-    }
-    return ParagraphEnvironmentMetrics(alignment: paragraph.alignment, direction: paragraph.baseWritingDirection,
-        lineRects: lines, glyphLocations: glyphs)
-}
-
 @MainActor @Test func nativeParagraphDefaultsMatchIndependentNativeAlignmentAndLineHeight() async throws {
     for direction in [LayoutDirection.leftToRight, .rightToLeft] {
         for alignment in [TextAlignment.leading, .center, .trailing] {
@@ -62,15 +38,16 @@ private struct ParagraphEnvironmentMetrics {
                 try await paragraphEnvironmentSettle(host)
                 let native = try #require(paragraphEnvironmentViews(host).compactMap { $0 as? TWNativeParagraphColumnsView }.first)
                 let text = try #require(native.textViews.first)
-                let actual = try paragraphEnvironmentMetrics(text)
+                let actual = try nativeParagraphTestMetrics(text)
                 let reference = NSHostingView(rootView: ParagraphEnvironmentReference(alignment: alignment, height: height, direction: direction))
                 reference.frame = host.frame
                 try await paragraphEnvironmentSettle(reference)
                 let referenceText = try #require(paragraphEnvironmentViews(reference).compactMap { $0 as? NSTextView }.first)
-                let expected = try paragraphEnvironmentMetrics(referenceText)
+                let expected = try nativeParagraphTestMetrics(referenceText)
                 #expect(actual.alignment == expected.alignment)
                 #expect(actual.direction == expected.direction)
                 #expect(actual.lineRects.count == 3 && expected.lineRects.count == 3)
+                #expect(actual.characterRanges == expected.characterRanges)
                 for (line, target) in zip(actual.lineRects, expected.lineRects) {
                     #expect(abs(line.minY - target.minY) < 0.001)
                     #expect(abs(line.height - target.height) < 0.001)
@@ -121,13 +98,13 @@ private struct ParagraphEnvironmentMetrics {
         try await paragraphEnvironmentSettle(host)
         let native = try #require(paragraphEnvironmentViews(host).compactMap { $0 as? TWNativeParagraphColumnsView }.first)
         let text = try #require(native.textViews.first)
-        let actual = try paragraphEnvironmentMetrics(text)
+        let actual = try nativeParagraphTestMetrics(text)
         let reference = NSHostingView(rootView: ParagraphEnvironmentReference(alignment: .center,
             height: .exact(points: override ? 64 : 36), direction: .leftToRight))
         reference.frame = host.frame
         try await paragraphEnvironmentSettle(reference)
         let referenceText = try #require(paragraphEnvironmentViews(reference).compactMap { $0 as? NSTextView }.first)
-        let expected = try paragraphEnvironmentMetrics(referenceText)
+        let expected = try nativeParagraphTestMetrics(referenceText)
         #expect(actual.alignment == expected.alignment)
         #expect(actual.lineRects == expected.lineRects)
         #expect(actual.glyphLocations == expected.glyphLocations)
@@ -167,12 +144,12 @@ private struct UpdatingParagraphEnvironment: View {
         #expect(native.textViews.first === text)
         #expect(text.selectedRange() == selection)
         #expect(text.string == "one\ntwo\nthree")
-        let actual = try paragraphEnvironmentMetrics(text)
+        let actual = try nativeParagraphTestMetrics(text)
         let reference = NSHostingView(rootView: ParagraphEnvironmentReference(alignment: alignment, height: height, direction: direction))
         reference.frame = host.frame
         try await paragraphEnvironmentSettle(reference)
         let referenceText = try #require(paragraphEnvironmentViews(reference).compactMap { $0 as? NSTextView }.first)
-        let expected = try paragraphEnvironmentMetrics(referenceText)
+        let expected = try nativeParagraphTestMetrics(referenceText)
         #expect(actual.alignment == expected.alignment)
         #expect(actual.lineRects == expected.lineRects)
         #expect(actual.glyphLocations == expected.glyphLocations)
