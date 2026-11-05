@@ -80,7 +80,7 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
         mode?.finish(); handlePopups.forEach { it.dismiss() }; magnifier?.dismiss(); magnifier = null
         super.onDetachedFromWindow()
     }
-    init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES; isFocusable = true }
+    init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES; isFocusable = true; isFocusableInTouchMode = true }
     override fun onInitializeAccessibilityNodeInfo(info: android.view.accessibility.AccessibilityNodeInfo) {
         super.onInitializeAccessibilityNodeInfo(info)
         info.text = flow.layout.layoutInput.text.text
@@ -322,7 +322,13 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
     }
     private val gestures = android.view.GestureDetector(context, object : android.view.GestureDetector.SimpleOnGestureListener() {
         override fun onDown(event: android.view.MotionEvent): Boolean { selecting = false; return true }
-        override fun onSingleTapUp(event: android.view.MotionEvent): Boolean { performClick(); return true }
+        override fun onSingleTapUp(event: android.view.MotionEvent): Boolean {
+            mode?.finish()
+            selection = TextRange(sourceOffset(Offset(event.x, event.y)))
+            invalidate()
+            performClick()
+            return true
+        }
         override fun onLongPress(event: android.view.MotionEvent) {
             word = nativeWord(sourceOffset(Offset(event.x, event.y)))
             if (word.collapsed) return
@@ -334,8 +340,21 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
             invalidate()
         }
     })
+    override fun onKeyShortcut(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        if (event.hasModifiers(android.view.KeyEvent.META_CTRL_ON)) {
+            if (keyCode == android.view.KeyEvent.KEYCODE_A && flow.layout.layoutInput.text.isNotEmpty()) {
+                selection = TextRange(0, flow.layout.layoutInput.text.length)
+                if (mode != null) { showHandles(); mode?.invalidateContentRect() }
+                invalidate()
+                return true
+            }
+            if (keyCode == android.view.KeyEvent.KEYCODE_C && copySelection()) return true
+        }
+        return super.onKeyShortcut(keyCode, event)
+    }
     override fun performClick(): Boolean { super.performClick(); return true }
     override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+        if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) requestFocus()
         gestures.onTouchEvent(event)
         if (selecting && event.actionMasked == android.view.MotionEvent.ACTION_MOVE) {
             val offset = sourceOffset(Offset(event.x, event.y))
