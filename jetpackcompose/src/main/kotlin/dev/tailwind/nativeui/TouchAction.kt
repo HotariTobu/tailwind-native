@@ -125,17 +125,28 @@ private class TWTouchScrollNode(element: ModifierNodeElement<*>, private var act
             slop = currentValueOf(LocalViewConfiguration).touchSlop
         }
         if (direct && pass == PointerEventPass.Initial && gestureAllowed == true && initialAxis != null) {
-            pointerEvent.changes.firstOrNull { it.id == primary }?.let { movement += it.position - it.previousPosition }
-            val horizontal = initialAxis == Orientation.Horizontal
-            val allowed = kotlin.math.abs(if (horizontal) movement.x else movement.y)
-            val forbidden = kotlin.math.abs(if (horizontal) movement.y else movement.x)
-            if (allowed >= slop) {
-                initialAxis = null
-            } else if (forbidden >= slop) {
-                gestureAllowed = false
-                // Only our native viewport's pending recognition is cancelled. The original
-                // event remains unconsumed for child selection, taps and custom gestures.
-                pointer.onCancelPointerInput()
+            pointerEvent.changes.firstOrNull { it.id == primary }?.let { change ->
+                if (!change.pressed && change.previousPressed) {
+                    // Match the native slop detector: retain accumulated movement and switch
+                    // to the remaining pointer without counting the distance between fingers.
+                    primary = pointerEvent.changes.firstOrNull { it.pressed }?.id
+                } else {
+                    movement += change.position - change.previousPosition
+                }
+            }
+            val distance = movement.getDistance()
+            if (distance > 0f && distance >= slop) {
+                // Classify the initial movement as a vector, before the native single-axis
+                // detector commits. Large/coalesced events must not favor the allowed axis.
+                val horizontal = kotlin.math.abs(movement.x) > kotlin.math.abs(movement.y)
+                if (horizontal == (initialAxis == Orientation.Horizontal)) {
+                    initialAxis = null
+                } else {
+                    gestureAllowed = false
+                    // Only our native viewport's pending recognition is cancelled. The original
+                    // event remains unconsumed for child selection, taps and custom gestures.
+                    pointer.onCancelPointerInput()
+                }
             }
         }
         if (!direct || gestureAllowed == true) pointer.onPointerEvent(pointerEvent, pass, bounds)
