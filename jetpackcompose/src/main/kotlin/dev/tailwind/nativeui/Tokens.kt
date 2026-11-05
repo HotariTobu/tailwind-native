@@ -145,12 +145,18 @@ object TW {
         data class Points(val value: Float) : GridMinimum {
             init { require(value.isFinite() && value >= 0) { "Grid track values must be finite and nonnegative" } }
         }
+        data class Percent(val value: Float) : GridMinimum {
+            init { require(value.isFinite() && value >= 0) { "Grid percentages must be finite and nonnegative" } }
+        }
         data object Auto : GridMinimum
         data object MinContent : GridMinimum
         data object MaxContent : GridMinimum
     }
     sealed interface GridMaximum {
         data class Points(val value: Float) : GridMaximum
+        data class Percent(val value: Float) : GridMaximum {
+            init { require(value.isFinite() && value >= 0) { "Grid percentages must be finite and nonnegative" } }
+        }
         data class Fr(val value: Float) : GridMaximum
         data object Auto : GridMaximum
         data object MinContent : GridMaximum
@@ -181,7 +187,7 @@ object TW {
             constructor(minimum: GridMinimum, fr: Float) : this(minimum, GridMaximum.Fr(fr))
             val fr: Float get() = (maximum as? GridMaximum.Fr)?.value ?: 0f
             init {
-                val value = when (maximum) { is GridMaximum.Points -> maximum.value; is GridMaximum.Fr -> maximum.value; GridMaximum.Auto, GridMaximum.MinContent, GridMaximum.MaxContent -> 0f }
+                val value = when (maximum) { is GridMaximum.Points -> maximum.value; is GridMaximum.Percent -> maximum.value; is GridMaximum.Fr -> maximum.value; GridMaximum.Auto, GridMaximum.MinContent, GridMaximum.MaxContent -> 0f }
                 require(value.isFinite() && value >= 0) { "Grid track values must be finite and nonnegative" }
             }
         }

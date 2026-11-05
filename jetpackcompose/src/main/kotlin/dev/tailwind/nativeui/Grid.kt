@@ -194,13 +194,20 @@ private fun gridMeasurePolicy(columns: List<TW.GridTrack>, rows: List<TW.GridTra
         }
         fun resolve(track: TW.GridTrack, horizontal: Boolean): TW.GridTrack {
             if (!track.isPercentage) return track
-            val percentage = when (track) { is TW.GridTrack.Percent -> track.value; is TW.GridTrack.FitContentPercent -> track.value; else -> error("Not a percentage track") }
             val reference = if (horizontal) constraints.maxWidth else constraints.maxHeight
-            return if (reference == Constraints.Infinity) {
-                if (track is TW.GridTrack.FitContentPercent) TW.GridTrack.FitContent(Float.MAX_VALUE) else TW.GridTrack.Auto
-            } else {
-                val limit = nativeFloat(reference.toDouble() / density * (percentage / 100.0))
-                if (track is TW.GridTrack.FitContentPercent) TW.GridTrack.FitContent(limit) else TW.GridTrack.Points(limit)
+            fun amount(value: Float): Float? = if (reference == Constraints.Infinity) null
+                else nativeFloat(reference.toDouble() / density * (value / 100.0))
+            return when (track) {
+                is TW.GridTrack.Percent -> amount(track.value)?.let { TW.GridTrack.Points(it) } ?: TW.GridTrack.Auto
+                is TW.GridTrack.FitContentPercent -> TW.GridTrack.FitContent(amount(track.value) ?: Float.MAX_VALUE)
+                is TW.GridTrack.MinMax -> TW.GridTrack.MinMax(
+                    (track.minimum as? TW.GridMinimum.Percent)?.let { percentage ->
+                        amount(percentage.value)?.let { TW.GridMinimum.Points(it) } ?: TW.GridMinimum.Auto
+                    } ?: track.minimum,
+                    (track.maximum as? TW.GridMaximum.Percent)?.let { percentage ->
+                        amount(percentage.value)?.let { TW.GridMaximum.Points(it) } ?: TW.GridMaximum.Auto
+                    } ?: track.maximum)
+                else -> track
             }
         }
         val autoRows = definedAutoRows.map { resolve(it, false) }
@@ -705,7 +712,8 @@ private val TW.GridTrack.needsIntrinsicReference: Boolean
     get() = isPercentage || (isFlexible && fraction < 1f)
 
 private val TW.GridTrack.isPercentage: Boolean
-    get() = this is TW.GridTrack.Percent || this is TW.GridTrack.FitContentPercent
+    get() = this is TW.GridTrack.Percent || this is TW.GridTrack.FitContentPercent ||
+        (this is TW.GridTrack.MinMax && (minimum is TW.GridMinimum.Percent || maximum is TW.GridMaximum.Percent))
 
 private inline fun <T> withGridFractionQueries(measurables: List<IntrinsicMeasurable>, block: () -> T): T {
     val scopes = measurables.flatMap { child ->
@@ -740,6 +748,7 @@ private fun gridResolveIntrinsic(bases: MutableList<Float>, tracks: List<TW.Grid
                 val track = tracks[index]
                 val minimum = when (track.minimumSizing) {
                     is TW.GridMinimum.Points -> bases[index]
+                    is TW.GridMinimum.Percent -> error("Grid percentages must resolve before track sizing")
                     TW.GridMinimum.Auto -> gridAutomaticMinimum(value, tracks, gap, density)
                     TW.GridMinimum.MinContent -> value.minimum
                     TW.GridMinimum.MaxContent -> value.maximum

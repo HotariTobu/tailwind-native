@@ -2,8 +2,8 @@ import SwiftUI
 import Synchronization
 
 public extension TW {
-    enum GridMinimum: Sendable, Equatable { case points(Double), auto, minContent, maxContent }
-    enum GridMaximum: Sendable, Equatable { case points(Double), fr(Double), auto, minContent, maxContent }
+    enum GridMinimum: Sendable, Equatable { case points(Double), percent(Double), auto, minContent, maxContent }
+    enum GridMaximum: Sendable, Equatable { case points(Double), percent(Double), fr(Double), auto, minContent, maxContent }
     /// Flexible tracks use a zero minimum, matching Tailwind numbered grid tracks.
     enum GridTrack: Sendable, Equatable {
         case points(Double), fr(Double), minmax(minimum: GridMinimum, maximum: GridMaximum), minContent, maxContent, auto
@@ -308,9 +308,12 @@ public struct TWGridLayout: Layout {
             switch track {
             case .minContent, .maxContent, .auto: break
             case let .minmax(minimum, maximum):
-                if case let .points(value) = minimum { precondition(value.isFinite && value >= 0, "Grid track values must be finite and nonnegative") }
+                switch minimum {
+                case let .points(value), let .percent(value): precondition(value.isFinite && value >= 0, "Grid track values must be finite and nonnegative")
+                case .auto, .minContent, .maxContent: break
+                }
                 switch maximum {
-                case let .points(value), let .fr(value): precondition(value.isFinite && value >= 0, "Grid track values must be finite and nonnegative")
+                case let .points(value), let .percent(value), let .fr(value): precondition(value.isFinite && value >= 0, "Grid track values must be finite and nonnegative")
                 case .auto, .minContent, .maxContent: break
                 }
             case let .points(value), let .percent(value), let .fr(value), let .fitContent(value), let .fitContentPercent(value):
@@ -394,7 +397,7 @@ public struct TWGridLayout: Layout {
         }
 
         // Resolve cyclic percentages only after deriving the container's intrinsic size.
-        if (columnTracks + autoColumns).contains(where: { $0.percentage != nil }) {
+        if (columnTracks + autoColumns).contains(where: { $0.hasPercentage }) {
             var intrinsic = self
             intrinsic.columnTracks = columnTracks.map { $0.resolvingPercentage(nil) }
             intrinsic.autoColumns = autoColumns.map { $0.resolvingPercentage(nil) }
@@ -407,7 +410,7 @@ public struct TWGridLayout: Layout {
             resolved.autoColumns = autoColumns.map { $0.resolvingPercentage(reference) }
             return resolved.geometry(ProposedViewSize(width: reference, height: proposal.height), allSubviews)
         }
-        if (rowTracks + autoRows).contains(where: { $0.percentage != nil }) {
+        if (rowTracks + autoRows).contains(where: { $0.hasPercentage }) {
             var intrinsic = self
             intrinsic.rowTracks = rowTracks.map { $0.resolvingPercentage(nil) }
             intrinsic.autoRows = autoRows.map { $0.resolvingPercentage(nil) }
@@ -776,16 +779,34 @@ func twGridStretch(bases: inout [CGFloat], eligible: [Bool], space: CGFloat) {
 }
 
 private extension TW.GridTrack {
-    var percentage: Double? { switch self { case let .percent(value), let .fitContentPercent(value): value; default: nil } }
-    func resolvingPercentage(_ reference: CGFloat?) -> Self {
-        guard let percentage else { return self }
-        guard let reference, reference.isFinite else {
-            if case .fitContentPercent = self { return .fitContent(.greatestFiniteMagnitude) }
-            return .auto
+    var hasPercentage: Bool {
+        switch self {
+        case .percent, .fitContentPercent: true
+        case let .minmax(minimum, maximum):
+            if case .percent = minimum { true }
+            else if case .percent = maximum { true }
+            else { false }
+        default: false
         }
-        let limit = TW.finite(reference * (percentage / 100))
-        if case .fitContentPercent = self { return .fitContent(limit) }
-        return .points(limit)
+    }
+    func resolvingPercentage(_ reference: CGFloat?) -> Self {
+        func amount(_ value: Double) -> Double? {
+            guard let reference, reference.isFinite else { return nil }
+            return TW.finite(reference * (value / 100))
+        }
+        switch self {
+        case let .percent(value): return amount(value).map(Self.points) ?? .auto
+        case let .fitContentPercent(value): return .fitContent(amount(value) ?? .greatestFiniteMagnitude)
+        case let .minmax(minimum, maximum):
+            let resolvedMinimum: TW.GridMinimum
+            let resolvedMaximum: TW.GridMaximum
+            if case let .percent(value) = minimum { resolvedMinimum = amount(value).map(TW.GridMinimum.points) ?? .auto }
+            else { resolvedMinimum = minimum }
+            if case let .percent(value) = maximum { resolvedMaximum = amount(value).map(TW.GridMaximum.points) ?? .auto }
+            else { resolvedMaximum = maximum }
+            return .minmax(minimum: resolvedMinimum, maximum: resolvedMaximum)
+        default: return self
+        }
     }
 }
 
@@ -815,6 +836,7 @@ private func twGridResolveIntrinsic(bases: inout [CGFloat], tracks: [TW.GridTrac
                 let minimum: CGFloat
                 switch track.minimum {
                 case .points: minimum = bases[index]
+                case .percent: preconditionFailure("Grid percentages must resolve before track sizing")
                 case .auto: minimum = twGridAutomaticMinimum(value, tracks: tracks, gap: gap)
                 case .minContent: minimum = value.minimum
                 case .maxContent: minimum = value.maximum
