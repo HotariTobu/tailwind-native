@@ -60,6 +60,22 @@ func uikitParagraphTrailingLineUsesNativeExtraFragment() throws {
 }
 
 @Test @MainActor
+func uikitParagraphKeepsAllSerifSourceAcrossNativeContainers() {
+    let text = "Office affine alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu."
+    let font = UIFont(name: "TimesNewRomanPSMT", size: 18) ?? .systemFont(ofSize: 18)
+    let source = NSAttributedString(string: text, attributes: [.font: font, .ligature: 1])
+    let view = TWNativeParagraphUIKitView(frame: .zero)
+    updateParagraph(view, source: source)
+    var end = 0
+    for container in view.containers {
+        let range = view.manager.characterRange(forGlyphRange: view.manager.glyphRange(for: container), actualGlyphRange: nil)
+        #expect(range.location == end)
+        end = NSMaxRange(range)
+    }
+    #expect(end == source.length)
+}
+
+@Test @MainActor
 func uikitParagraphSourceShrinkAndCollapsedMenuAreSafe() throws {
     let view = TWNativeParagraphUIKitView(frame: .zero)
     updateParagraph(view, source: NSAttributedString(string: "abcdef", attributes: [.font: UIFont.systemFont(ofSize: 18)]))
