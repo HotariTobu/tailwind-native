@@ -145,6 +145,16 @@ func twTextIntrinsicMetrics(_ source: NSAttributedString, locale: Locale,
     return TWTextIntrinsicMetrics(minimum: minimum, maximum: max(minimum, maximum))
 }
 
+struct TWTextIntrinsicWidth: Sendable {
+    let source: AttributedString
+    let wrapping: TW.TextIntrinsicWrap
+    let hyphens: TW.TextIntrinsicHyphens
+    @MainActor func minimum(in environment: EnvironmentValues) -> CGFloat? {
+        twTextIntrinsicMetrics(twTextIntrinsicAttributedString(source, environment: environment),
+            locale: environment.locale, wrapping: wrapping, hyphens: hyphens)?.minimum
+    }
+}
+
 protocol TWTextIntrinsicSource: View {}
 extension ModifiedContent: TWTextIntrinsicSource where Content: TWTextIntrinsicSource, Modifier: ViewModifier {}
 extension TWPreferredSize: TWTextIntrinsicSource where Content: TWTextIntrinsicSource {}
@@ -164,7 +174,6 @@ extension TWTextIntrinsicView: TWSizingSource where Content: TWSizingSource {
 
 private struct TWTextIntrinsicLayout: Layout {
     let metrics: TWTextIntrinsicMetrics?
-    let minimumWidth: Bool
     let context: TWPreferredSizeContext
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard let metrics else {
@@ -172,7 +181,7 @@ private struct TWTextIntrinsicLayout: Layout {
             context.inherit(TWSizingTraits(subviews[0]))
             return size
         }
-        let useMinimum = minimumWidth || proposal.width == 0
+        let useMinimum = proposal.width == 0
         // Source-aware word measurement must not lower a native control or renderer's minimum.
         let nativeMinimum = useMinimum
             ? subviews[0].sizeThatFits(ProposedViewSize(width: 0, height: proposal.height)).width : 0
@@ -182,15 +191,17 @@ private struct TWTextIntrinsicLayout: Layout {
         return CGSize(width: useMinimum ? max(minimum, size.width) : size.width, height: size.height)
     }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let width: CGFloat
-        if minimumWidth, let metrics {
-            width = max(metrics.minimum,
-                subviews[0].sizeThatFits(ProposedViewSize(width: 0, height: proposal.height)).width)
-        } else { width = bounds.width }
         subviews[0].place(at: bounds.origin, anchor: .topLeading,
-            proposal: ProposedViewSize(width: width, height: bounds.height))
+            proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
     }
 }
+@MainActor func twTextIntrinsicContent<Content: View>(_ content: Content, metrics: TWTextIntrinsicMetrics?,
+                                                        context: TWPreferredSizeContext) -> some View {
+    TWTextIntrinsicLayout(metrics: metrics, context: context) { content }
+        .layoutValue(key: TWFractionContextKey.self, value: context)
+        .layoutValue(key: TWTextIntrinsicContextKey.self, value: context)
+}
+
 private struct TWTextIntrinsicModifier: ViewModifier {
     @Environment(\.self) private var environment
     @State private var context = TWPreferredSizeContext()
@@ -198,13 +209,10 @@ private struct TWTextIntrinsicModifier: ViewModifier {
     let wrapping: TW.TextIntrinsicWrap
     let hyphens: TW.TextIntrinsicHyphens
     let active: Bool
-    let minimumWidth: Bool
     func body(content: Content) -> some View {
         let metrics = active ? twTextIntrinsicMetrics(twTextIntrinsicAttributedString(source, environment: environment),
             locale: environment.locale, wrapping: wrapping, hyphens: hyphens) : nil
-        TWTextIntrinsicLayout(metrics: metrics, minimumWidth: minimumWidth && active, context: context) { content }
-            .layoutValue(key: TWFractionContextKey.self, value: context)
-            .layoutValue(key: TWTextIntrinsicContextKey.self, value: context)
+        twTextIntrinsicContent(content, metrics: metrics, context: context)
     }
 }
 public extension View {
@@ -213,11 +221,12 @@ public extension View {
     /// This controls measurement only; it does not rewrite characters or text wrapping.
     func textIntrinsic(_ source: AttributedString, wrapping: TW.TextIntrinsicWrap = .normal,
                        hyphens: TW.TextIntrinsicHyphens = .manual, _ active: Bool = true) -> some View {
-        TWTextIntrinsicView(content: self, intrinsic: TWTextIntrinsicModifier(source: source, wrapping: wrapping, hyphens: hyphens, active: active, minimumWidth: false))
+        TWTextIntrinsicView(content: self, intrinsic: TWTextIntrinsicModifier(source: source, wrapping: wrapping, hyphens: hyphens, active: active))
     }
     /// Uses the source-aware minimum-content width of the original native view.
     func wMin(_ source: AttributedString, wrapping: TW.TextIntrinsicWrap = .normal,
               hyphens: TW.TextIntrinsicHyphens = .manual, _ active: Bool = true) -> some View {
-        TWTextIntrinsicView(content: self, intrinsic: TWTextIntrinsicModifier(source: source, wrapping: wrapping, hyphens: hyphens, active: active, minimumWidth: true))
+        TWPreferredSize(content: self, options: TWSizeOptions(width: active
+            ? .minContent(TWTextIntrinsicWidth(source: source, wrapping: wrapping, hyphens: hyphens)) : nil))
     }
 }

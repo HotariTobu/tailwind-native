@@ -53,6 +53,7 @@ struct TWForEachSizingValue: Equatable, Sendable {
             a.minHeight == b.minHeight && a.maxHeight == b.maxHeight &&
             a.widthFraction == b.widthFraction && a.heightFraction == b.heightFraction &&
             a.widthMaxContent == b.widthMaxContent && a.heightMaxContent == b.heightMaxContent &&
+            a.widthMinContent == b.widthMinContent && a.widthMinContentMinimum == b.widthMinContentMinimum &&
             a.widthInset == b.widthInset && a.heightInset == b.heightInset &&
             a.widthFractionInset == b.widthFractionInset && a.heightFractionInset == b.heightFractionInset
     }
@@ -64,7 +65,7 @@ struct TWForEachSizingValue: Equatable, Sendable {
         value.maxWidth = declared.maxWidth ?? value.maxWidth
         value.minHeight = declared.minHeight ?? value.minHeight
         value.maxHeight = declared.maxHeight ?? value.maxHeight
-        value.widthFraction = declared.widthFraction ?? (options.width != nil || options.widthMaxContent ? nil : value.widthFraction)
+        value.widthFraction = declared.widthFraction ?? (options.width != nil || options.widthMaxContent || options.widthMinContent ? nil : value.widthFraction)
         value.heightFraction = declared.heightFraction ?? (options.height != nil || options.heightMaxContent ? nil : value.heightFraction)
         value.hasWidth = declared.hasWidth || value.hasWidth
         value.hasHeight = declared.hasHeight || value.hasHeight

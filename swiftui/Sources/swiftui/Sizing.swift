@@ -101,19 +101,30 @@ enum TWSizeLength: Sendable {
     case points(CGFloat)
     case theme(TW.ThemeLength)
     case maxContent
+    case minContent(TWTextIntrinsicWidth)
     case viewport(fraction: Double, horizontal: Bool)
     indirect case offset(Self, CGFloat)
     func resolve(_ theme: TW.Theme, viewport: CGSize?) -> CGFloat? {
         switch self {
         case let .points(value): value
         case let .theme(token): CGFloat(theme.length(token))
-        case .maxContent: nil
+        case .maxContent, .minContent: nil
         case let .viewport(fraction, horizontal): viewport.map { (horizontal ? $0.width : $0.height) * fraction }
         case let .offset(source, amount): source.resolve(theme, viewport: viewport).map { max(0, $0 + amount) }
         }
     }
     var isMaxContent: Bool {
         switch self { case .maxContent: true; case let .offset(source, _): source.isMaxContent; default: false }
+    }
+    var isMinContent: Bool {
+        switch self { case .minContent: true; case let .offset(source, _): source.isMinContent; default: false }
+    }
+    @MainActor func minimumContentWidth(in environment: EnvironmentValues) -> CGFloat? {
+        switch self {
+        case let .minContent(source): source.minimum(in: environment)
+        case let .offset(source, amount): source.minimumContentWidth(in: environment).map { max(0, $0 + amount) }
+        default: nil
+        }
     }
     var usesViewport: Bool {
         switch self { case .viewport: true; case let .offset(source, _): source.usesViewport; default: false }
@@ -175,12 +186,13 @@ struct TWSizeOptions: Sendable {
         if heightFraction != nil { value.heightFractionInset += insets.height }
         return value
     }
-    func resolved(_ theme: TW.Theme, viewport: CGSize? = nil) -> TWResolvedSizeOptions {
+    func resolved(_ theme: TW.Theme, viewport: CGSize? = nil, minimumContentWidth: CGFloat? = nil) -> TWResolvedSizeOptions {
         TWResolvedSizeOptions(width: width?.resolve(theme, viewport: viewport), height: height?.resolve(theme, viewport: viewport),
             minWidth: minWidth?.resolve(theme, viewport: viewport), maxWidth: maxWidth?.resolve(theme, viewport: viewport),
             minHeight: minHeight?.resolve(theme, viewport: viewport), maxHeight: maxHeight?.resolve(theme, viewport: viewport),
             widthFraction: widthFraction, heightFraction: heightFraction,
             widthMaxContent: width?.isMaxContent ?? false, heightMaxContent: height?.isMaxContent ?? false,
+            widthMinContent: width?.isMinContent ?? false, widthMinContentMinimum: minimumContentWidth,
             widthInset: -widthFractionInset, heightInset: -heightFractionInset,
             widthFractionInset: widthFractionInset, heightFractionInset: heightFractionInset)
     }
@@ -196,6 +208,8 @@ struct TWResolvedSizeOptions: Sendable {
     var heightFraction: Double? = nil
     var widthMaxContent = false
     var heightMaxContent = false
+    var widthMinContent = false
+    var widthMinContentMinimum: CGFloat? = nil
     var widthInset: CGFloat = 0
     var heightInset: CGFloat = 0
     var widthFractionInset: CGFloat = 0
@@ -285,6 +299,7 @@ struct TWPreferredSize<Content: View>: View, TWSizingSource, TWForEachSizingRoot
     @State private var context = TWPreferredSizeContext()
     @State private var windowSize: CGSize?
     @Environment(\.twTheme) private var theme
+    @Environment(\.self) private var environment
     @Environment(\.twViewportSize) private var viewport
     @Environment(\.twHasViewport) private var hasViewport
     init(content: Content, width: CGFloat? = nil, height: CGFloat? = nil,
@@ -320,7 +335,8 @@ struct TWPreferredSize<Content: View>: View, TWSizingSource, TWForEachSizingRoot
     }
     var body: some View {
         let declared = twSizeOptions
-        let options = declared.resolved(theme, viewport: hasViewport ? viewport : windowSize)
+        let options = declared.resolved(theme, viewport: hasViewport ? viewport : windowSize,
+            minimumContentWidth: declared.width?.minimumContentWidth(in: environment))
         let rendered = twSizedContent(options, metadata: options, context: context, theme: theme)
             .background {
                 #if os(macOS) || os(iOS) || os(tvOS) || os(visionOS)
@@ -353,7 +369,7 @@ private struct TWPreferredSizeValues<Content: View>: View {
         content
             .layoutValue(key: TWFractionContextKey.self, value: context)
             .layoutValue(key: TWTextIntrinsicContextKey.self, value: intrinsicText ? context : nil)
-            .layoutValue(key: TWPreferredWidthKey.self, value: options.width != nil || options.widthFraction != nil || options.widthMaxContent ? context : nil)
+            .layoutValue(key: TWPreferredWidthKey.self, value: options.width != nil || options.widthFraction != nil || options.widthMaxContent || options.widthMinContent ? context : nil)
             .layoutValue(key: TWPreferredHeightKey.self, value: options.height != nil || options.heightFraction != nil || options.heightMaxContent ? context : nil)
             .preference(key: TWForEachSizingPreference.self, value: projectionToken.map {
                 [TWForEachSizingValue(token: $0, context: context, options: options, intrinsicText: intrinsicText)]
@@ -410,7 +426,7 @@ private struct TWNativeSize<Content: View>: View {
     let resetInheritedSizing: Bool
     @ViewBuilder var body: some View {
         let configuration = context.configuration
-        if spacer && options.widthFraction == nil && options.heightFraction == nil && !options.widthMaxContent && !options.heightMaxContent {
+        if spacer && options.widthFraction == nil && options.heightFraction == nil && !options.widthMaxContent && !options.widthMinContent && !options.heightMaxContent {
             let horizontal = dimension(options.width, minimum: options.minWidth, maximum: options.maxWidth,
                 allocated: configuration.axes.contains(.horizontal))
             let vertical = dimension(options.height, minimum: options.minHeight, maximum: options.maxHeight,
@@ -442,6 +458,7 @@ extension TWResolvedSizeOptions {
             minHeight: minHeight.map { max(0, $0 - height) }, maxHeight: maxHeight.map { max(0, $0 - height) },
             widthFraction: widthFraction, heightFraction: heightFraction,
             widthMaxContent: widthMaxContent, heightMaxContent: heightMaxContent,
+            widthMinContent: widthMinContent, widthMinContentMinimum: widthMinContentMinimum.map { max(0, $0 - width) },
             widthInset: widthInset + width, heightInset: heightInset + height,
             widthFractionInset: widthFractionInset, heightFractionInset: heightFractionInset)
     }
@@ -450,7 +467,7 @@ extension TWResolvedSizeOptions {
         traits.minWidth = minWidth; traits.maxWidth = maxWidth
         traits.minHeight = minHeight; traits.maxHeight = maxHeight
         traits.widthFraction = widthFraction; traits.heightFraction = heightFraction
-        traits.hasWidth = width != nil || widthFraction != nil || widthMaxContent
+        traits.hasWidth = width != nil || widthFraction != nil || widthMaxContent || widthMinContent
         traits.hasHeight = height != nil || heightFraction != nil || heightMaxContent
         return traits
     }
@@ -476,14 +493,14 @@ private struct TWUnifiedSizeLayout: Layout {
         traits.maxWidth = declared.maxWidth ?? (resetInheritedSizing ? nil : traits.maxWidth)
         traits.minHeight = declared.minHeight ?? (resetInheritedSizing ? nil : traits.minHeight)
         traits.maxHeight = declared.maxHeight ?? (resetInheritedSizing ? nil : traits.maxHeight)
-        traits.widthFraction = declared.widthFraction ?? (metadata.width != nil || metadata.widthMaxContent || resetInheritedSizing ? nil : traits.widthFraction)
+        traits.widthFraction = declared.widthFraction ?? (metadata.width != nil || metadata.widthMaxContent || metadata.widthMinContent || resetInheritedSizing ? nil : traits.widthFraction)
         traits.heightFraction = declared.heightFraction ?? (metadata.height != nil || metadata.heightMaxContent || resetInheritedSizing ? nil : traits.heightFraction)
         traits.hasWidth = declared.hasWidth || (!resetInheritedSizing && traits.hasWidth)
         traits.hasHeight = declared.hasHeight || (!resetInheritedSizing && traits.hasHeight)
         context.inherit(traits)
         return combined
     }
-    private func childProposal(_ proposal: ProposedViewSize, options: TWResolvedSizeOptions) -> ProposedViewSize {
+    private func childProposal(_ proposal: ProposedViewSize, options: TWResolvedSizeOptions, minimumContentWidth: CGFloat?) -> ProposedViewSize {
         let config = context.configuration
         func dimension(_ proposed: CGFloat?, fixed: CGFloat?, fraction: Double?, maxContent: Bool, minimum: CGFloat?, maximum: CGFloat?, reference: CGFloat?, inset: CGFloat, axis: Axis.Set) -> CGFloat? {
             if config.axes.contains(axis), let proposed, proposed.isFinite { return max(0, proposed) }
@@ -500,21 +517,28 @@ private struct TWUnifiedSizeLayout: Layout {
             } else { value = maxContent ? nil : proposed }
             return value.map { min(high, max(low, $0)) }
         }
-        return ProposedViewSize(width: dimension(proposal.width, fixed: options.width, fraction: options.widthFraction, maxContent: options.widthMaxContent,
+        return ProposedViewSize(width: dimension(proposal.width, fixed: options.width ?? minimumContentWidth, fraction: options.widthFraction, maxContent: options.widthMaxContent,
             minimum: options.minWidth, maximum: options.maxWidth, reference: config.width, inset: options.widthInset, axis: .horizontal),
             height: dimension(proposal.height, fixed: options.height, fraction: options.heightFraction, maxContent: options.heightMaxContent,
             minimum: options.minHeight, maximum: options.maxHeight, reference: config.height, inset: options.heightInset, axis: .vertical))
     }
     private func plan(_ proposal: ProposedViewSize, _ subviews: Subviews) -> (size: CGSize, child: ProposedViewSize) {
         let combined = prepare(proposal, subviews)
-        var child = childProposal(proposal, options: combined)
+        let minimumContentWidth: CGFloat?
+        if combined.widthMinContent, let minimum = combined.widthMinContentMinimum {
+            let nativeMinimum = subviews[0].sizeThatFits(ProposedViewSize(width: 0, height: proposal.height)).width
+            let proposedMinimum = max(minimum, nativeMinimum)
+            let measuredMinimum = subviews[0].sizeThatFits(ProposedViewSize(width: proposedMinimum, height: proposal.height)).width
+            minimumContentWidth = max(proposedMinimum, measuredMinimum)
+        } else { minimumContentWidth = nil }
+        var child = childProposal(proposal, options: combined, minimumContentWidth: minimumContentWidth)
         var size = subviews[0].sizeThatFits(child)
         func dimension(_ measured: CGFloat, target: CGFloat?, fixed: Bool, minimum: CGFloat?, maximum: CGFloat?) -> CGFloat {
             let result = fixed ? target ?? measured : measured
             return min(max(minimum ?? 0, maximum ?? .infinity), max(minimum ?? 0, result))
         }
         func result(_ measured: CGSize) -> CGSize {
-            CGSize(width: dimension(measured.width, target: child.width, fixed: combined.width != nil || combined.widthFraction != nil || combined.widthMaxContent,
+            CGSize(width: dimension(measured.width, target: child.width, fixed: combined.width != nil || combined.widthFraction != nil || combined.widthMaxContent || minimumContentWidth != nil,
                 minimum: combined.minWidth, maximum: combined.maxWidth),
                 height: dimension(measured.height, target: child.height, fixed: combined.height != nil || combined.heightFraction != nil || combined.heightMaxContent,
                 minimum: combined.minHeight, maximum: combined.maxHeight))
