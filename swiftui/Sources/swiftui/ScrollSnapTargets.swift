@@ -143,14 +143,14 @@ public extension TW {
             if axes.contains(.horizontal), let choice = twMeasuredSnapChoice(
                 frames: twHorizontalSnapFrames(frames, contentWidth: viewport.content.width, rtl: rtl), horizontal: true,
                 proposed: offset.x, viewport: viewport.container.width, alignment: alignment,
-                before: padding.leading, after: padding.trailing, contentLength: viewport.content.width, preferredIndex: preferredX) {
+                before: padding.leading, after: padding.trailing, contentLength: viewport.content.width, preferredIndex: preferredX, containmentTolerance: tolerance) {
                 if preferredX != nil || strictness == .mandatory || abs(choice.offset - offset.x) <= viewport.container.width / 3 {
                     offset.x = choice.offset; snappedX = entries[choice.index].id
                 }
             }
             if axes.contains(.vertical), let choice = twMeasuredSnapChoice(frames: frames, horizontal: false,
                 proposed: offset.y, viewport: viewport.container.height, alignment: alignment,
-                before: padding.top, after: padding.bottom, contentLength: viewport.content.height, preferredIndex: preferredY) {
+                before: padding.top, after: padding.bottom, contentLength: viewport.content.height, preferredIndex: preferredY, containmentTolerance: tolerance) {
                 if preferredY != nil || strictness == .mandatory || abs(choice.offset - offset.y) <= viewport.container.height / 3 {
                     offset.y = choice.offset; snappedY = entries[choice.index].id
                 }
@@ -379,7 +379,7 @@ struct TWSnapChoice {
 
 func twMeasuredSnapChoice(frames: [CGRect], horizontal: Bool, proposed: CGFloat, viewport: CGFloat,
                           alignment: TW.SnapAlign, before: CGFloat, after: CGFloat, contentLength: CGFloat? = nil,
-                          preferredIndex: Int? = nil) -> TWSnapChoice? {
+                          preferredIndex: Int? = nil, containmentTolerance: CGFloat = 0) -> TWSnapChoice? {
     let fraction: CGFloat = switch alignment { case .start: 0; case .center: 0.5; case .end: 1 }
     let span = max(0, viewport - before - after)
     let port = before + span * fraction
@@ -391,7 +391,7 @@ func twMeasuredSnapChoice(frames: [CGRect], horizontal: Bool, proposed: CGFloat,
     // A known target may move outside the viewport after layout changes.
     // Unknown lazy destinations must not be pulled to the last measured item.
     guard let first = areas.map(\.start).min(), let last = areas.map({ $0.start + $0.size }).max(),
-          preferredIndex != nil || (proposed + port >= first && proposed + port <= last) else { return nil }
+          preferredIndex != nil || (proposed + port >= first - containmentTolerance && proposed + port <= last + containmentTolerance) else { return nil }
     let positions = areas.map { $0.start + $0.size * fraction - port }.sorted()
     let selected = preferredIndex.map { preferred in areas.filter { $0.index == preferred } } ?? areas
     var candidates = selected.map { TWSnapChoice(index: $0.index, offset: $0.start + $0.size * fraction - port) }
