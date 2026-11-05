@@ -263,6 +263,7 @@ extension ModifiedContent: TWNativeSpacerSource where Content: TWNativeSpacerSou
 protocol TWSizingSource: View {
     var twNativeSizingInsets: TWNativeSizingInsets { get }
     var twSizeOptions: TWSizeOptions { get }
+    func twNativeIntrinsicContent(_ source: TWResolvedTextIntrinsicSource?) -> AnyView
     func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
         context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView
     func twSizedGridContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
@@ -270,6 +271,9 @@ protocol TWSizingSource: View {
 }
 extension TWSizingSource {
     var twNativeSizingInsets: TWNativeSizingInsets { TWNativeSizingInsets() }
+    func twNativeIntrinsicContent(_ source: TWResolvedTextIntrinsicSource?) -> AnyView {
+        twNativeTextIntrinsicContent(self, source: source)
+    }
     func twSizedGridContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
         context: TWPreferredSizeContext, theme: TW.Theme, cell: TWGridCell) -> AnyView {
         twGridItemNativeContent(twSizedContent(options, metadata: metadata, context: context, theme: theme),
@@ -303,12 +307,21 @@ extension ModifiedContent: TWSizingSource where Content: TWSizingSource, Modifie
         let options = content.twSizeOptions
         return (modifier as? any TWSizeThemeOverride)?.applySizingTheme(options) ?? options
     }
+    func twNativeIntrinsicContent(_ source: TWResolvedTextIntrinsicSource?) -> AnyView {
+        let child = content.twNativeIntrinsicContent(source)
+        if Modifier.self == _FrameLayout.self || Modifier.self == _FlexFrameLayout.self || Modifier.self == _PaddingLayout.self {
+            return AnyView(TWNativeFrameIntrinsicEnvelope(content: child, modifier: modifier))
+        }
+        return AnyView(child.modifier(modifier))
+    }
     func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
         context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
         // A native-only modifier chain belongs inside the authored utility
         // frame. Source consumers explicitly opt into leaf capture below it.
-        if !content.twSizeOptions.hasDeclarations && !options.capturesIntrinsicText && options.intrinsicSourceOverride == nil {
-            return AnyView(TWNativeSize(content: self, options: options, metadata: metadata, context: context,
+        if !content.twSizeOptions.hasDeclarations {
+            let native = options.capturesIntrinsicText || options.intrinsicSourceOverride != nil
+                ? twNativeIntrinsicContent(options.intrinsicSourceOverride) : AnyView(self)
+            return AnyView(TWNativeSize(content: native, options: options, metadata: metadata, context: context,
                 spacer: self is any TWNativeSpacerSource, resetInheritedSizing: false))
         }
         if sizeBoundary {
@@ -324,6 +337,13 @@ extension ModifiedContent: TWSizingSource where Content: TWSizingSource, Modifie
     }
     func twSizedGridContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
         context: TWPreferredSizeContext, theme: TW.Theme, cell: TWGridCell) -> AnyView {
+        if !content.twSizeOptions.hasDeclarations {
+            let native = twNativeIntrinsicContent(cell.intrinsicSource ?? options.intrinsicSourceOverride)
+            var outer = cell
+            outer.intrinsicSource = nil
+            return AnyView(TWNativeSize(content: twGridItemNativeContent(native, cell: outer, sourceAware: true), options: options,
+                metadata: metadata, context: context, spacer: self is any TWNativeSpacerSource, resetInheritedSizing: false))
+        }
         if sizeBoundary {
             if Modifier.self == _FrameLayout.self || Modifier.self == _FlexFrameLayout.self || Modifier.self == _PaddingLayout.self {
                 let inner = TWPreferredSize(content: TWNativeSizingRoot(source: content, capturesIntrinsicText: true), options: TWSizeOptions(), intrinsicSource: cell.intrinsicSource)
@@ -654,8 +674,13 @@ private struct TWUnifiedSizeLayout: Layout {
         _ = prepare(proposal, subviews)
         let source = TWSizingTraits(subviews[0])
         let nativeFloor = subviews[0].sizeThatFits(ProposedViewSize(width: 0, height: nil)).width
-        let baseMinimum = source.intrinsicEnvelopeMinimum ?? source.intrinsicMinimum ?? nativeFloor
-        let contentMinimum = source.intrinsicContentMinimum ?? source.intrinsicEnvelopeMinimum ?? source.intrinsicMinimum ?? nativeFloor
+        // Native observers can erase layout values while retaining the source's
+        // alignment coordinates. Recover only a verified native contribution.
+        let recoverSource = options.capturesIntrinsicText || options.intrinsicSourceOverride != nil
+        let measuredMinimum = recoverSource && source.intrinsicEnvelopeMinimum == nil && source.intrinsicMinimum == nil
+            ? twTextIntrinsicMinimum(subviews[0], includeAutomatic: true) : nil
+        let baseMinimum = source.intrinsicEnvelopeMinimum ?? source.intrinsicMinimum ?? measuredMinimum ?? nativeFloor
+        let contentMinimum = source.intrinsicContentMinimum ?? source.intrinsicEnvelopeMinimum ?? source.intrinsicMinimum ?? measuredMinimum
         let preferredMinimum: CGFloat
         if let width = combined.width { preferredMinimum = width }
         else if combined.widthMaxContent { preferredMinimum = subviews[0].sizeThatFits(.unspecified).width }
@@ -665,7 +690,7 @@ private struct TWUnifiedSizeLayout: Layout {
         var completed = context.traits
         completed.intrinsicMinimum = minimum > 0 ? minimum : nil
         completed.intrinsicEnvelopeMinimum = minimum > 0 ? minimum + options.intrinsicContentPadding : nil
-        completed.intrinsicContentMinimum = contentMinimum > 0 ? contentMinimum + options.intrinsicContentPadding : nil
+        completed.intrinsicContentMinimum = contentMinimum.flatMap { $0 > 0 ? $0 + options.intrinsicContentPadding : nil }
         context.inherit(completed)
         return (final, child)
     }

@@ -1,0 +1,122 @@
+#if os(iOS) || os(visionOS)
+import UIKit
+import Synchronization
+
+extension NSAttributedString.Key {
+    static let twNativeModernLineHeight = NSAttributedString.Key("TailwindNativeModernLineHeight")
+}
+
+/// Immutable native rows shared by the pre-fit container and post-fit delegate.
+final class TWUIKitParagraphLineGeometry: NSObject, NSLayoutManagerDelegate {
+    struct Line: Sendable {
+        let characters: NSRange
+        let height: CGFloat
+        let baseline: CGFloat
+        let modern: Bool
+    }
+    private let source: NSAttributedString
+    private let width: CGFloat
+    let lines: [Line]
+
+    init?(source: NSAttributedString, width: CGFloat) {
+        let full = NSRange(location: 0, length: source.length)
+        var inherited = false
+        source.enumerateAttribute(.twNativeModernLineHeight, in: full) { value, _, _ in
+            if value as? Bool == true { inherited = true }
+        }
+        guard inherited else { return nil }
+        self.source = NSAttributedString(attributedString: source)
+        self.width = width
+        let content = NSTextContentStorage()
+        let modern = NSTextLayoutManager()
+        content.addTextLayoutManager(modern)
+        let box = NSTextContainer(size: CGSize(width: width, height: .greatestFiniteMagnitude))
+        box.lineFragmentPadding = 0
+        modern.textContainer = box
+        content.textStorage?.setAttributedString(source)
+        modern.ensureLayout(for: content.documentRange)
+        var native: [NSRange: Line] = [:]
+        modern.enumerateTextLayoutFragments(from: nil, options: [.ensuresLayout, .ensuresExtraLineFragment]) { fragment in
+            guard let range = fragment.textElement?.elementRange else { return false }
+            let offset = content.offset(from: content.documentRange.location, to: range.location)
+            for line in fragment.textLineFragments {
+                let characters = NSRange(location: offset + line.characterRange.location, length: line.characterRange.length)
+                native[characters] = Line(characters: characters, height: line.typographicBounds.height,
+                    baseline: line.glyphOrigin.y, modern: true)
+            }
+            return true
+        }
+        // Authored native paragraph styles retain the original legacy geometry.
+        let storage = NSTextStorage(attributedString: source)
+        let legacy = NSLayoutManager()
+        storage.addLayoutManager(legacy)
+        let legacyBox = NSTextContainer(size: box.size)
+        legacyBox.lineFragmentPadding = 0
+        legacy.addTextContainer(legacyBox)
+        legacy.ensureLayout(for: legacyBox)
+        var rows: [Line] = []
+        func row(_ characters: NSRange, height: CGFloat, baseline: CGFloat) -> Line {
+            let index = min(characters.location, source.length - 1)
+            if source.attribute(.twNativeModernLineHeight, at: index, effectiveRange: nil) as? Bool == true,
+               let resolved = native[characters] { return resolved }
+            return Line(characters: characters, height: height, baseline: baseline, modern: false)
+        }
+        legacy.enumerateLineFragments(forGlyphRange: legacy.glyphRange(for: legacyBox)) { rect, _, _, glyphs, _ in
+            let characters = legacy.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+            rows.append(row(characters, height: rect.height, baseline: legacy.location(forGlyphAt: glyphs.location).y))
+        }
+        if legacy.extraLineFragmentTextContainer != nil {
+            rows.append(row(NSRange(location: source.length, length: 0),
+                height: legacy.extraLineFragmentRect.height, baseline: 0))
+        }
+        lines = rows
+    }
+
+    func matches(_ source: NSAttributedString, width: CGFloat) -> Bool {
+        self.width == width && self.source.isEqual(to: source)
+    }
+
+    func layoutManager(_ manager: NSLayoutManager, shouldSetLineFragmentRect rect: UnsafeMutablePointer<CGRect>,
+        lineFragmentUsedRect used: UnsafeMutablePointer<CGRect>, baselineOffset: UnsafeMutablePointer<CGFloat>,
+        in container: NSTextContainer, forGlyphRange glyphs: NSRange) -> Bool {
+        let characters = manager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+        guard let line = lines.first(where: { $0.modern && $0.characters == characters }) else { return false }
+        rect.pointee.size.height = line.height
+        used.pointee.size.height = line.height
+        baselineOffset.pointee = line.baseline
+        return true
+    }
+}
+
+/// Keep legacy pre-fit capacity from rejecting a row before its native height is applied.
+class TWUIKitParagraphTextContainer: NSTextContainer {
+    private struct Configuration: Sendable {
+        var height: CGFloat = 0
+        var lines: [TWUIKitParagraphLineGeometry.Line] = []
+    }
+    private let configuration = Mutex(Configuration())
+    var logicalHeight: CGFloat { configuration.withLock { $0.height } }
+
+    func configure(width: CGFloat, height: CGFloat, geometry: TWUIKitParagraphLineGeometry?) {
+        configuration.withLock { $0 = Configuration(height: height, lines: geometry?.lines ?? []) }
+        size = CGSize(width: width, height: geometry == nil ? height : .greatestFiniteMagnitude)
+    }
+
+    override func lineFragmentRect(forProposedRect rect: CGRect, at index: Int,
+        writingDirection: NSWritingDirection, remaining remainingRect: UnsafeMutablePointer<CGRect>?) -> CGRect {
+        let current = configuration.withLock { $0 }
+        guard let line = current.lines.first(where: {
+            NSLocationInRange(index, $0.characters) || ($0.characters.length == 0 && $0.characters.location == index)
+        }) else {
+            return super.lineFragmentRect(forProposedRect: rect, at: index, writingDirection: writingDirection, remaining: remainingRect)
+        }
+        if rect.minY > 0 && rect.minY + line.height > current.height {
+            remainingRect?.pointee = .zero
+            return .zero
+        }
+        var native = rect
+        native.size.height = line.height
+        return super.lineFragmentRect(forProposedRect: native, at: index, writingDirection: writingDirection, remaining: remainingRect)
+    }
+}
+#endif

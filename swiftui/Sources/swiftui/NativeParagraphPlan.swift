@@ -46,17 +46,35 @@ struct TWNativeParagraphPlan {
 @MainActor
 func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewSize,
     count: Int?, preferredWidth: CGFloat?, gap: CGFloat, fill: TW.ColumnFill,
-    exclusionRects: [CGRect] = []) -> TWNativeParagraphPlan {
+    whitespace: TW.ParagraphWhitespace? = nil, exclusionRects: [CGRect] = []) -> TWNativeParagraphPlan {
+    let whitespaceLayout = whitespace == .pre ? TWParagraphWhitespaceLayout(source: source) : nil
+    let whitespaceBounds = whitespace.map { TWParagraphWhitespaceBounds(source: source, mode: $0) }
+    defer { withExtendedLifetime(whitespaceLayout) {} }
     var requiresExtraLine = false
     var intrinsicLineHeights: [NSRange: CGFloat] = [:]
     var intrinsicExtraLineHeight: CGFloat = 0
+    #if !os(macOS)
+    var cachedLineGeometry: TWUIKitParagraphLineGeometry?
+    var cachedLineWidth: CGFloat?
+    #endif
     func layout(width: CGFloat, height: CGFloat, limit: Int) -> (fits: Bool, heights: [CGFloat], height: CGFloat, lineHeight: CGFloat, extraLine: Bool, usedRects: [CGRect], lineHeights: [NSRange: CGFloat], extraLineHeight: CGFloat) {
         let storage = NSTextStorage(attributedString: source)
         let manager = NSLayoutManager()
+        if let whitespaceLayout { manager.delegate = whitespaceLayout }
         #if os(macOS)
         manager.backgroundLayoutEnabled = false
         let lineGeometry = TWNativeParagraphLineGeometry()
         manager.typesetter = TWNativeParagraphTypesetter(geometry: lineGeometry)
+        whitespaceLayout?.lineGeometry = lineGeometry
+        manager.delegate = whitespaceLayout ?? lineGeometry
+        defer { withExtendedLifetime(lineGeometry) {} }
+        #else
+        let nativeWidth = max(1, width)
+        if cachedLineWidth != nativeWidth {
+            cachedLineGeometry = TWUIKitParagraphLineGeometry(source: source, width: nativeWidth)
+            cachedLineWidth = nativeWidth
+        }
+        let lineGeometry = cachedLineGeometry
         manager.delegate = lineGeometry
         defer { withExtendedLifetime(lineGeometry) {} }
         #endif
@@ -69,10 +87,15 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
         var preservesLineHeights = true
         var end = 0
         for _ in 0..<max(1, min(limit, source.length + 1)) {
+            #if os(macOS)
             let container = NSTextContainer(size: CGSize(width: max(1, width), height: max(1, height)))
+            #else
+            let container = TWUIKitParagraphTextContainer(size: .zero)
+            container.configure(width: max(1, width), height: max(1, height), geometry: lineGeometry)
+            #endif
             container.lineFragmentPadding = 0
             if manager.textContainers.isEmpty {
-                let logical = CGRect(origin: .zero, size: container.size)
+                let logical = CGRect(x: 0, y: 0, width: max(1, width), height: max(1, height))
                 #if os(macOS)
                 container.exclusionPaths = exclusionRects.compactMap { rect in
                     let clipped = rect.intersection(logical)
@@ -105,8 +128,13 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
             if end == source.length && (!requiresExtraLine || manager.extraLineFragmentTextContainer != nil) { break }
         }
         for container in manager.textContainers {
+            #if os(macOS)
             heights.append(container.size.height)
+            #else
+            heights.append((container as? TWUIKitParagraphTextContainer)?.logicalHeight ?? container.size.height)
+            #endif
             var usedRect = manager.usedRect(for: container)
+            if let whitespaceBounds { usedRect = usedRect.union(whitespaceBounds.bounds(in: manager, container: container)) }
             let extraHere = manager.extraLineFragmentTextContainer === container
             if extraHere { usedRect = usedRect.union(manager.extraLineFragmentRect) }
             usedRects.append(usedRect)

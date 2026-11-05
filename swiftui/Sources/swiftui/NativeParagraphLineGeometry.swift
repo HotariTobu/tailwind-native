@@ -52,9 +52,10 @@ final class TWNativeParagraphLineGeometry: NSObject, NSLayoutManagerDelegate {
         guard let storage = manager.textStorage, container.size.width > 0, character < storage.length,
               storage.attribute(.twNativeModernLineHeight, at: character, effectiveRange: nil) as? Bool == true else { return nil }
         let shapes = container.exclusionPaths.map(Exclusion.init)
-        if width != container.size.width || source?.isEqual(to: storage) != true || exclusions != shapes {
+        let logicalWidth = (container as? TWParagraphWhitespaceContainer)?.logicalWidth ?? container.size.width
+        if width != logicalWidth || source?.isEqual(to: storage) != true || exclusions != shapes {
             source = NSAttributedString(attributedString: storage)
-            width = container.size.width
+            width = logicalWidth
             exclusions = shapes
             lines = [:]
             unmatchedLineStarts = []

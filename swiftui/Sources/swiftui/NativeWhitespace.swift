@@ -1,6 +1,6 @@
 import Foundation
 
-private func twWhitespaceDisplay(_ source: NSAttributedString, preserveBreaks: Bool) -> NSAttributedString {
+func twWhitespaceDisplayPlan(_ source: NSAttributedString, preserveBreaks: Bool) -> [UInt8] {
     let units = Array(source.string.utf16)
     var plan = Array(repeating: UInt8(0), count: units.count)
     func bidi(_ value: UInt16) -> Bool {
@@ -27,6 +27,12 @@ private func twWhitespaceDisplay(_ source: NSAttributedString, preserveBreaks: B
         if !boundaryBefore && !boundaryAfter && !adjacentZeroWidthSpace { plan[segment ?? start] = 1 }
         index = end
     }
+    return plan
+}
+
+private func twWhitespaceDisplay(_ source: NSAttributedString, preserveBreaks: Bool) -> NSAttributedString {
+    let units = Array(source.string.utf16)
+    let plan = twWhitespaceDisplayPlan(source, preserveBreaks: preserveBreaks)
     let output = NSMutableAttributedString(string: "")
     var unchangedStart = 0
     for index in units.indices {

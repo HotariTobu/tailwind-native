@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.platform.LocalDensity
@@ -24,13 +25,14 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.constrainWidth
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.viewinterop.AndroidView
 
 /** Read-only explicit paragraph source; one canonical native layout defines all source geometry. */
 @Composable
 fun TW.Columns(text: AnnotatedString, modifier: Modifier = Modifier, textStyle: TextStyle = TextStyle.Default,
                count: Int? = null, columnWidth: Dp? = null, columnGap: Dp? = null,
-               fill: TWColumnFill = TWColumnFill.Balance) {
+               fill: TWColumnFill = TWColumnFill.Balance, whitespace: TWParagraphWhitespace? = null) {
     require(count == null || count > 0)
     require(columnWidth == null || (columnWidth.value.isFinite() && columnWidth.value >= 0))
     require(columnGap == null || (columnGap.value.isFinite() && columnGap.value >= 0))
@@ -38,6 +40,7 @@ fun TW.Columns(text: AnnotatedString, modifier: Modifier = Modifier, textStyle: 
     val uriHandler = LocalUriHandler.current
     var linkStates by remember(text.text) { mutableStateOf(TWParagraphLinkStates()) }
     val styledText = remember(text, linkStates) { paragraphLinkStyles(text, linkStates) }
+    val displayText = remember(styledText, whitespace) { paragraphWhitespaceText(styledText, whitespace) }
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
     BoxWithConstraints(modifier) {
@@ -45,15 +48,25 @@ fun TW.Columns(text: AnnotatedString, modifier: Modifier = Modifier, textStyle: 
         val preferred = with(density) { columnWidth?.roundToPx() }
         val measured = run {
             val natural = if (constraints.hasBoundedWidth) constraints.maxWidth else {
-                val single = preferred ?: measurer.measure(styledText, textStyle, layoutDirection = direction).size.width
+                val single = preferred ?: measurer.measure(displayText, textStyle, layoutDirection = direction,
+                    softWrap = whitespace == null,
+                    overflow = if (whitespace == null) androidx.compose.ui.text.style.TextOverflow.Clip else androidx.compose.ui.text.style.TextOverflow.Visible).size.width
                 (single.toLong() * (count ?: 1) + gap.toLong() * ((count ?: 1) - 1)).coerceAtMost((Constraints.Infinity - 1).toLong()).toInt()
             }
             paragraphColumnFlow(measurer, styledText, textStyle, constraints.constrainWidth(natural), count, preferred, gap, fill,
-                if (constraints.hasBoundedHeight) constraints.maxHeight else null, direction)
+                if (constraints.hasBoundedHeight) constraints.maxHeight else null, direction, whitespace)
         }
-        val flow = remember(measured.layout, measured.width, measured.geometry, measured.run, measured.lines) { measured }
+        val flow = remember(measured.layout, measured.width, measured.geometry, measured.run, measured.lines,
+            measured.whitespaceMapping?.original, measured.whitespaceMapping?.mode, measured.physicalBounds) { measured }
         val paints = remember(flow, flow.layout.multiParagraph.intrinsics.hasStaleResolvedFonts) { paragraphColumnPaintFragments(flow) }
-        AndroidView(factory = { TWNativeParagraphColumnView(it, flow, paints) }, update = {
+        val physical = flow.physicalBounds
+        val interop = if (physical == null) Modifier else Modifier.layout { measurable, limits ->
+            val view = measurable.measure(Constraints.fixed(physical.width.toInt(), physical.height.toInt()))
+            layout(limits.constrainWidth(flow.width), limits.constrainHeight(flow.run.height)) {
+                view.place(physical.left.toInt(), physical.top.toInt())
+            }
+        }
+        AndroidView(modifier = interop, factory = { TWNativeParagraphColumnView(it, flow, paints) }, update = {
             it.openUri = uriHandler::openUri
             it.linkStatesChanged = { states -> linkStates = states }
             it.updateFlow(flow, paints)
@@ -74,15 +87,22 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
         paintFragments = paints
         val previousText = flow.layout.layoutInput.text
         val currentText = value.layout.layoutInput.text
-        val replaced = previousText.text != currentText.text
+        val displayTextChanged = previousText.text != currentText.text
+        val sourceReplaced = (flow.whitespaceMapping?.original ?: previousText.text) !=
+            (value.whitespaceMapping?.original ?: currentText.text)
         val linksChanged = paragraphAccessibleLinks(previousText) != paragraphAccessibleLinks(currentText)
+        val mapped = if (!sourceReplaced && displayTextChanged && selectionDefined) flow.whitespaceMapping?.let { old ->
+            value.whitespaceMapping?.let { old.remap(selectedRange, it) }
+        } else null
         flow = value
-        if (replaced) {
+        if (sourceReplaced) {
             val hadSelection = selectionDefined
             selectedRange = TextRange.Zero; selectionDefined = false; mode?.finish()
             if (hadSelection) sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED)
+        } else if (mapped != null) {
+            selection = mapped
         }
-        if (replaced || linksChanged) {
+        if (displayTextChanged || linksChanged) {
             val event = android.view.accessibility.AccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
             event.contentChangeTypes = android.view.accessibility.AccessibilityEvent.CONTENT_CHANGE_TYPE_TEXT
             if ((context.getSystemService(Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager).isEnabled) sendAccessibilityEventUnchecked(event)
@@ -92,7 +112,9 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
         if (mode != null) post { if (isAttachedToWindow) { showHandles(); mode?.invalidateContentRect() } }
     }
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        setMeasuredDimension(resolveSize(flow.width, widthMeasureSpec), resolveSize(flow.run.height, heightMeasureSpec))
+        val physical = flow.physicalBounds
+        setMeasuredDimension(resolveSize(physical?.width?.toInt() ?: flow.width, widthMeasureSpec),
+            resolveSize(physical?.height?.toInt() ?: flow.run.height, heightMeasureSpec))
         linkController.measure()
     }
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) { linkController.layout() }
