@@ -89,7 +89,7 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
     init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES; isFocusable = true; isFocusableInTouchMode = true }
     override fun onInitializeAccessibilityNodeInfo(info: android.view.accessibility.AccessibilityNodeInfo) {
         super.onInitializeAccessibilityNodeInfo(info)
-        info.text = flow.layout.layoutInput.text.text
+        info.text = accessibleLinks.text(flow.layout.layoutInput.text)
         info.isEditable = false
         info.setTextSelection(if (selectionDefined) selection.start else -1, if (selectionDefined) selection.end else -1)
         if (android.os.Build.VERSION.SDK_INT >= 33) info.isTextSelectable = true
@@ -341,6 +341,7 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
         }
     }
     internal var openUri: ((String) -> Unit)? = null
+    private val accessibleLinks = TWParagraphLinkAccessibility { activateLinkAnnotation(it) }
     internal fun activateLink(point: Offset): Boolean {
         val text = flow.layout.layoutInput.text
         val hit = sourceOffset(point)
@@ -350,6 +351,9 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
                     flow.layout.getBoundingBox(offset).translate(flow.lineForOffset(offset).translation).contains(point)
             }
         }?.item ?: return false
+        return activateLinkAnnotation(link)
+    }
+    private fun activateLinkAnnotation(link: androidx.compose.ui.text.LinkAnnotation): Boolean {
         val listener = link.linkInteractionListener
         if (listener != null) listener.onClick(link)
         else if (link is androidx.compose.ui.text.LinkAnnotation.Url) {
