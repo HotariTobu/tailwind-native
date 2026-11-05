@@ -178,7 +178,7 @@ struct TWLayoutSourceRoot<Content: View>: View, TWForEachSizingRoot {
     }
 }
 @MainActor private func twLayoutSourceRootContent<Source: TWSizingSource>(_ source: Source, token: UUID?) -> AnyView {
-    let root = TWPreferredSize(content: TWNativeSizingRoot(source: source), options: TWSizeOptions())
+    let root = TWPreferredSize(content: TWNativeSizingRoot(source: source, capturesIntrinsicText: true), options: TWSizeOptions())
     return token.map { AnyView(root.twProjectForEachSizing($0)) } ?? AnyView(root)
 }
 extension TWLayoutSourceRoot: TWSizingSource where Content: TWSizingSource {

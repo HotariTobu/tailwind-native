@@ -163,6 +163,10 @@ struct TWSizeOptions: Sendable {
     var heightFraction: Double? = nil
     var widthFractionInset: CGFloat = 0
     var heightFractionInset: CGFloat = 0
+    var hasDeclarations: Bool {
+        width != nil || height != nil || minWidth != nil || maxWidth != nil ||
+        minHeight != nil || maxHeight != nil || widthFraction != nil || heightFraction != nil
+    }
     var usesViewport: Bool {
         [width, height, minWidth, maxWidth, minHeight, maxHeight].contains { $0?.usesViewport == true }
     }
@@ -228,6 +232,7 @@ struct TWResolvedSizeOptions: Sendable {
     var heightFractionInset: CGFloat = 0
     var intrinsicSourceOverride: TWResolvedTextIntrinsicSource? = nil
     var intrinsicContentPadding: CGFloat = 0
+    var capturesIntrinsicText = false
 }
 
 /// Native padding outside each authored size declaration, without allocation state.
@@ -300,6 +305,12 @@ extension ModifiedContent: TWSizingSource where Content: TWSizingSource, Modifie
     }
     func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
         context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
+        // A native-only modifier chain belongs inside the authored utility
+        // frame. Source consumers explicitly opt into leaf capture below it.
+        if !content.twSizeOptions.hasDeclarations && !options.capturesIntrinsicText && options.intrinsicSourceOverride == nil {
+            return AnyView(TWNativeSize(content: self, options: options, metadata: metadata, context: context,
+                spacer: self is any TWNativeSpacerSource, resetInheritedSizing: false))
+        }
         if sizeBoundary {
             return AnyView(TWNativeSize(content: self, options: options, metadata: metadata, context: context,
                 spacer: self is any TWNativeSpacerSource, resetInheritedSizing: true))
@@ -315,7 +326,7 @@ extension ModifiedContent: TWSizingSource where Content: TWSizingSource, Modifie
         context: TWPreferredSizeContext, theme: TW.Theme, cell: TWGridCell) -> AnyView {
         if sizeBoundary {
             if Modifier.self == _FrameLayout.self || Modifier.self == _FlexFrameLayout.self || Modifier.self == _PaddingLayout.self {
-                let inner = TWPreferredSize(content: TWNativeSizingRoot(source: content), options: TWSizeOptions(), intrinsicSource: cell.intrinsicSource)
+                let inner = TWPreferredSize(content: TWNativeSizingRoot(source: content, capturesIntrinsicText: true), options: TWSizeOptions(), intrinsicSource: cell.intrinsicSource)
                 let envelope = TWNativeFrameIntrinsicEnvelope(content: inner, modifier: modifier)
                 var outer = cell
                 outer.intrinsicSource = nil
@@ -478,10 +489,13 @@ extension ContainerValues {
 // native author-position offsets only when the source renders its root.
 struct TWNativeSizingRoot<Source: TWSizingSource>: View, TWSizingSource {
     let source: Source
+    var capturesIntrinsicText = false
     var twSizeOptions: TWSizeOptions { source.twSizeOptions.offsetting(source.twNativeSizingInsets) }
     func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
         context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
-        source.twSizedContent(options, metadata: metadata, context: context, theme: theme)
+        var resolved = options
+        resolved.capturesIntrinsicText = resolved.capturesIntrinsicText || capturesIntrinsicText
+        return source.twSizedContent(resolved, metadata: metadata, context: context, theme: theme)
     }
     func twSizedGridContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
         context: TWPreferredSizeContext, theme: TW.Theme, cell: TWGridCell) -> AnyView {
@@ -534,7 +548,7 @@ extension TWResolvedSizeOptions {
             widthMaxContent: widthMaxContent, heightMaxContent: heightMaxContent,
             widthMinContent: widthMinContent, widthMinContentMinimum: widthMinContentMinimum.map { max(0, $0 - width) },
             widthInset: widthInset + width, heightInset: heightInset + height,
-            widthFractionInset: widthFractionInset, heightFractionInset: heightFractionInset, intrinsicSourceOverride: intrinsicSourceOverride, intrinsicContentPadding: intrinsicContentPadding + width)
+            widthFractionInset: widthFractionInset, heightFractionInset: heightFractionInset, intrinsicSourceOverride: intrinsicSourceOverride, intrinsicContentPadding: intrinsicContentPadding + width, capturesIntrinsicText: capturesIntrinsicText)
     }
     func traits() -> TWSizingTraits {
         var traits = TWSizingTraits()

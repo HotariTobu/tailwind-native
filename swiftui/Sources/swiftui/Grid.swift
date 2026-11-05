@@ -130,7 +130,7 @@ private struct TWGridItemSizingSource<Content: View>: View, TWForEachSizingRoot 
 }
 
 @MainActor private func twGridItemSizingRoot<Source: TWSizingSource>(_ source: Source, projectionToken: UUID?) -> AnyView {
-    let root = TWPreferredSize(content: TWNativeSizingRoot(source: source), options: TWSizeOptions())
+    let root = TWPreferredSize(content: TWNativeSizingRoot(source: source, capturesIntrinsicText: true), options: TWSizeOptions())
     if let projectionToken { return AnyView(root.twProjectForEachSizing(projectionToken)) }
     return AnyView(root)
 }
