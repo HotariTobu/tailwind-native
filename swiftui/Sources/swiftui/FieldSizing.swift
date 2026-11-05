@@ -119,6 +119,7 @@ private extension EnvironmentValues {
     let sizing = TWPreferredSizeContext()
     #if os(macOS) || os(iOS) || os(visionOS)
     @Published private(set) var snapshot: TWNativeFieldContentSnapshot?
+    @Published private(set) var hasNativeEditor = false
     private weak var editor: TWNativeTextEditorPlatformTextView?
     private var observation: NSKeyValueObservation?
     private var fontObservation: NSKeyValueObservation?
@@ -146,7 +147,10 @@ private extension EnvironmentValues {
         Task { @MainActor [weak self] in
             guard let self else { return }
             self.scheduled = false
-            let next = self.editor.flatMap(TWNativeFieldContentSnapshot.init)
+            let editor = self.editor
+            let next = editor.flatMap(TWNativeFieldContentSnapshot.init)
+            guard self.editor === editor else { return }
+            if self.hasNativeEditor != (editor != nil) { self.hasNativeEditor = editor != nil }
             if let current = self.snapshot, let next, current.matches(next) { return }
             if self.snapshot == nil && next == nil { return }
             self.snapshot = next
@@ -258,7 +262,11 @@ private struct TWFieldSizingConsumer<Content: View>: View {
         #endif
     }
     private var layout: some View {
-        var layout = TWFieldSizingLayout(enabled: controls && active && mode == .content, declared: declared, context: context)
+        var enabled = controls && active && mode == .content
+        #if os(macOS) || os(iOS) || os(visionOS)
+        if owner.hasNativeEditor && owner.snapshot == nil { enabled = false }
+        #endif
+        var layout = TWFieldSizingLayout(enabled: enabled, declared: declared, context: context)
         #if os(macOS) || os(iOS) || os(visionOS)
         layout.snapshot = owner.snapshot
         #endif

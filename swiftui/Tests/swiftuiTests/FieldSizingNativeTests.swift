@@ -218,6 +218,41 @@ extension NativeControlTests {
             }
         }
     }
+    @Test func fieldSizingUnsupportedEditorGeometryPreservesOriginalFrame() async throws {
+        try await withNativeApplication(testName: "fieldSizingUnsupportedEditorGeometryPreservesOriginalFrame") {
+            let state = NativeFieldSizingState()
+            state.mode = .fixed
+            let host = NSHostingView(rootView: NativeFieldSizingScene(state: state))
+            host.frame = CGRect(x: 0, y: 0, width: 600, height: 500)
+            let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false; window.contentView = host
+            defer { window.close() }
+            @MainActor func settle() async throws {
+                for _ in 0..<8 { host.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(20)) }
+            }
+            try await settle()
+            let editor = try #require(state.context?.editor)
+            let manager = try #require(editor.textLayoutManager)
+            let storage = try #require(editor.textStorage)
+            let container = try #require(editor.textContainer)
+            container.exclusionPaths = [NSBezierPath(rect: CGRect(x: 0, y: 0, width: 20, height: 40))]
+            try await settle()
+            let scroll = try #require(editor.enclosingScrollView)
+            let original = scroll.contentSize
+            try #require(original.width > 0 && original.height > 0 && TWNativeFieldContentSnapshot(editor: editor) == nil)
+            state.mode = .content
+            try await settle()
+            print("FIELD_UNSUPPORTED original=\(original) actual=\(scroll.contentSize)")
+            try #require(scroll.contentSize == original)
+            try #require(state.context?.editor === editor && editor.textLayoutManager === manager &&
+                editor.textStorage === storage && editor.textContainer === container && !container.exclusionPaths.isEmpty)
+            container.exclusionPaths = []
+            try await settle()
+            let restored = try independentNativeEditorSize(editor)
+            try #require(abs(scroll.contentSize.width - restored.width) < 1.01 && abs(scroll.contentSize.height - restored.height) < 1.01)
+            try #require(state.context?.editor === editor && editor.textStorage === storage && editor.textLayoutManager === manager)
+        }
+    }
     @Test func fieldSizingSingleLineUsesActualMarkedDisplayBeforeBindingCommit() async throws {
         try await withNativeApplication(testName: "fieldSizingSingleLineUsesActualMarkedDisplayBeforeBindingCommit") {
             let displayed = String(repeating: "漢", count: 20)
