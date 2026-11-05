@@ -123,7 +123,6 @@ final class TWParagraphWhitespaceLayout: NSObject, NSLayoutManagerDelegate {
 /// Measure overflow without the narrow layout manager's final-glyph clipping.
 /// Only the owned measurement copy changes alignment; native glyph positions
 /// from each live logical line place its measured bounds back into that line.
-@MainActor
 final class TWParagraphWhitespaceBounds {
     private let storage: NSTextStorage
     private let manager = NSLayoutManager()
@@ -162,28 +161,7 @@ final class TWParagraphWhitespaceBounds {
         let glyphs = logical.glyphRange(for: logicalContainer)
         logical.enumerateLineFragments(forGlyphRange: glyphs) { line, _, _, range, _ in
             guard range.length > 0 else { return }
-            let characters = logical.characterRange(forGlyphRange: range, actualGlyphRange: nil)
-            var measured = self.manager.glyphRange(forCharacterRange: characters, actualCharacterRange: nil)
-            guard measured.length > 0 else { return }
-            let point = logical.location(forGlyphAt: range.location)
-            let referencePoint = self.manager.location(forGlyphAt: measured.location)
-            let referenceLine = self.manager.lineFragmentRect(forGlyphAt: measured.location, effectiveRange: nil)
-            let offset = CGPoint(x: line.minX + point.x - referenceLine.minX - referencePoint.x,
-                                 y: line.minY + point.y - referenceLine.minY - referencePoint.y)
-            // Native newline control boxes can span the unbounded container.
-            // They paint no glyph; keep TAB, SHY and space geometry intact.
-            while measured.length > 0 {
-                let index = NSMaxRange(measured) - 1
-                let character = self.manager.characterIndexForGlyph(at: index)
-                let scalar = (self.storage.string as NSString).character(at: character)
-                guard [UInt16(10), 13, 0x2028, 0x2029].contains(scalar),
-                      self.manager.propertyForGlyph(at: index).contains(.controlCharacter) else { break }
-                measured.length -= 1
-            }
-            if measured.length > 0 {
-                bounds = bounds.union(self.manager.boundingRect(forGlyphRange: measured, in: self.container)
-                    .offsetBy(dx: offset.x, dy: offset.y))
-            }
+            bounds = bounds.union(self.projectedBounds(for: range, in: logical))
             // Native range boxes can also omit a font's italic overhang.
             for index in range.location..<NSMaxRange(range) {
                 let properties = logical.propertyForGlyph(at: index)
@@ -201,5 +179,74 @@ final class TWParagraphWhitespaceBounds {
         }
         return bounds
     }
+
+    func characterIndex(for point: CGPoint, in logical: NSLayoutManager, container logicalContainer: NSTextContainer,
+        fraction: UnsafeMutablePointer<CGFloat>?) -> Int? {
+        let range = logical.glyphRange(for: logicalContainer)
+        guard range.length > 0 else { return nil }
+        var first: Int?, distance = CGFloat.infinity
+        logical.enumerateLineFragments(forGlyphRange: range) { rect, _, _, glyphs, _ in
+            let vertical = max(rect.minY - point.y, 0, point.y - rect.maxY)
+            if glyphs.length > 0 && vertical < distance { first = glyphs.location; distance = vertical }
+        }
+        guard let glyph = first else { return nil }
+        let character = logical.characterIndexForGlyph(at: glyph)
+        guard character < storage.length else { return nil }
+        let reference = manager.glyphIndexForCharacter(at: character)
+        let line = logical.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil), origin = logical.location(forGlyphAt: glyph)
+        let referenceLine = manager.lineFragmentRect(forGlyphAt: reference, effectiveRange: nil)
+        let referenceOrigin = manager.location(forGlyphAt: reference)
+        let value = manager.characterIndex(for: CGPoint(x: point.x + referenceLine.minX + referenceOrigin.x - line.minX - origin.x,
+            y: point.y + referenceLine.minY + referenceOrigin.y - line.minY - origin.y),
+            in: container, fractionOfDistanceBetweenInsertionPoints: fraction)
+        let visible = logical.characterRange(forGlyphRange: range, actualGlyphRange: nil)
+        if value < visible.location { fraction?.pointee = 0; return visible.location }
+        if value >= NSMaxRange(visible) { fraction?.pointee = 1; return NSMaxRange(visible) - 1 }
+        return value
+    }
+
+    func rangeBounds(_ characters: NSRange, in logical: NSLayoutManager, container logicalContainer: NSTextContainer) -> CGRect? {
+        guard characters.location != NSNotFound, characters.location >= 0, characters.length > 0,
+              characters.location <= storage.length, characters.length <= storage.length - characters.location else { return nil }
+        let requested = logical.glyphRange(forCharacterRange: characters, actualCharacterRange: nil)
+        let selected = NSIntersectionRange(requested, logical.glyphRange(for: logicalContainer))
+        guard selected.length > 0 else { return nil }
+        var bounds = CGRect.null
+        logical.enumerateLineFragments(forGlyphRange: selected) { _, _, _, line, _ in
+            let range = NSIntersectionRange(selected, line)
+            guard range.length > 0 else { return }
+            bounds = bounds.union(self.projectedBounds(for: range, in: logical))
+            // A newline selects the logical line ending, not the unbounded
+            // measurement container. Its native control geometry stays local.
+            for index in range.location..<NSMaxRange(range) where self.isNewline(index, in: logical) {
+                bounds = bounds.union(logical.boundingRect(forGlyphRange: NSRange(location: index, length: 1), in: logicalContainer))
+            }
+        }
+        return bounds.isNull ? nil : bounds
+    }
+
+    private func isNewline(_ glyph: Int, in manager: NSLayoutManager) -> Bool {
+        guard manager.propertyForGlyph(at: glyph).contains(.controlCharacter), let source = manager.textStorage else { return false }
+        let scalar = (source.string as NSString).character(at: manager.characterIndexForGlyph(at: glyph))
+        return [UInt16(10), 13, 0x2028, 0x2029].contains(scalar)
+    }
+
+    private func projectedBounds(for range: NSRange, in logical: NSLayoutManager) -> CGRect {
+        let characters = logical.characterRange(forGlyphRange: range, actualGlyphRange: nil)
+        var measured = manager.glyphRange(forCharacterRange: characters, actualCharacterRange: nil)
+        guard measured.length > 0 else { return .null }
+        let point = logical.location(forGlyphAt: range.location)
+        let line = logical.lineFragmentRect(forGlyphAt: range.location, effectiveRange: nil)
+        let referencePoint = manager.location(forGlyphAt: measured.location)
+        let referenceLine = manager.lineFragmentRect(forGlyphAt: measured.location, effectiveRange: nil)
+        // Native newline control boxes can span the unbounded container.
+        // They paint no glyph; keep TAB, SHY and space geometry intact.
+        while measured.length > 0 && isNewline(NSMaxRange(measured) - 1, in: manager) { measured.length -= 1 }
+        guard measured.length > 0 else { return .null }
+        return manager.boundingRect(forGlyphRange: measured, in: container).offsetBy(
+            dx: line.minX + point.x - referenceLine.minX - referencePoint.x,
+            dy: line.minY + point.y - referenceLine.minY - referencePoint.y)
+    }
+
 }
 #endif

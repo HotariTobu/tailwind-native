@@ -2,8 +2,25 @@
 import AppKit
 import SwiftUI
 
+final class TWParagraphWhitespaceLayoutManager: NSLayoutManager {
+    var whitespaceBounds: TWParagraphWhitespaceBounds?
+    override func characterIndex(for point: NSPoint, in container: NSTextContainer,
+        fractionOfDistanceBetweenInsertionPoints fraction: UnsafeMutablePointer<CGFloat>?) -> Int {
+        whitespaceBounds?.characterIndex(for: point, in: self, container: container, fraction: fraction)
+            ?? super.characterIndex(for: point, in: container, fractionOfDistanceBetweenInsertionPoints: fraction)
+    }
+}
+
 @MainActor
 final class TWNativeParagraphTextView: NSTextView {
+    var whitespaceBounds: TWParagraphWhitespaceBounds?
+    override func accessibilityFrame(for range: NSRange) -> NSRect {
+        guard let whitespaceBounds, let manager = layoutManager, let container = textContainer, let window,
+              let rect = whitespaceBounds.rangeBounds(range, in: manager, container: container) else {
+            return super.accessibilityFrame(for: range)
+        }
+        return window.convertToScreen(convert(rect.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y), to: nil))
+    }
     var columnOrigin: NSPoint? {
         didSet {
             if oldValue != columnOrigin { invalidateTextContainerOrigin(); needsDisplay = true }
@@ -18,7 +35,7 @@ final class TWNativeParagraphTextView: NSTextView {
 @MainActor
 final class TWNativeParagraphColumnsView: NSView {
     let storage = NSTextStorage()
-    let manager = NSLayoutManager()
+    let manager = TWParagraphWhitespaceLayoutManager()
     private let lineGeometry = TWNativeParagraphLineGeometry()
     private(set) var textViews: [TWNativeParagraphTextView] = []
     private var containers: [NSTextContainer] = []
@@ -69,12 +86,17 @@ final class TWNativeParagraphColumnsView: NSView {
 
     private var whitespaceMapping: TWParagraphWhitespaceMapping?
     private var whitespaceLayout: TWParagraphWhitespaceLayout?
+    private var whitespaceBounds: TWParagraphWhitespaceBounds?
 
     func update(source: NSAttributedString, font: NSFont, foreground: NSColor = .labelColor,
                 whitespaceMapping mapping: TWParagraphWhitespaceMapping? = nil) {
         let attributed = twNativeParagraphSource(source, font: font, foreground: foreground)
         let changed = !storage.isEqual(to: attributed)
         let formattingChanged = changed || mapping?.mode != whitespaceMapping?.mode
+        if formattingChanged {
+            manager.whitespaceBounds = nil
+            for view in textViews { view.whitespaceBounds = nil }
+        }
         if changed {
             pendingSelection = (pendingSelection ?? selectionState()).map { state in
                 SelectionState(owner: state.owner, ranges: state.ranges.map { value in
@@ -88,6 +110,11 @@ final class TWNativeParagraphColumnsView: NSView {
             whitespaceLayout?.lineGeometry = lineGeometry
             manager.delegate = whitespaceLayout ?? lineGeometry
             manager.invalidateGlyphs(forCharacterRange: NSRange(location: 0, length: storage.length), changeInLength: 0, actualCharacterRange: nil)
+        }
+        if formattingChanged {
+            whitespaceBounds = (mapping?.mode).map { TWParagraphWhitespaceBounds(source: attributed, mode: $0) }
+            manager.whitespaceBounds = whitespaceBounds
+            for view in textViews { view.whitespaceBounds = whitespaceBounds }
         }
         whitespaceMapping = mapping
         needsLayout = true
@@ -135,6 +162,7 @@ final class TWNativeParagraphColumnsView: NSView {
             manager.addTextContainer(container)
             let view = TWNativeParagraphTextView(frame: frame, textContainer: container)
             view.drawsBackground = false
+            view.whitespaceBounds = whitespaceBounds
             view.delegate = textDelegate
             view.isEditable = false
             view.isSelectable = true
