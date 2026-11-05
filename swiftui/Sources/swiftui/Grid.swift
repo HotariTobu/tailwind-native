@@ -81,6 +81,17 @@ public extension View {
     }
 }
 
+#if os(macOS)
+public extension Text {
+    /// Capture the immutable Text before the grid item introduces its frame and sizing context.
+    func gridItem(row: Int = 0, column: Int = 0, rowSpan: Int? = nil, columnSpan: Int? = nil, alignment: UnitPoint = .topLeading, rowEnd: Int = 0, columnEnd: Int = 0, autoMargins: Set<TW.Edge> = [], stretchWidth: Bool = false, stretchHeight: Bool = false, justifySafe: Bool = false, alignSafe: Bool = false) -> some View {
+        TWImmutableTextIntrinsicView(content: self, text: self).gridItem(row: row, column: column,
+            rowSpan: rowSpan, columnSpan: columnSpan, alignment: alignment, rowEnd: rowEnd, columnEnd: columnEnd,
+            autoMargins: autoMargins, stretchWidth: stretchWidth, stretchHeight: stretchHeight,
+            justifySafe: justifySafe, alignSafe: alignSafe)
+    }
+}
+#endif
 
 // Preserve the native child measurement that an expanding frame otherwise masks.
 private final class TWGridMinimumContext: Sendable {
@@ -112,9 +123,15 @@ private struct TWGridMinimumBridge: Layout {
     }
 }
 
+private final class TWGridItemOwner: ObservableObject {
+    let context = TWPreferredSizeContext()
+    let minimum = TWGridMinimumContext()
+}
+
 private struct TWGridItem: ViewModifier {
-    @State private var context = TWPreferredSizeContext()
-    @State private var minimumContext = TWGridMinimumContext()
+    @StateObject private var owner = TWGridItemOwner()
+    private var context: TWPreferredSizeContext { owner.context }
+    private var minimumContext: TWGridMinimumContext { owner.minimum }
     let sourceAware: Bool
     var cell: TWGridCell
     @ViewBuilder func body(content: Content) -> some View {
@@ -349,7 +366,14 @@ public struct TWGridLayout: Layout {
             resolved.subgridSnapshot = inheritedColumns?.configuration
             if let token = layout.themedGapX { resolved.numericGapX = CGFloat(theme.length(token)) }
             if let token = layout.themedGapY { resolved.numericGapY = CGFloat(theme.length(token)) }
-            return AnyLayout(resolved) { TWLayoutSizingContent(content: content) }
+            return AnyLayout(resolved) {
+                #if os(macOS)
+                if let text = content as? Text { TWImmutableTextIntrinsicView(content: text, text: text) }
+                else { TWLayoutSizingContent(content: content) }
+                #else
+                TWLayoutSizingContent(content: content)
+                #endif
+            }
                 .environment(\.twSubgridColumns, nil).environment(\.twSubgridRows, nil)
         }
     }
