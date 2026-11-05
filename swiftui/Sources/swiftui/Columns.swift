@@ -190,7 +190,7 @@ public extension TW {
     }
 }
 
-#if os(macOS)
+#if os(macOS) || os(iOS) || os(visionOS)
 public extension TW {
     /// Flow an explicit native attributed paragraph through linked, selectable text views.
     @MainActor static func columns(_ source: NSAttributedString, count: Int? = nil, columnWidth: CGFloat? = nil,

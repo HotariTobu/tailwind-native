@@ -1,0 +1,613 @@
+#if os(iOS) || os(visionOS)
+    import UIKit
+    import SwiftUI
+    import Synchronization
+    import UniformTypeIdentifiers
+
+    @MainActor private final class TWParagraphPosition: UITextPosition {
+        let index: Int
+        init(_ index: Int) { self.index = index }
+    }
+    @MainActor private final class TWParagraphRange: UITextRange {
+        let range: NSRange
+        init(_ range: NSRange) { self.range = range }
+        override var start: UITextPosition { TWParagraphPosition(range.location) }
+        override var end: UITextPosition { TWParagraphPosition(NSMaxRange(range)) }
+        override var isEmpty: Bool { range.length == 0 }
+    }
+    @MainActor private final class TWParagraphSelectionRect: UITextSelectionRect {
+        let nativeRect: CGRect
+        let direction: NSWritingDirection
+        let starts: Bool
+        let ends: Bool
+        init(_ rect: CGRect, direction: NSWritingDirection, starts: Bool, ends: Bool) {
+            nativeRect = rect
+            self.direction = direction
+            self.starts = starts
+            self.ends = ends
+        }
+        override var rect: CGRect { nativeRect }
+        override var writingDirection: NSWritingDirection { direction }
+        override var containsStart: Bool { starts }
+        override var containsEnd: Bool { ends }
+        override var isVertical: Bool { false }
+    }
+
+    @MainActor private final class TWParagraphTextContainer: NSTextContainer {
+        private nonisolated let directions = Mutex<[Int: NSWritingDirection]>([:])
+        func resetDirections() { directions.withLock { $0.removeAll() } }
+        func direction(at index: Int) -> NSWritingDirection {
+            directions.withLock {
+                $0.filter { $0.key <= index }.max(by: { $0.key < $1.key })?.value ?? .natural
+            }
+        }
+        override func lineFragmentRect(
+            forProposedRect proposedRect: CGRect, at characterIndex: Int,
+            writingDirection baseWritingDirection: NSWritingDirection,
+            remaining remainingRect: UnsafeMutablePointer<CGRect>?
+        ) -> CGRect {
+            directions.withLock { $0[characterIndex] = baseWritingDirection }
+            return super.lineFragmentRect(
+                forProposedRect: proposedRect, at: characterIndex,
+                writingDirection: baseWritingDirection, remaining: remainingRect)
+        }
+    }
+
+    @MainActor final class TWNativeParagraphUIKitView: UIView, UITextInput {
+        private(set) var originalSource: NSAttributedString
+        let storage: NSTextStorage
+        let manager = NSLayoutManager()
+        private(set) var containers: [NSTextContainer]
+        private(set) var origins: [CGPoint]
+        private(set) var plan: TWNativeParagraphPlan
+        private(set) var rightToLeft: Bool
+        private(set) var interaction: UITextInteraction!
+        var openURL: ((URL) -> Void)?
+        var textInputView: UIView {
+            return self
+        }
+        weak var inputDelegate: (any UITextInputDelegate)?
+        lazy var tokenizer: any UITextInputTokenizer = TWParagraphTokenizer(input: self)
+        var markedTextStyle: [NSAttributedString.Key: Any]?
+        var markedTextRange: UITextRange? { nil }
+        private var selection: TWParagraphRange?
+        var selectedTextRange: UITextRange? {
+            get { selection }
+            set {
+                guard newValue == nil || validRange(newValue) != nil else { return }
+                inputDelegate?.selectionWillChange(self)
+                selection = (newValue as? TWParagraphRange).map { TWParagraphRange($0.range) }
+                inputDelegate?.selectionDidChange(self)
+            }
+        }
+        override init(frame: CGRect) {
+            originalSource = NSAttributedString(string: "")
+            storage = NSTextStorage()
+            containers = []
+            origins = []
+            plan = TWNativeParagraphPlan(
+                size: .zero, columnWidth: 0, geometryCount: 0, columnHeights: [], usedRects: [])
+            rightToLeft = false
+            super.init(frame: frame)
+            storage.addLayoutManager(manager)
+            accessibilityTextInputResponder = self
+            interaction = UITextInteraction(for: .nonEditable)
+            interaction.textInput = self
+            addInteraction(interaction)
+            isAccessibilityElement = true
+            accessibilityTraits = .staticText
+            backgroundColor = .clear
+            isOpaque = false
+        }
+        required init?(coder: NSCoder) { nil }
+        func update(
+            source: NSAttributedString, plan newPlan: TWNativeParagraphPlan, gap: CGFloat,
+            rightToLeft: Bool, displayScale: CGFloat
+        ) {
+            let sourceChanged = !originalSource.isEqual(to: source)
+            let physical = newPlan.physicalBounds(gap: gap, rightToLeft: rightToLeft, displayScale: displayScale)
+            if sourceChanged { inputDelegate?.textWillChange(self) }
+            inputDelegate?.selectionWillChange(self)
+            if sourceChanged {
+                originalSource = NSAttributedString(attributedString: source)
+                storage.setAttributedString(source)
+                if let selected = selection?.range {
+                    let start = min(selected.location, source.length)
+                    selection = TWParagraphRange(
+                        NSRange(location: start, length: min(selected.length, source.length - start)))
+                }
+            }
+            while containers.count > newPlan.columnCount {
+                manager.removeTextContainer(at: containers.count - 1)
+                containers.removeLast()
+            }
+            while containers.count < newPlan.columnCount {
+                let container = TWParagraphTextContainer(size: .zero)
+                container.lineFragmentPadding = 0
+                containers.append(container)
+                manager.addTextContainer(container)
+            }
+            plan = newPlan
+            self.rightToLeft = rightToLeft
+            origins = newPlan.columnHeights.indices.map {
+                let frame = newPlan.columnFrame($0, gap: gap, rightToLeft: rightToLeft)
+                let region = newPlan.columnRegion($0)
+                return CGPoint(x: frame.minX - region.minX - physical.minX, y: frame.minY - region.minY - physical.minY)
+            }
+            for (index, container) in containers.enumerated() {
+                (container as? TWParagraphTextContainer)?.resetDirections()
+                container.size = CGSize(width: max(1, newPlan.columnWidth), height: newPlan.columnHeights[index])
+            }
+            manager.invalidateLayout(
+                forCharacterRange: NSRange(location: 0, length: storage.length), actualCharacterRange: nil)
+            for container in containers { manager.ensureLayout(for: container) }
+            if sourceChanged { inputDelegate?.textDidChange(self) }
+            inputDelegate?.selectionDidChange(self)
+            setNeedsDisplay()
+        }
+        override var canBecomeFirstResponder: Bool { true }
+        var hasText: Bool { storage.length > 0 }
+        var isEditable: Bool { false }
+        func insertText(_ text: String) {}  // Read-only surface rejects all mutations.
+        func deleteBackward() {}
+        func replace(_ range: UITextRange, withText text: String) {}
+        func setMarkedText(_ markedText: String?, selectedRange: NSRange) {}
+        func unmarkText() {}
+        func shouldChangeText(in range: UITextRange, replacementText text: String) -> Bool { false }
+        var beginningOfDocument: UITextPosition { TWParagraphPosition(0) }
+        var endOfDocument: UITextPosition { TWParagraphPosition(storage.length) }
+        fileprivate func index(_ position: UITextPosition) -> Int? {
+            guard let p = position as? TWParagraphPosition, (0...storage.length).contains(p.index) else { return nil }
+            return p.index
+        }
+        private func validRange(_ value: UITextRange?) -> NSRange? {
+            guard let range = (value as? TWParagraphRange)?.range, range.location >= 0,
+                range.location <= storage.length, range.length <= storage.length - range.location
+            else { return nil }
+            return range
+        }
+        func text(in range: UITextRange) -> String? {
+            validRange(range).map { (storage.string as NSString).substring(with: $0) }
+        }
+        func textRange(from fromPosition: UITextPosition, to toPosition: UITextPosition) -> UITextRange? {
+            guard let a = index(fromPosition), let b = index(toPosition) else { return nil }
+            return TWParagraphRange(NSRange(location: min(a, b), length: abs(a - b)))
+        }
+        func position(from position: UITextPosition, offset: Int) -> UITextPosition? {
+            guard let i = index(position), offset >= -i, offset <= storage.length - i else { return nil }
+            return TWParagraphPosition(i + offset)
+        }
+        func compare(_ position: UITextPosition, to other: UITextPosition) -> ComparisonResult {
+            guard let a = index(position), let b = index(other) else { return .orderedSame }
+            return a == b ? .orderedSame : a < b ? .orderedAscending : .orderedDescending
+        }
+        func offset(from: UITextPosition, to: UITextPosition) -> Int { (index(to) ?? 0) - (index(from) ?? 0) }
+        fileprivate struct Line {
+            var rect: CGRect
+            var range: NSRange
+            var container: NSTextContainer
+            var origin: CGPoint
+        }
+        fileprivate func lines() -> [Line] {
+            var result: [Line] = []
+            for (container, origin) in zip(containers, origins) {
+                manager.enumerateLineFragments(forGlyphRange: manager.glyphRange(for: container)) {
+                    rect, _, _, glyphs, _ in
+                    result.append(
+                        Line(
+                            rect: rect.offsetBy(dx: origin.x, dy: origin.y),
+                            range: self.manager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil),
+                            container: container, origin: origin))
+                }
+            }
+            if let container = manager.extraLineFragmentTextContainer,
+                let index = containers.firstIndex(where: { $0 === container }), !manager.extraLineFragmentRect.isEmpty
+            {
+                let origin = origins[index]
+                result.append(
+                    Line(
+                        rect: manager.extraLineFragmentRect.offsetBy(dx: origin.x, dy: origin.y),
+                        range: NSRange(location: storage.length, length: 0), container: container, origin: origin))
+            }
+            return result
+        }
+        private func line(for i: Int) -> Line? {
+            let all = lines()
+            return all.first { NSLocationInRange(i, $0.range) } ?? (i == storage.length ? all.last : nil)
+        }
+        fileprivate func insertionPoints(_ line: Line) -> [(Int, CGFloat)] {
+            if line.range.length == 0 {
+                return [(storage.length, manager.extraLineFragmentUsedRect.minX + line.origin.x)]
+            }
+            let count = manager.getLineFragmentInsertionPoints(
+                forCharacterAt: line.range.location, alternatePositions: false,
+                inDisplayOrder: true, positions: nil, characterIndexes: nil)
+            var xs = Array(repeating: CGFloat.zero, count: count)
+            var indices = Array(repeating: 0, count: count)
+            let used = manager.getLineFragmentInsertionPoints(
+                forCharacterAt: line.range.location, alternatePositions: false,
+                inDisplayOrder: true, positions: &xs, characterIndexes: &indices)
+            return (0..<used).map { (indices[$0], xs[$0] + line.rect.minX) }
+        }
+        fileprivate func resolvedDirection(_ line: Line) -> NSWritingDirection {
+            guard let container = line.container as? TWParagraphTextContainer else { return .natural }
+            return container.direction(at: line.range.location)
+        }
+        private func glyphDirection(at index: Int) -> NSWritingDirection {
+            guard storage.length > 0 else { return .natural }
+            let glyph = manager.glyphIndexForCharacter(at: min(index, storage.length - 1))
+            var level: UInt8 = 0
+            manager.getGlyphs(
+                in: NSRange(location: glyph, length: 1), glyphs: nil, properties: nil,
+                characterIndexes: nil, bidiLevels: &level)
+            return level.isMultiple(of: 2) ? .leftToRight : .rightToLeft
+        }
+        func caretRect(for position: UITextPosition) -> CGRect {
+            guard let i = index(position), let line = line(for: i),
+                let point = insertionPoints(line).first(where: { $0.0 == i })
+            else { return .zero }
+            return CGRect(
+                x: point.1, y: line.rect.minY, width: 1 / max(1, traitCollection.displayScale), height: line.rect.height
+            )
+        }
+        func firstRect(for range: UITextRange) -> CGRect {
+            let result = selectionRects(for: range).first?.rect ?? caretRect(for: range.start)
+            return result
+        }
+        func selectionRects(for range: UITextRange) -> [UITextSelectionRect] {
+            guard let characters = validRange(range), characters.length > 0 else { return [] }
+            let glyphs = manager.glyphRange(forCharacterRange: characters, actualCharacterRange: nil)
+            var result: [UITextSelectionRect] = []
+            for (container, origin) in zip(containers, origins) {
+                let part = NSIntersectionRange(glyphs, manager.glyphRange(for: container))
+                guard part.length > 0 else { continue }
+                manager.enumerateEnclosingRects(forGlyphRange: part, withinSelectedGlyphRange: glyphs, in: container) {
+                    rect, _ in
+                    let frame = rect.offsetBy(dx: origin.x, dy: origin.y)
+                    let start = self.caretRect(for: range.start)
+                    let end = self.caretRect(for: range.end)
+                    let character = self.manager.characterIndex(
+                        for: CGPoint(x: rect.midX, y: rect.midY),
+                        in: container, fractionOfDistanceBetweenInsertionPoints: nil)
+                    result.append(
+                        TWParagraphSelectionRect(
+                            frame, direction: self.glyphDirection(at: character),
+                            starts: frame.minY == start.minY && start.minX >= frame.minX && start.minX <= frame.maxX,
+                            ends: frame.minY == end.minY && end.minX >= frame.minX && end.minX <= frame.maxX))
+                }
+            }
+            return result
+        }
+        func closestPosition(to point: CGPoint) -> UITextPosition? {
+            guard let nearest = lines().min(by: { distance(point, $0.rect) < distance(point, $1.rect) }) else {
+                return nil
+            }
+            var fraction: CGFloat = 0
+            let i = manager.characterIndex(
+                for: CGPoint(x: point.x - nearest.origin.x, y: point.y - nearest.origin.y),
+                in: nearest.container, fractionOfDistanceBetweenInsertionPoints: &fraction)
+            let candidates = insertionPoints(nearest)
+            guard let closest = candidates.min(by: { abs($0.1 - point.x) < abs($1.1 - point.x) }) else {
+                return TWParagraphPosition(i)
+            }
+            return TWParagraphPosition(closest.0)
+        }
+        private func distance(_ p: CGPoint, _ r: CGRect) -> CGFloat {
+            let dx = max(r.minX - p.x, 0, p.x - r.maxX)
+            let dy = max(r.minY - p.y, 0, p.y - r.maxY)
+            return dx * dx + dy * dy
+        }
+        func closestPosition(to point: CGPoint, within range: UITextRange) -> UITextPosition? {
+            guard let r = validRange(range), let p = closestPosition(to: point), let i = index(p) else { return nil }
+            return TWParagraphPosition(min(NSMaxRange(r), max(r.location, i)))
+        }
+        func characterRange(at point: CGPoint) -> UITextRange? {
+            guard let p = closestPosition(to: point), let i = index(p), storage.length > 0 else { return nil }
+            return TWParagraphRange(
+                (storage.string as NSString).rangeOfComposedCharacterSequence(at: min(i, storage.length - 1)))
+        }
+        func position(from position: UITextPosition, in direction: UITextLayoutDirection, offset: Int)
+            -> UITextPosition?
+        {
+            guard var i = index(position) else { return nil }
+            for _ in 0..<abs(offset) {
+                guard let line = line(for: i) else { return nil }
+                let pts = insertionPoints(line)
+                if direction == .left || direction == .right {
+                    guard let slot = pts.firstIndex(where: { $0.0 == i }) else { return nil }
+                    let step = (direction == .right ? 1 : -1) * (offset < 0 ? -1 : 1)
+                    let next = slot + step
+                    guard pts.indices.contains(next) else { return nil }
+                    i = pts[next].0
+                } else {
+                    let all = lines()
+                    guard let slot = all.firstIndex(where: { $0.range == line.range }) else { return nil }
+                    let next = slot + (direction == .down ? 1 : -1) * (offset < 0 ? -1 : 1)
+                    guard all.indices.contains(next), let current = pts.first(where: { $0.0 == i }),
+                        let target = insertionPoints(all[next]).min(by: {
+                            abs($0.1 - current.1) < abs($1.1 - current.1)
+                        })
+                    else { return nil }
+                    i = target.0
+                }
+            }
+            return TWParagraphPosition(i)
+        }
+        func position(within range: UITextRange, farthestIn direction: UITextLayoutDirection) -> UITextPosition? {
+            guard let r = validRange(range) else { return nil }
+            let candidates = lines().flatMap { line in
+                insertionPoints(line).filter { $0.0 >= r.location && $0.0 <= NSMaxRange(r) }.map {
+                    (i: $0.0, x: $0.1, y: line.rect.midY)
+                }
+            }
+            let chosen = candidates.min { a, b in
+                switch direction {
+                case .left: a.x < b.x
+                case .right: a.x > b.x
+                case .up: a.y < b.y
+                case .down: a.y > b.y
+                @unknown default: a.i < b.i
+                }
+            }
+            return chosen.map { TWParagraphPosition($0.i) }
+        }
+        func characterRange(byExtending position: UITextPosition, in direction: UITextLayoutDirection) -> UITextRange? {
+            guard let next = self.position(from: position, in: direction, offset: 1) else { return nil }
+            return textRange(from: position, to: next)
+        }
+        func baseWritingDirection(for position: UITextPosition, in direction: UITextStorageDirection)
+            -> NSWritingDirection
+        {
+            guard let i = index(position), storage.length > 0 else { return .natural }
+            let target = min(storage.length - 1, direction == .backward && i > 0 ? i - 1 : i)
+            return (originalSource.attribute(.paragraphStyle, at: target, effectiveRange: nil) as? NSParagraphStyle)?
+                .baseWritingDirection ?? .natural
+        }
+        func setBaseWritingDirection(_ writingDirection: NSWritingDirection, for range: UITextRange) {}
+        func textStyling(at position: UITextPosition, in direction: UITextStorageDirection) -> [NSAttributedString.Key:
+            Any]?
+        {
+            guard let i = index(position), storage.length > 0 else { return nil }
+            let offset = direction == .backward && i > 0 ? i - 1 : min(i, storage.length - 1)
+            let attributes = originalSource.attributes(at: offset, effectiveRange: nil)
+            return attributes
+        }
+        override func draw(_ rect: CGRect) {
+            for (container, origin) in zip(containers, origins) {
+                let glyphs = manager.glyphRange(for: container)
+                manager.drawBackground(forGlyphRange: glyphs, at: origin)
+                manager.drawGlyphs(forGlyphRange: glyphs, at: origin)
+            }
+        }
+        override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+            switch action {
+            case #selector(copy(_:)): return (selection?.range.length ?? 0) > 0
+            case #selector(selectAll(_:)): return hasText
+            case #selector(select(_:)): return hasText && (selection?.isEmpty ?? true)
+            default: return false
+            }
+        }
+        override func copy(_ sender: Any?) {
+            guard let range = selection?.range, range.length > 0 else { return }
+            let selected = originalSource.attributedSubstring(from: range)
+            var item: [String: Any] = [UTType.utf8PlainText.identifier: selected.string]
+            if let rtf = try? selected.data(
+                from: NSRange(location: 0, length: selected.length),
+                documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
+            {
+                item[UTType.rtf.identifier] = rtf
+            }
+            UIPasteboard.general.items = [item]
+        }
+        override func select(_ sender: Any?) {
+            guard let caret = selection?.start,
+                let word = tokenizer.rangeEnclosingPosition(
+                    caret, with: .word,
+                    inDirection: UITextDirection(rawValue: UITextStorageDirection.forward.rawValue))
+            else { return }
+            selectedTextRange = word
+        }
+        override func selectAll(_ sender: Any?) {
+            selectedTextRange = TWParagraphRange(NSRange(location: 0, length: storage.length))
+        }
+        func attributedText(in range: UITextRange) -> NSAttributedString {
+            guard let range = validRange(range) else { return NSAttributedString(string: "") }
+            return originalSource.attributedSubstring(from: range)
+        }
+        func editMenu(for range: UITextRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
+            guard let selected = validRange(range), selected.length > 0, selected.location < originalSource.length
+            else { return nil }
+            var linkRange = NSRange()
+            let value = originalSource.attribute(
+                .link, at: selected.location, longestEffectiveRange: &linkRange,
+                in: NSRange(location: 0, length: originalSource.length))
+            guard NSIntersectionRange(selected, linkRange) == selected,
+                let url = value as? URL ?? (value as? String).flatMap(URL.init(string:))
+            else { return nil }
+            let open = UIAction(
+                title: "Open Link", image: UIImage(systemName: "arrow.up.right"),
+                identifier: UIAction.Identifier("tailwind-native.open-link")
+            ) { [weak self] _ in self?.openURL?(url) }
+            return UIMenu(children: suggestedActions + [open])
+        }
+    }
+
+    @MainActor private final class TWParagraphTokenizer: UITextInputStringTokenizer {
+        weak var owner: TWNativeParagraphUIKitView?
+        init(input: TWNativeParagraphUIKitView) {
+            owner = input
+            super.init(textInput: input)
+        }
+        private func forward(_ direction: UITextDirection, line: TWNativeParagraphUIKitView.Line) -> Bool {
+            if direction.rawValue == UITextLayoutDirection.left.rawValue {
+                return owner?.resolvedDirection(line) == .rightToLeft
+            }
+            if direction.rawValue == UITextLayoutDirection.right.rawValue {
+                return owner?.resolvedDirection(line) != .rightToLeft
+            }
+            return direction.rawValue == UITextStorageDirection.forward.rawValue
+                || direction.rawValue == UITextLayoutDirection.down.rawValue
+        }
+        private func line(_ position: UITextPosition, direction: UITextDirection) -> TWNativeParagraphUIKitView.Line? {
+            guard let owner, let i = owner.index(position) else { return nil }
+            let lines = owner.lines()
+            return lines.first { line in
+                forward(direction, line: line)
+                    ? (i >= line.range.location && i < NSMaxRange(line.range))
+                    : (i > line.range.location && i <= NSMaxRange(line.range))
+            }
+        }
+        private func edge(_ line: TWNativeParagraphUIKitView.Line, direction: UITextDirection) -> Int {
+            guard let owner else { return line.range.location }
+            if direction.rawValue == UITextLayoutDirection.left.rawValue {
+                return owner.insertionPoints(line).min(by: { $0.1 < $1.1 })?.0 ?? line.range.location
+            }
+            if direction.rawValue == UITextLayoutDirection.right.rawValue {
+                return owner.insertionPoints(line).max(by: { $0.1 < $1.1 })?.0 ?? NSMaxRange(line.range)
+            }
+            return forward(direction, line: line) ? NSMaxRange(line.range) : line.range.location
+        }
+        override func rangeEnclosingPosition(
+            _ position: UITextPosition, with granularity: UITextGranularity, inDirection direction: UITextDirection
+        ) -> UITextRange? {
+            guard granularity == .line else {
+                return super.rangeEnclosingPosition(position, with: granularity, inDirection: direction)
+            }
+            return line(position, direction: direction).map { TWParagraphRange($0.range) }
+        }
+        override func isPosition(
+            _ position: UITextPosition, atBoundary granularity: UITextGranularity,
+            inDirection direction: UITextDirection
+        ) -> Bool {
+            guard granularity == .line else {
+                return super.isPosition(position, atBoundary: granularity, inDirection: direction)
+            }
+            guard let owner, let i = owner.index(position) else { return false }
+            return owner.lines().contains { edge($0, direction: direction) == i }
+        }
+        override func position(
+            from position: UITextPosition, toBoundary granularity: UITextGranularity,
+            inDirection direction: UITextDirection
+        ) -> UITextPosition? {
+            guard granularity == .line else {
+                return super.position(from: position, toBoundary: granularity, inDirection: direction)
+            }
+            return line(position, direction: direction).map { TWParagraphPosition(edge($0, direction: direction)) }
+        }
+        override func isPosition(
+            _ position: UITextPosition, withinTextUnit granularity: UITextGranularity,
+            inDirection direction: UITextDirection
+        ) -> Bool {
+            guard granularity == .line else {
+                return super.isPosition(position, withinTextUnit: granularity, inDirection: direction)
+            }
+            return line(position, direction: direction) != nil
+        }
+    }
+
+    @MainActor
+    private func twUIKitParagraphSource(_ source: NSAttributedString, font: UIFont, foreground: UIColor)
+        -> NSAttributedString
+    {
+        let result = NSMutableAttributedString(attributedString: source)
+        let full = NSRange(location: 0, length: source.length)
+        source.enumerateAttribute(.font, in: full) { value, range, _ in
+            if value == nil { result.addAttribute(.font, value: font, range: range) }
+        }
+        source.enumerateAttribute(.foregroundColor, in: full) { value, range, _ in
+            if value == nil { result.addAttribute(.foregroundColor, value: foreground, range: range) }
+        }
+        return NSAttributedString(attributedString: result)
+    }
+
+    private struct TWUIKitParagraphAdapter: UIViewRepresentable {
+        let source: NSAttributedString
+        let openURL: OpenURLAction
+        let gap: CGFloat
+        let rightToLeft: Bool
+        let plan: TWNativeParagraphPlan
+        let displayScale: CGFloat
+
+        func makeUIView(context: Context) -> TWNativeParagraphUIKitView { .init(frame: .zero) }
+        func updateUIView(_ view: TWNativeParagraphUIKitView, context: Context) {
+            view.openURL = { [openURL] url in openURL(url) }
+            view.update(source: source, plan: plan, gap: gap, rightToLeft: rightToLeft, displayScale: displayScale)
+        }
+        func sizeThatFits(_ proposal: ProposedViewSize, uiView: TWNativeParagraphUIKitView, context: Context) -> CGSize?
+        {
+            CGSize(width: proposal.width ?? 0, height: proposal.height ?? 0)
+        }
+    }
+
+    private struct TWUIKitParagraphMeasurer: UIViewRepresentable {
+        let source: NSAttributedString
+        let count: Int?
+        let preferredWidth: CGFloat?
+        let gap: CGFloat
+        let fill: TW.ColumnFill
+
+        func makeUIView(context: Context) -> UIView {
+            let view = UIView(frame: .zero)
+            view.isUserInteractionEnabled = false
+            view.isAccessibilityElement = false
+            view.accessibilityElementsHidden = true
+            view.isOpaque = false
+            return view
+        }
+        func updateUIView(_ view: UIView, context: Context) {}
+        func sizeThatFits(_ proposal: ProposedViewSize, uiView: UIView, context: Context) -> CGSize? {
+            twNativeParagraphPlan(
+                source, proposal: proposal, count: count, preferredWidth: preferredWidth, gap: gap, fill: fill
+            ).size
+        }
+    }
+
+    struct TWNativeParagraphContent: View {
+        @Environment(\.font) private var font
+        @Environment(\.fontResolutionContext) private var fontContext
+        @Environment(\.layoutDirection) private var direction
+        @Environment(\.self) private var environment
+        @Environment(\.openURL) private var openURL
+        @Environment(\.twTextColor) private var textColor
+        @Environment(\.displayScale) private var displayScale
+        @State private var logicalSize: CGSize?
+        let source: NSAttributedString
+        let count: Int?
+        let preferredWidth: CGFloat?
+        let gap: CGFloat?
+        let fill: TW.ColumnFill
+
+        var body: some View {
+            let resolved = (font ?? .body).resolve(in: fontContext)
+            let nativeFont = resolved.ctFont as UIFont
+            let foreground = UIColor(cgColor: (textColor ?? Color.primary).resolve(in: environment).cgColor)
+            let attributed = twUIKitParagraphSource(source, font: nativeFont, foreground: foreground)
+            let columnGap = gap ?? resolved.pointSize
+            let rightToLeft = direction == .rightToLeft
+            let plan =
+                logicalSize.map {
+                    twNativeParagraphPlan(
+                        attributed, proposal: ProposedViewSize($0), count: count,
+                        preferredWidth: preferredWidth, gap: columnGap, fill: fill)
+                }
+                ?? TWNativeParagraphPlan(
+                    size: .zero, columnWidth: 0, geometryCount: 0, columnHeights: [], usedRects: [])
+            let physical = plan.physicalBounds(gap: columnGap, rightToLeft: rightToLeft, displayScale: displayScale)
+            TWUIKitParagraphMeasurer(
+                source: attributed, count: count, preferredWidth: preferredWidth, gap: columnGap, fill: fill
+            )
+            .allowsHitTesting(false)
+            .overlay(alignment: rightToLeft ? .topTrailing : .topLeading) {
+                TWUIKitParagraphAdapter(
+                    source: attributed, openURL: openURL, gap: columnGap,
+                    rightToLeft: rightToLeft, plan: plan, displayScale: displayScale
+                )
+                .frame(width: physical.width, height: physical.height)
+                .offset(x: rightToLeft ? -physical.minX : physical.minX, y: physical.minY)
+            }
+            .onGeometryChange(for: CGSize.self, of: { $0.size }) { size in
+                if logicalSize != size { logicalSize = size }
+            }
+        }
+    }
+#endif
