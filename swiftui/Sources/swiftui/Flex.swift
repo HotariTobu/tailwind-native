@@ -293,8 +293,13 @@ struct TWFlexLayout: Layout {
             }
             return (index, value.isFinite ? max(0, value) : 0)
         })
+        let sourceMinima: [Int: CGFloat] = horizontal ? Dictionary(uniqueKeysWithValues: indices.compactMap { index in
+            guard !traits[index].hasWidth, traits[index].minWidth == nil,
+                  let minimum = twTextIntrinsicMinimum(subviews[index]) else { return nil }
+            return (index, min(minimum, traits[index].maxWidth ?? .infinity))
+        }) : [:]
         func limits(_ index: Int) -> (minimum: CGFloat, maximum: CGFloat) {
-            let minimum = (horizontal ? traits[index].minWidth : traits[index].minHeight) ?? 0
+            let minimum = (horizontal ? traits[index].minWidth : traits[index].minHeight) ?? sourceMinima[index] ?? 0
             let maximum = (horizontal ? traits[index].maxWidth : traits[index].maxHeight) ?? .infinity
             return (minimum, max(minimum, maximum))
         }

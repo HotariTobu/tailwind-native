@@ -1,4 +1,5 @@
 import SwiftUI
+import Synchronization
 
 public extension TW {
     enum TableLayoutMode: Sendable { case auto, fixed }
@@ -39,6 +40,7 @@ struct TWTableCell: Equatable, Sendable {
     var minWidth: CGFloat? = nil
     var maxWidth: CGFloat? = nil
     var sizingContext: TWPreferredSizeContext? = nil
+    var sourceMinimum: TWTableSourceMinimum? = nil
     var borders: TW.TableCellBorders = .none
 }
 private struct TWTableCellKey: LayoutValueKey { static let defaultValue = TWTableCell() }
@@ -98,24 +100,47 @@ private struct TWTableCellView<Content: View>: View, TWSizingSource {
         native.width = nil; native.minWidth = nil; native.maxWidth = nil
         let source: any TWSizingSource = (content as? any TWSizingSource)
             ?? TWPreferredSize(content: content, options: TWSizeOptions())
-        return AnyView(TWTableCellContentLayout(context: context) {
-            source.twSizedContent(native, metadata: metadata, context: context, theme: theme)
-        }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
-            .layoutValue(key: TWTableCellKey.self, value: resolved)
-            .containerValue(\.twTableCell, resolved))
+        return AnyView(TWTableMeasuredCellContent(content: source.twSizedContent(native, metadata: metadata, context: context, theme: theme),
+            cell: resolved, context: context, alignment: alignment))
     }
     var body: some View {
         TWPreferredSize(content: self, options: TWSizeOptions())
     }
 }
 
+final class TWTableSourceMinimum: Sendable, Equatable {
+    static func == (lhs: TWTableSourceMinimum, rhs: TWTableSourceMinimum) -> Bool { lhs === rhs }
+    private let stored = Mutex<CGFloat?>(nil)
+    var value: CGFloat? { stored.withLock { $0 } }
+    func record(_ value: CGFloat?) { stored.withLock { $0 = value } }
+}
+private final class TWTableMeasuredCellOwner: ObservableObject {
+    let minimum = TWTableSourceMinimum()
+}
+private struct TWTableMeasuredCellContent: View {
+    let content: AnyView
+    let cell: TWTableCell
+    let context: TWPreferredSizeContext
+    let alignment: Alignment
+    @StateObject private var owner = TWTableMeasuredCellOwner()
+    var body: some View {
+        var resolved = cell
+        resolved.sourceMinimum = owner.minimum
+        return TWTableCellContentLayout(context: context, minimum: owner.minimum) { content }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
+            .layoutValue(key: TWTableCellKey.self, value: resolved)
+            .containerValue(\.twTableCell, resolved)
+    }
+}
+
 private struct TWTableCellContentLayout: Layout {
     let context: TWPreferredSizeContext
+    let minimum: TWTableSourceMinimum
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let allocation = context.configuration
         let allocated = allocation.axes.contains(.horizontal) && proposal.width.map { $0.isFinite && $0 > 0 } == true
         let measured = subviews[0].sizeThatFits(ProposedViewSize(width: allocated ? allocation.width : proposal.width, height: proposal.height))
+        if proposal.width == 0 { minimum.record(twTextIntrinsicMinimum(subviews[0])) }
         return CGSize(width: allocated ? (proposal.width ?? measured.width) : measured.width, height: measured.height)
     }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
@@ -327,7 +352,8 @@ public struct TWTableLayout: Layout {
             } else {
                 let lower = max(0, cell.minWidth ?? 0)
                 let upper = max(lower, cell.maxWidth ?? .infinity)
-                let nativeMinimum = subviews[index].sizeThatFits(ProposedViewSize(width: 0, height: nil)).width + horizontal
+                let nativeZero = subviews[index].sizeThatFits(ProposedViewSize(width: 0, height: nil)).width
+                let nativeMinimum = max(nativeZero, cell.sourceMinimum?.value ?? nativeZero) + horizontal
                 let nativeMaximum = subviews[index].sizeThatFits(.unspecified).width + horizontal
                 let minimum = max(min(max(nativeMinimum, lower), upper), cell.width ?? 0, horizontal)
                 let maximum = max(minimum, min(max(nativeMaximum, lower), upper), cell.width ?? 0)
