@@ -45,7 +45,8 @@ struct TWNativeParagraphPlan {
 
 @MainActor
 func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewSize,
-    count: Int?, preferredWidth: CGFloat?, gap: CGFloat, fill: TW.ColumnFill) -> TWNativeParagraphPlan {
+    count: Int?, preferredWidth: CGFloat?, gap: CGFloat, fill: TW.ColumnFill,
+    exclusionRects: [CGRect] = []) -> TWNativeParagraphPlan {
     var requiresExtraLine = false
     var intrinsicLineHeights: [NSRange: CGFloat] = [:]
     var intrinsicExtraLineHeight: CGFloat = 0
@@ -70,6 +71,20 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
         for _ in 0..<max(1, min(limit, source.length + 1)) {
             let container = NSTextContainer(size: CGSize(width: max(1, width), height: max(1, height)))
             container.lineFragmentPadding = 0
+            if manager.textContainers.isEmpty {
+                let logical = CGRect(origin: .zero, size: container.size)
+                #if os(macOS)
+                container.exclusionPaths = exclusionRects.compactMap { rect in
+                    let clipped = rect.intersection(logical)
+                    return clipped.isEmpty ? nil : NSBezierPath(rect: clipped)
+                }
+                #else
+                container.exclusionPaths = exclusionRects.compactMap { rect in
+                    let clipped = rect.intersection(logical)
+                    return clipped.isEmpty ? nil : UIBezierPath(rect: clipped)
+                }
+                #endif
+            }
             manager.addTextContainer(container)
             manager.invalidateLayout(forCharacterRange: NSRange(location: 0, length: storage.length),
                 actualCharacterRange: nil)
