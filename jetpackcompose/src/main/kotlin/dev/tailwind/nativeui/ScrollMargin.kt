@@ -12,7 +12,11 @@ import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.relocation.BringIntoViewModifierNode
 import androidx.compose.ui.relocation.bringIntoView
 
-/** Expand native bring-into-view requests without changing the target's layout bounds. */
+/**
+ * Expand this target's native reveal requests without changing its layout bounds.
+ * Place before `bringIntoViewRequester` in the modifier chain: native requests travel to ancestors.
+ * Descendants do not inherit this target's margins.
+ */
 fun Modifier.scrollMargin(margin: PaddingValues): Modifier = then(TWScrollMarginElement(margin))
 
 private data class TWScrollMarginElement(val margin: PaddingValues) : ModifierNodeElement<TWScrollMarginNode>() {
@@ -29,12 +33,14 @@ private class TWScrollMarginNode(var margin: PaddingValues) : Modifier.Node(), B
             if (!own.isAttached || !childCoordinates.isAttached) null else boundsProvider()?.let { rect ->
                 val corners = listOf(rect.topLeft, rect.topRight, rect.bottomLeft, rect.bottomRight)
                     .map { own.localPositionOf(childCoordinates, it) }
+                val sameTarget = childCoordinates === own ||
+                    childCoordinates.parentLayoutCoordinates === own.parentLayoutCoordinates
                 val direction = requireLayoutDirection()
                 with(requireDensity()) {
-                    val left = corners.minOf { it.x } - margin.calculateLeftPadding(direction).toPx()
-                    val top = corners.minOf { it.y } - margin.calculateTopPadding().toPx()
-                    val right = corners.maxOf { it.x } + margin.calculateRightPadding(direction).toPx()
-                    val bottom = corners.maxOf { it.y } + margin.calculateBottomPadding().toPx()
+                    val left = corners.minOf { it.x } - (if (sameTarget) margin.calculateLeftPadding(direction).toPx() else 0f)
+                    val top = corners.minOf { it.y } - (if (sameTarget) margin.calculateTopPadding().toPx() else 0f)
+                    val right = corners.maxOf { it.x } + (if (sameTarget) margin.calculateRightPadding(direction).toPx() else 0f)
+                    val bottom = corners.maxOf { it.y } + (if (sameTarget) margin.calculateBottomPadding().toPx() else 0f)
                     Rect(left, top, maxOf(left, right), maxOf(top, bottom))
                 }
             }

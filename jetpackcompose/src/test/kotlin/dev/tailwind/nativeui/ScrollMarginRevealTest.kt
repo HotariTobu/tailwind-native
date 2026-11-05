@@ -91,4 +91,37 @@ class ScrollMarginRevealTest {
             assertEquals(40f, target.width.value, .01f)
         }
     }
+    @Test fun ancestorMarginDoesNotCompoundAChildsNativeRevealArea() = nestedReveal(true)
+    @Test fun ancestorMarginDoesNotAffectAnUnstyledChildsNativeRevealArea() = nestedReveal(false)
+
+    private fun nestedReveal(hasMargin: Boolean) {
+        val styled = mutableStateOf(hasMargin)
+        val request = BringIntoViewRequester()
+        lateinit var state: ScrollState
+        lateinit var scope: CoroutineScope
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                state = rememberScrollState(); scope = rememberCoroutineScope()
+                Column(Modifier.size(100.dp).verticalScroll(state).testTag("viewport")) {
+                    Column(Modifier.scrollMargin(TW.scrollMargin(bottom = 8))) {
+                        Spacer(Modifier.height(200.dp))
+                        val margin = if (styled.value) Modifier.scrollMargin(TW.scrollMargin(bottom = 2)) else Modifier
+                        Box(Modifier.size(40.dp).testTag("target").then(margin).bringIntoViewRequester(request))
+                        Spacer(Modifier.height(200.dp))
+                    }
+                }
+            }
+        }
+        run {
+            compose.runOnIdle { scope.launch { state.scrollTo(0) } }
+            compose.waitForIdle()
+            compose.runOnIdle { scope.launch { request.bringIntoView() } }
+            compose.waitForIdle()
+            val viewport = compose.onNodeWithTag("viewport").getUnclippedBoundsInRoot()
+            val target = compose.onNodeWithTag("target").getUnclippedBoundsInRoot()
+            assertEquals("styled=$hasMargin: only the requested target contributes margin",
+                if (hasMargin) 52f else 60f, (target.top - viewport.top).value, 1f)
+        }
+    }
+
 }
