@@ -26,6 +26,14 @@ private struct HoverVariant<Base: View, Content: View>: View {
     }
 }
 public extension View {
+    /// Matches the native enabled environment without changing control availability.
+    func enabled<Content: View>(_ transform: @escaping (Self, Bool) -> Content) -> some View {
+        EnvironmentVariant(base: self, matches: { $0.isEnabled }, transform: transform)
+    }
+    /// Matches the native disabled environment without changing control availability.
+    func disabled<Content: View>(_ transform: @escaping (Self, Bool) -> Content) -> some View {
+        EnvironmentVariant(base: self, matches: { !$0.isEnabled }, transform: transform)
+    }
     func contrastMore<Content: View>(_ transform: @escaping (Self, Bool) -> Content) -> some View {
         EnvironmentVariant(base: self, matches: { $0.colorSchemeContrast == .increased }, transform: transform)
     }

@@ -19,6 +19,16 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.LayoutDirection
 
+/** Supply the same enabled state as the native control; this variant does not disable it. */
+@Composable
+fun Modifier.enabled(enabled: Boolean, transform: @Composable Modifier.() -> Modifier): Modifier =
+    variant(enabled) { transform() }
+
+/** Supply the same enabled state as the native control; this variant does not disable it. */
+@Composable
+fun Modifier.disabled(enabled: Boolean, transform: @Composable Modifier.() -> Modifier): Modifier =
+    variant(!enabled) { transform() }
+
 @Composable
 fun Modifier.contrastMore(transform: @Composable Modifier.() -> Modifier): Modifier =
     variant(systemContrast() > 0f) { transform() }
