@@ -423,6 +423,12 @@ public struct TWGridLayout: Layout {
         }
 
         for child in allSubviews {
+            // Absolute allocation comes from placement, not the normal-flow intrinsic pass.
+            // Refresh inherited traits before deciding: the same native child can return to flow.
+            if TWSizingTraits(child).absolutePosition != nil {
+                if child[TWFractionContextKey.self] != nil { _ = child.sizeThatFits(.unspecified) }
+                if TWSizingTraits(child).absolutePosition != nil { continue }
+            }
             for context in [child[TWPreferredWidthKey.self], child[TWPreferredHeightKey.self], child[TWFractionContextKey.self]] {
                 context?.configure([], width: nil, height: nil)
             }
@@ -430,6 +436,7 @@ public struct TWGridLayout: Layout {
         }
         for child in allSubviews {
             let traits = TWSizingTraits(child)
+            guard traits.absolutePosition == nil else { continue }
             traits.gridCell?.stretchContext?.configure(twGridStretchAxes(traits), width: nil, height: nil)
         }
         // Order changes grid placement, not the caller's native child identities.
