@@ -33,6 +33,10 @@
         override var isVertical: Bool { false }
     }
 
+    @MainActor private final class TWParagraphNavigationMeasurer: UITextView {
+        override var canBecomeFirstResponder: Bool { false }
+    }
+
     @MainActor private final class TWParagraphTextContainer: NSTextContainer {
         private nonisolated let directions = Mutex<[Int: NSWritingDirection]>([:])
         func resetDirections() { directions.withLock { $0.removeAll() } }
@@ -71,6 +75,9 @@
         var markedTextStyle: [NSAttributedString.Key: Any]?
         var markedTextRange: UITextRange? { nil }
         private var selection: TWParagraphRange?
+        private var nativeNavigation: TWParagraphNavigationMeasurer?
+        private var navigationSource: NSAttributedString?
+        private var navigationWidth: CGFloat?
         var selectedTextRange: UITextRange? {
             get { selection }
             set {
@@ -141,6 +148,7 @@
             manager.invalidateLayout(
                 forCharacterRange: NSRange(location: 0, length: storage.length), actualCharacterRange: nil)
             for container in containers { manager.ensureLayout(for: container) }
+            refreshNativeNavigation()
             if sourceChanged { inputDelegate?.textDidChange(self) }
             inputDelegate?.selectionDidChange(self)
             setNeedsDisplay()
@@ -306,35 +314,47 @@
             return TWParagraphRange(
                 (storage.string as NSString).rangeOfComposedCharacterSequence(at: min(i, storage.length - 1)))
         }
+        private func refreshNativeNavigation() {
+            guard let nativeNavigation else { return }
+            let source = originalSource, width = max(1, plan.columnWidth)
+            guard navigationSource !== source || navigationWidth != width else { return }
+            // The unattached scrolling view has an unbounded text container.
+            // It measures UIKit navigation; it never renders or receives input.
+            nativeNavigation.frame = CGRect(x: 0, y: 0, width: width, height: 1)
+            nativeNavigation.attributedText = source
+            nativeNavigation.typingAttributes = source.length > 0
+                ? source.attributes(at: source.length - 1, effectiveRange: nil) : [:]
+            nativeNavigation.layoutManager.invalidateLayout(
+                forCharacterRange: NSRange(location: 0, length: source.length), actualCharacterRange: nil)
+            nativeNavigation.layoutIfNeeded()
+            nativeNavigation.layoutManager.ensureLayout(for: nativeNavigation.textContainer)
+            navigationSource = source
+            navigationWidth = width
+        }
         func position(from position: UITextPosition, in direction: UITextLayoutDirection, offset: Int)
             -> UITextPosition?
         {
-            guard var i = index(position) else { return nil }
+            guard let i = index(position) else { return nil }
             guard offset > 0, storage.length > 0 else { return TWParagraphPosition(i) }
-            for _ in 0..<offset {
-                guard let line = line(for: i) else { return nil }
-                let pts = insertionPoints(line)
-                if direction == .left || direction == .right {
-                    let logicalForward = (direction == .right) != (resolvedDirection(line) == .rightToLeft)
-                    let forward = logicalForward
-                    let nativeIndices = Set(lines().flatMap { insertionPoints($0).map(\.0) })
-                        .union([0, storage.length])
-                    i = forward
-                        ? nativeIndices.filter { $0 > i }.min() ?? storage.length
-                        : nativeIndices.filter { $0 < i }.max() ?? 0
-                } else {
-                    let all = lines()
-                    guard let slot = all.firstIndex(where: { $0.range == line.range }) else { return nil }
-                    let next = slot + (direction == .down ? 1 : -1)
-                    guard all.indices.contains(next), let current = pts.first(where: { $0.0 == i }),
-                        let target = insertionPoints(all[next]).min(by: {
-                            abs($0.1 - current.1) < abs($1.1 - current.1)
-                        })
-                    else { return nil }
-                    i = target.0
-                }
+            guard !containers.isEmpty else { return nil }
+            if nativeNavigation == nil {
+                let view = TWParagraphNavigationMeasurer(usingTextLayoutManager: false)
+                view.textContainerInset = .zero
+                view.textContainer.lineFragmentPadding = 0
+                view.isEditable = false
+                view.isSelectable = true
+                view.isUserInteractionEnabled = false
+                view.isAccessibilityElement = false
+                view.accessibilityElementsHidden = true
+                nativeNavigation = view
             }
-            return TWParagraphPosition(i)
+            refreshNativeNavigation()
+            guard let nativeNavigation, navigationSource === originalSource,
+                navigationWidth == max(1, plan.columnWidth),
+                let start = nativeNavigation.position(from: nativeNavigation.beginningOfDocument, offset: i),
+                let result = nativeNavigation.position(from: start, in: direction, offset: offset)
+            else { return nil }
+            return TWParagraphPosition(nativeNavigation.offset(from: nativeNavigation.beginningOfDocument, to: result))
         }
         func position(within range: UITextRange, farthestIn direction: UITextLayoutDirection) -> UITextPosition? {
             guard let r = validRange(range) else { return nil }

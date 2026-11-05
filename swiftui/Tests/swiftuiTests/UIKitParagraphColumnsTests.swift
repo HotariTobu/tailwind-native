@@ -76,7 +76,7 @@ func uikitParagraphKeepsAllSerifSourceAcrossNativeContainers() {
 }
 
 @Test @MainActor
-func uikitParagraphHorizontalPositionsMatchNativeInsertionBoundaries() throws {
+func uikitParagraphDirectionalPositionsMatchNativeSourceBoundaries() throws {
     let values = [
         "Office affine alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
         "Office affine\nalpha beta gamma\ndelta epsilon zeta eta theta",
@@ -94,16 +94,18 @@ func uikitParagraphHorizontalPositionsMatchNativeInsertionBoundaries() throws {
         native.attributedText = source
         native.isEditable = false
         native.isSelectable = true
+        native.typingAttributes = source.length > 0
+            ? source.attributes(at: source.length - 1, effectiveRange: nil) : [:]
+        native.layoutManager.invalidateLayout(
+            forCharacterRange: NSRange(location: 0, length: source.length), actualCharacterRange: nil)
         native.layoutIfNeeded()
         native.layoutManager.ensureLayout(for: native.textContainer)
         let view = TWNativeParagraphUIKitView(frame: .zero)
         updateParagraph(view, source: source)
         for index in 0...source.length {
-            if index < source.length,
-                (value as NSString).rangeOfComposedCharacterSequence(at: index).location != index { continue }
             let a = try #require(native.position(from: native.beginningOfDocument, offset: index))
             let b = try #require(view.position(from: view.beginningOfDocument, offset: index))
-            for direction in [UITextLayoutDirection.left, .right] {
+            for direction in [UITextLayoutDirection.left, .right, .up, .down] {
                 for distance in [-2, -1, 0, 1, 2, 3] {
                     let expected = native.position(from: a, in: direction, offset: distance)
                         .map { native.offset(from: native.beginningOfDocument, to: $0) }
