@@ -359,8 +359,14 @@ private struct TWNativeSize<Content: View>: View {
             content.frame(minWidth: horizontal.minimum, idealWidth: horizontal.ideal, maxWidth: horizontal.maximum,
                 minHeight: vertical.minimum, idealHeight: vertical.ideal, maxHeight: vertical.maximum)
         } else {
-            TWUnifiedSizeLayout(options: options, metadata: metadata, context: context,
-                configuration: configuration, resetInheritedSizing: resetInheritedSizing) { content }
+            Group(subviews: content) { subviews in
+                if !subviews.isEmpty {
+                    TWUnifiedSizeLayout(options: options, metadata: metadata, context: context,
+                        configuration: configuration, resetInheritedSizing: resetInheritedSizing) {
+                        ForEach(subviews) { $0 }
+                    }
+                }
+            }
         }
     }
     private func dimension(_ fixed: CGFloat?, minimum: CGFloat?, maximum: CGFloat?, allocated: Bool) -> (minimum: CGFloat?, ideal: CGFloat?, maximum: CGFloat?) {
@@ -469,9 +475,11 @@ private struct TWUnifiedSizeLayout: Layout {
         return (final, child)
     }
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        plan(proposal, subviews).size
+        guard !subviews.isEmpty else { return .zero }
+        return plan(proposal, subviews).size
     }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard !subviews.isEmpty else { return }
         var child = plan(proposal, subviews).child
         // A native frame can replace an axis proposal with this layout's measured size.
         // Placement uses that resolved size rather than applying the percentage again.
