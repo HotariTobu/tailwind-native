@@ -311,7 +311,7 @@ struct TWPreferredSize<Content: View>: View, TWSizingSource {
     var body: some View {
         let declared = twSizeOptions
         let options = declared.resolved(theme, viewport: hasViewport ? viewport : windowSize)
-        return twSizedContent(options, metadata: options, context: context, theme: theme)
+        let rendered = twSizedContent(options, metadata: options, context: context, theme: theme)
             .background {
                 #if os(macOS) || os(iOS) || os(tvOS) || os(visionOS)
                 if declared.usesViewport && !hasViewport {
@@ -321,13 +321,59 @@ struct TWPreferredSize<Content: View>: View, TWSizingSource {
                 }
                 #endif
             }
+        return Group(subviews: rendered) { subviews in
+            ForEach(subviews) { subview in
+                // Keep the native projection path stable when siblings appear or disappear.
+                TWPreferredSizeValues(content: subview, options: options,
+                    context: subview.containerValues.twNativeSizingContext ?? context,
+                    intrinsicText: content is any TWTextIntrinsicSource)
+            }
+        }
+    }
+}
+extension TWPreferredSize: TWNativeSpacerSource where Content: TWNativeSpacerSource {}
+
+private struct TWPreferredSizeValues<Content: View>: View {
+    let content: Content
+    let options: TWResolvedSizeOptions
+    let context: TWPreferredSizeContext
+    var intrinsicText = false
+    var body: some View {
+        content
             .layoutValue(key: TWFractionContextKey.self, value: context)
-            .layoutValue(key: TWTextIntrinsicContextKey.self, value: content is any TWTextIntrinsicSource ? context : nil)
+            .layoutValue(key: TWTextIntrinsicContextKey.self, value: intrinsicText ? context : nil)
             .layoutValue(key: TWPreferredWidthKey.self, value: options.width != nil || options.widthFraction != nil || options.widthMaxContent ? context : nil)
             .layoutValue(key: TWPreferredHeightKey.self, value: options.height != nil || options.heightFraction != nil || options.heightMaxContent ? context : nil)
     }
 }
-extension TWPreferredSize: TWNativeSpacerSource where Content: TWNativeSpacerSource {}
+
+private struct TWNativeSizeLeaf: View {
+    let content: Subview
+    let options: TWResolvedSizeOptions
+    let metadata: TWResolvedSizeOptions
+    let resetInheritedSizing: Bool
+    let sharedContext: TWPreferredSizeContext
+    let single: Bool
+    @State private var independentContext = TWPreferredSizeContext()
+    var body: some View {
+        // Declarations can cover a native collection; allocation belongs to each leaf.
+        let context = single ? sharedContext : independentContext
+        TWPreferredSizeValues(content: TWUnifiedSizeLayout(options: options, metadata: metadata,
+            context: context, configuration: context.configuration, resetInheritedSizing: resetInheritedSizing) { content },
+            options: options, context: context)
+            .containerValue(\.twNativeSizingContext, context)
+    }
+}
+
+private struct TWNativeSizingContextKey: ContainerValueKey {
+    static let defaultValue: TWPreferredSizeContext? = nil
+}
+private extension ContainerValues {
+    var twNativeSizingContext: TWPreferredSizeContext? {
+        get { self[TWNativeSizingContextKey.self] }
+        set { self[TWNativeSizingContextKey.self] = newValue }
+    }
+}
 
 // Transparent sources keep raw declarations during sizing negotiation. Apply
 // native author-position offsets only when the source renders its root.
@@ -360,11 +406,9 @@ private struct TWNativeSize<Content: View>: View {
                 minHeight: vertical.minimum, idealHeight: vertical.ideal, maxHeight: vertical.maximum)
         } else {
             Group(subviews: content) { subviews in
-                if !subviews.isEmpty {
-                    TWUnifiedSizeLayout(options: options, metadata: metadata, context: context,
-                        configuration: configuration, resetInheritedSizing: resetInheritedSizing) {
-                        ForEach(subviews) { $0 }
-                    }
+                ForEach(subviews) { subview in
+                    TWNativeSizeLeaf(content: subview, options: options, metadata: metadata,
+                        resetInheritedSizing: resetInheritedSizing, sharedContext: context, single: subviews.count == 1)
                 }
             }
         }
