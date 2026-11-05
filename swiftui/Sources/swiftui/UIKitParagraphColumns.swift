@@ -310,19 +310,22 @@
             -> UITextPosition?
         {
             guard var i = index(position) else { return nil }
-            for _ in 0..<abs(offset) {
+            guard offset > 0, storage.length > 0 else { return TWParagraphPosition(i) }
+            for _ in 0..<offset {
                 guard let line = line(for: i) else { return nil }
                 let pts = insertionPoints(line)
                 if direction == .left || direction == .right {
-                    guard let slot = pts.firstIndex(where: { $0.0 == i }) else { return nil }
-                    let step = (direction == .right ? 1 : -1) * (offset < 0 ? -1 : 1)
-                    let next = slot + step
-                    guard pts.indices.contains(next) else { return nil }
-                    i = pts[next].0
+                    let logicalForward = (direction == .right) != (resolvedDirection(line) == .rightToLeft)
+                    let forward = logicalForward
+                    let nativeIndices = Set(lines().flatMap { insertionPoints($0).map(\.0) })
+                        .union([0, storage.length])
+                    i = forward
+                        ? nativeIndices.filter { $0 > i }.min() ?? storage.length
+                        : nativeIndices.filter { $0 < i }.max() ?? 0
                 } else {
                     let all = lines()
                     guard let slot = all.firstIndex(where: { $0.range == line.range }) else { return nil }
-                    let next = slot + (direction == .down ? 1 : -1) * (offset < 0 ? -1 : 1)
+                    let next = slot + (direction == .down ? 1 : -1)
                     guard all.indices.contains(next), let current = pts.first(where: { $0.0 == i }),
                         let target = insertionPoints(all[next]).min(by: {
                             abs($0.1 - current.1) < abs($1.1 - current.1)

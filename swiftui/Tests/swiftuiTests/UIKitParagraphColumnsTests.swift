@@ -76,6 +76,47 @@ func uikitParagraphKeepsAllSerifSourceAcrossNativeContainers() {
 }
 
 @Test @MainActor
+func uikitParagraphHorizontalPositionsMatchNativeInsertionBoundaries() throws {
+    let values = [
+        "Office affine alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.",
+        "Office affine\nalpha beta gamma\ndelta epsilon zeta eta theta",
+        "שלום עולם טקסט עברי עם English words ועוד מילים ארוכות לבדיקת עמודות",
+        "Office ffi ﬃ A👨‍👩‍👧‍👦e\u{301} 🇯🇵 हिन्दी العربية end.", "x\n", "\n", "",
+    ]
+    for value in values {
+        let source = NSAttributedString(string: value, attributes: [
+            .font: UIFont(name: "TimesNewRomanPSMT", size: 18) ?? .systemFont(ofSize: 18), .ligature: 1,
+        ])
+        let native = UITextView(usingTextLayoutManager: false)
+        native.frame = CGRect(x: 0, y: 0, width: 120, height: 1000)
+        native.textContainerInset = .zero
+        native.textContainer.lineFragmentPadding = 0
+        native.attributedText = source
+        native.isEditable = false
+        native.isSelectable = true
+        native.layoutIfNeeded()
+        native.layoutManager.ensureLayout(for: native.textContainer)
+        let view = TWNativeParagraphUIKitView(frame: .zero)
+        updateParagraph(view, source: source)
+        for index in 0...source.length {
+            if index < source.length,
+                (value as NSString).rangeOfComposedCharacterSequence(at: index).location != index { continue }
+            let a = try #require(native.position(from: native.beginningOfDocument, offset: index))
+            let b = try #require(view.position(from: view.beginningOfDocument, offset: index))
+            for direction in [UITextLayoutDirection.left, .right] {
+                for distance in [-2, -1, 0, 1, 2, 3] {
+                    let expected = native.position(from: a, in: direction, offset: distance)
+                        .map { native.offset(from: native.beginningOfDocument, to: $0) }
+                    let actual = view.position(from: b, in: direction, offset: distance)
+                        .map { view.offset(from: view.beginningOfDocument, to: $0) }
+                    #expect(actual == expected)
+                }
+            }
+        }
+    }
+}
+
+@Test @MainActor
 func uikitParagraphSourceShrinkAndCollapsedMenuAreSafe() throws {
     let view = TWNativeParagraphUIKitView(frame: .zero)
     updateParagraph(view, source: NSAttributedString(string: "abcdef", attributes: [.font: UIFont.systemFont(ofSize: 18)]))
