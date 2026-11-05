@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import CoreText
 import SwiftUI
 import Synchronization
 import Testing
@@ -107,14 +108,26 @@ private struct FlexSourceTraceLayout: Layout {
     #expect(before == expected)
     #expect(after == expected)
 }
-@MainActor @Test func flexCyclicPercentageSuggestionDoesNotReduceIntrinsicContainerMinimum() throws {
-    let source = flexSource(), minimum = try flexSourceWordMinimum()
+@MainActor @Test func flexDeclaredMinContentSizeResolvesPercentageAfterItsIntrinsicContribution() throws {
+    let source = flexSource()
+    let font = Font.system(size: 24).resolve(in: EnvironmentValues().fontResolutionContext).ctFont
+    let advances: [CGFloat] = ["Alpha", "beta"].map { word in
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: word, attributes: [.font: font]))
+        return CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+    }
+    let minimum: CGFloat = advances.max() ?? .zero
+    let declared = FlexSourceMeasurement()
+    _ = try #require(ImageRenderer(content: Color.clear.frame(height: 24).wMin(source)
+        .onGeometryChange(for: CGSize.self, of: { $0.size }) { size in declared.size.withLock { $0 = size } }).cgImage)
+    let declaredWidth = declared.size.withLock { $0.width }
+    #expect(minimum > 0)
+    #expect(declaredWidth == minimum)
     for fraction in [0.0, 0.5, 1.0] {
         let outer = FlexSourceMeasurement(), item = FlexSourceMeasurement()
         let layout = TWFlex(items: .start) {
             Text(source).textIntrinsic(source).wFraction(fraction).basis(0)
                 .onGeometryChange(for: CGSize.self, of: { $0.size }) { value in item.size.withLock { $0 = value } }
-        }.fixedSize(horizontal: true, vertical: false)
+        }.wMin(source)
             .onGeometryChange(for: CGSize.self, of: { $0.size }) { value in outer.size.withLock { $0 = value } }
         _ = try #require(ImageRenderer(content: layout).cgImage)
         let outerWidth = outer.size.withLock { $0.width }
@@ -129,6 +142,36 @@ private struct FlexSourceTraceLayout: Layout {
         assert(itemAgrees && nativeAgrees, "Strict same-CGFloat equality must match the native reference")
         #expect(itemAgrees)
         #expect(nativeAgrees)
+    }
+}
+
+@MainActor @Test func flexPercentageReferenceMatchesIndependentNativeFrameCentering() throws {
+    let red = Color(.sRGB, red: 1, green: 0, blue: 0)
+    let intrinsic = try #require(ImageRenderer(content: red.frame(width: 20, height: 20)).cgImage)
+    let resolved = try #require(ImageRenderer(content:
+        red.frame(width: 20, height: 20).frame(width: 10, height: 20)
+            .frame(width: 20, height: 20, alignment: .topLeading)).cgImage)
+    #expect(intrinsic.width == 20 && intrinsic.height == 20)
+    #expect(resolved.width == 20 && resolved.height == 20)
+    #expect(try pixel(image: intrinsic, x: 18, y: 18) == [255, 0, 0, 255])
+    #expect(try pixel(image: resolved, x: 18, y: 18)[3] == 0)
+    #expect(try pixel(image: resolved, x: 1, y: 1) == [255, 0, 0, 255])
+}
+
+@MainActor @Test func flexNativeIdealProposalDoesNotInventAPercentageReferenceForText() throws {
+    let source = flexSource(), minimum = try flexSourceWordMinimum()
+    for fraction in [0.0, 0.5, 1.0] {
+        let outer = FlexSourceMeasurement(), item = FlexSourceMeasurement()
+        let layout = TWFlex(items: .start) {
+            Text(source).textIntrinsic(source).wFraction(fraction).basis(0)
+                .onGeometryChange(for: CGSize.self, of: { $0.size }) { size in item.size.withLock { $0 = size } }
+        }.fixedSize(horizontal: true, vertical: false)
+            .onGeometryChange(for: CGSize.self, of: { $0.size }) { size in outer.size.withLock { $0 = size } }
+        _ = try #require(ImageRenderer(content: layout).cgImage)
+        let outerWidth = outer.size.withLock { $0.width }
+        let itemWidth = item.size.withLock { $0.width }
+        #expect(outerWidth == minimum)
+        #expect(itemWidth == minimum)
     }
 }
 

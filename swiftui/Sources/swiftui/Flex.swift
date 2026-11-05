@@ -364,9 +364,10 @@ struct TWFlexLayout: Layout {
     }
     func placeSubviews(in bounds: CGRect, proposal proposed: ProposedViewSize, subviews allSubviews: Subviews, cache: inout ()) {
         let subviews = twDisplayedSubviews(allSubviews)
-        // Intrinsic width contributions leave cyclic percentages indefinite;
-        // placement resolves them against the container's used width.
-        let reference = ProposedViewSize(width: bounds.width,
+        // A measured native bound does not make an unspecified axis definite.
+        // Explicit intrinsic sizing utilities supply their resolved proposal.
+        let reference = ProposedViewSize(
+            width: proposed.width.flatMap { $0.isFinite ? bounds.width : nil },
             height: proposed.height.flatMap { $0.isFinite ? bounds.height : nil })
         let result = plan(ProposedViewSize(bounds.size), subviews: subviews, reference: reference)
         let crossMode: TW.Justify
