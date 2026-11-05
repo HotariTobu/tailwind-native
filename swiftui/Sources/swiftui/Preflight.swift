@@ -26,7 +26,7 @@ struct TWPreflightModifier: ViewModifier {
             .listSectionSpacing(0)
             .listSectionMargins(.all, 0)
         #elseif os(macOS)
-        reset.textEditorStyle(.plain)
+        reset.textEditorStyle(TWPreflightTextEditorStyle())
             .groupBoxStyle(TWPreflightGroupBoxStyle())
             .listRowSeparator(.hidden)
             .listSectionSeparator(.hidden)

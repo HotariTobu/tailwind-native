@@ -613,44 +613,15 @@ private struct NativeOversizedHorizontalStickyScene: View {
 }
 private struct NativePreflightEditorScene: View {
     @ObservedObject var state: PreflightEditorState
-    var nativeReference = false
     var body: some View {
-        Group {
-            if nativeReference {
-                TextEditor(text: $state.text).font(.system(size: state.changed ? 24 : 20))
-                    .lineHeight(.exact(points: state.changed ? 32 : 28))
-                    .foregroundStyle(state.changed ? Color.blue : .red)
-                    .textEditorStyle(.plain).scrollContentBackground(.hidden)
-            } else {
-                TextEditor(text: $state.text).preflight().text(state.changed ? TW.TextSize.xxl : .xl)
-                    .text(state.changed ? Color.blue : .red)
-            }
-        }.frame(width: 200, height: 100)
+        TextEditor(text: $state.text).preflight().text(state.changed ? TW.TextSize.xxl : .xl)
+            .text(state.changed ? Color.blue : .red)
+            .frame(width: 200, height: 100)
             .environment(\.colorScheme, state.changed ? .dark : .light)
     }
 }
 @MainActor private func nativeEditors(in view: NSView) -> [NSTextView] {
     (view as? NSTextView).map { [$0] } ?? view.subviews.flatMap { nativeEditors(in: $0) }
-}
-
-@MainActor private func nativeEditorKeepsCompositionAcrossStyleChanges() async throws -> Bool {
-    let state = PreflightEditorState()
-    let host = NSHostingView(rootView: NativePreflightEditorScene(state: state, nativeReference: true))
-    let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false; window.contentView = host; window.makeKeyAndOrderFront(nil)
-    defer { window.close() }
-    host.layoutSubtreeIfNeeded()
-    try await Task.sleep(for: .milliseconds(50))
-    let editor = try #require(nativeEditors(in: host).first)
-    #expect(window.makeFirstResponder(editor))
-    editor.setSelectedRange(NSRange(location: 1, length: 2))
-    editor.setMarkedText("入力", selectedRange: NSRange(location: 2, length: 0), replacementRange: NSRange(location: 1, length: 2))
-    try #require(editor.hasMarkedText())
-    let selection = editor.selectedRange(), marked = editor.markedRange(), text = editor.string
-    state.changed = true
-    host.layoutSubtreeIfNeeded()
-    try await Task.sleep(for: .milliseconds(50))
-    return editor.hasMarkedText() && editor.markedRange() == marked && editor.selectedRange() == selection && editor.string == text
 }
 
 private struct NativeSpinHitShape: Shape {
@@ -716,7 +687,6 @@ private struct NativeBackfaceButtonScene: View {
 
     @Test func preflightTextEditorHasTransparentBackgroundAndPreservesComposition() async throws {
         _ = NSApplication.shared
-        let nativePreservesComposition = try await nativeEditorKeepsCompositionAcrossStyleChanges()
         let state = PreflightEditorState()
         let host = NSHostingView(rootView: NativePreflightEditorScene(state: state))
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: false)
@@ -741,10 +711,7 @@ private struct NativeBackfaceButtonScene: View {
         #expect(updatedEditor === editor)
         #expect(window.firstResponder === editor)
         let preserved = editor.hasMarkedText() && editor.markedRange() == marked && editor.selectedRange() == selection && editor.string == text
-        if nativePreservesComposition { #expect(preserved) }
-        else {
-            withKnownIssue("Native SwiftUI TextEditor also discards marked text when font/color change during composition") { #expect(preserved) }
-        }
+        #expect(preserved)
         #expect(abs(try #require(editor.font).pointSize - 24) < 0.01)
         #expect(!editor.drawsBackground || editor.backgroundColor.alphaComponent == 0)
         editor.unmarkText()

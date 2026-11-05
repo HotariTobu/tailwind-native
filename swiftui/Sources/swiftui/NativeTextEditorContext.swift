@@ -1,0 +1,80 @@
+#if os(macOS)
+import AppKit
+import SwiftUI
+
+private struct TWNativeTextEditorContextKey: EnvironmentKey {
+    static let defaultValue: TWNativeTextEditorContext? = nil
+}
+extension EnvironmentValues {
+    var twNativeTextEditorContext: TWNativeTextEditorContext? {
+        get { self[TWNativeTextEditorContextKey.self] }
+        set { self[TWNativeTextEditorContextKey.self] = newValue }
+    }
+}
+
+@MainActor final class TWNativeTextEditorContext: ObservableObject {
+    private(set) weak var editor: NSTextView?
+    @Published private(set) var revision = 0
+    fileprivate weak var start: NSView?
+    fileprivate weak var end: NSView?
+    private var generation = 0
+    private var editorIdentity: ObjectIdentifier?
+
+    fileprivate func scheduleResolution() {
+        generation += 1
+        let current = generation
+        Task { @MainActor [weak self] in
+            guard let self, self.generation == current else { return }
+            let target = twScopedTextEditor(between: self.start, and: self.end)
+            let identity = target.map(ObjectIdentifier.init)
+            guard self.editor !== target || self.editorIdentity != identity else { return }
+            self.editor = target
+            self.editorIdentity = identity
+            self.revision += 1
+        }
+    }
+    fileprivate func detach(_ view: NSView) {
+        if start === view { start = nil }
+        if end === view { end = nil }
+        scheduleResolution()
+    }
+}
+
+struct TWNativeTextEditorContextScope<Content: View>: View {
+    let content: Content
+    @Environment(\.twNativeTextEditorContext) private var inherited
+    @StateObject private var own = TWNativeTextEditorContext()
+    init(@ViewBuilder content: () -> Content) { self.content = content() }
+    var body: some View {
+        let context = inherited ?? own
+        content.environment(\.twNativeTextEditorContext, context)
+            .background {
+                if inherited == nil { TWNativeTextEditorContextMarker(editorContext: context, start: true) }
+            }
+            .overlay {
+                if inherited == nil {
+                    TWNativeTextEditorContextMarker(editorContext: context, start: false).allowsHitTesting(false)
+                }
+            }
+    }
+}
+
+private struct TWNativeTextEditorContextMarker: NSViewRepresentable {
+    let editorContext: TWNativeTextEditorContext
+    let start: Bool
+    func makeNSView(context: Context) -> TWNativeTextEditorMarkerView {
+        let view = TWNativeTextEditorMarkerView()
+        if start { editorContext.start = view } else { editorContext.end = view }
+        view.scopeMayHaveChanged = { [weak editorContext] in editorContext?.scheduleResolution() }
+        return view
+    }
+    func updateNSView(_ view: TWNativeTextEditorMarkerView, context: Context) {
+        editorContext.scheduleResolution()
+    }
+    func makeCoordinator() -> TWNativeTextEditorContext { editorContext }
+    static func dismantleNSView(_ view: TWNativeTextEditorMarkerView, coordinator: TWNativeTextEditorContext) {
+        view.scopeMayHaveChanged = nil
+        coordinator.detach(view)
+    }
+}
+#endif
