@@ -7,6 +7,7 @@ struct TWNativeFieldContentSnapshot: @unchecked Sendable {
     let textInsets: UIEdgeInsets
     let lineFragmentPadding: CGFloat
     let usesFontLeading: Bool
+    let hyphenationPolicy: TWNativeManualHyphenationSnapshot
     let usesHyphenation: Bool
     let maximumNumberOfLines: Int
     let lineBreakMode: NSLineBreakMode
@@ -15,6 +16,7 @@ struct TWNativeFieldContentSnapshot: @unchecked Sendable {
 
     @MainActor init?(editor: UITextView) {
         guard let manager = editor.textLayoutManager,
+              let hyphenationPolicy = manager.twNativeManualHyphenationSnapshot(linksMayBeDetected: !editor.isEditable && !editor.dataDetectorTypes.isEmpty),
               let container = manager.textContainer,
               container.isSimpleRectangularTextContainer,
               container.exclusionPaths.isEmpty else { return nil }
@@ -37,6 +39,7 @@ struct TWNativeFieldContentSnapshot: @unchecked Sendable {
         textInsets = editor.textContainerInset
         lineFragmentPadding = container.lineFragmentPadding
         usesFontLeading = manager.usesFontLeading
+        self.hyphenationPolicy = hyphenationPolicy
         usesHyphenation = manager.usesHyphenation
         maximumNumberOfLines = container.maximumNumberOfLines
         lineBreakMode = container.lineBreakMode
@@ -56,7 +59,7 @@ struct TWNativeFieldContentSnapshot: @unchecked Sendable {
     }
 
     func matches(_ other: Self) -> Bool {
-        source.isEqual(to: other.source) && textInsets == other.textInsets &&
+        source.isEqual(to: other.source) && hyphenationPolicy == other.hyphenationPolicy && textInsets == other.textInsets &&
         lineFragmentPadding == other.lineFragmentPadding && usesFontLeading == other.usesFontLeading &&
         usesHyphenation == other.usesHyphenation && maximumNumberOfLines == other.maximumNumberOfLines &&
         lineBreakMode == other.lineBreakMode && emptyContentSize == other.emptyContentSize && pixelScale == other.pixelScale
@@ -82,6 +85,9 @@ struct TWNativeFieldContentSnapshot: @unchecked Sendable {
             container.lineBreakMode = lineBreakMode
             manager.usesFontLeading = usesFontLeading
             manager.usesHyphenation = usesHyphenation
+            let delegate = hyphenationPolicy.makeDelegate()
+            manager.delegate = delegate
+            defer { withExtendedLifetime(delegate) {} }
             storage.addTextLayoutManager(manager)
             manager.textContainer = container
             storage.textStorage?.setAttributedString(source)

@@ -62,6 +62,26 @@ private struct NativeFieldHeightIntrinsicScene: View {
         }.frame(width: 600, height: 500, alignment: .topLeading)
     }
 }
+private final class NativeFieldLinkPolicy: NSObject, NSTextLayoutManagerDelegate {
+    weak var original: NSTextLayoutManager?
+    var foreignCalls = 0
+    init(original: NSTextLayoutManager) { self.original = original }
+    func textLayoutManager(_ manager: NSTextLayoutManager, renderingAttributesForLink link: Any,
+                           at location: any NSTextLocation, defaultAttributes: [NSAttributedString.Key: Any]) -> [NSAttributedString.Key: Any]? {
+        if manager !== original { foreignCalls += 1 }
+        return [.font: NSFont.systemFont(ofSize: 80)]
+    }
+}
+private struct NativeFieldManualScene: View {
+    @ObservedObject var state: NativeFieldSizingState
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            TextEditor(text: $state.text).preflight().font(.system(size: 20))
+                .background(NativeFieldSizingContextReader(state: state))
+                .fieldSizing(state.mode, state.active).w(TW.ThemeLength("manual-field-width", fallback: state.maximum))
+        }.frame(width: 600, height: 500, alignment: .topLeading)
+    }
+}
 @MainActor private final class NativeSingleFieldState: ObservableObject {
     @Published var text = "i"
 }
@@ -251,6 +271,66 @@ extension NativeControlTests {
             let restored = try independentNativeEditorSize(editor)
             try #require(abs(scroll.contentSize.width - restored.width) < 1.01 && abs(scroll.contentSize.height - restored.height) < 1.01)
             try #require(state.context?.editor === editor && editor.textStorage === storage && editor.textLayoutManager === manager)
+        }
+    }
+    @Test func fieldSizingManualHyphensMeasuresOriginalNativePolicy() async throws {
+        try await withNativeApplication(testName: "fieldSizingManualHyphensMeasuresOriginalNativePolicy") {
+            let state = NativeFieldSizingState()
+            state.text = "extraordinary con\u{00ad}figuration extraordinary"
+            state.maximum = 70
+            let host = NSHostingView(rootView: NativeFieldManualScene(state: state))
+            host.frame = CGRect(x: 0, y: 0, width: 600, height: 500)
+            let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false; window.contentView = host
+            defer { window.close() }
+            @MainActor func settle() async throws {
+                for _ in 0..<8 { host.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(20)) }
+            }
+            try await settle()
+            let editor = try #require(state.context?.editor)
+            let manager = try #require(editor.textLayoutManager)
+            let storage = try #require(editor.textStorage)
+            let scroll = try #require(editor.enclosingScrollView)
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.usesDefaultHyphenation = true
+            storage.addAttributes([.paragraphStyle: paragraph, NSAttributedString.Key("NSLanguage"): "en_US"], range: NSRange(location: 0, length: storage.length))
+            manager.usesHyphenation = true
+            var positive = false
+            @MainActor func nativeHeight() -> CGFloat {
+                manager.ensureLayout(for: manager.textContentManager!.documentRange)
+                return ceil(manager.usageBoundsForTextContainer.maxY + editor.textContainerInset.height * 2)
+            }
+            for width in [50.0, 60, 70, 80, 90, 100] {
+                manager.hyphensManual(false); state.maximum = width; try await settle()
+                let automatic = nativeHeight()
+                manager.hyphensManual(); try await settle()
+                let manual = nativeHeight()
+                print("FIELD_MANUAL width=\(width) automatic=\(automatic) manual=\(manual) viewport=\(scroll.contentSize)")
+                positive = positive || abs(automatic - manual) > 1
+                try #require(abs(scroll.contentSize.height - manual) < 1.01)
+                try #require(state.context?.editor === editor && editor.textStorage === storage && editor.textLayoutManager === manager)
+            }
+            try #require(positive, "The original native policy must produce a different height")
+            manager.hyphensManual(false)
+            let nativeDelegate = manager.delegate
+            state.mode = .fixed
+            state.text = "漢字 native link"
+            try await settle()
+            let nativeFrame = scroll.contentSize
+            let renderer = NativeFieldLinkPolicy(original: manager)
+            manager.delegate = renderer
+            storage.addAttribute(.link, value: URL(string: "https://example.com")!, range: NSRange(location: 0, length: storage.length))
+            try await settle()
+            try #require(TWNativeFieldContentSnapshot(editor: editor) == nil)
+            state.mode = .content
+            try await settle()
+            try #require(scroll.contentSize == nativeFrame && nativeFrame.height > 0)
+            storage.removeAttribute(.link, range: NSRange(location: 0, length: storage.length))
+            manager.delegate = nativeDelegate
+            try await settle()
+            try #require(TWNativeFieldContentSnapshot(editor: editor) != nil && scroll.contentSize.height < nativeFrame.height)
+            try #require(renderer.foreignCalls == 0)
+            try #require(editor.string == "漢字 native link" && state.context?.editor === editor && editor.textStorage === storage && editor.textLayoutManager === manager)
         }
     }
     @Test func fieldSizingSingleLineUsesActualMarkedDisplayBeforeBindingCommit() async throws {

@@ -11,6 +11,47 @@ import ObjectiveC
 
 @MainActor private var twManualHyphenationKey: UInt8 = 0
 
+struct TWNativeManualHyphenationSnapshot: Equatable, Sendable {
+    let enabled: Bool
+
+    func makeDelegate() -> (any NSTextLayoutManagerDelegate)? {
+        enabled ? TWManualHyphenationDelegate(previous: nil, originalUsesHyphenation: false) : nil
+    }
+}
+
+private func twCanCopyTextLayout(_ delegate: (any NSTextLayoutManagerDelegate)?,
+                                 source: NSAttributedString?, linksMayBeDetected: Bool) -> Bool {
+    guard let delegate else { return true }
+    if delegate.responds(to: #selector(NSTextLayoutManagerDelegate.textLayoutManager(_:shouldBreakLineBefore:hyphenating:))) ||
+       delegate.responds(to: #selector(NSTextLayoutManagerDelegate.textLayoutManager(_:textLayoutFragmentFor:in:))) {
+        return false
+    }
+    guard delegate.responds(to: #selector(NSTextLayoutManagerDelegate.textLayoutManager(_:renderingAttributesForLink:at:defaultAttributes:))) else {
+        return true
+    }
+    // Link rendering callbacks can change native glyph metrics. Never replay an
+    // application callback on the measurement network, including pending links.
+    guard !linksMayBeDetected, let source else { return false }
+    var hasLink = false
+    source.enumerateAttribute(.link, in: NSRange(location: 0, length: source.length)) { value, _, stop in
+        if value != nil { hasLink = true; stop.pointee = true }
+    }
+    return !hasLink
+}
+
+extension NSTextLayoutManager {
+    @MainActor func twNativeManualHyphenationSnapshot(linksMayBeDetected: Bool = false) -> TWNativeManualHyphenationSnapshot? {
+        let source = (textContentManager as? NSTextContentStorage)?.textStorage
+        if let installed = objc_getAssociatedObject(self, &twManualHyphenationKey) as? TWManualHyphenationDelegate,
+           delegate === installed {
+            guard twCanCopyTextLayout(installed.previous, source: source, linksMayBeDetected: linksMayBeDetected) else { return nil }
+            return TWNativeManualHyphenationSnapshot(enabled: true)
+        }
+        guard twCanCopyTextLayout(delegate, source: source, linksMayBeDetected: linksMayBeDetected) else { return nil }
+        return TWNativeManualHyphenationSnapshot(enabled: false)
+    }
+}
+
 private final class TWManualHyphenationDelegate: NSObject, NSTextLayoutManagerDelegate {
     weak var previous: (any NSTextLayoutManagerDelegate)?
     let originalUsesHyphenation: Bool

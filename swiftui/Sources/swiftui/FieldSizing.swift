@@ -15,6 +15,7 @@ struct TWNativeFieldContentSnapshot: @unchecked Sendable {
     let textInsets: CGSize
     let chromeInsets: CGSize
     let usesFontLeading: Bool
+    let hyphenationPolicy: TWNativeManualHyphenationSnapshot
     let usesHyphenation: Bool
     let maximumNumberOfLines: Int
     let lineBreakMode: NSLineBreakMode
@@ -23,6 +24,7 @@ struct TWNativeFieldContentSnapshot: @unchecked Sendable {
     @MainActor init?(editor: NSTextView) {
         guard !editor.isFieldEditor,
               let manager = editor.textLayoutManager,
+              let hyphenationPolicy = manager.twNativeManualHyphenationSnapshot(linksMayBeDetected: editor.isAutomaticLinkDetectionEnabled),
               let container = manager.textContainer,
               container.isSimpleRectangularTextContainer,
               container.exclusionPaths.isEmpty,
@@ -50,6 +52,7 @@ struct TWNativeFieldContentSnapshot: @unchecked Sendable {
                                   height: max(0, scroll.bounds.height - scroll.contentSize.height))
         } else { chromeInsets = .zero }
         usesFontLeading = manager.usesFontLeading
+        self.hyphenationPolicy = hyphenationPolicy
         usesHyphenation = manager.usesHyphenation
         maximumNumberOfLines = container.maximumNumberOfLines
         lineBreakMode = container.lineBreakMode
@@ -62,7 +65,7 @@ struct TWNativeFieldContentSnapshot: @unchecked Sendable {
     }
 
     func matches(_ other: Self) -> Bool {
-        source.isEqual(to: other.source) && lineFragmentPadding == other.lineFragmentPadding &&
+        source.isEqual(to: other.source) && hyphenationPolicy == other.hyphenationPolicy && lineFragmentPadding == other.lineFragmentPadding &&
         textInsets == other.textInsets && chromeInsets == other.chromeInsets &&
         usesFontLeading == other.usesFontLeading && usesHyphenation == other.usesHyphenation &&
         maximumNumberOfLines == other.maximumNumberOfLines && lineBreakMode == other.lineBreakMode &&
@@ -87,6 +90,9 @@ struct TWNativeFieldContentSnapshot: @unchecked Sendable {
         container.lineBreakMode = lineBreakMode
         manager.usesFontLeading = usesFontLeading
         manager.usesHyphenation = usesHyphenation
+        let delegate = hyphenationPolicy.makeDelegate()
+        manager.delegate = delegate
+        defer { withExtendedLifetime(delegate) {} }
         storage.addTextLayoutManager(manager)
         manager.textContainer = container
         storage.textStorage?.setAttributedString(source)
@@ -123,14 +129,18 @@ private extension EnvironmentValues {
     private weak var editor: TWNativeTextEditorPlatformTextView?
     private var observation: NSKeyValueObservation?
     private var fontObservation: NSKeyValueObservation?
+    private var delegateObservation: NSKeyValueObservation?
     private var edits: AnyCancellable?
     private var scheduled = false
     func attach(_ editor: TWNativeTextEditorPlatformTextView?) {
         guard self.editor !== editor else { return }
-        observation?.invalidate(); fontObservation?.invalidate(); edits?.cancel()
+        observation?.invalidate(); fontObservation?.invalidate(); delegateObservation?.invalidate(); edits?.cancel()
         self.editor = editor
         if let editor {
             observation = editor.textLayoutManager?.observe(\.usageBoundsForTextContainer, options: [.new]) { [weak self] _, _ in
+                Task { @MainActor in self?.schedule() }
+            }
+            delegateObservation = editor.textLayoutManager?.observe(\.delegate, options: [.new]) { [weak self] _, _ in
                 Task { @MainActor in self?.schedule() }
             }
             fontObservation = editor.observe(\.font, options: [.new]) { [weak self] _, _ in
