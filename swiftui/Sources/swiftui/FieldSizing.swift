@@ -1,5 +1,8 @@
 import SwiftUI
 import Combine
+#if os(iOS) || os(visionOS)
+import UIKit
+#endif
 
 #if os(macOS)
 import AppKit
@@ -114,14 +117,14 @@ private extension EnvironmentValues {
 
 @MainActor private final class TWFieldSizingOwner: ObservableObject {
     let sizing = TWPreferredSizeContext()
-    #if os(macOS)
+    #if os(macOS) || os(iOS) || os(visionOS)
     @Published private(set) var snapshot: TWNativeFieldContentSnapshot?
-    private weak var editor: NSTextView?
+    private weak var editor: TWNativeTextEditorPlatformTextView?
     private var observation: NSKeyValueObservation?
     private var fontObservation: NSKeyValueObservation?
     private var edits: AnyCancellable?
     private var scheduled = false
-    func attach(_ editor: NSTextView?) {
+    func attach(_ editor: TWNativeTextEditorPlatformTextView?) {
         guard self.editor !== editor else { return }
         observation?.invalidate(); fontObservation?.invalidate(); edits?.cancel()
         self.editor = editor
@@ -188,7 +191,7 @@ private struct TWFieldSizingView<Content: View>: View, TWSizingSource, TWTextInt
             .layoutValue(key: TWTextIntrinsicContextKey.self, value: context)
     }
     @ViewBuilder private func scoped(owner: TWFieldSizingOwner, context: TWPreferredSizeContext) -> some View {
-        #if os(macOS)
+        #if os(macOS) || os(iOS) || os(visionOS)
         TWNativeTextEditorContextScope {
             TWFieldSizingConsumer(content: measuredContent(owner: owner, context: context), owner: owner, context: context,
                 controls: inherited == nil, mode: mode, active: active, declared: declared)
@@ -221,7 +224,7 @@ private struct TWFieldSizingNativeContent<Content: View>: View {
     let usesContent: Bool
     var body: some View {
         var options = sizing.options
-        #if os(macOS)
+        #if os(macOS) || os(iOS) || os(visionOS)
         // A native TextEditor reports zero for an unspecified width. Its actual
         // TextKit preference supplies this query without changing the declaration.
         if usesContent && options.widthMaxContent, let snapshot = owner.snapshot {
@@ -241,11 +244,11 @@ private struct TWFieldSizingConsumer<Content: View>: View {
     let mode: TW.FieldSizing
     let active: Bool
     let declared: TWResolvedSizeOptions?
-    #if os(macOS)
+    #if os(macOS) || os(iOS) || os(visionOS)
     @Environment(\.twNativeTextEditorContext) private var editorContext
     #endif
     var body: some View {
-        #if os(macOS)
+        #if os(macOS) || os(iOS) || os(visionOS)
         layout.onReceive(editorContext?.$revision.eraseToAnyPublisher() ?? Just(0).eraseToAnyPublisher()) { _ in
             if controls { owner.attach(editorContext?.editor) }
         }.onAppear { if controls { owner.attach(editorContext?.editor) } }
@@ -256,7 +259,7 @@ private struct TWFieldSizingConsumer<Content: View>: View {
     }
     private var layout: some View {
         var layout = TWFieldSizingLayout(enabled: controls && active && mode == .content, declared: declared, context: context)
-        #if os(macOS)
+        #if os(macOS) || os(iOS) || os(visionOS)
         layout.snapshot = owner.snapshot
         #endif
         return layout { content }
@@ -267,7 +270,7 @@ private struct TWFieldSizingLayout: Layout {
     let enabled: Bool
     let declared: TWResolvedSizeOptions?
     let context: TWPreferredSizeContext
-    #if os(macOS)
+    #if os(macOS) || os(iOS) || os(visionOS)
     var snapshot: TWNativeFieldContentSnapshot?
     #endif
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -284,7 +287,7 @@ private struct TWFieldSizingLayout: Layout {
         context.inherit(traits)
         guard enabled else { return original }
         var ideal = child.sizeThatFits(.unspecified)
-        #if os(macOS)
+        #if os(macOS) || os(iOS) || os(visionOS)
         if let snapshot { ideal = snapshot.size(width: nil) }
         #endif
         var width = original.width
@@ -292,7 +295,7 @@ private struct TWFieldSizingLayout: Layout {
             let low = traits.minWidth ?? 0
             let high = max(low, traits.maxWidth ?? .infinity)
             var preferred = ideal.width
-            #if os(macOS)
+            #if os(macOS) || os(iOS) || os(visionOS)
             if let snapshot, let available = proposal.width, available > 0, available.isFinite {
                 preferred = max(snapshot.minimumWidth, min(preferred, available))
             }
@@ -301,7 +304,7 @@ private struct TWFieldSizingLayout: Layout {
         }
         width = child.sizeThatFits(ProposedViewSize(width: width, height: proposal.height)).width
         var height: CGFloat? = proposal.height
-        #if os(macOS)
+        #if os(macOS) || os(iOS) || os(visionOS)
         if let snapshot, !traits.hasHeight && !context.configuration.axes.contains(.vertical) {
             let low = traits.minHeight ?? 0
             let high = max(low, traits.maxHeight ?? .infinity)
