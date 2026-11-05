@@ -28,6 +28,7 @@ struct TWPreflightModifier: ViewModifier {
         #elseif os(macOS)
         reset.textEditorStyle(TWPreflightTextEditorStyle())
             .groupBoxStyle(TWPreflightGroupBoxStyle())
+            .datePickerStyle(TWPreflightDatePickerStyle())
             .listRowSeparator(.hidden)
             .listSectionSeparator(.hidden)
         #elseif os(watchOS)
