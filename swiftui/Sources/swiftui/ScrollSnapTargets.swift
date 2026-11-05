@@ -93,7 +93,7 @@ public extension TW {
             lock.unlock()
             if changed { scheduleSettlement() }
         }
-        func activateSettlement(_ registration: TWSnapSettlementRegistration) {
+        @MainActor func activateSettlement(_ registration: TWSnapSettlementRegistration) {
             lock.lock()
             settlementOwners.removeAll { $0.id == registration.id || $0.registration == nil }
             settlementOwners.append(TWSnapSettlementLease(id: registration.id, registration: registration))
@@ -102,7 +102,7 @@ public extension TW {
             lock.unlock()
             registration.publishCachedAction(to: self)
         }
-        func deactivateSettlement(_ id: UUID) {
+        @MainActor func deactivateSettlement(_ id: UUID) {
             lock.lock()
             let previous = activeSettlementOwner
             settlementOwners.removeAll { $0.id == id || $0.registration == nil }

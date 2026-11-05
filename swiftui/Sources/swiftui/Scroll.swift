@@ -72,13 +72,13 @@ private final class TWSnapOwner: ObservableObject {
     let targets = TW.SnapTargets()
     let settlement = TWSnapSettlementRegistration()
 }
-final class TWSnapSettlementRegistration {
+@MainActor final class TWSnapSettlementRegistration {
     let id = UUID()
     private var isActive = false
     private var phase = ScrollPhase.idle
     private weak var targets: TW.SnapTargets?
     private var idleAction: (@MainActor @Sendable () -> Void)?
-    deinit { targets?.deactivateSettlement(id) }
+    isolated deinit { targets?.deactivateSettlement(id) }
 
     func appear(in targets: TW.SnapTargets, action: (@MainActor @Sendable () -> Void)?) {
         guard !isActive else { return }
