@@ -168,11 +168,11 @@ private fun <T : IntrinsicMeasurable> gridOrderedFlowChildren(children: List<T>)
 private fun gridMeasurePolicy(columns: List<TW.GridTrack>, rows: List<TW.GridTrack>, flow: TW.GridFlow,
     autoRows: List<TW.GridTrack>, autoColumns: List<TW.GridTrack>, justifyContent: TW.Justify, alignContent: TW.Justify,
     justifySafe: Boolean, alignSafe: Boolean, horizontalGap: Dp, verticalGap: Dp, explicitGapX: Boolean,
-    explicitGapY: Boolean, subgridColumns: SubgridState?, subgridRows: SubgridState?, resolvePercentages: Boolean = true
+    explicitGapY: Boolean, subgridColumns: SubgridState?, subgridRows: SubgridState?, resolveReferences: Boolean = true
 ): MeasurePolicy {
     val definedRows = rows
     val definedColumns = columns
-    val intrinsicPolicy = if (resolvePercentages && (columns + rows + autoRows + autoColumns).any { it.isPercentage })
+    val intrinsicPolicy = if (resolveReferences && (columns + rows + autoRows + autoColumns).any { it.needsIntrinsicReference })
         gridMeasurePolicy(columns, rows, flow, autoRows, autoColumns, justifyContent, alignContent, justifySafe,
             alignSafe, horizontalGap, verticalGap, explicitGapX, explicitGapY, subgridColumns, subgridRows, false)
         else null
@@ -181,13 +181,13 @@ private fun gridMeasurePolicy(columns: List<TW.GridTrack>, rows: List<TW.GridTra
     val policy = MeasurePolicy { allMeasurables, originalConstraints ->
         var constraints = originalConstraints
         if (intrinsicPolicy != null && !constraints.hasBoundedWidth && subgridColumns == null &&
-            (definedColumns + definedAutoColumns).any { it.isPercentage }) {
+            (definedColumns + definedAutoColumns).any { it.needsIntrinsicReference }) {
             val reference = withGridFractionQueries(allMeasurables) { with(intrinsicPolicy) { maxIntrinsicWidth(allMeasurables, constraints.maxHeight) } }
                 .coerceAtLeast(constraints.minWidth)
             constraints = constraints.copy(minWidth = reference, maxWidth = reference)
         }
         if (intrinsicPolicy != null && !constraints.hasBoundedHeight && subgridRows == null &&
-            (definedRows + definedAutoRows).any { it.isPercentage }) {
+            (definedRows + definedAutoRows).any { it.needsIntrinsicReference }) {
             val reference = withGridFractionQueries(allMeasurables) { with(intrinsicPolicy) { maxIntrinsicHeight(allMeasurables, constraints.maxWidth) } }
                 .coerceAtLeast(constraints.minHeight)
             constraints = constraints.copy(minHeight = reference, maxHeight = reference)
@@ -206,7 +206,7 @@ private fun gridMeasurePolicy(columns: List<TW.GridTrack>, rows: List<TW.GridTra
         val autoRows = definedAutoRows.map { resolve(it, false) }
         val autoColumns = definedAutoColumns.map { resolve(it, true) }
         // The cyclic intrinsic pass must not publish provisional tracks into subgrid snapshot state.
-        val transientMeasurement = !resolvePercentages || subgridColumns?.columnQuery != null || subgridRows?.rowQuery != null
+        val transientMeasurement = !resolveReferences || subgridColumns?.columnQuery != null || subgridRows?.rowQuery != null
         val inheritedRows = subgridRows?.rowQuery ?: subgridRows?.rowsConfiguration
         val usedGapY = if (explicitGapY) verticalGap.toPx() else inheritedRows?.gap ?: verticalGap.toPx()
         val rows = inheritedRows?.let { config -> subgridTrackSizes(config.sizes, config.gap, usedGapY).map {
@@ -268,10 +268,8 @@ private fun gridMeasurePolicy(columns: List<TW.GridTrack>, rows: List<TW.GridTra
             if (index >= resolved.columnOffset && index < explicitEnd) columns[index - resolved.columnOffset]
             else autoColumns[Math.floorMod(if (index < resolved.columnOffset) index - resolved.columnOffset else index - explicitEnd, autoColumns.size)]
         }
-        val fixed = definitions.map { when (it) { is TW.GridTrack.Points -> it.value * density; is TW.GridTrack.MinMax -> it.minimum * density; is TW.GridTrack.Fr, is TW.GridTrack.Percent, is TW.GridTrack.FitContentPercent, is TW.GridTrack.FitContent, TW.GridTrack.MinContent, TW.GridTrack.MaxContent, TW.GridTrack.Auto -> 0f } }.toMutableList()
-        val factors = definitions.map { when (it) { is TW.GridTrack.Fr -> it.value; is TW.GridTrack.MinMax -> it.fr; is TW.GridTrack.Points, is TW.GridTrack.Percent, is TW.GridTrack.FitContentPercent, is TW.GridTrack.FitContent, TW.GridTrack.MinContent, TW.GridTrack.MaxContent, TW.GridTrack.Auto -> 0f } }
-        val intrinsicCaps = if (definitions.any { it is TW.GridTrack.FitContent })
-            definitions.map { (it as? TW.GridTrack.FitContent)?.value?.times(density) ?: Float.POSITIVE_INFINITY } else null
+        val fixed = definitions.map { ((it.minimumSizing as? TW.GridMinimum.Points)?.value ?: 0f) * density }.toMutableList()
+        val factors = definitions.map { it.fraction }
         val columnValues = measurables.indices.flatMap { index ->
             val start = placement.cells[index].column
             val span = cells[index].columnSpan
@@ -286,34 +284,13 @@ private fun gridMeasurePolicy(columns: List<TW.GridTrack>, rows: List<TW.GridTra
                 else {
                     val minimum = measurables[index].minIntrinsicWidth(Constraints.Infinity).toFloat()
                     val size = sizing[index]
-                    val independentWidth = size?.width != null || size?.widthIntrinsic != null
-                    val minimumContribution = if (independentWidth) minimum else size?.minWidth?.toPx() ?: minimum
+                    val independentWidth = size?.width != null || size?.widthIntrinsic != null || size?.widthFraction?.viewportReference != null
+                    val minimumContribution = if (independentWidth) minimum else size?.minWidth?.toPx()
                     listOf(SubgridContribution(range, minimum, intrinsicWidth(index).toFloat(), minimumContribution))
                 }
             }
         }
-        val columnGroups = columnValues.indices.groupBy { columnValues[it].range.count() }.toSortedMap().values
-        fun columnContributions(indices: List<Int>, maximum: Boolean, automatic: Boolean = false): List<Pair<IntRange, Float>> = indices.mapNotNull { index ->
-            val value = columnValues[index]
-            if (value.range.any { factors[it] > 0 }) null
-            else value.range to if (maximum) value.maximum else if (automatic) value.minimumContribution ?: value.minimum else value.minimum
-        }
-        for (indices in columnGroups) {
-            gridGrowIntrinsic(fixed, definitions.map { it.isIntrinsic },
-                columnContributions(indices, false, automatic = true), gx.toFloat())
-            gridGrowIntrinsic(fixed, definitions.map { it == TW.GridTrack.MinContent || it == TW.GridTrack.MaxContent },
-                columnContributions(indices, false), gx.toFloat())
-            gridGrowIntrinsic(fixed, definitions.map { it == TW.GridTrack.MaxContent },
-                columnContributions(indices, true), gx.toFloat())
-        }
-        val limits = definitions.indices.map { index ->
-            val track = definitions[index]
-            if (track is TW.GridTrack.MinMax && track.maximum is TW.GridMaximum.Points) maxOf(fixed[index], track.maximum.value * density) else fixed[index]
-        }.toMutableList()
-        for (indices in columnGroups) {
-            gridGrowIntrinsic(limits, definitions.map { it.hasMaxContentLimit },
-                columnContributions(indices, true), gx.toFloat(), intrinsicCaps)
-        }
+        val limits = gridResolveIntrinsic(fixed, definitions, columnValues, gx.toFloat(), density)
         gridMaximize(fixed, limits, if (constraints.hasBoundedWidth) (constraints.maxWidth - gapsWidth).toFloat() else null)
         val unit = if (constraints.hasBoundedWidth) {
             gridFraction(fixed, factors, (constraints.maxWidth - gapsWidth).toFloat())
@@ -335,7 +312,7 @@ private fun gridMeasurePolicy(columns: List<TW.GridTrack>, rows: List<TW.GridTra
         }
         val width = constraints.constrainWidth(if (constraints.hasBoundedWidth) constraints.maxWidth else widths.sum() + gapsWidth)
         if (justifyContent == TW.Justify.Stretch) {
-            gridStretch(widths, definitions.map { it == TW.GridTrack.Auto }, width - gapsWidth)
+            gridStretch(widths, definitions.map { it.stretches }, width - gapsWidth)
         }
         val horizontal = gridDistribution(justifyContent, (width - widths.sum() - gapsWidth).toDouble(), widths.size, justifySafe)
         val xs = gridTrackStarts(widths, gx + horizontal.second, horizontal.first)
@@ -390,7 +367,7 @@ private fun gridMeasurePolicy(columns: List<TW.GridTrack>, rows: List<TW.GridTra
         val heights = IntArray(placement.rows)
         val verticalGaps = ((placement.rows - 1).coerceAtLeast(0) * gy).roundToInt()
         val explicitRows = rows.isNotEmpty() || autoRows.isNotEmpty() || data.any { it?.subgridRows?.enabled == true }
-        val factorsY = List(placement.rows) { index -> when (val track = rowDefinitions[index]) { is TW.GridTrack.Fr -> track.value; is TW.GridTrack.MinMax -> track.fr; is TW.GridTrack.Points, is TW.GridTrack.Percent, is TW.GridTrack.FitContentPercent, is TW.GridTrack.FitContent, TW.GridTrack.MinContent, TW.GridTrack.MaxContent, TW.GridTrack.Auto, null -> 0f } }
+        val factorsY = rowDefinitions.map { it?.fraction ?: 0f }
         val needsIntrinsic = explicitRows && (rowDefinitions.any { it?.isIntrinsic != false } || (!constraints.hasBoundedHeight && factorsY.any { it > 0 }))
         val ideals = if (needsIntrinsic) measurables.indices.map { index ->
             val cell = cells[index]; val start = placement.cells[index].row
@@ -401,8 +378,8 @@ private fun gridMeasurePolicy(columns: List<TW.GridTrack>, rows: List<TW.GridTra
         // Height compression is not a block-axis min-content measurement (native Text may truncate).
         val minimumIdeals = ideals.indices.map { index ->
             val size = sizing[index]
-            if (size?.height != null || size?.heightIntrinsic != null) ideals[index].toFloat()
-            else size?.minHeight?.toPx() ?: ideals[index].toFloat()
+            if (size?.height != null || size?.heightIntrinsic != null || size?.heightFraction?.viewportReference != null) ideals[index].toFloat()
+            else size?.minHeight?.toPx()
         }
         val rowValues = if (needsIntrinsic) measurables.indices.flatMap { index ->
             val start = placement.cells[index].row
@@ -413,34 +390,9 @@ private fun gridMeasurePolicy(columns: List<TW.GridTrack>, rows: List<TW.GridTra
         if (inheritedRows?.intrinsic == true) subgridRows?.reportRows(rowValues, gy.toFloat())
         val rowGroups = rowValues.indices.groupBy { rowValues[it].range.count() }.toSortedMap().values
         if (explicitRows) {
-            val fixedY = List(placement.rows) { index ->
-                when (val track = rowDefinitions[index]) { is TW.GridTrack.Points -> track.value * density; is TW.GridTrack.MinMax -> track.minimum * density; is TW.GridTrack.Fr, is TW.GridTrack.Percent, is TW.GridTrack.FitContentPercent, is TW.GridTrack.FitContent, TW.GridTrack.MinContent, TW.GridTrack.MaxContent, TW.GridTrack.Auto -> 0f; null -> 0f }
-            }.toMutableList()
-            for (indices in rowGroups) {
-                val contributions = indices.mapNotNull { index ->
-                    val value = rowValues[index]
-                    if (value.range.any { factorsY[it] > 0 }) null else value.range to value.maximum
-                }
-                val minimumContributions = indices.mapNotNull { index ->
-                    val value = rowValues[index]
-                    if (value.range.any { factorsY[it] > 0 }) null else value.range to (value.minimumContribution ?: value.minimum)
-                }
-                gridGrowIntrinsic(fixedY, rowDefinitions.map { it?.isIntrinsic != false }, minimumContributions, gy.toFloat())
-                gridGrowIntrinsic(fixedY, rowDefinitions.map { it == TW.GridTrack.MinContent || it == TW.GridTrack.MaxContent }, contributions, gy.toFloat())
-            }
-            val limitsY = fixedY.indices.map { index ->
-                val track = rowDefinitions[index]
-                if (track is TW.GridTrack.MinMax && track.maximum is TW.GridMaximum.Points) maxOf(fixedY[index], track.maximum.value * density) else fixedY[index]
-            }.toMutableList()
-            val capsY = if (rowDefinitions.any { it is TW.GridTrack.FitContent })
-                rowDefinitions.map { (it as? TW.GridTrack.FitContent)?.value?.times(density) ?: Float.POSITIVE_INFINITY } else null
-            for (indices in rowGroups) {
-                val contributions = indices.mapNotNull { index ->
-                    val value = rowValues[index]
-                    if (value.range.any { factorsY[it] > 0 }) null else value.range to value.maximum
-                }
-                gridGrowIntrinsic(limitsY, rowDefinitions.map { it?.hasMaxContentLimit != false }, contributions, gy.toFloat(), capsY)
-            }
+            val tracks = rowDefinitions.map { it ?: TW.GridTrack.Auto }
+            val fixedY = tracks.map { ((it.minimumSizing as? TW.GridMinimum.Points)?.value ?: 0f) * density }.toMutableList()
+            val limitsY = gridResolveIntrinsic(fixedY, tracks, rowValues, gy.toFloat(), density)
             gridMaximize(fixedY, limitsY, if (constraints.hasBoundedHeight) (constraints.maxHeight - verticalGaps).toFloat() else null)
             val unitY = if (constraints.hasBoundedHeight) {
                 gridFraction(fixedY, factorsY, (constraints.maxHeight - verticalGaps).toFloat())
@@ -467,7 +419,7 @@ private fun gridMeasurePolicy(columns: List<TW.GridTrack>, rows: List<TW.GridTra
             ((explicitRows && factorsY.any { it > 0 }) || (alignContent != TW.Justify.Start && alignContent != TW.Justify.Stretch))
         val beforeHeight = constraints.constrainHeight(if (fillsHeight) constraints.maxHeight else heights.sum() + verticalGaps)
         if (explicitRows && alignContent == TW.Justify.Stretch) {
-            gridStretch(heights, rowDefinitions.map { it == null || it == TW.GridTrack.Auto }, beforeHeight - verticalGaps)
+            gridStretch(heights, rowDefinitions.map { it?.stretches != false }, beforeHeight - verticalGaps)
         }
         val beforeVertical = gridDistribution(alignContent, (beforeHeight - heights.sum() - verticalGaps).toDouble(), heights.size, alignSafe)
         val beforeYs = gridTrackStarts(heights, gy + beforeVertical.second, beforeVertical.first)
@@ -505,7 +457,7 @@ private fun gridMeasurePolicy(columns: List<TW.GridTrack>, rows: List<TW.GridTra
         }
         val height = constraints.constrainHeight(if (fillsHeight) constraints.maxHeight else heights.sum() + verticalGaps)
         if (!explicitRows && alignContent == TW.Justify.Stretch) {
-            gridStretch(heights, rowDefinitions.map { it == null || it == TW.GridTrack.Auto }, height - verticalGaps)
+            gridStretch(heights, rowDefinitions.map { it?.stretches != false }, height - verticalGaps)
         }
         val vertical = gridDistribution(alignContent, (height - heights.sum() - verticalGaps).toDouble(), heights.size, alignSafe)
         val ys = gridTrackStarts(heights, gy + vertical.second, vertical.first)
@@ -578,8 +530,8 @@ private fun gridMeasurePolicy(columns: List<TW.GridTrack>, rows: List<TW.GridTra
             } else {
                 val minimum = children[index].minIntrinsicWidth(height).toFloat()
                 val size = data[index]?.flex
-                val independentWidth = size?.width != null || size?.widthIntrinsic != null
-                val minimumContribution = if (independentWidth) minimum else size?.minWidth?.toPx() ?: minimum
+                val independentWidth = size?.width != null || size?.widthIntrinsic != null || size?.widthFraction?.viewportReference != null
+                val minimumContribution = if (independentWidth) minimum else size?.minWidth?.toPx()
                 listOf(SubgridContribution(start until start + range.second, minimum,
                     children[index].maxIntrinsicWidth(height).toFloat(), minimumContribution))
             }
@@ -718,10 +670,39 @@ internal fun gridStretch(bases: IntArray, eligible: List<Boolean>, space: Int) {
     }
 }
 
-private val TW.GridTrack.isIntrinsic: Boolean
-    get() = this == TW.GridTrack.Auto || this == TW.GridTrack.MinContent || this == TW.GridTrack.MaxContent || this is TW.GridTrack.FitContent || this is TW.GridTrack.FitContentPercent
+private val TW.GridTrack.minimumSizing: TW.GridMinimum
+    get() = when (this) {
+        is TW.GridTrack.Points -> TW.GridMinimum.Points(value)
+        is TW.GridTrack.MinMax -> minimum
+        TW.GridTrack.MinContent -> TW.GridMinimum.MinContent
+        TW.GridTrack.MaxContent -> TW.GridMinimum.MaxContent
+        TW.GridTrack.Auto, is TW.GridTrack.FitContent, is TW.GridTrack.FitContentPercent -> TW.GridMinimum.Auto
+        is TW.GridTrack.Fr, is TW.GridTrack.Percent -> TW.GridMinimum.Points(0f)
+    }
+private val TW.GridTrack.maximumSizing: TW.GridMaximum
+    get() = when (this) {
+        is TW.GridTrack.Points -> TW.GridMaximum.Points(value)
+        is TW.GridTrack.Fr -> TW.GridMaximum.Fr(value)
+        is TW.GridTrack.MinMax -> maximum
+        TW.GridTrack.MinContent -> TW.GridMaximum.MinContent
+        TW.GridTrack.MaxContent, is TW.GridTrack.FitContent, is TW.GridTrack.FitContentPercent -> TW.GridMaximum.MaxContent
+        TW.GridTrack.Auto -> TW.GridMaximum.Auto
+        is TW.GridTrack.Percent -> TW.GridMaximum.Points(0f)
+    }
+private val TW.GridTrack.isFlexible: Boolean get() = maximumSizing is TW.GridMaximum.Fr
+private val TW.GridTrack.fraction: Float get() = (maximumSizing as? TW.GridMaximum.Fr)?.value ?: 0f
+private val TW.GridTrack.hasIntrinsicMinimum: Boolean get() = minimumSizing !is TW.GridMinimum.Points
+private val TW.GridTrack.hasIntrinsicMaximum: Boolean
+    get() = maximumSizing == TW.GridMaximum.Auto || maximumSizing == TW.GridMaximum.MinContent || maximumSizing == TW.GridMaximum.MaxContent
+private val TW.GridTrack.isIntrinsic: Boolean get() = hasIntrinsicMinimum || hasIntrinsicMaximum
+private val TW.GridTrack.hasContentMinimum: Boolean
+    get() = minimumSizing == TW.GridMinimum.MinContent || minimumSizing == TW.GridMinimum.MaxContent
 private val TW.GridTrack.hasMaxContentLimit: Boolean
-    get() = isIntrinsic && this != TW.GridTrack.MinContent
+    get() = maximumSizing == TW.GridMaximum.Auto || maximumSizing == TW.GridMaximum.MaxContent
+private val TW.GridTrack.stretches: Boolean get() = maximumSizing == TW.GridMaximum.Auto
+
+private val TW.GridTrack.needsIntrinsicReference: Boolean
+    get() = isPercentage || (isFlexible && fraction < 1f)
 
 private val TW.GridTrack.isPercentage: Boolean
     get() = this is TW.GridTrack.Percent || this is TW.GridTrack.FitContentPercent
@@ -733,4 +714,125 @@ private inline fun <T> withGridFractionQueries(measurables: List<IntrinsicMeasur
             sizing?.widthFraction?.context, sizing?.heightFraction?.context)
     }.distinct().map { it.beginQuery() }
     return try { block() } finally { scopes.asReversed().forEach { it.close() } }
+}
+
+private fun gridAutomaticMinimum(value: SubgridContribution, tracks: List<TW.GridTrack>, gap: Float, density: Float): Float {
+    value.minimumContribution?.let { return it }
+    if (value.range.count() > 1 && value.range.any { tracks[it].isFlexible }) return 0f
+    if (value.range.all { tracks[it].maximumSizing is TW.GridMaximum.Points }) {
+        val limit = value.range.sumOf { ((tracks[it].maximumSizing as TW.GridMaximum.Points).value * density).toDouble() }.toFloat() + gap * (value.range.count() - 1)
+        return minOf(value.minimum, limit)
+    }
+    return value.minimum
+}
+
+private fun gridResolveIntrinsic(bases: MutableList<Float>, tracks: List<TW.GridTrack>, values: List<SubgridContribution>, gap: Float, density: Float): List<Float> {
+    val limits = tracks.indices.map { index ->
+        val maximum = tracks[index].maximumSizing
+        if (maximum is TW.GridMaximum.Points) maxOf(bases[index], maximum.value * density) else Float.POSITIVE_INFINITY
+    }.toMutableList()
+    fun fitCap(index: Int) = maxOf(bases[index], (tracks[index] as? TW.GridTrack.FitContent)?.value?.times(density) ?: Float.POSITIVE_INFINITY)
+    val nonflex = values.filter { value -> value.range.none { tracks[it].isFlexible } }
+    for ((span, group) in nonflex.groupBy { it.range.count() }.toSortedMap()) {
+        if (span == 1) {
+            for (value in group) {
+                val index = value.range.first
+                val track = tracks[index]
+                val minimum = when (track.minimumSizing) {
+                    is TW.GridMinimum.Points -> bases[index]
+                    TW.GridMinimum.Auto -> gridAutomaticMinimum(value, tracks, gap, density)
+                    TW.GridMinimum.MinContent -> value.minimum
+                    TW.GridMinimum.MaxContent -> value.maximum
+                }
+                bases[index] = maxOf(bases[index], minimum)
+                if (track.hasIntrinsicMaximum) {
+                    val maximum = if (track.hasMaxContentLimit) value.maximum else value.minimum
+                    val target = maxOf(bases[index], minOf(maximum, fitCap(index)))
+                    limits[index] = if (limits[index].isFinite()) maxOf(limits[index], target) else target
+                }
+            }
+        } else {
+            for (phase in 0..2) {
+                val eligible = tracks.map { when (phase) { 0 -> it.hasIntrinsicMinimum; 1 -> it.hasContentMinimum; else -> it.minimumSizing == TW.GridMinimum.MaxContent } }
+                val contributions = group.map { value -> value.range to when (phase) { 0 -> gridAutomaticMinimum(value, tracks, gap, density); 1 -> value.minimum; else -> value.maximum } }
+                val preferred = tracks.map { if (phase == 2) it.hasMaxContentLimit else it.hasIntrinsicMaximum }
+                gridDistributeIntrinsic(bases, eligible, contributions, gap, limits, preferred, tracks.map { Float.POSITIVE_INFINITY }, true)
+            }
+            for (index in limits.indices) limits[index] = maxOf(limits[index], bases[index])
+            val infinitelyGrowable = BooleanArray(tracks.size)
+            for (maximum in listOf(false, true)) {
+                val eligible = tracks.map { if (maximum) it.hasMaxContentLimit else it.hasIntrinsicMaximum }
+                val infinite = limits.map { !it.isFinite() }
+                val sizes = limits.indices.map { if (infinite[it]) bases[it] else limits[it] }.toMutableList()
+                val fitCaps = tracks.indices.map { fitCap(it) }
+                val caps = limits.indices.map { if (infinite[it] || infinitelyGrowable[it]) fitCaps[it] else limits[it] }
+                val covered = gridDistributeIntrinsic(sizes, eligible, group.map { it.range to if (maximum) it.maximum else it.minimum },
+                    gap, caps, eligible, fitCaps, false)
+                for (index in limits.indices) if (covered[index]) {
+                    limits[index] = sizes[index]
+                    if (!maximum) infinitelyGrowable[index] = infinite[index]
+                }
+            }
+        }
+        for (index in limits.indices) limits[index] = maxOf(limits[index], bases[index])
+    }
+    val flexible = values.filter { value -> value.range.any { tracks[it].isFlexible } }
+    for (phase in 0..2) {
+        val eligible = tracks.map { it.isFlexible && when (phase) { 0 -> it.hasIntrinsicMinimum; 1 -> it.hasContentMinimum; else -> it.minimumSizing == TW.GridMinimum.MaxContent } }
+        gridGrowFlexibleMinimums(bases, eligible, tracks.map { it.fraction }, flexible.map { value ->
+            value.range to when (phase) { 0 -> gridAutomaticMinimum(value, tracks, gap, density); 1 -> value.minimum; else -> value.maximum }
+        }, gap)
+    }
+    return limits.indices.map { if (limits[it].isFinite()) maxOf(bases[it], limits[it]) else bases[it] }
+}
+
+/** CSS intrinsic sizing uses planned per-item increases and freezes finite growth limits. */
+private fun gridDistributeIntrinsic(sizes: MutableList<Float>, eligible: List<Boolean>, contributions: List<Pair<IntRange, Float>>, gap: Float,
+                                    caps: List<Float>, beyond: List<Boolean>, beyondCaps: List<Float>, fallback: Boolean): BooleanArray {
+    val planned = DoubleArray(sizes.size)
+    val covered = BooleanArray(sizes.size)
+    for ((range, contribution) in contributions) {
+        val affected = range.filter { eligible[it] }
+        if (affected.isEmpty()) continue
+        affected.forEach { covered[it] = true }
+        var remaining = (contribution.toDouble() - gap * (range.count() - 1) - range.sumOf { sizes[it].toDouble() }).coerceAtLeast(0.0)
+        val item = DoubleArray(sizes.size)
+        fun distribute(targets: List<Int>, limits: List<Float>) {
+            var active = targets.filter { limits[it].toDouble() > sizes[it] + item[it] }
+            while (remaining > 0.0 && active.isNotEmpty()) {
+                val share = remaining / active.size
+                var distributed = 0.0
+                for (index in active) {
+                    val addition = minOf(share, (limits[index].toDouble() - sizes[index] - item[index]).coerceAtLeast(0.0))
+                    item[index] += addition; distributed += addition
+                }
+                val next = (remaining - distributed).coerceAtLeast(0.0)
+                if (next >= remaining) break
+                remaining = next
+                active = active.filter { sizes[it] + item[it] < limits[it] }
+            }
+        }
+        distribute(affected, caps)
+        distribute(range.filter { !eligible[it] }, caps)
+        val preferred = affected.filter { beyond[it] }
+        distribute(if (preferred.isEmpty() && fallback) affected else preferred, beyondCaps)
+        for (index in range) planned[index] = maxOf(planned[index], item[index])
+    }
+    for (index in sizes.indices) sizes[index] = (sizes[index] + planned[index]).toFloat()
+    return covered
+}
+
+internal fun gridGrowFlexibleMinimums(bases: MutableList<Float>, eligible: List<Boolean>, factors: List<Float>, contributions: List<Pair<IntRange, Float>>, gap: Float) {
+    val increases = FloatArray(bases.size)
+    for ((range, contribution) in contributions) {
+        val targets = range.filter { eligible[it] }
+        if (targets.isEmpty()) continue
+        val remaining = (contribution - gap * (range.count() - 1) - range.sumOf { bases[it].toDouble() }.toFloat()).coerceAtLeast(0f)
+        val sum = targets.sumOf { factors[it].toDouble() }.toFloat()
+        for (index in targets) {
+            val weight = if (sum >= 1f) factors[index] / sum else factors[index] + (1f - sum) / targets.size
+            increases[index] = maxOf(increases[index], remaining * weight)
+        }
+    }
+    for (index in bases.indices) bases[index] += increases[index]
 }

@@ -139,9 +139,20 @@ object TW {
     enum class MaskMode { Alpha, Luminance }
     enum class MaskComposite { Add, Subtract, Intersect, Exclude }
     /** Flexible tracks use a zero minimum, matching Tailwind numbered grid tracks. */
+    sealed interface GridMinimum {
+        data class Points(val value: Float) : GridMinimum {
+            init { require(value.isFinite() && value >= 0) { "Grid track values must be finite and nonnegative" } }
+        }
+        data object Auto : GridMinimum
+        data object MinContent : GridMinimum
+        data object MaxContent : GridMinimum
+    }
     sealed interface GridMaximum {
         data class Points(val value: Float) : GridMaximum
         data class Fr(val value: Float) : GridMaximum
+        data object Auto : GridMaximum
+        data object MinContent : GridMaximum
+        data object MaxContent : GridMaximum
     }
     sealed interface GridTrack {
         data object MinContent : GridTrack
@@ -162,10 +173,15 @@ object TW {
         data class Points(val value: Float) : GridTrack {
             init { require(value.isFinite() && value >= 0) { "Grid track values must be finite and nonnegative" } }
         }
-        data class MinMax(val minimum: Float, val maximum: GridMaximum) : GridTrack {
-            constructor(minimum: Float, fr: Float) : this(minimum, GridMaximum.Fr(fr))
+        data class MinMax(val minimum: GridMinimum, val maximum: GridMaximum) : GridTrack {
+            constructor(minimum: Float, maximum: GridMaximum) : this(GridMinimum.Points(minimum), maximum)
+            constructor(minimum: Float, fr: Float) : this(GridMinimum.Points(minimum), GridMaximum.Fr(fr))
+            constructor(minimum: GridMinimum, fr: Float) : this(minimum, GridMaximum.Fr(fr))
             val fr: Float get() = (maximum as? GridMaximum.Fr)?.value ?: 0f
-            init { val value = when (maximum) { is GridMaximum.Points -> maximum.value; is GridMaximum.Fr -> maximum.value }; require(minimum.isFinite() && minimum >= 0 && value.isFinite() && value >= 0) { "Grid track values must be finite and nonnegative" } }
+            init {
+                val value = when (maximum) { is GridMaximum.Points -> maximum.value; is GridMaximum.Fr -> maximum.value; GridMaximum.Auto, GridMaximum.MinContent, GridMaximum.MaxContent -> 0f }
+                require(value.isFinite() && value >= 0) { "Grid track values must be finite and nonnegative" }
+            }
         }
         data class Fr(val value: Float) : GridTrack {
             init { require(value.isFinite() && value >= 0) { "Grid track values must be finite and nonnegative" } }

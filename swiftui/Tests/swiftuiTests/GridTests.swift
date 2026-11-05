@@ -148,7 +148,8 @@ import Testing
     }.frame(height: 20).fixedSize(horizontal: true, vertical: false)
     let fractionalImage = try #require(ImageRenderer(content: fractionalIntrinsic).cgImage)
     #expect(fractionalImage.width == 38)
-    #expect(try pixel(image: fractionalImage, x: 36, y: 5) == [0, 255, 0, 255])
+    #expect(try pixel(image: fractionalImage, x: 30, y: 5) == [0, 255, 0, 255])
+    #expect(try pixel(image: fractionalImage, x: 36, y: 5)[3] == 0)
 
 }
 #endif
@@ -185,7 +186,8 @@ import Testing
     }.frame(width: 20).fixedSize(horizontal: false, vertical: true)
     let fractionalImage = try #require(ImageRenderer(content: fractional).cgImage)
     #expect(fractionalImage.height == 38)
-    #expect(try pixel(image: fractionalImage, x: 5, y: 36) == [0, 255, 0, 255])
+    #expect(try pixel(image: fractionalImage, x: 5, y: 30) == [0, 255, 0, 255])
+    #expect(try pixel(image: fractionalImage, x: 5, y: 36)[3] == 0)
 }
 #endif
 
