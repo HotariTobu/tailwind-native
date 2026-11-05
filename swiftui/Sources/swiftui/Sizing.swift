@@ -26,7 +26,8 @@ struct TWSizingTraits: Equatable, Sendable {
 
     init() {}
     init(_ child: LayoutSubview) {
-        let inherited = child[TWFractionContextKey.self]?.traits ?? TWSizingTraits()
+        let current = child[TWFractionContextKey.self]?.traits ?? TWSizingTraits()
+        let inherited = child[TWForEachSizingTraitsKey.self]?.inheritingContexts(from: current) ?? current
         grow = child[TWGrowKey.self] ?? inherited.grow
         shrink = child[TWShrinkKey.self] ?? inherited.shrink
         basis = child[TWBasisKey.self] ?? inherited.basis
@@ -277,9 +278,10 @@ extension ModifiedContent: TWSizingSource where Content: TWSizingSource, Modifie
     }
 }
 
-struct TWPreferredSize<Content: View>: View, TWSizingSource {
+struct TWPreferredSize<Content: View>: View, TWSizingSource, TWForEachSizingRoot {
     let content: Content
     private let own: TWSizeOptions
+    private var forEachProjectionToken: UUID? = nil
     @State private var context = TWPreferredSizeContext()
     @State private var windowSize: CGSize?
     @Environment(\.twTheme) private var theme
@@ -295,6 +297,14 @@ struct TWPreferredSize<Content: View>: View, TWSizingSource {
             widthFraction: widthFraction, heightFraction: heightFraction)
     }
     init(content: Content, options: TWSizeOptions) { self.content = content; own = options }
+    static var twCanProjectForEachSizing: Bool { true }
+    func twProjectForEachSizing(_ token: UUID) -> Self {
+        var copy = self
+        copy.forEachProjectionToken = token
+        // A reused view value must not share its reference-type initial seed across native rows.
+        copy._context = State(initialValue: TWPreferredSizeContext())
+        return copy
+    }
     var twNativeSizingInsets: TWNativeSizingInsets {
         // Its body emits the merged declarations together at this sizing layer.
         ((content as? any TWSizingSource)?.twNativeSizingInsets ?? TWNativeSizingInsets()).resetting(twSizeOptions)
@@ -326,7 +336,7 @@ struct TWPreferredSize<Content: View>: View, TWSizingSource {
                 // Keep the native projection path stable when siblings appear or disappear.
                 TWPreferredSizeValues(content: subview, options: options,
                     context: subview.containerValues.twNativeSizingContext ?? context,
-                    intrinsicText: content is any TWTextIntrinsicSource)
+                    intrinsicText: content is any TWTextIntrinsicSource, projectionToken: forEachProjectionToken)
             }
         }
     }
@@ -338,12 +348,16 @@ private struct TWPreferredSizeValues<Content: View>: View {
     let options: TWResolvedSizeOptions
     let context: TWPreferredSizeContext
     var intrinsicText = false
+    var projectionToken: UUID? = nil
     var body: some View {
         content
             .layoutValue(key: TWFractionContextKey.self, value: context)
             .layoutValue(key: TWTextIntrinsicContextKey.self, value: intrinsicText ? context : nil)
             .layoutValue(key: TWPreferredWidthKey.self, value: options.width != nil || options.widthFraction != nil || options.widthMaxContent ? context : nil)
             .layoutValue(key: TWPreferredHeightKey.self, value: options.height != nil || options.heightFraction != nil || options.heightMaxContent ? context : nil)
+            .preference(key: TWForEachSizingPreference.self, value: projectionToken.map {
+                [TWForEachSizingValue(token: $0, context: context, options: options, intrinsicText: intrinsicText)]
+            } ?? [])
     }
 }
 

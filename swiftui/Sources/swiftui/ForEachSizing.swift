@@ -1,0 +1,145 @@
+import SwiftUI
+
+protocol TWForEachSizingRoot: View {
+    static var twCanProjectForEachSizing: Bool { get }
+    func twProjectForEachSizing(_ token: UUID) -> Self
+}
+
+extension ModifiedContent: TWForEachSizingRoot where Content: TWForEachSizingRoot, Modifier: ViewModifier {
+    static var twCanProjectForEachSizing: Bool {
+        Content.twCanProjectForEachSizing && Modifier.Body.self == Never.self &&
+        Modifier.self != _FrameLayout.self && Modifier.self != _FlexFrameLayout.self && Modifier.self != _PaddingLayout.self
+    }
+    func twProjectForEachSizing(_ token: UUID) -> Self {
+        var copy = self
+        copy.content = content.twProjectForEachSizing(token)
+        return copy
+    }
+}
+
+protocol TWForEachSizingSource: View {
+    func twProjectedForEachSizing() -> AnyView
+}
+
+extension ForEach: TWForEachSizingSource where Content: View {
+    func twProjectedForEachSizing() -> AnyView { AnyView(TWForEachSizingProjection(original: self)) }
+}
+
+struct TWForEachSizingValue: Equatable, Sendable {
+    let token: UUID
+    let context: TWPreferredSizeContext
+    let options: TWResolvedSizeOptions
+    let intrinsicText: Bool
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        let a = lhs.options, b = rhs.options
+        return lhs.token == rhs.token && lhs.context == rhs.context && lhs.intrinsicText == rhs.intrinsicText &&
+            a.width == b.width && a.height == b.height && a.minWidth == b.minWidth && a.maxWidth == b.maxWidth &&
+            a.minHeight == b.minHeight && a.maxHeight == b.maxHeight &&
+            a.widthFraction == b.widthFraction && a.heightFraction == b.heightFraction &&
+            a.widthMaxContent == b.widthMaxContent && a.heightMaxContent == b.heightMaxContent &&
+            a.widthInset == b.widthInset && a.heightInset == b.heightInset &&
+            a.widthFractionInset == b.widthFractionInset && a.heightFractionInset == b.heightFractionInset
+    }
+
+    var traits: TWSizingTraits {
+        var value = context.traits
+        let declared = options.traits()
+        value.minWidth = declared.minWidth ?? value.minWidth
+        value.maxWidth = declared.maxWidth ?? value.maxWidth
+        value.minHeight = declared.minHeight ?? value.minHeight
+        value.maxHeight = declared.maxHeight ?? value.maxHeight
+        value.widthFraction = declared.widthFraction ?? (options.width != nil || options.widthMaxContent ? nil : value.widthFraction)
+        value.heightFraction = declared.heightFraction ?? (options.height != nil || options.heightMaxContent ? nil : value.heightFraction)
+        value.hasWidth = declared.hasWidth || value.hasWidth
+        value.hasHeight = declared.hasHeight || value.hasHeight
+        return value
+    }
+}
+
+struct TWForEachSizingPreference: PreferenceKey {
+    static var defaultValue: [TWForEachSizingValue] { [] }
+    static func reduce(value: inout [TWForEachSizingValue], nextValue: () -> [TWForEachSizingValue]) { value += nextValue() }
+}
+
+struct TWForEachSizingSnapshot: Equatable, Sendable {
+    private var declarations: TWSizingTraits
+    init(_ traits: TWSizingTraits) {
+        declarations = traits
+        declarations.gridCell?.stretchContext = nil
+        declarations.subgridRows = nil
+        declarations.subgridColumns = nil
+    }
+    func inheritingContexts(from current: TWSizingTraits) -> TWSizingTraits {
+        var value = declarations
+        value.gridCell?.stretchContext = current.gridCell?.stretchContext
+        value.subgridRows = current.subgridRows
+        value.subgridColumns = current.subgridColumns
+        return value
+    }
+}
+
+struct TWForEachSizingTraitsKey: LayoutValueKey {
+    static var defaultValue: TWForEachSizingSnapshot? { nil }
+}
+
+private struct TWForEachSizingProjection<Data: RandomAccessCollection, ID: Hashable, Content: View>: View {
+    let original: ForEach<Data, ID, Content>
+    @State private var token = UUID()
+
+    private func tokenized() -> ForEach<Data, ID, Content> {
+        let makeContent = original.content
+        var copy = original
+        copy.content = { element in
+            let row = makeContent(element)
+            guard let root = row as? any TWForEachSizingRoot else { return row }
+            return (root.twProjectForEachSizing(token) as? Content) ?? row
+        }
+        return copy
+    }
+
+    @ViewBuilder var body: some View {
+        if (Content.self as? any TWForEachSizingRoot.Type)?.twCanProjectForEachSizing == true {
+            Group(subviews: tokenized()) { subviews in
+                ForEach(subviews) { TWForEachSizingLeaf(content: $0, token: token) }
+            }
+        } else {
+            original
+        }
+    }
+}
+
+private struct TWForEachSizingLeaf: View {
+    let content: Subview
+    let token: UUID
+    @State private var selected: TWForEachSizingValue?
+    @State private var registered = TWPreferredSizeContext()
+    @State private var priorConfiguration: TWSizingConfiguration?
+
+    var body: some View {
+        let configuration = registered.configuration
+        let traits = selected?.traits
+        let _ = selected?.context.configure(configuration.axes, width: configuration.width, height: configuration.height)
+        let _ = traits.map { registered.inherit($0) }
+        content.onPreferenceChange(TWForEachSizingPreference.self) { values in
+            let matches = values.filter { $0.token == token }
+            let next = matches.count == 1 ? matches.first : nil
+            if selected?.context !== next?.context {
+                if let previous = selected?.context, let original = priorConfiguration {
+                    previous.configure(original.axes, width: original.width, height: original.height)
+                }
+                priorConfiguration = next?.context.configuration
+            }
+            registered.inherit(next?.traits ?? TWSizingTraits())
+            let configuration = registered.configuration
+            next?.context.configure(configuration.axes, width: configuration.width, height: configuration.height)
+            if next != selected { selected = next }
+        }
+        .layoutValue(key: TWFractionContextKey.self, value: registered)
+        .layoutValue(key: TWPreferredWidthKey.self, value: traits?.hasWidth == true ? registered : nil)
+        .layoutValue(key: TWPreferredHeightKey.self, value: traits?.hasHeight == true ? registered : nil)
+        .layoutValue(key: TWTextIntrinsicContextKey.self, value: selected?.intrinsicText == true ? registered : nil)
+        // An immutable value also invalidates native parent caches when a ratio or bound changes.
+        .layoutValue(key: TWForEachSizingTraitsKey.self, value: traits.map(TWForEachSizingSnapshot.init))
+    }
+}

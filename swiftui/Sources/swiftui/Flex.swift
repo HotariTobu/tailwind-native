@@ -104,6 +104,8 @@ private struct TWFlexSizingContent<Content: View>: View {
             // Native observers can hide layout values. The existing sizing renderer keeps
             // their position and restores the allocation context at this direct-child boundary.
             TWPreferredSize(content: content, options: TWSizeOptions())
+        } else if let collection = content as? any TWForEachSizingSource {
+            collection.twProjectedForEachSizing()
         } else {
             content
         }
