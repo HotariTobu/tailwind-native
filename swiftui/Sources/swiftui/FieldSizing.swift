@@ -1,0 +1,328 @@
+import SwiftUI
+import Combine
+
+#if os(macOS)
+import AppKit
+
+// The layout reads an immutable attributed-string copy, never the live text view or
+// its TextKit network. Each proposal creates a separate native layout network.
+struct TWNativeFieldContentSnapshot: @unchecked Sendable {
+    let source: NSAttributedString
+    let lineFragmentPadding: CGFloat
+    let textInsets: CGSize
+    let chromeInsets: CGSize
+    let usesFontLeading: Bool
+    let usesHyphenation: Bool
+    let maximumNumberOfLines: Int
+    let lineBreakMode: NSLineBreakMode
+    let emptyLineHeight: CGFloat
+
+    @MainActor init?(editor: NSTextView) {
+        guard !editor.isFieldEditor,
+              let manager = editor.textLayoutManager,
+              let container = manager.textContainer,
+              container.isSimpleRectangularTextContainer,
+              container.exclusionPaths.isEmpty,
+              let storage = editor.textStorage else { return nil }
+        let copied = NSMutableAttributedString(attributedString: storage)
+        let full = NSRange(location: 0, length: copied.length)
+        var hasAttachment = false
+        copied.enumerateAttributes(in: full) { attributes, range, _ in
+            if attributes[.attachment] != nil { hasAttachment = true }
+            for (key, value) in attributes {
+                if let value = value as? NSCopying { copied.addAttribute(key, value: value.copy(with: nil), range: range) }
+            }
+        }
+        guard !hasAttachment else { return nil }
+        if let font = editor.typingAttributes[.font] ?? editor.font {
+            copied.enumerateAttribute(.font, in: full) { value, range, _ in
+                if value == nil { copied.addAttribute(.font, value: font, range: range) }
+            }
+        }
+        source = NSAttributedString(attributedString: copied)
+        lineFragmentPadding = container.lineFragmentPadding
+        textInsets = editor.textContainerInset
+        if let scroll = editor.enclosingScrollView {
+            chromeInsets = CGSize(width: max(0, scroll.bounds.width - scroll.contentSize.width),
+                                  height: max(0, scroll.bounds.height - scroll.contentSize.height))
+        } else { chromeInsets = .zero }
+        usesFontLeading = manager.usesFontLeading
+        usesHyphenation = manager.usesHyphenation
+        maximumNumberOfLines = container.maximumNumberOfLines
+        lineBreakMode = container.lineBreakMode
+        if let document = manager.textContentManager?.documentRange {
+            manager.ensureLayout(for: document)
+            manager.enumerateTextLayoutFragments(from: document.location,
+                options: [.ensuresLayout, .ensuresExtraLineFragment]) { _ in true }
+        }
+        emptyLineHeight = manager.usageBoundsForTextContainer.height
+    }
+
+    func matches(_ other: Self) -> Bool {
+        source.isEqual(to: other.source) && lineFragmentPadding == other.lineFragmentPadding &&
+        textInsets == other.textInsets && chromeInsets == other.chromeInsets &&
+        usesFontLeading == other.usesFontLeading && usesHyphenation == other.usesHyphenation &&
+        maximumNumberOfLines == other.maximumNumberOfLines && lineBreakMode == other.lineBreakMode &&
+        emptyLineHeight == other.emptyLineHeight
+    }
+
+    var minimumWidth: CGFloat {
+        let wrapping: TW.TextIntrinsicWrap = lineBreakMode == .byWordWrapping ? .normal : .nowrap
+        let text = twTextIntrinsicMetrics(source, locale: .current, wrapping: wrapping, hyphens: .manual)?.minimum ?? 0
+        return text + lineFragmentPadding * 2 + textInsets.width * 2 + chromeInsets.width
+    }
+
+    func size(width: CGFloat?) -> CGSize {
+        let storage = NSTextContentStorage()
+        let manager = NSTextLayoutManager()
+        let outerWidth = textInsets.width * 2 + chromeInsets.width
+        let container = NSTextContainer(size: CGSize(
+            width: width.map { max(0, $0 - outerWidth) } ?? .greatestFiniteMagnitude,
+            height: .greatestFiniteMagnitude))
+        container.lineFragmentPadding = lineFragmentPadding
+        container.maximumNumberOfLines = maximumNumberOfLines
+        container.lineBreakMode = lineBreakMode
+        manager.usesFontLeading = usesFontLeading
+        manager.usesHyphenation = usesHyphenation
+        storage.addTextLayoutManager(manager)
+        manager.textContainer = container
+        storage.textStorage?.setAttributedString(source)
+        manager.ensureLayout(for: storage.documentRange)
+        manager.enumerateTextLayoutFragments(from: storage.documentRange.location,
+            options: [.ensuresLayout, .ensuresExtraLineFragment]) { _ in true }
+        let used = manager.usageBoundsForTextContainer
+        let contentHeight = source.length == 0 ? emptyLineHeight : used.maxY
+        return CGSize(width: max(0, used.maxX + lineFragmentPadding + outerWidth),
+                      height: max(0, contentHeight + textInsets.height * 2 + chromeInsets.height))
+    }
+}
+#endif
+
+public extension TW {
+    enum FieldSizing: Sendable { case fixed, content }
+}
+
+private struct TWFieldSizingOwnerKey: EnvironmentKey {
+    static let defaultValue: TWFieldSizingOwner? = nil
+}
+private extension EnvironmentValues {
+    var twFieldSizingOwner: TWFieldSizingOwner? {
+        get { self[TWFieldSizingOwnerKey.self] }
+        set { self[TWFieldSizingOwnerKey.self] = newValue }
+    }
+}
+
+@MainActor private final class TWFieldSizingOwner: ObservableObject {
+    let sizing = TWPreferredSizeContext()
+    #if os(macOS)
+    @Published private(set) var snapshot: TWNativeFieldContentSnapshot?
+    private weak var editor: NSTextView?
+    private var observation: NSKeyValueObservation?
+    private var fontObservation: NSKeyValueObservation?
+    private var edits: AnyCancellable?
+    private var scheduled = false
+    func attach(_ editor: NSTextView?) {
+        guard self.editor !== editor else { return }
+        observation?.invalidate(); fontObservation?.invalidate(); edits?.cancel()
+        self.editor = editor
+        if let editor {
+            observation = editor.textLayoutManager?.observe(\.usageBoundsForTextContainer, options: [.new]) { [weak self] _, _ in
+                Task { @MainActor in self?.schedule() }
+            }
+            fontObservation = editor.observe(\.font, options: [.new]) { [weak self] _, _ in
+                Task { @MainActor in self?.schedule() }
+            }
+            edits = NotificationCenter.default.publisher(for: NSTextStorage.didProcessEditingNotification, object: editor.textStorage)
+                .sink { [weak self] _ in Task { @MainActor in self?.schedule() } }
+        }
+        schedule()
+    }
+    func schedule() {
+        guard !scheduled else { return }
+        scheduled = true
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            self.scheduled = false
+            let next = self.editor.flatMap(TWNativeFieldContentSnapshot.init)
+            if let current = self.snapshot, let next, current.matches(next) { return }
+            if self.snapshot == nil && next == nil { return }
+            self.snapshot = next
+        }
+    }
+    #endif
+}
+
+private struct TWFieldSizingView<Content: View>: View, TWSizingSource, TWTextIntrinsicSource {
+    let content: Content
+    let mode: TW.FieldSizing
+    let active: Bool
+    var declared: TWResolvedSizeOptions? = nil
+    var suppliedContext: TWPreferredSizeContext? = nil
+    var nativeSizing: TWFieldSizingNativeOptions? = nil
+    @StateObject private var own = TWFieldSizingOwner()
+    @Environment(\.twFieldSizingOwner) private var inherited
+    var twSizeOptions: TWSizeOptions { (content as? any TWSizingSource)?.twSizeOptions ?? TWSizeOptions() }
+    var twNativeSizingInsets: TWNativeSizingInsets {
+        (content as? any TWSizingSource)?.twNativeSizingInsets ?? TWNativeSizingInsets()
+    }
+    func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+                        context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
+        AnyView(TWFieldSizingView(content: content, mode: mode, active: active,
+            declared: metadata, suppliedContext: context,
+            nativeSizing: TWFieldSizingNativeOptions(options: options, metadata: metadata, theme: theme)))
+    }
+    @ViewBuilder var body: some View {
+        if nativeSizing == nil { TWNativeSizingRoot(source: self) }
+        else { rendered }
+    }
+    private var rendered: some View {
+        let owner = inherited ?? own
+        let context = suppliedContext ?? owner.sizing
+        return scoped(owner: owner, context: context)
+            .environment(\.twFieldSizingOwner, active ? owner : inherited)
+            .layoutValue(key: TWFractionContextKey.self, value: context)
+            .layoutValue(key: TWTextIntrinsicContextKey.self, value: context)
+    }
+    @ViewBuilder private func scoped(owner: TWFieldSizingOwner, context: TWPreferredSizeContext) -> some View {
+        #if os(macOS)
+        TWNativeTextEditorContextScope {
+            TWFieldSizingConsumer(content: measuredContent(owner: owner, context: context), owner: owner, context: context,
+                controls: inherited == nil, mode: mode, active: active, declared: declared)
+        }
+        #else
+        TWFieldSizingConsumer(content: measuredContent(owner: owner, context: context), owner: owner, context: context,
+            controls: inherited == nil, mode: mode, active: active, declared: declared)
+        #endif
+    }
+    @ViewBuilder private func measuredContent(owner: TWFieldSizingOwner, context: TWPreferredSizeContext) -> some View {
+        if let nativeSizing {
+            TWFieldSizingNativeContent(content: content, owner: owner, sizing: nativeSizing, context: context,
+                usesContent: inherited == nil && active && mode == .content)
+        } else { content }
+    }
+
+}
+
+private struct TWFieldSizingNativeOptions {
+    let options: TWResolvedSizeOptions
+    let metadata: TWResolvedSizeOptions
+    let theme: TW.Theme
+}
+
+private struct TWFieldSizingNativeContent<Content: View>: View {
+    let content: Content
+    @ObservedObject var owner: TWFieldSizingOwner
+    let sizing: TWFieldSizingNativeOptions
+    let context: TWPreferredSizeContext
+    let usesContent: Bool
+    var body: some View {
+        var options = sizing.options
+        #if os(macOS)
+        // A native TextEditor reports zero for an unspecified width. Its actual
+        // TextKit preference supplies this query without changing the declaration.
+        if usesContent && options.widthMaxContent, let snapshot = owner.snapshot {
+            options.width = snapshot.size(width: nil).width
+        }
+        #endif
+        return TWPreferredSize(content: content, options: TWSizeOptions())
+            .twSizedContent(options, metadata: sizing.metadata, context: context, theme: sizing.theme)
+    }
+}
+
+private struct TWFieldSizingConsumer<Content: View>: View {
+    let content: Content
+    @ObservedObject var owner: TWFieldSizingOwner
+    let context: TWPreferredSizeContext
+    let controls: Bool
+    let mode: TW.FieldSizing
+    let active: Bool
+    let declared: TWResolvedSizeOptions?
+    #if os(macOS)
+    @Environment(\.twNativeTextEditorContext) private var editorContext
+    #endif
+    var body: some View {
+        #if os(macOS)
+        layout.onReceive(editorContext?.$revision.eraseToAnyPublisher() ?? Just(0).eraseToAnyPublisher()) { _ in
+            if controls { owner.attach(editorContext?.editor) }
+        }.onAppear { if controls { owner.attach(editorContext?.editor) } }
+         .onDisappear { if controls { owner.attach(nil) } }
+        #else
+        layout
+        #endif
+    }
+    private var layout: some View {
+        var layout = TWFieldSizingLayout(enabled: controls && active && mode == .content, declared: declared, context: context)
+        #if os(macOS)
+        layout.snapshot = owner.snapshot
+        #endif
+        return layout { content }
+    }
+}
+
+private struct TWFieldSizingLayout: Layout {
+    let enabled: Bool
+    let declared: TWResolvedSizeOptions?
+    let context: TWPreferredSizeContext
+    #if os(macOS)
+    var snapshot: TWNativeFieldContentSnapshot?
+    #endif
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let child = subviews[0]
+        let original = child.sizeThatFits(proposal)
+        var traits = TWSizingTraits(child)
+        let declaration = declared?.traits()
+        traits.hasWidth = declaration?.hasWidth == true || traits.hasWidth
+        traits.hasHeight = declaration?.hasHeight == true || traits.hasHeight
+        traits.minWidth = declaration?.minWidth ?? traits.minWidth
+        traits.maxWidth = declaration?.maxWidth ?? traits.maxWidth
+        traits.minHeight = declaration?.minHeight ?? traits.minHeight
+        traits.maxHeight = declaration?.maxHeight ?? traits.maxHeight
+        context.inherit(traits)
+        guard enabled else { return original }
+        var ideal = child.sizeThatFits(.unspecified)
+        #if os(macOS)
+        if let snapshot { ideal = snapshot.size(width: nil) }
+        #endif
+        var width = original.width
+        if !traits.hasWidth && !context.configuration.axes.contains(.horizontal) {
+            let low = traits.minWidth ?? 0
+            let high = max(low, traits.maxWidth ?? .infinity)
+            var preferred = ideal.width
+            #if os(macOS)
+            if let snapshot, let available = proposal.width, available > 0, available.isFinite {
+                preferred = max(snapshot.minimumWidth, min(preferred, available))
+            }
+            #endif
+            width = min(high, max(low, preferred))
+        }
+        width = child.sizeThatFits(ProposedViewSize(width: width, height: proposal.height)).width
+        var height: CGFloat? = proposal.height
+        #if os(macOS)
+        if let snapshot, !traits.hasHeight && !context.configuration.axes.contains(.vertical) {
+            let low = traits.minHeight ?? 0
+            let high = max(low, traits.maxHeight ?? .infinity)
+            height = min(high, max(low, snapshot.size(width: width).height))
+        }
+        #endif
+        return child.sizeThatFits(ProposedViewSize(width: width, height: height))
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews[0].place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
+    }
+    func spacing(subviews: Subviews, cache: inout ()) -> ViewSpacing { subviews[0].spacing }
+    func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGFloat? {
+        subviews[0].dimensions(in: ProposedViewSize(bounds.size))[explicit: guide]
+    }
+    func explicitAlignment(of guide: HorizontalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGFloat? {
+        subviews[0].dimensions(in: ProposedViewSize(bounds.size))[explicit: guide]
+    }
+}
+
+public extension View {
+    /// Changes native field size preferences while preserving its original editor.
+    func fieldSizing(_ mode: TW.FieldSizing, _ active: Bool = true) -> some View {
+        TWFieldSizingView(content: self, mode: mode, active: active)
+    }
+    func fieldSizingContent(_ active: Bool = true) -> some View { fieldSizing(.content, active) }
+    func fieldSizingFixed(_ active: Bool = true) -> some View { fieldSizing(.fixed, active) }
+}
