@@ -7,6 +7,9 @@ import android.view.View
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -33,7 +36,8 @@ fun TW.Columns(text: AnnotatedString, modifier: Modifier = Modifier, textStyle: 
     require(columnGap == null || (columnGap.value.isFinite() && columnGap.value >= 0))
     val measurer = rememberTextMeasurer()
     val uriHandler = LocalUriHandler.current
-    val styledText = remember(text) { paragraphLinkStyles(text) }
+    var linkStates by remember(text.text) { mutableStateOf(TWParagraphLinkStates()) }
+    val styledText = remember(text, linkStates) { paragraphLinkStyles(text, linkStates) }
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
     BoxWithConstraints(modifier) {
@@ -51,14 +55,16 @@ fun TW.Columns(text: AnnotatedString, modifier: Modifier = Modifier, textStyle: 
         val paints = remember(flow, flow.layout.multiParagraph.intrinsics.hasStaleResolvedFonts) { paragraphColumnPaintFragments(flow) }
         AndroidView(factory = { TWNativeParagraphColumnView(it, flow, paints) }, update = {
             it.openUri = uriHandler::openUri
+            it.linkStatesChanged = { states -> linkStates = states }
             it.updateFlow(flow, paints)
+            it.syncLinkStates()
         })
     }
 }
 
 /** Explicit-source read-only paragraph surface. Native layout remains continuous across columns. */
 internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWParagraphColumnFlow,
-    initialPaints: List<TWParagraphColumnPaintFragment> = paragraphColumnPaintFragments(initialFlow)) : View(context) {
+    initialPaints: List<TWParagraphColumnPaintFragment> = paragraphColumnPaintFragments(initialFlow)) : android.view.ViewGroup(context) {
     internal var paintFragments: List<TWParagraphColumnPaintFragment> = initialPaints
         private set
     var flow: TWParagraphColumnFlow = initialFlow
@@ -81,17 +87,26 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
             event.contentChangeTypes = android.view.accessibility.AccessibilityEvent.CONTENT_CHANGE_TYPE_TEXT
             if ((context.getSystemService(Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager).isEnabled) sendAccessibilityEventUnchecked(event)
         }
+        linkController.update()
         requestLayout(); invalidate()
         if (mode != null) post { if (isAttachedToWindow) { showHandles(); mode?.invalidateContentRect() } }
     }
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         setMeasuredDimension(resolveSize(flow.width, widthMeasureSpec), resolveSize(flow.run.height, heightMeasureSpec))
+        linkController.measure()
     }
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) { linkController.layout() }
     override fun onDetachedFromWindow() {
         mode?.finish(); handlePopups.forEach { it.dismiss() }; magnifier?.dismiss(); magnifier = null
+        linkController.press(null); linkController.hover(null)
         super.onDetachedFromWindow()
     }
-    init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES; isFocusable = true; isFocusableInTouchMode = true }
+    init {
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+        isFocusable = true; isFocusableInTouchMode = true
+        descendantFocusability = FOCUS_AFTER_DESCENDANTS
+        setWillNotDraw(false)
+    }
     override fun onInitializeAccessibilityNodeInfo(info: android.view.accessibility.AccessibilityNodeInfo) {
         super.onInitializeAccessibilityNodeInfo(info)
         info.text = accessibleLinks.text(flow.layout.layoutInput.text)
@@ -367,8 +382,24 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
         } else return false
         return true
     }
+    internal var linkStatesChanged: (TWParagraphLinkStates) -> Unit = {}
+    private val linkController = TWParagraphLinkController(this, { flow }, { sourceOffset(it) }, { activateLinkAnnotation(it) }, { linkStatesChanged(it) })
+    internal fun syncLinkStates() { linkController.sync() }
+    override fun onInterceptTouchEvent(event: android.view.MotionEvent) = true
+    override fun onInterceptHoverEvent(event: android.view.MotionEvent) = true
+    override fun onHoverEvent(event: android.view.MotionEvent): Boolean =
+        linkController.hover(if (event.actionMasked == android.view.MotionEvent.ACTION_HOVER_EXIT) null else Offset(event.x, event.y))
+    override fun onResolvePointerIcon(event: android.view.MotionEvent, pointerIndex: Int): android.view.PointerIcon? =
+        if (linkController.hasLink(Offset(event.getX(pointerIndex), event.getY(pointerIndex)))) android.view.PointerIcon.getSystemIcon(context, android.view.PointerIcon.TYPE_HAND)
+        else super.onResolvePointerIcon(event, pointerIndex)
     private val gestures = android.view.GestureDetector(context, object : android.view.GestureDetector.SimpleOnGestureListener() {
-        override fun onDown(event: android.view.MotionEvent): Boolean { selecting = false; return true }
+        override fun onDown(event: android.view.MotionEvent): Boolean {
+            selecting = false; linkController.press(Offset(event.x, event.y)); return true
+        }
+        override fun onScroll(first: android.view.MotionEvent?, current: android.view.MotionEvent, distanceX: Float, distanceY: Float): Boolean {
+            linkController.press(null)
+            return false
+        }
         override fun onSingleTapUp(event: android.view.MotionEvent): Boolean {
             mode?.finish()
             selection = TextRange(sourceOffset(Offset(event.x, event.y)))
@@ -378,6 +409,7 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
             return true
         }
         override fun onLongPress(event: android.view.MotionEvent) {
+            linkController.press(null)
             word = nativeWord(sourceOffset(Offset(event.x, event.y)))
             if (word.collapsed) return
             mode?.finish()
@@ -388,6 +420,12 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
             invalidate()
         }
     })
+    override fun dispatchKeyShortcutEvent(event: android.view.KeyEvent): Boolean {
+        if (super.dispatchKeyShortcutEvent(event)) return true
+        if (event.action == android.view.KeyEvent.ACTION_DOWN && event.hasModifiers(android.view.KeyEvent.META_CTRL_ON) &&
+            (event.keyCode == android.view.KeyEvent.KEYCODE_A || event.keyCode == android.view.KeyEvent.KEYCODE_C)) return onKeyShortcut(event.keyCode, event)
+        return false
+    }
     override fun onKeyShortcut(keyCode: Int, event: android.view.KeyEvent): Boolean {
         if (event.hasModifiers(android.view.KeyEvent.META_CTRL_ON)) {
             if (keyCode == android.view.KeyEvent.KEYCODE_A && flow.layout.layoutInput.text.isNotEmpty()) {
@@ -402,7 +440,7 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
     }
     override fun performClick(): Boolean { super.performClick(); return true }
     override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
-        if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) requestFocus()
+        if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN && !hasFocus()) requestFocus()
         gestures.onTouchEvent(event)
         if (selecting && event.actionMasked == android.view.MotionEvent.ACTION_MOVE) {
             val offset = sourceOffset(Offset(event.x, event.y))
@@ -418,7 +456,7 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
             selecting = false
             showHandles(); mode?.invalidateContentRect()
         }
-        if (event.actionMasked == android.view.MotionEvent.ACTION_UP || event.actionMasked == android.view.MotionEvent.ACTION_CANCEL) magnifier?.dismiss()
+        if (event.actionMasked == android.view.MotionEvent.ACTION_UP || event.actionMasked == android.view.MotionEvent.ACTION_CANCEL) { magnifier?.dismiss(); linkController.press(null) }
         if (event.actionMasked == android.view.MotionEvent.ACTION_CANCEL) selecting = false
         return true
     }
@@ -464,6 +502,7 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
         }
         return flow.offsetAt(point, line)
     }
+    init { linkController.update() }
 }
 
 /** Full-source draw-only copies retain native shaping context; canonical geometry is never replaced. */
@@ -486,10 +525,14 @@ internal fun paragraphColumnPaintFragments(flow: TWParagraphColumnFlow): List<TW
 }
 
 /** Link styling participates in the same continuous native layout as its surrounding source. */
-internal fun paragraphLinkStyles(text: AnnotatedString): AnnotatedString {
-    val links = text.getLinkAnnotations(0, text.length)
-    if (links.none { it.item.styles?.style != null }) return text
-    return AnnotatedString.Builder(text).apply {
-        links.forEach { range -> range.item.styles?.style?.let { addStyle(it, range.start, range.end) } }
-    }.toAnnotatedString()
+internal fun paragraphLinkStyles(text: AnnotatedString, states: TWParagraphLinkStates = TWParagraphLinkStates()): AnnotatedString {
+    val styles = paragraphLinkBindings(text).mapNotNull { (key, range) ->
+        val configured = range.item.styles ?: return@mapNotNull null
+        var style = configured.style
+        listOf(states.focused to configured.focusedStyle, states.hovered to configured.hoveredStyle,
+            states.pressed to configured.pressedStyle).forEach { (active, extra) -> if (active == key && extra != null) style = style?.merge(extra) ?: extra }
+        style?.let { Triple(range.start, range.end, it) }
+    }
+    if (styles.isEmpty()) return text
+    return AnnotatedString.Builder(text).apply { styles.forEach { (start, end, style) -> addStyle(style, start, end) } }.toAnnotatedString()
 }
