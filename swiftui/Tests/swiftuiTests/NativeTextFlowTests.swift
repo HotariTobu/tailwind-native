@@ -69,6 +69,22 @@ import AppKit
 }
 #endif
 #if os(macOS)
+@MainActor @Test func nativeFloatOwnedPathsRemainIdempotent() throws {
+    let editor = NSTextView(usingTextLayoutManager: true)
+    editor.frame = CGRect(x: 0, y: 0, width: 240, height: 400)
+    let container = try #require(editor.textContainer)
+    container.widthTracksTextView = false; container.heightTracksTextView = false
+    container.size = CGSize(width: 240, height: 400)
+    let foreign = NSBezierPath(rect: CGRect(x: 0, y: 0, width: 70, height: 65))
+    container.exclusionPaths = [foreign]
+    for (index, active) in [true, true, false, true, false].enumerated() {
+        let frames = container.flowAround([.init(side: .start, size: CGSize(width: 70, height: 65)),
+            .init(side: .right, size: CGSize(width: 40, height: 20), clear: .both)], active: active)
+        print("FLOAT_PATH_OWNERSHIP index=\(index) active=\(active) frames=\(frames) actual=\(container.exclusionPaths.map { $0.bounds })")
+        try #require(container.exclusionPaths.count == (active ? 3 : 1))
+        try #require(container.exclusionPaths[0] === foreign)
+    }
+}
 extension NativeControlTests {
     @Test func nativeFloatFlowKeepsOriginalFocusedMarkedEditor() async throws {
         try await withNativeApplication(testName: "nativeFloatFlowKeepsOriginalFocusedMarkedEditor") {
@@ -98,6 +114,7 @@ extension NativeControlTests {
                 manager.ensureLayout(for: manager.textContentManager!.documentRange)
                 try #require(storage.isEqual(to: text) && editor.textStorage === storage && editor.textLayoutManager === manager)
                 try #require(editor.markedRange() == marked && editor.selectedRange() == selected && window.firstResponder === editor)
+                print("FLOAT_NATIVE_OWNERSHIP active=\(active) paths=\(container.exclusionPaths.map { $0.bounds })")
                 try #require(container.exclusionPaths.count == (active ? 3 : 1) && container.exclusionPaths[0] === foreign)
             }
             editor.insertText("確", replacementRange: editor.markedRange())

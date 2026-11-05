@@ -82,7 +82,10 @@ public extension NSTextContainer {
             return TWFloatPath(rect: frame)
         }
         exclusionPaths = foreign + paths
-        objc_setAssociatedObject(self, &twNativeFloatKey, paths.isEmpty ? nil : TWNativeFloatPaths(paths), .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        // TextKit may retain geometrically equal existing paths. Track the
+        // installed objects, so a repeated update can still remove only ours.
+        let installed = Array(exclusionPaths.suffix(paths.count))
+        objc_setAssociatedObject(self, &twNativeFloatKey, paths.isEmpty ? nil : TWNativeFloatPaths(installed), .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         return frames
     }
 }
