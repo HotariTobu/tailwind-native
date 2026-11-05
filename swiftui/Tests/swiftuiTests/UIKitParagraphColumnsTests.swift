@@ -117,6 +117,26 @@ func uikitParagraphHorizontalPositionsMatchNativeInsertionBoundaries() throws {
 }
 
 @Test @MainActor
+func uikitParagraphSingleColumnBalancePreservesNativeIntrinsicLineBoxes() {
+    for font in [UIFont(name: "TimesNewRomanPSMT", size: 24) ?? .systemFont(ofSize: 24), .systemFont(ofSize: 18)] {
+        for value in ["\n\n", "x\n\n", "alpha beta gamma delta epsilon zeta eta theta"] {
+            let source = NSAttributedString(string: value, attributes: [.font: font])
+            let storage = NSTextStorage(attributedString: source), manager = NSLayoutManager()
+            storage.addLayoutManager(manager)
+            let container = NSTextContainer(size: CGSize(width: 120, height: CGFloat.greatestFiniteMagnitude))
+            container.lineFragmentPadding = 0
+            manager.addTextContainer(container)
+            manager.ensureLayout(for: container)
+            let intrinsic = max(manager.usedRect(for: container).maxY,
+                manager.extraLineFragmentTextContainer == nil ? 0 : manager.extraLineFragmentRect.maxY)
+            let balanced = twNativeParagraphPlan(source, proposal: ProposedViewSize(width: 120, height: nil),
+                count: 1, preferredWidth: nil, gap: 20, fill: .balance)
+            #expect(balanced.size.height == ceil(intrinsic))
+        }
+    }
+}
+
+@Test @MainActor
 func uikitParagraphSourceShrinkAndCollapsedMenuAreSafe() throws {
     let view = TWNativeParagraphUIKitView(frame: .zero)
     updateParagraph(view, source: NSAttributedString(string: "abcdef", attributes: [.font: UIFont.systemFont(ofSize: 18)]))

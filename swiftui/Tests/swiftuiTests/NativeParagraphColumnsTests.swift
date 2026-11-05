@@ -52,6 +52,25 @@ import Testing
         }
     }
 }
+@MainActor @Test func paragraphSingleColumnBalancePreservesNativeIntrinsicLineBoxes() {
+    _ = NSApplication.shared
+    for font in [NSFont(name: "TimesNewRomanPSMT", size: 24) ?? .systemFont(ofSize: 24), .systemFont(ofSize: 18)] {
+        for value in ["\n\n", "x\n\n", "alpha beta gamma delta epsilon zeta eta theta"] {
+            let source = NSAttributedString(string: value, attributes: [.font: font])
+            let storage = NSTextStorage(attributedString: source), manager = NSLayoutManager()
+            storage.addLayoutManager(manager)
+            let container = NSTextContainer(size: CGSize(width: 120, height: CGFloat.greatestFiniteMagnitude))
+            container.lineFragmentPadding = 0
+            manager.addTextContainer(container)
+            manager.ensureLayout(for: container)
+            let intrinsic = max(manager.usedRect(for: container).maxY,
+                manager.extraLineFragmentTextContainer == nil ? 0 : manager.extraLineFragmentRect.maxY)
+            let balanced = twNativeParagraphPlan(source, proposal: ProposedViewSize(width: 120, height: nil),
+                count: 1, preferredWidth: nil, gap: 20, fill: .balance)
+            #expect(balanced.size.height == ceil(intrinsic))
+        }
+    }
+}
 @MainActor @Test func paragraphMeasurementDoesNotMutateNativeSelectionOrLayout() {
     let view = TWNativeParagraphColumnsView(frame: CGRect(x: 0, y: 0, width: 320, height: 100))
     view.count = 2; view.gap = 20; view.fill = .auto

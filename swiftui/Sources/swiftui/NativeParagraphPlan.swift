@@ -47,7 +47,9 @@ struct TWNativeParagraphPlan {
 func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewSize,
     count: Int?, preferredWidth: CGFloat?, gap: CGFloat, fill: TW.ColumnFill) -> TWNativeParagraphPlan {
     var requiresExtraLine = false
-    func layout(width: CGFloat, height: CGFloat, limit: Int) -> (fits: Bool, heights: [CGFloat], height: CGFloat, lineHeight: CGFloat, extraLine: Bool, usedRects: [CGRect]) {
+    var intrinsicLineHeights: [NSRange: CGFloat] = [:]
+    var intrinsicExtraLineHeight: CGFloat = 0
+    func layout(width: CGFloat, height: CGFloat, limit: Int) -> (fits: Bool, heights: [CGFloat], height: CGFloat, lineHeight: CGFloat, extraLine: Bool, usedRects: [CGRect], lineHeights: [NSRange: CGFloat], extraLineHeight: CGFloat) {
         let storage = NSTextStorage(attributedString: source)
         let manager = NSLayoutManager()
         #if os(macOS)
@@ -58,6 +60,8 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
         var usedRects: [CGRect] = []
         var usedHeight: CGFloat = 0
         var lineHeight: CGFloat = 0
+        var lineHeights: [NSRange: CGFloat] = [:]
+        var preservesLineHeights = true
         var end = 0
         for _ in 0..<max(1, min(limit, source.length + 1)) {
             let container = NSTextContainer(size: CGSize(width: max(1, width), height: max(1, height)))
@@ -88,7 +92,13 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
             if extraHere { usedRect = usedRect.union(manager.extraLineFragmentRect) }
             usedRects.append(usedRect)
             usedHeight = max(usedHeight, manager.usedRect(for: container).maxY)
-            manager.enumerateLineFragments(forGlyphRange: manager.glyphRange(for: container)) { _, used, _, _, _ in
+            manager.enumerateLineFragments(forGlyphRange: manager.glyphRange(for: container)) { _, used, _, glyphs, _ in
+                let range = manager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+                lineHeights[range] = used.height
+                if !intrinsicLineHeights.isEmpty {
+                    preservesLineHeights = preservesLineHeights
+                        && intrinsicLineHeights[range].map { used.height >= $0 } == true
+                }
                 lineHeight = max(lineHeight, used.height)
             }
             if extraHere {
@@ -97,8 +107,11 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
             }
         }
         let extra = manager.extraLineFragmentTextContainer != nil
-        return (end == source.length && (!requiresExtraLine || extra) && usedHeight <= height,
-                heights, usedHeight, lineHeight, extra, usedRects)
+        let extraLineHeight = extra ? manager.extraLineFragmentRect.height : 0
+        return (end == source.length && preservesLineHeights
+                    && (!requiresExtraLine || (extra && extraLineHeight >= intrinsicExtraLineHeight))
+                    && usedHeight <= height,
+                heights, usedHeight, lineHeight, extra, usedRects, lineHeights, extraLineHeight)
     }
     let idealCount = count ?? 1
     let proposedWidth = proposal.width.flatMap { $0.isFinite ? $0 : nil }
@@ -117,6 +130,8 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
     guard source.length > 0 else { return .init(size: CGSize(width: width, height: 0), columnWidth: geometry.width, geometryCount: geometry.count, columnHeights: [], usedRects: []) }
     let full = layout(width: geometry.width, height: CGFloat.greatestFiniteMagnitude, limit: 1)
     requiresExtraLine = full.extraLine
+    intrinsicLineHeights = full.lineHeights
+    intrinsicExtraLineHeight = full.extraLineHeight
     let maximum = proposal.height.flatMap { $0.isFinite ? max(0, $0) : nil }
     var height = max(1, full.height)
     if fill == .balance {
