@@ -49,6 +49,7 @@ private struct ForEachLocalControl: View {
 private struct ForEachControlScene: View {
     @ObservedObject var model: ForEachControlModel
     let projected: Bool
+    var grid = false
     var body: some View {
         let rows = ForEach(model.items, id: \.key) { item in
             let _ = { model.counts.builder += 1 }()
@@ -56,7 +57,12 @@ private struct ForEachControlScene: View {
                 .onGeometryChange(for: CGSize.self, of: { $0.size }) { model.sizes[item.key] = $0 }
         }
         Group {
-            if projected { TWFlex(items: .start) { rows } }
+            if grid {
+                let layout = TWGridLayout(columns: Array(repeating: .fr(1), count: max(1, model.items.count)), rows: [.points(40)])
+                if projected { layout { rows } }
+                else { AnyLayout(layout) { rows } }
+            }
+            else if projected { TWFlex(items: .start) { rows } }
             else { ForEachSizingBaseline { rows } }
         }.frame(width: model.width, height: 40).frame(width: model.viewport, height: 80)
             .queryViewport().theme(lengths: ["row": model.themeWidth])
@@ -65,9 +71,9 @@ private struct ForEachControlScene: View {
 @MainActor private func forEachControls(_ view: NSView) -> [NSTextField] {
     (view as? NSTextField).map { [$0] } ?? view.subviews.flatMap(forEachControls)
 }
-@MainActor private func forEachControlProof(projected: Bool) async throws -> [[Int]] {
+@MainActor private func forEachControlProof(projected: Bool, grid: Bool = false) async throws -> [[Int]] {
     let model = ForEachControlModel()
-    let host = NSHostingView(rootView: ForEachControlScene(model: model, projected: projected))
+    let host = NSHostingView(rootView: ForEachControlScene(model: model, projected: projected, grid: grid))
     let window = NSWindow(contentRect: CGRect(x: 80, y: 80, width: 500, height: 180), styleMask: [.titled], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false; window.contentView = host
     defer { window.close() }
@@ -79,6 +85,15 @@ private struct ForEachControlScene: View {
         host.layoutSubtreeIfNeeded()
     }
     try await settle()
+    // App activation is asynchronous. Keep the native-positive assertion, while
+    // allowing its own key-window request a bounded opportunity to complete.
+    for _ in 0..<20 {
+        if window.isKeyWindow { break }
+        try await Task.sleep(for: .milliseconds(50))
+    }
+    if !window.isKeyWindow {
+        print("ForEach native-positive window: active=\(NSApplication.shared.isActive), policy=\(NSApplication.shared.activationPolicy().rawValue), visible=\(window.isVisible), canBecomeKey=\(window.canBecomeKey)")
+    }
     try #require(NSApplication.shared.isRunning && window.isKeyWindow)
     let field = try #require(forEachControls(host).first { $0.placeholderString == "Field 1" })
     let identity = try #require(model.identities["first"]?.first)
@@ -112,7 +127,7 @@ private struct ForEachControlScene: View {
         for item in items {
             let current = try #require(forEachControls(host).first { $0.placeholderString == "Field \(item.label)" })
             if let previous = live[item.key] { try #require(current === previous) }
-            if projected { try #require(model.sizes[item.key]?.width == min(100, width / CGFloat(items.count))) }
+            if projected { try #require(model.sizes[item.key]?.width == (grid ? 100 : min(100, width / CGFloat(items.count)))) }
             next[item.key] = current; positions.append(current.convert(current.bounds, to: host).minX)
         }
         for (before, after) in zip(positions, positions.dropFirst()) { try #require(before < after) }
@@ -126,7 +141,7 @@ private struct ForEachControlScene: View {
     for (mode, parentWidth, theme, viewport, expected) in modes {
         model.sourceWidth = mode; model.width = parentWidth; model.themeWidth = theme; model.viewport = viewport
         try await settle(); try inputRetained()
-        if projected { try #require(model.sizes["first"]?.width == expected) }
+        if projected { try #require(model.sizes["first"]?.width == (grid && parentWidth == 80 ? 120 : expected)) }
         snapshots.append(model.counts.value)
     }
     editor.insertText("XX", replacementRange: NSRange(location: NSNotFound, length: 0))
@@ -142,6 +157,13 @@ private struct ForEachControlScene: View {
     return snapshots
 }
 extension NativeControlTests {
+    @Test func gridObservedForEachSizingKeepsTheNativeInputLifecycleAndKeyedLocalState() async throws {
+        try await withNativeApplication(testName: "gridObservedForEachSizingKeepsTheNativeInputLifecycleAndKeyedLocalState") {
+            let baseline = try await forEachControlProof(projected: false, grid: true)
+            let projected = try await forEachControlProof(projected: true, grid: true)
+            try #require(projected == baseline, "Native Grid builder, initializer and body counts must match at every phase")
+        }
+    }
     @Test func observedForEachSizingKeepsTheNativeInputLifecycleAndKeyedLocalState() async throws {
         try await withNativeApplication(testName: "observedForEachSizingKeepsTheNativeInputLifecycleAndKeyedLocalState") {
             let baseline = try await forEachControlProof(projected: false)

@@ -1,5 +1,20 @@
 import SwiftUI
 
+struct TWLayoutSizingContent<Content: View>: View {
+    let content: Content
+    @ViewBuilder var body: some View {
+        if content is any TWSizingSource {
+            // Native observers can hide layout values. Keep their authored position
+            // while publishing the existing sizing context at this child boundary.
+            TWPreferredSize(content: content, options: TWSizeOptions())
+        } else if let collection = content as? any TWForEachSizingSource {
+            collection.twProjectedForEachSizing()
+        } else {
+            content
+        }
+    }
+}
+
 protocol TWForEachSizingRoot: View {
     static var twCanProjectForEachSizing: Bool { get }
     func twProjectForEachSizing(_ token: UUID) -> Self
@@ -117,10 +132,8 @@ private struct TWForEachSizingLeaf: View {
     @State private var priorConfiguration: TWSizingConfiguration?
 
     var body: some View {
-        let configuration = registered.configuration
+        let context = selected?.context ?? registered
         let traits = selected?.traits
-        let _ = selected?.context.configure(configuration.axes, width: configuration.width, height: configuration.height)
-        let _ = traits.map { registered.inherit($0) }
         content.onPreferenceChange(TWForEachSizingPreference.self) { values in
             let matches = values.filter { $0.token == token }
             let next = matches.count == 1 ? matches.first : nil
@@ -129,16 +142,16 @@ private struct TWForEachSizingLeaf: View {
                     previous.configure(original.axes, width: original.width, height: original.height)
                 }
                 priorConfiguration = next?.context.configuration
+                let configuration = registered.configuration
+                next?.context.configure(configuration.axes, width: configuration.width, height: configuration.height)
             }
             registered.inherit(next?.traits ?? TWSizingTraits())
-            let configuration = registered.configuration
-            next?.context.configure(configuration.axes, width: configuration.width, height: configuration.height)
             if next != selected { selected = next }
         }
-        .layoutValue(key: TWFractionContextKey.self, value: registered)
-        .layoutValue(key: TWPreferredWidthKey.self, value: traits?.hasWidth == true ? registered : nil)
-        .layoutValue(key: TWPreferredHeightKey.self, value: traits?.hasHeight == true ? registered : nil)
-        .layoutValue(key: TWTextIntrinsicContextKey.self, value: selected?.intrinsicText == true ? registered : nil)
+        .layoutValue(key: TWFractionContextKey.self, value: context)
+        .layoutValue(key: TWPreferredWidthKey.self, value: traits?.hasWidth == true ? context : nil)
+        .layoutValue(key: TWPreferredHeightKey.self, value: traits?.hasHeight == true ? context : nil)
+        .layoutValue(key: TWTextIntrinsicContextKey.self, value: selected?.intrinsicText == true ? context : nil)
         // An immutable value also invalidates native parent caches when a ratio or bound changes.
         .layoutValue(key: TWForEachSizingTraitsKey.self, value: traits.map(TWForEachSizingSnapshot.init))
     }

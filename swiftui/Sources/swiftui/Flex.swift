@@ -92,22 +92,7 @@ public struct TWFlex<Content: View>: View {
     public var body: some View {
         TWFlexLayout(direction: direction, wrap: wrap, gapX: themedGapX.map { CGFloat(theme.length($0)) } ?? gapX, gapY: themedGapY.map { CGFloat(theme.length($0)) } ?? gapY,
                      justify: justify, items: items, contentAlignment: contentAlignment, justifySafe: justifySafe, alignSafe: alignSafe, itemsSafe: itemsSafe) {
-            TWFlexSizingContent(content: content)
-        }
-    }
-}
-
-private struct TWFlexSizingContent<Content: View>: View {
-    let content: Content
-    @ViewBuilder var body: some View {
-        if content is any TWSizingSource {
-            // Native observers can hide layout values. The existing sizing renderer keeps
-            // their position and restores the allocation context at this direct-child boundary.
-            TWPreferredSize(content: content, options: TWSizeOptions())
-        } else if let collection = content as? any TWForEachSizingSource {
-            collection.twProjectedForEachSizing()
-        } else {
-            content
+            TWLayoutSizingContent(content: content)
         }
     }
 }

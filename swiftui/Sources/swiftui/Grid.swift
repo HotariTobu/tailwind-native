@@ -349,7 +349,8 @@ public struct TWGridLayout: Layout {
             resolved.subgridSnapshot = inheritedColumns?.configuration
             if let token = layout.themedGapX { resolved.numericGapX = CGFloat(theme.length(token)) }
             if let token = layout.themedGapY { resolved.numericGapY = CGFloat(theme.length(token)) }
-            return AnyLayout(resolved) { content }.environment(\.twSubgridColumns, nil).environment(\.twSubgridRows, nil)
+            return AnyLayout(resolved) { TWLayoutSizingContent(content: content) }
+                .environment(\.twSubgridColumns, nil).environment(\.twSubgridRows, nil)
         }
     }
 
