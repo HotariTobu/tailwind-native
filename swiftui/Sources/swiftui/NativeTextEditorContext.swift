@@ -18,6 +18,10 @@ extension EnvironmentValues {
 
 @MainActor final class TWNativeTextEditorContext: ObservableObject {
     private(set) weak var editor: TWNativeTextEditorPlatformTextView?
+    #if os(macOS)
+    private(set) weak var field: NSTextField?
+    private var fieldIdentity: ObjectIdentifier?
+    #endif
     @Published private(set) var revision = 0
     fileprivate weak var start: TWNativeTextEditorPlatformView?
     fileprivate weak var end: TWNativeTextEditorPlatformView?
@@ -31,7 +35,16 @@ extension EnvironmentValues {
             guard let self, self.generation == current else { return }
             let target = twScopedTextEditor(between: self.start, and: self.end)
             let identity = target.map(ObjectIdentifier.init)
-            guard self.editor !== target || self.editorIdentity != identity else { return }
+            #if os(macOS)
+            let field = twScopedTextField(between: self.start, and: self.end)
+            let fieldIdentity = field.map(ObjectIdentifier.init)
+            let changed = self.editor !== target || self.editorIdentity != identity || self.field !== field || self.fieldIdentity != fieldIdentity
+            self.field = field
+            self.fieldIdentity = fieldIdentity
+            #else
+            let changed = self.editor !== target || self.editorIdentity != identity
+            #endif
+            guard changed else { return }
             self.editor = target
             self.editorIdentity = identity
             self.revision += 1

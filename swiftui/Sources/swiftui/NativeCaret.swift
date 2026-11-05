@@ -3,6 +3,7 @@ import SwiftUI
 #if os(macOS)
 import AppKit
 import ObjectiveC
+import Combine
 
 public extension NSTextView {
     /// Changes only the native insertion-point color, preserving selection and control accents.
@@ -100,6 +101,80 @@ public extension NSTextField {
         objc_setAssociatedObject(self, &twFieldCaretKey, controller, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         controller.apply()
         return self
+    }
+}
+
+@MainActor private var twViewCaretOwnerKey: UInt8 = 0
+@MainActor private final class TWViewCaretLease {
+    weak var owner: TWViewCaretOwner?
+    init(_ owner: TWViewCaretOwner) { self.owner = owner }
+}
+
+@MainActor private final class TWViewCaretOwner: ObservableObject {
+    private var fieldCaret: TWFieldCaret?
+    private weak var editor: NSTextView?
+    private var original: NSColor?
+    private var installed: NSColor?
+    func update(editor target: NSTextView?, field: NSTextField?, color: NSColor, active: Bool) {
+        guard active else { restore(); return }
+        if let field {
+            if fieldCaret?.field !== field {
+                restore()
+                fieldCaret = TWFieldCaret(field: field, color: color)
+            }
+            fieldCaret?.color = color
+            fieldCaret?.apply()
+        } else if let target {
+            if editor !== target {
+                restore()
+                let previous = objc_getAssociatedObject(target, &twViewCaretOwnerKey) as? TWViewCaretLease
+                previous?.owner?.restore()
+                editor = target
+                original = target.insertionPointColor
+                objc_setAssociatedObject(target, &twViewCaretOwnerKey, TWViewCaretLease(self), .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+            } else if let installed, target.insertionPointColor != installed {
+                original = target.insertionPointColor
+            }
+            target.insertionPointColor = color
+            installed = color
+        } else { restore() }
+    }
+    func restore() {
+        fieldCaret?.restore()
+        fieldCaret = nil
+        if let editor, (objc_getAssociatedObject(editor, &twViewCaretOwnerKey) as? TWViewCaretLease)?.owner === self {
+            if editor.insertionPointColor == installed, let original { editor.insertionPointColor = original }
+            objc_setAssociatedObject(editor, &twViewCaretOwnerKey, nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        }
+        editor = nil; original = nil; installed = nil
+    }
+    isolated deinit { restore() }
+}
+
+private struct TWViewCaretConsumer<Content: View>: View {
+    let content: Content
+    let color: Color
+    let active: Bool
+    @Environment(\.twNativeTextEditorContext) private var context
+    @Environment(\.self) private var environment
+    @StateObject private var owner = TWViewCaretOwner()
+    private var nativeColor: NSColor { NSColor(cgColor: color.resolve(in: environment).cgColor)! }
+    private func update() {
+        owner.update(editor: context?.editor, field: context?.field, color: nativeColor, active: active)
+    }
+    var body: some View {
+        content.onReceive(context?.$revision.eraseToAnyPublisher() ?? Just(0).eraseToAnyPublisher()) { _ in update() }
+            .onAppear { update() }
+            .onChange(of: nativeColor) { _, _ in update() }
+            .onChange(of: active) { _, _ in update() }
+            .onDisappear { owner.restore() }
+    }
+}
+
+public extension View {
+    /// Colors the original native input's caret without changing selection accents.
+    func caret(_ color: Color, _ active: Bool = true) -> some View {
+        TWNativeTextEditorContextScope { TWViewCaretConsumer(content: self, color: color, active: active) }
     }
 }
 #endif
