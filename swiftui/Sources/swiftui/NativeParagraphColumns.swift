@@ -46,6 +46,9 @@ final class TWNativeParagraphColumnsView: NSView {
     var rightToLeft = false
     var committedPlan: TWNativeParagraphPlan?
     var displayScale: CGFloat = 1
+    var floatExclusionRects: [CGRect]?
+    private var floatPaths: [ObjectIdentifier: [NSBezierPath]] = [:]
+    var selectable = true
     weak var textDelegate: (any NSTextViewDelegate)? {
         didSet { for view in textViews { view.delegate = textDelegate } }
     }
@@ -121,7 +124,7 @@ final class TWNativeParagraphColumnsView: NSView {
     }
     func plan(_ proposal: ProposedViewSize) -> TWNativeParagraphPlan {
         twNativeParagraphPlan(storage, proposal: proposal, count: count, preferredWidth: preferredWidth, gap: gap,
-            fill: fill, whitespace: whitespaceMapping?.mode)
+            fill: fill, whitespace: whitespaceMapping?.mode, exclusionRects: floatExclusionRects ?? [])
     }
     override func layout() {
         super.layout()
@@ -134,6 +137,7 @@ final class TWNativeParagraphColumnsView: NSView {
             let removed = textViews.remove(at: index)
             if removed === window?.firstResponder { window?.makeFirstResponder(nil) }
             removed.removeFromSuperview()
+            floatPaths.removeValue(forKey: ObjectIdentifier(containers[index]))
             manager.removeTextContainer(at: index)
             containers.remove(at: index)
         }
@@ -165,7 +169,7 @@ final class TWNativeParagraphColumnsView: NSView {
             view.whitespaceBounds = whitespaceBounds
             view.delegate = textDelegate
             view.isEditable = false
-            view.isSelectable = true
+            view.isSelectable = selectable
             view.textContainerInset = .zero
             view.isHorizontallyResizable = false
             view.isVerticallyResizable = false
@@ -177,6 +181,20 @@ final class TWNativeParagraphColumnsView: NSView {
             containers.append(container)
         }
         for index in textViews.indices {
+            if let floatExclusionRects {
+                let container = containers[index]
+                let key = ObjectIdentifier(container)
+                let previous = floatPaths[key] ?? []
+                let foreign = container.exclusionPaths.filter { path in !previous.contains { $0 === path } }
+                let logical = CGRect(x: 0, y: 0, width: max(1, result.columnWidth), height: result.columnHeights[index])
+                let paths: [NSBezierPath] = index == 0 ? floatExclusionRects.compactMap { rect in
+                    let clipped = rect.intersection(logical)
+                    return clipped.isEmpty ? nil : NSBezierPath(rect: clipped)
+                } : []
+                container.exclusionPaths = foreign + paths
+                floatPaths[key] = Array(container.exclusionPaths.suffix(paths.count))
+            }
+            textViews[index].isSelectable = selectable
             let region = result.columnRegion(index)
             let raw = result.columnFrame(index, gap: gap, rightToLeft: rightToLeft)
             let projected = result.pixelColumnFrame(index, gap: gap, rightToLeft: rightToLeft, displayScale: displayScale)

@@ -19,6 +19,31 @@ final class TWNativeParagraphLineGeometry: NSObject, NSLayoutManagerDelegate {
     }
     private var source: NSAttributedString?
     private var width: CGFloat = -1
+    private struct PathElement: Equatable {
+        let kind: UInt
+        let points: [CGPoint]
+    }
+    private struct Exclusion: Equatable {
+        let winding: Int
+        let elements: [PathElement]
+        init(_ path: NSBezierPath) {
+            winding = Int(path.windingRule.rawValue)
+            elements = (0..<path.elementCount).map { index in
+                var points = [NSPoint](repeating: .zero, count: 3)
+                let kind = points.withUnsafeMutableBufferPointer { path.element(at: index, associatedPoints: $0.baseAddress) }
+                let count: Int
+                switch kind {
+                case .moveTo, .lineTo: count = 1
+                case .cubicCurveTo: count = 3
+                case .quadraticCurveTo: count = 2
+                case .closePath: count = 0
+                @unknown default: count = 3
+                }
+                return PathElement(kind: UInt(kind.rawValue), points: Array(points.prefix(count)))
+            }
+        }
+    }
+    private var exclusions: [Exclusion] = []
     private(set) var lines: [Int: Line] = [:]
     private(set) var unmatchedLineStarts: [Int] = []
     private(set) var unmatchedLines: [Mismatch] = []
@@ -26,10 +51,12 @@ final class TWNativeParagraphLineGeometry: NSObject, NSLayoutManagerDelegate {
     func line(at character: Int, manager: NSLayoutManager, container: NSTextContainer) -> Line? {
         guard let storage = manager.textStorage, container.size.width > 0, character < storage.length,
               storage.attribute(.twNativeModernLineHeight, at: character, effectiveRange: nil) as? Bool == true else { return nil }
+        let shapes = container.exclusionPaths.map(Exclusion.init)
         let logicalWidth = (container as? TWParagraphWhitespaceContainer)?.logicalWidth ?? container.size.width
-        if width != logicalWidth || source?.isEqual(to: storage) != true {
+        if width != logicalWidth || source?.isEqual(to: storage) != true || exclusions != shapes {
             source = NSAttributedString(attributedString: storage)
             width = logicalWidth
+            exclusions = shapes
             lines = [:]
             unmatchedLineStarts = []
             unmatchedLines = []
@@ -38,6 +65,7 @@ final class TWNativeParagraphLineGeometry: NSObject, NSLayoutManagerDelegate {
             content.addTextLayoutManager(modern)
             let box = NSTextContainer(size: CGSize(width: width, height: .greatestFiniteMagnitude))
             box.lineFragmentPadding = container.lineFragmentPadding
+            box.exclusionPaths = container.exclusionPaths.map { $0.copy() as! NSBezierPath }
             modern.textContainer = box
             content.textStorage?.setAttributedString(storage)
             modern.ensureLayout(for: content.documentRange)
