@@ -45,7 +45,8 @@ private data class TWSizingElement(val sizing: TWSizing) : ModifierNodeElement<T
 }
 
 // A reusable Modifier describes sizes; each attached node owns its allocation state.
-private class TWSizingNode(initial: TWSizing) : Modifier.Node(), ParentDataModifierNode, LayoutModifierNode {
+private class TWSizingNode(initial: TWSizing) : Modifier.Node(), ParentDataModifierNode, LayoutModifierNode, TWSizingMetadataNode {
+    override val sizingDeclaration: TWSizingDeclaration get() = TWSizingDeclaration(sizing)
     private var widthContext: TWFractionContext? = null
     private var heightContext: TWFractionContext? = null
     var sizing: TWSizing = localSizing(initial)
