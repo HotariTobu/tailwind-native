@@ -72,7 +72,7 @@ class ParagraphColumnLinkAccessibilityTest {
         fun span(offset: Int) = compose.runOnIdle {
             val node = owner.createAccessibilityNodeInfo()
             node.setQueryFromAppProcessEnabled(owner, true)
-            assertEquals("android.view.View", node.className.toString())
+            assertEquals("android.view.ViewGroup", node.className.toString())
             assertEquals(text.value.text, node.text.toString())
             val accessible = node.text as Spanned
             accessible.getSpans(offset, offset + 1, ClickableSpan::class.java).single()

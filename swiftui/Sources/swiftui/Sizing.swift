@@ -246,9 +246,16 @@ protocol TWSizingSource: View {
     var twSizeOptions: TWSizeOptions { get }
     func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
         context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView
+    func twSizedGridContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+        context: TWPreferredSizeContext, theme: TW.Theme, cell: TWGridCell) -> AnyView
 }
 extension TWSizingSource {
     var twNativeSizingInsets: TWNativeSizingInsets { TWNativeSizingInsets() }
+    func twSizedGridContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+        context: TWPreferredSizeContext, theme: TW.Theme, cell: TWGridCell) -> AnyView {
+        twGridItemNativeContent(twSizedContent(options, metadata: metadata, context: context, theme: theme),
+            cell: cell, sourceAware: self is any TWTextIntrinsicSource)
+    }
 }
 @MainActor protocol TWSizeThemeOverride {
     func applySizingTheme(_ options: TWSizeOptions) -> TWSizeOptions
@@ -290,6 +297,17 @@ extension ModifiedContent: TWSizingSource where Content: TWSizingSource, Modifie
         let inherited = (modifier as? any TWSizeThemeOverride)?.applySizingEnvironment(theme) ?? theme
         return AnyView(content.twSizedContent(inner, metadata: metadata, context: context, theme: inherited).modifier(modifier))
     }
+    func twSizedGridContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+        context: TWPreferredSizeContext, theme: TW.Theme, cell: TWGridCell) -> AnyView {
+        if sizeBoundary {
+            return AnyView(TWNativeSize(content: twGridItemNativeContent(self, cell: cell), options: options,
+                metadata: metadata, context: context, spacer: self is any TWNativeSpacerSource, resetInheritedSizing: true))
+        }
+        let inner = nativePaddingInsets.map { options.insetting(width: $0.width, height: $0.height) } ?? options
+        let inherited = (modifier as? any TWSizeThemeOverride)?.applySizingEnvironment(theme) ?? theme
+        return AnyView(content.twSizedGridContent(inner, metadata: metadata, context: context, theme: inherited, cell: cell).modifier(modifier))
+    }
+
 }
 
 struct TWPreferredSize<Content: View>: View, TWSizingSource, TWForEachSizingRoot {
@@ -333,6 +351,15 @@ struct TWPreferredSize<Content: View>: View, TWSizingSource, TWForEachSizingRoot
         return AnyView(TWNativeSize(content: content, options: options, metadata: metadata, context: context,
             spacer: content is any TWNativeSpacerSource, resetInheritedSizing: false))
     }
+    func twSizedGridContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+        context: TWPreferredSizeContext, theme: TW.Theme, cell: TWGridCell) -> AnyView {
+        if let inner = content as? any TWSizingSource {
+            return inner.twSizedGridContent(options, metadata: metadata, context: context, theme: theme, cell: cell)
+        }
+        return AnyView(TWNativeSize(content: twGridItemNativeContent(content, cell: cell), options: options,
+            metadata: metadata, context: context, spacer: content is any TWNativeSpacerSource, resetInheritedSizing: false))
+    }
+
     var body: some View {
         let declared = twSizeOptions
         let options = declared.resolved(theme, viewport: hasViewport ? viewport : windowSize,
@@ -414,6 +441,11 @@ struct TWNativeSizingRoot<Source: TWSizingSource>: View, TWSizingSource {
         context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
         source.twSizedContent(options, metadata: metadata, context: context, theme: theme)
     }
+    func twSizedGridContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+        context: TWPreferredSizeContext, theme: TW.Theme, cell: TWGridCell) -> AnyView {
+        source.twSizedGridContent(options, metadata: metadata, context: context, theme: theme, cell: cell)
+    }
+
     var body: some View { TWPreferredSize(content: self, options: TWSizeOptions()) }
 }
 
@@ -483,8 +515,11 @@ private struct TWUnifiedSizeLayout: Layout {
     private func prepare(_ proposal: ProposedViewSize, _ subviews: Subviews) -> TWResolvedSizeOptions {
         let child = subviews[0]
         let config = context.configuration
+        let gridAllocation = TWSizingTraits(child).gridCell?.stretchContext
         for inner in [child[TWPreferredWidthKey.self], child[TWPreferredHeightKey.self], child[TWFractionContextKey.self]] {
-            inner?.configure(config.axes, width: config.width, height: config.height)
+            // The enclosing Grid owns its cell allocation independently of utility bounds.
+            guard let inner, inner !== gridAllocation else { continue }
+            inner.configure(config.axes, width: config.width, height: config.height)
         }
         let combined = options
         var traits = TWSizingTraits(child)

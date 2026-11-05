@@ -53,7 +53,7 @@ class ParagraphColumnAccessibilityTest {
         val nativeInfo = native.createAccessibilityNodeInfo()
         var info = view.createAccessibilityNodeInfo()
         assertEquals(nativeInfo.text.toString(), info.text.toString())
-        assertEquals("android.view.View", info.className.toString())
+        assertEquals("android.view.ViewGroup", info.className.toString())
         assertFalse(info.isEditable)
         val seam = flow.lines.first { it.column == 1 }.start
         val args = Bundle().apply {

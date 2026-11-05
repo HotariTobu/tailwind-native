@@ -139,12 +139,14 @@ private struct GridPaddingNativeFloor: TextRenderer {
     #expect(utilityMinimum == 120) // Explicit CSS min-width replaces the automatic content minimum.
     #expect(innerMinimum == expected)
 }
-@MainActor @Test func gridUncapturedMaximumKeepsItsExistingNativeReceiverBehavior() throws {
+@MainActor @Test func gridTypedMaximumMatchesNativeReferenceWhileOpaqueContentKeepsItsFallback() throws {
     let source = gridPaddingSource()
-    let uncaptured = try gridPaddingWidth(Text(source).maxW(2.5).gridItem(stretchWidth: true).padding(.horizontal, 10))
+    let typed = try gridPaddingWidth(Text(source).maxW(2.5).gridItem(stretchWidth: true).padding(.horizontal, 10))
     let erased = try gridPaddingWidth(AnyView(Text(source)).maxW(2.5).gridItem(stretchWidth: true).padding(.horizontal, 10))
-    // This guards against regression of the generic path; its CSS max/padding
-    // behavior remains a separate unresolved case, not an inference success.
-    #expect(uncaptured == erased)
+    let reference = try gridNativeIdealWidth(Text(source).frame(maxWidth: 10).padding(.horizontal, 10))
+    #expect(typed == reference)
+    // Opaque content has no inferred source. Its existing native fallback is
+    // distinct from the typed Text contribution, not a CSS min-content claim.
+    #expect(erased == 20)
 }
 #endif
