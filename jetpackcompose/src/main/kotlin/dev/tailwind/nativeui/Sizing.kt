@@ -206,12 +206,26 @@ internal data class TWIntrinsic(val mode: IntrinsicSize, val context: TWFraction
 internal data class TWFraction(val value: Float, val context: TWFractionContext, val viewportReference: Int? = null)
 internal data class TWFractionResolution(val allocatedAxis: Boolean, val reference: Int?)
 internal class TWFractionContext {
-    var resolution by mutableStateOf<TWFractionResolution?>(null)
-        private set
-    fun clear() { resolution = null }
+    private var published by mutableStateOf<TWFractionResolution?>(null)
+    private class Query(var resolution: TWFractionResolution?)
+    private var query: Query? = null
+    val resolution: TWFractionResolution?
+        get() = if (query != null) query!!.resolution else published
+    fun clear() {
+        val current = query
+        if (current != null) current.resolution = null else published = null
+    }
     fun resolve(allocatedAxis: Boolean, reference: Int?) {
         val next = TWFractionResolution(allocatedAxis, reference)
-        if (resolution != next) resolution = next
+        val current = query
+        if (current != null) current.resolution = next
+        else if (published != next) published = next
+    }
+    /** Intrinsic measurements may resolve a provisional axis without publishing layout state. */
+    fun beginQuery(): AutoCloseable {
+        val previous = query
+        query = Query(resolution)
+        return AutoCloseable { query = previous }
     }
 }
 

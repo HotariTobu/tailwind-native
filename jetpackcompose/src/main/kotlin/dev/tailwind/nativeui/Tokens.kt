@@ -149,6 +149,10 @@ object TW {
         data class FitContent(val value: Float) : GridTrack {
             init { require(value.isFinite() && value >= 0) { "Grid track values must be finite and nonnegative" } }
         }
+        /** Content-sized track capped by a percentage of the container axis before gaps. */
+        data class FitContentPercent(val value: Float) : GridTrack {
+            init { require(value.isFinite() && value >= 0) { "Grid percentages must be finite and nonnegative" } }
+        }
         data object MaxContent : GridTrack
         data object Auto : GridTrack
         /** Percentage of the container axis before gaps; 100 means the full axis. */

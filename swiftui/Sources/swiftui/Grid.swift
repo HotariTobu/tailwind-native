@@ -8,14 +8,16 @@ public extension TW {
         case points(Double), fr(Double), minmax(minimum: Double, maximum: GridMaximum), minContent, maxContent, auto
         /// Content-sized track capped in points, without reducing its automatic minimum.
         case fitContent(Double)
+        /// Content-sized track capped by a percentage of the container axis before gaps.
+        case fitContentPercent(Double)
         /// Percentage of the container axis before gaps; 100 means the full axis.
         case percent(Double)
         public static func minmax(minimum: Double, fr: Double) -> Self { .minmax(minimum: minimum, maximum: .fr(fr)) }
         public static func minmax(minimum: Double, maximum: Double) -> Self { .minmax(minimum: minimum, maximum: .points(maximum)) }
         var base: CGFloat { switch self { case let .points(value), let .minmax(value, _): return value; default: return 0 } }
         var factor: CGFloat { switch self { case let .fr(value), let .minmax(_, .fr(value)): return value; default: return 0 } }
-        var isIntrinsic: Bool { switch self { case .auto, .minContent, .maxContent, .fitContent: true; default: false } }
-        var hasMaxContentLimit: Bool { switch self { case .auto, .maxContent, .fitContent: true; default: false } }
+        var isIntrinsic: Bool { switch self { case .auto, .minContent, .maxContent, .fitContent, .fitContentPercent: true; default: false } }
+        var hasMaxContentLimit: Bool { switch self { case .auto, .maxContent, .fitContent, .fitContentPercent: true; default: false } }
         var fitContentLimit: CGFloat { if case let .fitContent(value) = self { CGFloat(value) } else { .infinity } }
         var limit: CGFloat { switch self { case let .minmax(minimum, .points(value)): return max(minimum, value); default: return base } }
     }
@@ -281,7 +283,7 @@ public struct TWGridLayout: Layout {
                 let value: Double
                 switch maximum { case let .points(amount), let .fr(amount): value = amount }
                 precondition(minimum.isFinite && minimum >= 0 && value.isFinite && value >= 0, "Grid track values must be finite and nonnegative")
-            case let .points(value), let .percent(value), let .fr(value), let .fitContent(value):
+            case let .points(value), let .percent(value), let .fr(value), let .fitContent(value), let .fitContentPercent(value):
                 precondition(value.isFinite && value >= 0, "Grid track values must be finite and nonnegative")
             }
         }
@@ -778,10 +780,15 @@ func twGridStretch(bases: inout [CGFloat], eligible: [Bool], space: CGFloat) {
 }
 
 private extension TW.GridTrack {
-    var percentage: Double? { if case let .percent(value) = self { value } else { nil } }
+    var percentage: Double? { switch self { case let .percent(value), let .fitContentPercent(value): value; default: nil } }
     func resolvingPercentage(_ reference: CGFloat?) -> Self {
         guard let percentage else { return self }
-        guard let reference, reference.isFinite else { return .auto }
-        return .points(TW.finite(reference * (percentage / 100)))
+        guard let reference, reference.isFinite else {
+            if case .fitContentPercent = self { return .fitContent(.greatestFiniteMagnitude) }
+            return .auto
+        }
+        let limit = TW.finite(reference * (percentage / 100))
+        if case .fitContentPercent = self { return .fitContent(limit) }
+        return .points(limit)
     }
 }

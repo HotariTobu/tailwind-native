@@ -172,7 +172,7 @@ private fun gridMeasurePolicy(columns: List<TW.GridTrack>, rows: List<TW.GridTra
 ): MeasurePolicy {
     val definedRows = rows
     val definedColumns = columns
-    val intrinsicPolicy = if (resolvePercentages && (columns + rows + autoRows + autoColumns).any { it is TW.GridTrack.Percent })
+    val intrinsicPolicy = if (resolvePercentages && (columns + rows + autoRows + autoColumns).any { it.isPercentage })
         gridMeasurePolicy(columns, rows, flow, autoRows, autoColumns, justifyContent, alignContent, justifySafe,
             alignSafe, horizontalGap, verticalGap, explicitGapX, explicitGapY, subgridColumns, subgridRows, false)
         else null
@@ -181,26 +181,32 @@ private fun gridMeasurePolicy(columns: List<TW.GridTrack>, rows: List<TW.GridTra
     val policy = MeasurePolicy { allMeasurables, originalConstraints ->
         var constraints = originalConstraints
         if (intrinsicPolicy != null && !constraints.hasBoundedWidth && subgridColumns == null &&
-            (definedColumns + definedAutoColumns).any { it is TW.GridTrack.Percent }) {
-            val reference = with(intrinsicPolicy) { maxIntrinsicWidth(allMeasurables, constraints.maxHeight) }
+            (definedColumns + definedAutoColumns).any { it.isPercentage }) {
+            val reference = withGridFractionQueries(allMeasurables) { with(intrinsicPolicy) { maxIntrinsicWidth(allMeasurables, constraints.maxHeight) } }
                 .coerceAtLeast(constraints.minWidth)
             constraints = constraints.copy(minWidth = reference, maxWidth = reference)
         }
         if (intrinsicPolicy != null && !constraints.hasBoundedHeight && subgridRows == null &&
-            (definedRows + definedAutoRows).any { it is TW.GridTrack.Percent }) {
-            val reference = with(intrinsicPolicy) { maxIntrinsicHeight(allMeasurables, constraints.maxWidth) }
+            (definedRows + definedAutoRows).any { it.isPercentage }) {
+            val reference = withGridFractionQueries(allMeasurables) { with(intrinsicPolicy) { maxIntrinsicHeight(allMeasurables, constraints.maxWidth) } }
                 .coerceAtLeast(constraints.minHeight)
             constraints = constraints.copy(minHeight = reference, maxHeight = reference)
         }
         fun resolve(track: TW.GridTrack, horizontal: Boolean): TW.GridTrack {
-            if (track !is TW.GridTrack.Percent) return track
+            if (!track.isPercentage) return track
+            val percentage = when (track) { is TW.GridTrack.Percent -> track.value; is TW.GridTrack.FitContentPercent -> track.value; else -> error("Not a percentage track") }
             val reference = if (horizontal) constraints.maxWidth else constraints.maxHeight
-            return if (reference == Constraints.Infinity) TW.GridTrack.Auto
-                else TW.GridTrack.Points(nativeFloat(reference.toDouble() / density * (track.value / 100.0)))
+            return if (reference == Constraints.Infinity) {
+                if (track is TW.GridTrack.FitContentPercent) TW.GridTrack.FitContent(Float.MAX_VALUE) else TW.GridTrack.Auto
+            } else {
+                val limit = nativeFloat(reference.toDouble() / density * (percentage / 100.0))
+                if (track is TW.GridTrack.FitContentPercent) TW.GridTrack.FitContent(limit) else TW.GridTrack.Points(limit)
+            }
         }
         val autoRows = definedAutoRows.map { resolve(it, false) }
         val autoColumns = definedAutoColumns.map { resolve(it, true) }
-        val transientMeasurement = subgridColumns?.columnQuery != null || subgridRows?.rowQuery != null
+        // The cyclic intrinsic pass must not publish provisional tracks into subgrid snapshot state.
+        val transientMeasurement = !resolvePercentages || subgridColumns?.columnQuery != null || subgridRows?.rowQuery != null
         val inheritedRows = subgridRows?.rowQuery ?: subgridRows?.rowsConfiguration
         val usedGapY = if (explicitGapY) verticalGap.toPx() else inheritedRows?.gap ?: verticalGap.toPx()
         val rows = inheritedRows?.let { config -> subgridTrackSizes(config.sizes, config.gap, usedGapY).map {
@@ -262,8 +268,8 @@ private fun gridMeasurePolicy(columns: List<TW.GridTrack>, rows: List<TW.GridTra
             if (index >= resolved.columnOffset && index < explicitEnd) columns[index - resolved.columnOffset]
             else autoColumns[Math.floorMod(if (index < resolved.columnOffset) index - resolved.columnOffset else index - explicitEnd, autoColumns.size)]
         }
-        val fixed = definitions.map { when (it) { is TW.GridTrack.Points -> it.value * density; is TW.GridTrack.MinMax -> it.minimum * density; is TW.GridTrack.Fr, is TW.GridTrack.Percent, is TW.GridTrack.FitContent, TW.GridTrack.MinContent, TW.GridTrack.MaxContent, TW.GridTrack.Auto -> 0f } }.toMutableList()
-        val factors = definitions.map { when (it) { is TW.GridTrack.Fr -> it.value; is TW.GridTrack.MinMax -> it.fr; is TW.GridTrack.Points, is TW.GridTrack.Percent, is TW.GridTrack.FitContent, TW.GridTrack.MinContent, TW.GridTrack.MaxContent, TW.GridTrack.Auto -> 0f } }
+        val fixed = definitions.map { when (it) { is TW.GridTrack.Points -> it.value * density; is TW.GridTrack.MinMax -> it.minimum * density; is TW.GridTrack.Fr, is TW.GridTrack.Percent, is TW.GridTrack.FitContentPercent, is TW.GridTrack.FitContent, TW.GridTrack.MinContent, TW.GridTrack.MaxContent, TW.GridTrack.Auto -> 0f } }.toMutableList()
+        val factors = definitions.map { when (it) { is TW.GridTrack.Fr -> it.value; is TW.GridTrack.MinMax -> it.fr; is TW.GridTrack.Points, is TW.GridTrack.Percent, is TW.GridTrack.FitContentPercent, is TW.GridTrack.FitContent, TW.GridTrack.MinContent, TW.GridTrack.MaxContent, TW.GridTrack.Auto -> 0f } }
         val intrinsicCaps = if (definitions.any { it is TW.GridTrack.FitContent })
             definitions.map { (it as? TW.GridTrack.FitContent)?.value?.times(density) ?: Float.POSITIVE_INFINITY } else null
         val columnValues = measurables.indices.flatMap { index ->
@@ -384,7 +390,7 @@ private fun gridMeasurePolicy(columns: List<TW.GridTrack>, rows: List<TW.GridTra
         val heights = IntArray(placement.rows)
         val verticalGaps = ((placement.rows - 1).coerceAtLeast(0) * gy).roundToInt()
         val explicitRows = rows.isNotEmpty() || autoRows.isNotEmpty() || data.any { it?.subgridRows?.enabled == true }
-        val factorsY = List(placement.rows) { index -> when (val track = rowDefinitions[index]) { is TW.GridTrack.Fr -> track.value; is TW.GridTrack.MinMax -> track.fr; is TW.GridTrack.Points, is TW.GridTrack.Percent, is TW.GridTrack.FitContent, TW.GridTrack.MinContent, TW.GridTrack.MaxContent, TW.GridTrack.Auto, null -> 0f } }
+        val factorsY = List(placement.rows) { index -> when (val track = rowDefinitions[index]) { is TW.GridTrack.Fr -> track.value; is TW.GridTrack.MinMax -> track.fr; is TW.GridTrack.Points, is TW.GridTrack.Percent, is TW.GridTrack.FitContentPercent, is TW.GridTrack.FitContent, TW.GridTrack.MinContent, TW.GridTrack.MaxContent, TW.GridTrack.Auto, null -> 0f } }
         val needsIntrinsic = explicitRows && (rowDefinitions.any { it?.isIntrinsic != false } || (!constraints.hasBoundedHeight && factorsY.any { it > 0 }))
         val ideals = if (needsIntrinsic) measurables.indices.map { index ->
             val cell = cells[index]; val start = placement.cells[index].row
@@ -408,7 +414,7 @@ private fun gridMeasurePolicy(columns: List<TW.GridTrack>, rows: List<TW.GridTra
         val rowGroups = rowValues.indices.groupBy { rowValues[it].range.count() }.toSortedMap().values
         if (explicitRows) {
             val fixedY = List(placement.rows) { index ->
-                when (val track = rowDefinitions[index]) { is TW.GridTrack.Points -> track.value * density; is TW.GridTrack.MinMax -> track.minimum * density; is TW.GridTrack.Fr, is TW.GridTrack.Percent, is TW.GridTrack.FitContent, TW.GridTrack.MinContent, TW.GridTrack.MaxContent, TW.GridTrack.Auto -> 0f; null -> 0f }
+                when (val track = rowDefinitions[index]) { is TW.GridTrack.Points -> track.value * density; is TW.GridTrack.MinMax -> track.minimum * density; is TW.GridTrack.Fr, is TW.GridTrack.Percent, is TW.GridTrack.FitContentPercent, is TW.GridTrack.FitContent, TW.GridTrack.MinContent, TW.GridTrack.MaxContent, TW.GridTrack.Auto -> 0f; null -> 0f }
             }.toMutableList()
             for (indices in rowGroups) {
                 val contributions = indices.mapNotNull { index ->
@@ -587,13 +593,13 @@ private fun gridMeasurePolicy(columns: List<TW.GridTrack>, rows: List<TW.GridTra
     }
     return object : MeasurePolicy by policy {
         override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
-            with(intrinsicPolicy ?: policy) { minIntrinsicHeight(measurables, width) }
+            withGridFractionQueries(measurables) { with(intrinsicPolicy ?: policy) { minIntrinsicHeight(measurables, width) } }
         override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
-            with(intrinsicPolicy ?: policy) { maxIntrinsicHeight(measurables, width) }
+            withGridFractionQueries(measurables) { with(intrinsicPolicy ?: policy) { maxIntrinsicHeight(measurables, width) } }
         override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
-            inheritedColumnWidth(measurables, height, false) ?: with(intrinsicPolicy ?: policy) { minIntrinsicWidth(measurables, height) }
+            withGridFractionQueries(measurables) { inheritedColumnWidth(measurables, height, false) ?: with(intrinsicPolicy ?: policy) { minIntrinsicWidth(measurables, height) } }
         override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
-            inheritedColumnWidth(measurables, height, true) ?: with(intrinsicPolicy ?: policy) { maxIntrinsicWidth(measurables, height) }
+            withGridFractionQueries(measurables) { inheritedColumnWidth(measurables, height, true) ?: with(intrinsicPolicy ?: policy) { maxIntrinsicWidth(measurables, height) } }
     }.displayAware()
 }
 
@@ -713,6 +719,18 @@ internal fun gridStretch(bases: IntArray, eligible: List<Boolean>, space: Int) {
 }
 
 private val TW.GridTrack.isIntrinsic: Boolean
-    get() = this == TW.GridTrack.Auto || this == TW.GridTrack.MinContent || this == TW.GridTrack.MaxContent || this is TW.GridTrack.FitContent
+    get() = this == TW.GridTrack.Auto || this == TW.GridTrack.MinContent || this == TW.GridTrack.MaxContent || this is TW.GridTrack.FitContent || this is TW.GridTrack.FitContentPercent
 private val TW.GridTrack.hasMaxContentLimit: Boolean
     get() = isIntrinsic && this != TW.GridTrack.MinContent
+
+private val TW.GridTrack.isPercentage: Boolean
+    get() = this is TW.GridTrack.Percent || this is TW.GridTrack.FitContentPercent
+
+private inline fun <T> withGridFractionQueries(measurables: List<IntrinsicMeasurable>, block: () -> T): T {
+    val scopes = measurables.flatMap { child ->
+        val sizing = (child.parentData as? TWLayoutData)?.flex
+        listOfNotNull(sizing?.widthIntrinsic?.context, sizing?.heightIntrinsic?.context,
+            sizing?.widthFraction?.context, sizing?.heightFraction?.context)
+    }.distinct().map { it.beginQuery() }
+    return try { block() } finally { scopes.asReversed().forEach { it.close() } }
+}
