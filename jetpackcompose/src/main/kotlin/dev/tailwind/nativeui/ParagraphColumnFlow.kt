@@ -1,0 +1,70 @@
+package dev.tailwind.nativeui
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.LayoutDirection
+import kotlin.math.ceil
+
+/** Geometry only: no selection controller or independently re-laid source fragments. */
+internal data class TWParagraphColumnLine(
+    val index: Int, val start: Int, val end: Int, val column: Int,
+    val nativeTop: Float, val nativeBottom: Float, val translation: Offset,
+)
+
+internal class TWParagraphColumnFlow(
+    val layout: TextLayoutResult,
+    val geometry: TWColumnGeometry,
+    val run: TWColumnRun,
+    val lines: List<TWParagraphColumnLine>,
+) {
+    fun lineForOffset(offset: Int): TWParagraphColumnLine = lines[layout.getLineForOffset(offset)]
+
+    fun caret(offset: Int): Rect = layout.getCursorRect(offset).translate(lineForOffset(offset).translation)
+
+    fun offsetAt(position: Offset, line: TWParagraphColumnLine): Int =
+        layout.getOffsetForPosition(position - line.translation).coerceIn(line.start, line.end)
+
+    /** Native selection paths partitioned by line ranges, translated without re-shaping. */
+    fun selection(start: Int, end: Int): List<Pair<TWParagraphColumnLine, Path>> {
+        require(start in 0..layout.layoutInput.text.length && end in 0..layout.layoutInput.text.length)
+        val low = minOf(start, end)
+        val high = maxOf(start, end)
+        return lines.mapNotNull { line ->
+            val from = maxOf(low, line.start)
+            val to = minOf(high, line.end)
+            if (from >= to) null else line to layout.getPathForRange(from, to).apply { translate(line.translation) }
+        }
+    }
+}
+
+internal fun paragraphColumnFlow(
+    measurer: TextMeasurer, text: AnnotatedString, style: TextStyle,
+    width: Int, count: Int? = null, preferredWidth: Int? = null, gap: Int = 0,
+    fill: TWColumnFill = TWColumnFill.Balance, height: Int? = null,
+    direction: LayoutDirection = LayoutDirection.Ltr,
+): TWParagraphColumnFlow {
+    require(width >= 0 && gap >= 0 && (count == null || count > 0))
+    require(preferredWidth == null || preferredWidth >= 0)
+    val geometry = columnGeometry(width, count, preferredWidth, gap)
+    val layout = measurer.measure(text, style, constraints = Constraints(maxWidth = geometry.width), layoutDirection = direction)
+    val blocks = (0 until layout.lineCount).map { line ->
+        TWColumnBlock(ceil(layout.getLineBottom(line).toDouble()).toInt() - ceil(layout.getLineTop(line).toDouble()).toInt())
+    }
+    val run = columnRun(blocks, geometry.count, fill, height)
+    val origins = mutableMapOf<Int, Float>()
+    val lines = run.placements.mapIndexed { index, placement ->
+        val x = placement.column * (geometry.width + gap)
+        val physicalX = if (direction == LayoutDirection.Rtl) width - geometry.width - x else x
+        val top = layout.getLineTop(index)
+        TWParagraphColumnLine(index, layout.getLineStart(index), layout.getLineEnd(index), placement.column,
+            top, layout.getLineBottom(index), Offset(physicalX.toFloat(), -origins.getOrPut(placement.column) { top }))
+    }
+    val nativeHeight = lines.maxOfOrNull { ceil((it.nativeBottom + it.translation.y).toDouble()).toInt() } ?: 0
+    return TWParagraphColumnFlow(layout, geometry, run.copy(height = nativeHeight), lines)
+}
