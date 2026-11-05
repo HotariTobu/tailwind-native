@@ -20,6 +20,10 @@ struct TWTextIntrinsicPacket: Equatable, Sendable {
     var metrics: TWTextIntrinsicMetrics
     var provenance: Provenance
 }
+struct TWResolvedTextIntrinsicSource: Equatable, Sendable {
+    var packet: TWTextIntrinsicPacket?
+}
+
 struct TWTextIntrinsicMetricsKey: LayoutValueKey {
     static let defaultValue: TWTextIntrinsicPacket? = nil
 }
@@ -179,6 +183,51 @@ extension TWTextIntrinsicView: TWSizingSource where Content: TWSizingSource {
                         context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
         AnyView(TWTextIntrinsicView<AnyView>(content: content.twSizedContent(options, metadata: metadata, context: context, theme: theme), intrinsic: intrinsic))
     }
+    func twSizedGridContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+                           context: TWPreferredSizeContext, theme: TW.Theme, cell: TWGridCell) -> AnyView {
+        AnyView(TWIntrinsicGridSourceResolver(content: content, intrinsic: intrinsic,
+            options: options, metadata: metadata, context: context, theme: theme, cell: cell))
+    }
+
+}
+
+private struct TWIntrinsicGridSourceResolver<Content: TWSizingSource>: View {
+    let content: Content
+    let intrinsic: TWTextIntrinsicModifier
+    let options: TWResolvedSizeOptions
+    let metadata: TWResolvedSizeOptions
+    let context: TWPreferredSizeContext
+    let theme: TW.Theme
+    let cell: TWGridCell
+    @Environment(\.self) private var environment
+    var body: some View {
+        let metrics = intrinsic.active ? twTextIntrinsicMetrics(twTextIntrinsicAttributedString(intrinsic.source, environment: environment),
+            locale: environment.locale, wrapping: intrinsic.wrapping, hyphens: intrinsic.hyphens) : nil
+        var resolved = cell
+        if resolved.intrinsicSource?.packet == nil {
+            resolved.intrinsicSource = TWResolvedTextIntrinsicSource(packet: metrics.map { TWTextIntrinsicPacket(metrics: $0, provenance: .authored) })
+        }
+        return content.twSizedGridContent(options, metadata: metadata, context: context, theme: theme, cell: resolved)
+    }
+}
+
+struct TWResolvedTextIntrinsicView<Content: View>: View, TWTextIntrinsicSource {
+    let content: Content
+    let source: TWResolvedTextIntrinsicSource
+    @StateObject private var owner = TWTextIntrinsicOwner()
+    var body: some View {
+        twTextIntrinsicContent(content, metrics: source.packet?.metrics, context: owner.context,
+            automatic: source.packet?.provenance == .automatic)
+    }
+}
+
+@MainActor func twNativeTextIntrinsicContent<Content: View>(_ content: Content,
+                                                        source: TWResolvedTextIntrinsicSource? = nil) -> AnyView {
+    #if os(macOS)
+    if let text = content as? Text { return AnyView(TWImmutableTextIntrinsicView(content: text, text: text, sourceOverride: source)) }
+    #endif
+    if let source { return AnyView(TWResolvedTextIntrinsicView(content: content, source: source)) }
+    return AnyView(content)
 }
 
 private enum TWTextSourceStart: AlignmentID {
@@ -193,9 +242,9 @@ private enum TWTextSourceMinimum: AlignmentID {
 private enum TWAuthoredTextSourceMinimum: AlignmentID {
     static func defaultValue(in context: ViewDimensions) -> CGFloat { 0 }
 }
-private let twTextSourceStart = HorizontalAlignment(TWTextSourceStart.self)
+let twTextSourceStart = HorizontalAlignment(TWTextSourceStart.self)
 private let twTextSourceProposal = HorizontalAlignment(TWTextSourceProposal.self)
-private let twTextSourceMinimum = HorizontalAlignment(TWTextSourceMinimum.self)
+let twTextSourceMinimum = HorizontalAlignment(TWTextSourceMinimum.self)
 private let twAuthoredTextSourceMinimum = HorizontalAlignment(TWAuthoredTextSourceMinimum.self)
 
 /// Reads the source's native response in its own coordinate space. Alignment
@@ -235,6 +284,7 @@ func twTextIntrinsicMinimum(_ child: LayoutSubview, includeAutomatic: Bool = fal
 /// outer boundary. Native modifiers above it still receive ordinary proposals.
 struct TWTextIntrinsicProjectionLayout: Layout {
     let minimum: @Sendable (_ includeAutomatic: Bool) -> CGFloat?
+    var horizontal = true
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         subviews[0].sizeThatFits(proposal)
     }
@@ -246,6 +296,11 @@ struct TWTextIntrinsicProjectionLayout: Layout {
                            subviews: Subviews, cache: inout ()) -> CGFloat? {
         // Resolve the native child before reading a contribution recorded there.
         let dimensions = subviews[0].dimensions(in: proposal)
+        if horizontal, twIsProjectedTextGuide(guide), let required = minimum(true) {
+            if guide == twProjectedTextStart { return 0 }
+            if guide == twProjectedTextAvailable { return dimensions.width }
+            if guide == twProjectedTextMinimum { return required }
+        }
         if guide == twTextSourceStart { return minimum(true).map { _ in 0 } }
         if guide == twTextSourceProposal { return minimum(true) == nil ? nil : dimensions.width }
         if guide == twTextSourceMinimum { return minimum(true) }
@@ -263,7 +318,9 @@ private struct TWTextIntrinsicLayout: Layout {
     let context: TWPreferredSizeContext
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let native = subviews[0].sizeThatFits(proposal)
-        context.inherit(TWSizingTraits(subviews[0]))
+        var traits = TWSizingTraits(subviews[0])
+        if packet != nil || traits.intrinsicSource == nil { traits.intrinsicSource = TWResolvedTextIntrinsicSource(packet: packet) }
+        context.inherit(traits)
         return native
     }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {

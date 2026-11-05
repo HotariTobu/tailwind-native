@@ -61,6 +61,7 @@ struct TWForEachSizingValue: Equatable, Sendable {
     var traits: TWSizingTraits {
         var value = context.traits
         let declared = options.traits()
+        value.width = declared.width ?? (options.widthFraction != nil || options.widthMaxContent || options.widthMinContent ? nil : value.width)
         value.minWidth = declared.minWidth ?? value.minWidth
         value.maxWidth = declared.maxWidth ?? value.maxWidth
         value.minHeight = declared.minHeight ?? value.minHeight
@@ -157,3 +158,35 @@ private struct TWForEachSizingLeaf: View {
         .layoutValue(key: TWForEachSizingTraitsKey.self, value: traits.map(TWForEachSizingSnapshot.init))
     }
 }
+
+/// Retain an admitted native sizing receiver before a metadata modifier is
+/// erased. Opaque native containers keep their original rendering path.
+struct TWLayoutSourceRoot<Content: View>: View, TWForEachSizingRoot {
+    let content: Content
+    private var token: UUID? = nil
+    init(content: Content) { self.content = content }
+    static var twCanProjectForEachSizing: Bool { Content.self is any TWSizingSource.Type }
+    func twProjectForEachSizing(_ token: UUID) -> Self { var copy = self; copy.token = token; return copy }
+    @ViewBuilder var body: some View {
+        if let source = content as? any TWSizingSource {
+            twLayoutSourceRootContent(source, token: token)
+        } else { content }
+    }
+}
+@MainActor private func twLayoutSourceRootContent<Source: TWSizingSource>(_ source: Source, token: UUID?) -> AnyView {
+    let root = TWPreferredSize(content: TWNativeSizingRoot(source: source), options: TWSizeOptions())
+    return token.map { AnyView(root.twProjectForEachSizing($0)) } ?? AnyView(root)
+}
+extension TWLayoutSourceRoot: TWSizingSource where Content: TWSizingSource {
+    var twNativeSizingInsets: TWNativeSizingInsets { content.twNativeSizingInsets }
+    var twSizeOptions: TWSizeOptions { content.twSizeOptions }
+    func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+                        context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
+        content.twSizedContent(options, metadata: metadata, context: context, theme: theme)
+    }
+    func twSizedGridContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+                            context: TWPreferredSizeContext, theme: TW.Theme, cell: TWGridCell) -> AnyView {
+        content.twSizedGridContent(options, metadata: metadata, context: context, theme: theme, cell: cell)
+    }
+}
+extension TWLayoutSourceRoot: TWTextIntrinsicSource where Content: TWTextIntrinsicSource {}

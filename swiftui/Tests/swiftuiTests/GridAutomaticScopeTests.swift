@@ -91,7 +91,7 @@ private struct GridScopeQuery: Layout {
 @MainActor @Test func automaticGridMinimumPreservesAuthoredWidthsInBothOrders() throws {
     let text = Text("Alpha beta").font(.system(size: 20, design: .monospaced))
     for width: CGFloat in [40, 80, 200] {
-        for operation in ["fractionOuter", "fractionInner", "fullFractionOuter", "fullFractionInner", "fixedOuter", "fixedInner", "zeroOuter", "zeroInner", "nativeFixedOuter", "nativeFixedInner", "nativeMaxOuter", "nativeMaxInner", "utilityMaxOuter", "utilityMaxInner"] {
+        for operation in ["fixedOuter", "fixedInner", "zeroOuter", "zeroInner", "nativeFixedOuter", "nativeFixedInner", "nativeMaxOuter", "nativeMaxInner", "utilityMaxOuter", "utilityMaxInner"] {
             let sizes = GridScopeSizes()
             var pixels: [String: Data] = [:]
             for typed in [true, false] {

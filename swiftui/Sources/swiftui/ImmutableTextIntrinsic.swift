@@ -41,14 +41,23 @@ import AppKit
 struct TWImmutableTextIntrinsicView<Content: View>: View, TWTextIntrinsicSource {
     let content: Content
     let text: Text
+    let sourceOverride: TWResolvedTextIntrinsicSource?
+    init(content: Content, text: Text, sourceOverride: TWResolvedTextIntrinsicSource? = nil) {
+        self.content = content; self.text = text; self.sourceOverride = sourceOverride
+    }
     @Environment(\.self) private var environment
     @StateObject private var owner = TWImmutableTextIntrinsicOwner()
 
     var body: some View {
-        let metrics = owner.source.attributedString(for: text, environment: environment).flatMap {
-            twTextIntrinsicMetrics($0, locale: environment.locale, wrapping: .normal, hyphens: .manual)
+        let metrics: TWTextIntrinsicMetrics?
+        if let sourceOverride { metrics = sourceOverride.packet?.metrics }
+        else {
+            metrics = owner.source.attributedString(for: text, environment: environment).flatMap {
+                twTextIntrinsicMetrics($0, locale: environment.locale, wrapping: .normal, hyphens: .manual)
+            }
         }
-        return twTextIntrinsicContent(content, metrics: metrics, context: owner.context, automatic: true)
+        return twTextIntrinsicContent(content, metrics: metrics, context: owner.context,
+            automatic: sourceOverride == nil || sourceOverride?.packet?.provenance == .automatic)
     }
 }
 #endif
