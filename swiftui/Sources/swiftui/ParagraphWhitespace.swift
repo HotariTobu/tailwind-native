@@ -42,8 +42,7 @@ func twParagraphWhitespace(_ source: NSAttributedString, mode: TW.ParagraphWhite
     let display = mode == .nowrap ? source.whitespaceCollapse() : source
     let result = NSMutableAttributedString(attributedString: display)
     display.enumerateAttribute(.paragraphStyle, in: NSRange(location: 0, length: display.length)) { value, range, _ in
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.setParagraphStyle(value as? NSParagraphStyle ?? .default)
+        let paragraph = (value as? NSParagraphStyle ?? .default).mutableCopy() as! NSMutableParagraphStyle
         paragraph.lineBreakMode = .byClipping
         result.addAttribute(.paragraphStyle, value: paragraph.copy() as! NSParagraphStyle, range: range)
     }

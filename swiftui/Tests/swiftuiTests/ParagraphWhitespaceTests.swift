@@ -159,6 +159,33 @@ import SwiftUI
 
     @Test func whitespaceAndModernLineGeometryPreserveNativeMetricsTogether() throws {
         let font = NSFont.systemFont(ofSize: 24)
+        func nativeRows(_ text: NSAttributedString) -> [[CGFloat]] {
+            let content = NSTextContentStorage(), manager = NSTextLayoutManager()
+            content.addTextLayoutManager(manager)
+            let box = NSTextContainer(size: CGSize(width: 1000, height: 1000)); box.lineFragmentPadding = 0
+            manager.textContainer = box; content.textStorage?.setAttributedString(text)
+            manager.ensureLayout(for: content.documentRange)
+            var rows: [[CGFloat]] = []
+            manager.enumerateTextLayoutFragments(from: nil, options: [.ensuresLayout]) { fragment in
+                for line in fragment.textLineFragments { rows.append([line.typographicBounds.height, line.glyphOrigin.y]) }
+                return true
+            }
+            return rows
+        }
+        for (height, points) in [(AttributedString.LineHeight.exact(points: 64), CGFloat(64)), (.multiple(factor: 1.5), CGFloat(36))] {
+            let originalRule = try #require(TWEditorParagraphResolver().resolve(.default, font: font, height: height))
+            let original = NSAttributedString(string: "abc\ndef", attributes: [.font: font, .paragraphStyle: originalRule])
+            let snapshot = NSAttributedString(attributedString: original)
+            for mode in [TW.ParagraphWhitespace.pre, .nowrap] {
+                let display = twParagraphWhitespace(original, mode: mode)
+                let native = NSAttributedString(string: mode == .pre ? "abc\ndef" : "abc def",
+                    attributes: [.font: font, .paragraphStyle: originalRule])
+                let expected = nativeRows(native)
+                #expect(expected.allSatisfy { $0 == [points, 24] })
+                #expect(nativeRows(display) == expected)
+                #expect(original.isEqual(to: snapshot))
+            }
+        }
         let rule = try #require(TWEditorParagraphResolver().resolve(.default, font: font, height: .exact(points: 64)))
         let source = NSAttributedString(string: "  x\tY  \n漢😀 abcdefghijk",
             attributes: [.font: font, .paragraphStyle: rule, .twNativeModernLineHeight: true])
@@ -280,7 +307,70 @@ private struct ParagraphWhitespaceScene: View {
             .environment(\.openURL, OpenURLAction { url in state.opened.append(url); return .handled })
     }
 }
+private struct ParagraphWhitespaceModernScene: View {
+    let source: NSAttributedString
+    let state: ParagraphWhitespaceState
+    var body: some View {
+        TW.columns(source, count: 1, columnGap: 0, whitespace: state.mode)
+            .leading(16).font(.system(size: 24)).frame(width: 50, height: 140, alignment: .topLeading)
+    }
+}
 extension NativeControlTests {
+    @Test func nativeParagraphWhitespacePreservesInheritedModernLineHeight() async throws {
+        try await withNativeApplication(testName: "nativeParagraphWhitespacePreservesInheritedModernLineHeight") {
+            let font = NSFont.systemFont(ofSize: 24)
+            let source = NSAttributedString(string: " A    B\n C", attributes: [.font: font, .foregroundColor: NSColor.red])
+            let snapshot = NSAttributedString(attributedString: source), state = ParagraphWhitespaceState()
+            let host = NSHostingView(rootView: ParagraphWhitespaceModernScene(source: source, state: state))
+            host.frame = CGRect(x: 0, y: 0, width: 300, height: 180)
+            let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false; window.contentView = host
+            let app = NSApplication.shared
+            try #require(app.setActivationPolicy(.regular)); app.activate(); window.makeKeyAndOrderFront(nil)
+            defer { window.close() }
+            @MainActor func find(_ view: NSView) -> TWNativeParagraphColumnsView? {
+                (view as? TWNativeParagraphColumnsView) ?? view.subviews.lazy.compactMap { find($0) }.first
+            }
+            try await Task.sleep(for: .milliseconds(80)); host.layoutSubtreeIfNeeded()
+            try #require(app.isActive && window.isKeyWindow)
+            let native = try #require(find(host)), text = try #require(native.textViews.first)
+            let manager = ObjectIdentifier(native.manager), storage = ObjectIdentifier(native.storage)
+            try #require(window.makeFirstResponder(text)); text.setSelectedRange((source.string as NSString).range(of: "B"))
+            let originalRule = try #require(TWEditorParagraphResolver().resolve(.default, font: font, height: .exact(points: 64)))
+            let board = NSPasteboard.withUniqueName(); defer { board.releaseGlobally() }
+            for mode in [TW.ParagraphWhitespace.pre, .nowrap, .pre] {
+                state.mode = mode
+                try await Task.sleep(for: .milliseconds(40)); host.layoutSubtreeIfNeeded()
+                try #require(find(host) === native && native.textViews.first === text && window.firstResponder === text)
+                try #require(ObjectIdentifier(native.manager) == manager && ObjectIdentifier(native.storage) == storage)
+                let expectedText = mode == .nowrap ? "A B C" : source.string
+                try #require(native.storage.string == expectedText)
+                let content = NSTextContentStorage(), reference = NSTextLayoutManager()
+                content.addTextLayoutManager(reference)
+                let box = NSTextContainer(size: CGSize(width: 1000, height: 1000)); box.lineFragmentPadding = 0
+                reference.textContainer = box
+                content.textStorage?.setAttributedString(NSAttributedString(string: expectedText,
+                    attributes: [.font: font, .paragraphStyle: originalRule]))
+                reference.ensureLayout(for: content.documentRange)
+                var expected: [[CGFloat]] = [], actual: [[CGFloat]] = []
+                reference.enumerateTextLayoutFragments(from: nil, options: [.ensuresLayout]) { fragment in
+                    for line in fragment.textLineFragments { expected.append([line.typographicBounds.height, line.glyphOrigin.y]) }
+                    return true
+                }
+                for container in native.manager.textContainers {
+                    native.manager.enumerateLineFragments(forGlyphRange: native.manager.glyphRange(for: container)) { rect, _, _, glyphs, _ in
+                        actual.append([rect.height, native.manager.location(forGlyphAt: glyphs.location).y])
+                    }
+                }
+                try #require(!expected.isEmpty && expected.allSatisfy { $0 == [64, 24] })
+                try #require(actual == expected, "Inherited native line-height metrics must preserve original rule: actual=\(actual), native=\(expected)")
+                try #require((native.storage.string as NSString).substring(with: text.selectedRange()) == "B")
+                board.clearContents(); try #require(text.writeSelection(to: board, types: text.writablePasteboardTypes))
+                try #require(board.string(forType: .string) == "B" && source.isEqual(to: snapshot))
+            }
+        }
+    }
+
     @Test func nativeParagraphWhitespaceKeepsOverflowGlyphsAndMappedSelectionAndCopy() async throws {
         try await withNativeApplication(testName: "nativeParagraphWhitespaceKeepsOverflowGlyphsAndMappedSelectionAndCopy") {
             let source = NSMutableAttributedString(string: " A    B  abcdefghijk  ", attributes: [
