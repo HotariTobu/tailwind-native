@@ -1,6 +1,10 @@
+#if os(macOS) || os(iOS) || os(visionOS)
+import SwiftUI
 #if os(macOS)
 import AppKit
-import SwiftUI
+#else
+import UIKit
+#endif
 
 private struct TWNativeTextEditorContextKey: EnvironmentKey {
     static let defaultValue: TWNativeTextEditorContext? = nil
@@ -13,10 +17,10 @@ extension EnvironmentValues {
 }
 
 @MainActor final class TWNativeTextEditorContext: ObservableObject {
-    private(set) weak var editor: NSTextView?
+    private(set) weak var editor: TWNativeTextEditorPlatformTextView?
     @Published private(set) var revision = 0
-    fileprivate weak var start: NSView?
-    fileprivate weak var end: NSView?
+    fileprivate weak var start: TWNativeTextEditorPlatformView?
+    fileprivate weak var end: TWNativeTextEditorPlatformView?
     private var generation = 0
     private var editorIdentity: ObjectIdentifier?
 
@@ -33,7 +37,7 @@ extension EnvironmentValues {
             self.revision += 1
         }
     }
-    fileprivate func detach(_ view: NSView) {
+    fileprivate func detach(_ view: TWNativeTextEditorPlatformView) {
         if start === view { start = nil }
         if end === view { end = nil }
         scheduleResolution()
@@ -59,22 +63,40 @@ struct TWNativeTextEditorContextScope<Content: View>: View {
     }
 }
 
-private struct TWNativeTextEditorContextMarker: NSViewRepresentable {
+@MainActor private struct TWNativeTextEditorContextMarker {
     let editorContext: TWNativeTextEditorContext
     let start: Bool
-    func makeNSView(context: Context) -> TWNativeTextEditorMarkerView {
+    func makeMarker() -> TWNativeTextEditorMarkerView {
         let view = TWNativeTextEditorMarkerView()
+        #if !os(macOS)
+        view.isUserInteractionEnabled = false
+        view.isAccessibilityElement = false
+        #endif
         if start { editorContext.start = view } else { editorContext.end = view }
         view.scopeMayHaveChanged = { [weak editorContext] in editorContext?.scheduleResolution() }
         return view
     }
-    func updateNSView(_ view: TWNativeTextEditorMarkerView, context: Context) {
-        editorContext.scheduleResolution()
-    }
     func makeCoordinator() -> TWNativeTextEditorContext { editorContext }
-    static func dismantleNSView(_ view: TWNativeTextEditorMarkerView, coordinator: TWNativeTextEditorContext) {
+    static func dismantleMarker(_ view: TWNativeTextEditorMarkerView, coordinator: TWNativeTextEditorContext) {
         view.scopeMayHaveChanged = nil
         coordinator.detach(view)
     }
 }
+#if os(macOS)
+extension TWNativeTextEditorContextMarker: NSViewRepresentable {
+    func makeNSView(context: Context) -> TWNativeTextEditorMarkerView { makeMarker() }
+    func updateNSView(_ view: TWNativeTextEditorMarkerView, context: Context) { editorContext.scheduleResolution() }
+    static func dismantleNSView(_ view: TWNativeTextEditorMarkerView, coordinator: TWNativeTextEditorContext) {
+        dismantleMarker(view, coordinator: coordinator)
+    }
+}
+#else
+extension TWNativeTextEditorContextMarker: UIViewRepresentable {
+    func makeUIView(context: Context) -> TWNativeTextEditorMarkerView { makeMarker() }
+    func updateUIView(_ view: TWNativeTextEditorMarkerView, context: Context) { editorContext.scheduleResolution() }
+    static func dismantleUIView(_ view: TWNativeTextEditorMarkerView, coordinator: TWNativeTextEditorContext) {
+        dismantleMarker(view, coordinator: coordinator)
+    }
+}
+#endif
 #endif
