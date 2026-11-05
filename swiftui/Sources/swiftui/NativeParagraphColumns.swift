@@ -45,6 +45,7 @@ final class TWNativeParagraphColumnsView: NSView {
         let ranges: [NSValue]
         let affinity: NSSelectionAffinity
     }
+    private var pendingSelection: SelectionState?
     private func selectionState() -> SelectionState? {
         guard let owner = textViews.first(where: { $0 === window?.firstResponder }) ?? textViews.first else { return nil }
         return SelectionState(owner: owner, ranges: owner.selectedRanges, affinity: owner.selectionAffinity)
@@ -66,9 +67,8 @@ final class TWNativeParagraphColumnsView: NSView {
     func update(source: NSAttributedString, font: NSFont, foreground: NSColor = .labelColor) {
         let attributed = twNativeParagraphSource(source, font: font, foreground: foreground)
         if !storage.isEqual(to: attributed) {
-            let selection = selectionState()
+            if pendingSelection == nil { pendingSelection = selectionState() }
             storage.setAttributedString(attributed)
-            restoreSelection(selection)
         }
         needsLayout = true
     }
@@ -79,12 +79,34 @@ final class TWNativeParagraphColumnsView: NSView {
         super.layout()
         let result = committedPlan ?? plan(ProposedViewSize(width: bounds.width, height: bounds.height))
         let physical = committedPlan.map { $0.physicalBounds(gap: gap, rightToLeft: rightToLeft, displayScale: displayScale) } ?? .zero
-        let selection = selectionState()
+        let selection = pendingSelection ?? selectionState()
+        while textViews.count > result.columnCount {
+            let focused = textViews.firstIndex { $0 === window?.firstResponder }
+            let index = textViews.indices.reversed().first { $0 != focused } ?? textViews.count - 1
+            let removed = textViews.remove(at: index)
+            if removed === window?.firstResponder { window?.makeFirstResponder(nil) }
+            removed.removeFromSuperview()
+            manager.removeTextContainer(at: index)
+            containers.remove(at: index)
+        }
+        // Size existing containers before registering new ones. A native text-view
+        // initializer or selection update can synchronously request linked layout.
+        for index in containers.indices {
+            containers[index].widthTracksTextView = false
+            containers[index].heightTracksTextView = false
+            containers[index].size = CGSize(width: max(1, result.columnWidth), height: result.columnHeights[index])
+        }
         while textViews.count < result.columnCount {
-            let container = NSTextContainer(size: .zero)
+            let index = textViews.count
+            let size = CGSize(width: max(1, result.columnWidth), height: result.columnHeights[index])
+            let frame = result.pixelColumnFrame(index, gap: gap, rightToLeft: rightToLeft, displayScale: displayScale)
+                .offsetBy(dx: -physical.minX, dy: -physical.minY)
+            let container = NSTextContainer(size: size)
             container.lineFragmentPadding = 0
+            container.widthTracksTextView = false
+            container.heightTracksTextView = false
             manager.addTextContainer(container)
-            let view = TWNativeParagraphTextView(frame: .zero, textContainer: container)
+            let view = TWNativeParagraphTextView(frame: frame, textContainer: container)
             view.drawsBackground = false
             view.delegate = textDelegate
             view.isEditable = false
@@ -94,18 +116,10 @@ final class TWNativeParagraphColumnsView: NSView {
             view.isVerticallyResizable = false
             container.widthTracksTextView = false
             container.heightTracksTextView = false
+            container.size = size
             addSubview(view)
             textViews.append(view)
             containers.append(container)
-        }
-        while textViews.count > result.columnCount {
-            let focused = textViews.firstIndex { $0 === window?.firstResponder }
-            let index = textViews.indices.reversed().first { $0 != focused } ?? textViews.count - 1
-            let removed = textViews.remove(at: index)
-            if removed === window?.firstResponder { window?.makeFirstResponder(nil) }
-            removed.removeFromSuperview()
-            manager.removeTextContainer(at: index)
-            containers.remove(at: index)
         }
         for index in textViews.indices {
             containers[index].size = CGSize(width: max(1, result.columnWidth), height: result.columnHeights[index])
@@ -125,6 +139,7 @@ final class TWNativeParagraphColumnsView: NSView {
                 .offsetBy(dx: -physical.minX, dy: -physical.minY)
         }
         restoreSelection(selection)
+        pendingSelection = nil
     }
 }
 
