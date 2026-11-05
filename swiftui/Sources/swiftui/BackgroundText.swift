@@ -1,6 +1,6 @@
 import SwiftUI
 import Foundation
-#if canImport(AppKit)
+#if os(macOS)
 import AppKit
 #elseif canImport(UIKit)
 import UIKit
@@ -41,7 +41,7 @@ private struct TWBackgroundText<Paint: ShapeStyle>: View {
         if active {
             host.swiftUI.foregroundColor = .clear
             white.swiftUI.foregroundColor = .white
-            #if canImport(AppKit)
+            #if os(macOS)
             host.appKit.foregroundColor = .clear
             white.appKit.foregroundColor = .white
             #elseif canImport(UIKit)
