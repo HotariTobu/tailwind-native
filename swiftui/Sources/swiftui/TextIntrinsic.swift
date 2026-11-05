@@ -175,7 +175,15 @@ extension TWTextIntrinsicView: TWSizingSource where Content: TWSizingSource {
 private struct TWTextIntrinsicLayout: Layout {
     let metrics: TWTextIntrinsicMetrics?
     let context: TWPreferredSizeContext
+    let automatic: Bool
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        if automatic && proposal.width == 0 {
+            let native = subviews[0].sizeThatFits(proposal)
+            if native.width > 0 {
+                context.inherit(TWSizingTraits(subviews[0]))
+                return native
+            }
+        }
         guard let metrics else {
             let size = subviews[0].sizeThatFits(proposal)
             context.inherit(TWSizingTraits(subviews[0]))
@@ -196,8 +204,8 @@ private struct TWTextIntrinsicLayout: Layout {
     }
 }
 @MainActor func twTextIntrinsicContent<Content: View>(_ content: Content, metrics: TWTextIntrinsicMetrics?,
-                                                        context: TWPreferredSizeContext) -> some View {
-    TWTextIntrinsicLayout(metrics: metrics, context: context) { content }
+                                                        context: TWPreferredSizeContext, automatic: Bool = false) -> some View {
+    TWTextIntrinsicLayout(metrics: metrics, context: context, automatic: automatic) { content }
         .layoutValue(key: TWFractionContextKey.self, value: context)
         .layoutValue(key: TWTextIntrinsicContextKey.self, value: context)
 }
