@@ -387,7 +387,15 @@
             case #selector(copy(_:)): return (selection?.range.length ?? 0) > 0
             case #selector(selectAll(_:)): return hasText
             case #selector(select(_:)): return hasText && (selection?.isEmpty ?? true)
-            default: return false
+            case #selector(cut(_:)), #selector(paste(_:)), #selector(pasteAndMatchStyle(_:)),
+                #selector(pasteAndGo(_:)), #selector(pasteAndSearch(_:)), #selector(delete(_:)),
+                #selector(makeTextWritingDirectionLeftToRight(_:)), #selector(makeTextWritingDirectionRightToLeft(_:)),
+                #selector(toggleBoldface(_:)), #selector(toggleItalics(_:)), #selector(toggleUnderline(_:)),
+                #selector(increaseSize(_:)), #selector(decreaseSize(_:)), #selector(alignLeft(_:)),
+                #selector(alignCenter(_:)), #selector(alignJustified(_:)), #selector(alignRight(_:)),
+                #selector(findAndReplace(_:)), #selector(updateTextAttributes(conversionHandler:)):
+                return false
+            default: return super.canPerformAction(action, withSender: sender)
             }
         }
         override func copy(_ sender: Any?) {
