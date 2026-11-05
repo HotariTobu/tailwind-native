@@ -31,6 +31,9 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.*
@@ -132,7 +135,8 @@ class TouchAction2DOwnershipTest {
         compose.mainClock.autoAdvance = true
     }
 
-    private fun nativeFling(direction: Float) {
+    private fun nativeFling(direction: Float, requestedPixels: Float = 40f, residual: Float = 0f) {
+        val postFling = List(4) { mutableListOf<Velocity>() }
         val positions = List(4) { mutableStateOf(Offset.Zero) }
         val velocities = List(4) { mutableListOf<Float>() }
         val flingDeltas = List(4) { mutableListOf<Offset>() }
@@ -156,10 +160,10 @@ class TouchAction2DOwnershipTest {
                                 velocities[index].add(initialVelocity)
                                 val before = positions[index].value
                                 val beforeCount = stateDeltas[index].size
-                                consumedValues[index].add(scrollBy(if (index == 3) 40f * sign(initialVelocity) else 40f))
+                                consumedValues[index].add(scrollBy(if (index == 3) abs(requestedPixels) * sign(initialVelocity) else requestedPixels))
                                 flingStateDeltas[index].addAll(stateDeltas[index].drop(beforeCount))
                                 flingDeltas[index].add(positions[index].value - before)
-                                return 0f
+                                return if (index == 3) abs(residual) * sign(initialVelocity) else residual
                             }
                         }
                     }
@@ -168,7 +172,13 @@ class TouchAction2DOwnershipTest {
                         2 -> Modifier.scrollable2D(state, touchAction = TouchAction.PanX, flingBehavior = fling)
                         else -> Modifier.scrollable(nativeAxis, Orientation.Horizontal, flingBehavior = fling)
                     }
-                    Box(Modifier.size(150.dp).clipToBounds().testTag("fling$index").then(modifier)) {
+                    val observer = remember { object : NestedScrollConnection {
+                        override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                            postFling[index].add(available)
+                            return Velocity.Zero
+                        }
+                    } }
+                    Box(Modifier.size(150.dp).clipToBounds().testTag("fling$index").nestedScroll(observer).then(modifier)) {
                         Box(Modifier.offset { IntOffset(positions[index].value.x.roundToInt(), positions[index].value.y.roundToInt()) }
                             .wrapContentSize(Alignment.TopStart, unbounded = true).size(500.dp))
                     }
@@ -202,22 +212,30 @@ class TouchAction2DOwnershipTest {
             assertEquals("Independent native-native positive at the same global origin", velocities[0], velocities[1])
             assertEquals(velocities[0], velocities[2])
             assertEquals(velocities[0].map { it * direction }, velocities[3])
-            assertEquals(listOf(40f), consumedValues[0])
+            assertEquals(listOf(abs(requestedPixels)), consumedValues[0])
             assertEquals(consumedValues[0], consumedValues[1])
             assertEquals(consumedValues[0], consumedValues[2])
-            assertEquals(listOf(direction * 40f), consumedValues[3])
+            assertEquals(listOf(direction * abs(requestedPixels)), consumedValues[3])
             // Native full-2D decomposes magnitude using its measured velocity angle and may
             // include an orthogonal component. PanX instead retains native 1D hard-axis output.
             assertEquals(flingDeltas[0], flingDeltas[1])
-            assertEquals(listOf(Offset(direction * 40f, 0f)), flingDeltas[3])
+            assertEquals(listOf(Offset(direction * abs(requestedPixels), 0f)), flingDeltas[3])
             assertEquals(flingDeltas[3], flingDeltas[2])
             assertEquals(flingDeltas[0].single().x, flingDeltas[2].single().x)
             assertEquals(0f, flingDeltas[2].single().y)
             assertEquals(flingStateDeltas[0], flingStateDeltas[1])
             assertEquals(flingStateDeltas[3], flingStateDeltas[2])
+            println("NATIVE_RESIDUAL requested=$requestedPixels residual=$residual direction=$direction post=$postFling")
+            assertEquals(1, postFling[0].size)
+            assertEquals(postFling[0], postFling[1])
+            assertEquals(postFling[0].single().x, postFling[2].single().x)
+            assertEquals(listOf(Velocity(direction * abs(residual), 0f)), postFling[2])
+            assertEquals(postFling[3], postFling[2])
         }
         compose.mainClock.autoAdvance = true
     }
+    @Test fun nativeNegativePixelsAndResidualKeepNativeMagnitudeForNegativeDirection() = nativeFling(-1f, -40f, -25f)
+    @Test fun nativeNegativePixelsAndResidualKeepNativeMagnitudeForPositiveDirection() = nativeFling(1f, -40f, -25f)
     @Test fun nativeCustom2DFlingMagnitudeAndScopeAreKeptForNegativeDirection() = nativeFling(-1f)
     @Test fun nativeCustom2DFlingMagnitudeAndScopeAreKeptForPositiveDirection() = nativeFling(1f)
 }
