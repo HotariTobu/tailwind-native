@@ -1,0 +1,204 @@
+import SwiftUI
+
+public extension TW {
+    enum Resize: Sendable, Hashable, CaseIterable {
+        case none, both, x, y, inline, block
+        var horizontal: Bool { self == .both || self == .x || self == .inline }
+        var vertical: Bool { self == .both || self == .y || self == .block }
+    }
+}
+
+@MainActor private final class TWResizeState: ObservableObject {
+    @Published var width: CGFloat?
+    @Published var height: CGFloat?
+    @Published var measured = CGSize.zero
+    private var origin: CGSize?
+
+    func drag(_ translation: CGSize, mode: TW.Resize, rtl: Bool, minimum: CGSize, maximum: CGSize) {
+        if origin == nil { origin = measured }
+        guard let origin else { return }
+        if mode.horizontal {
+            width = min(maximum.width, max(minimum.width, origin.width + translation.width * (rtl ? -1 : 1)))
+        }
+        if mode.vertical {
+            height = min(maximum.height, max(minimum.height, origin.height + translation.height))
+        }
+    }
+    func end() { origin = nil }
+    func adjust(horizontal: Bool, amount: CGFloat, minimum: CGSize, maximum: CGSize) {
+        if horizontal { width = min(maximum.width, max(minimum.width, measured.width + amount)) }
+        else { height = min(maximum.height, max(minimum.height, measured.height + amount)) }
+    }
+}
+
+private struct TWResizeGrip: Shape {
+    let rtl: Bool
+    func path(in rect: CGRect) -> Path {
+        Path { path in
+            for inset: CGFloat in [4, 8, 12] {
+                let first = CGPoint(x: rtl ? rect.minX + inset : rect.maxX - inset, y: rect.maxY - 2)
+                let last = CGPoint(x: rtl ? rect.minX + 2 : rect.maxX - 2, y: rect.maxY - inset)
+                path.move(to: first); path.addLine(to: last)
+            }
+        }
+    }
+}
+
+private protocol TWResizeSource: TWSizingSource {
+    func twUnresizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+        context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView
+}
+
+// Normal rendering preserves authored native positions. Later sizing utilities
+// still negotiate the raw declarations, exactly as they do without resize.
+private struct TWResizeNativeRoot<Source: TWSizingSource>: View, TWSizingSource {
+    let source: Source
+    var twSizeOptions: TWSizeOptions { source.twSizeOptions.offsetting(source.twNativeSizingInsets) }
+    func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+        context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
+        source.twSizedContent(options, metadata: metadata, context: context, theme: theme)
+    }
+    var body: some View { TWPreferredSize(content: self, options: TWSizeOptions()) }
+}
+
+// Declaration forwarding removes only resize wrappers. Native modifiers retain
+// their existing sizing behavior, and descendant view bodies are never inspected.
+private struct TWResizeStripped<Source: TWResizeSource>: View, TWSizingSource {
+    let source: Source
+    var twSizeOptions: TWSizeOptions { source.twSizeOptions }
+    var twNativeSizingInsets: TWNativeSizingInsets { source.twNativeSizingInsets }
+    func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+        context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
+        source.twUnresizedContent(options, metadata: metadata, context: context, theme: theme)
+    }
+    var body: some View { TWResizeNativeRoot(source: self) }
+}
+
+extension ModifiedContent: TWResizeSource where Content: TWResizeSource, Modifier: ViewModifier {
+    fileprivate func twUnresizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+        context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
+        TWResizeStripped(source: content).modifier(modifier)
+            .twSizedContent(options, metadata: metadata, context: context, theme: theme)
+    }
+}
+extension TWPreferredSize: TWResizeSource where Content: TWResizeSource {
+    fileprivate func twUnresizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+        context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
+        content.twUnresizedContent(options, metadata: metadata, context: context, theme: theme)
+    }
+}
+
+private struct TWResizeDeclaration<Base: View>: View, TWSizingSource, TWResizeSource {
+    let base: Base
+    let mode: TW.Resize
+    let minimum: CGSize, maximum: CGSize
+    var twSizeOptions: TWSizeOptions { (base as? any TWSizingSource)?.twSizeOptions ?? TWSizeOptions() }
+    var twNativeSizingInsets: TWNativeSizingInsets {
+        (base as? any TWSizingSource)?.twNativeSizingInsets ?? TWNativeSizingInsets()
+    }
+    func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+        context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
+        AnyView(TWResizeRenderer(base: TWResizeStripped(source: self), mode: mode,
+            minimum: minimum, maximum: maximum, options: options, metadata: metadata, context: context, theme: theme))
+    }
+    func twUnresizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+        context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
+        if let source = base as? any TWResizeSource {
+            return source.twUnresizedContent(options, metadata: metadata, context: context, theme: theme)
+        }
+        return TWPreferredSize(content: base, options: TWSizeOptions())
+            .twSizedContent(options, metadata: metadata, context: context, theme: theme)
+    }
+    var body: some View { TWResizeNativeRoot(source: self) }
+}
+
+private struct TWResizeRenderer<Base: View>: View {
+    let base: Base
+    let mode: TW.Resize
+    let minimum: CGSize, maximum: CGSize
+    let options: TWResolvedSizeOptions
+    let metadata: TWResolvedSizeOptions
+    let context: TWPreferredSizeContext
+    let theme: TW.Theme
+    @Environment(\.layoutDirection) private var direction
+    @StateObject private var state = TWResizeState()
+    @GestureState private var dragging = false
+
+    private var low: CGSize {
+        CGSize(width: max(minimum.width, options.minWidth ?? 0), height: max(minimum.height, options.minHeight ?? 0))
+    }
+    private var high: CGSize {
+        CGSize(width: max(low.width, min(maximum.width, options.maxWidth ?? .infinity)),
+            height: max(low.height, min(maximum.height, options.maxHeight ?? .infinity)))
+    }
+    private var resolved: TWResolvedSizeOptions {
+        var value = options
+        if let width = state.width {
+            value.width = min(high.width, max(low.width, width)); value.widthFraction = nil; value.widthMaxContent = false
+            value.widthInset += value.widthFractionInset; value.widthFractionInset = 0
+        }
+        if let height = state.height {
+            value.height = min(high.height, max(low.height, height)); value.heightFraction = nil; value.heightMaxContent = false
+            value.heightInset += value.heightFractionInset; value.heightFractionInset = 0
+        }
+        return value
+    }
+    private var resolvedMetadata: TWResolvedSizeOptions {
+        var value = metadata
+        if state.width != nil { value.width = resolved.width.map { $0 + resolved.widthInset }; value.widthFraction = nil; value.widthMaxContent = false }
+        if state.height != nil { value.height = resolved.height.map { $0 + resolved.heightInset }; value.heightFraction = nil; value.heightMaxContent = false }
+        return value
+    }
+    var body: some View {
+        let value = resolved
+        TWPreferredSize(content: base, options: TWSizeOptions())
+            .twSizedContent(value, metadata: resolvedMetadata, context: context, theme: theme)
+            .background {
+                GeometryReader { proxy in
+                    Color.clear.onAppear { state.measured = proxy.size }
+                        .onChange(of: proxy.size) { _, size in if state.measured != size { state.measured = size } }
+                }.allowsHitTesting(false).accessibilityHidden(true)
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if mode != .none { handle.id(mode) }
+            }
+            .onChange(of: mode) { _, _ in state.end() }
+            .onChange(of: dragging) { _, active in if !active { state.end() } }
+    }
+    private var handle: some View {
+        grip.frame(width: 16, height: 16).contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                .updating($dragging) { _, active, _ in active = true }
+                .onChanged { state.drag($0.translation, mode: mode, rtl: direction == .rightToLeft, minimum: low, maximum: high) }
+                .onEnded { _ in state.end() })
+            .accessibilityElement()
+            .accessibilityLabel("Resize")
+            .accessibilityValue("\(Int(state.measured.width)) by \(Int(state.measured.height))")
+            .accessibilityActions {
+                if mode.horizontal {
+                    Button("Increase width") { state.adjust(horizontal: true, amount: 10, minimum: low, maximum: high) }
+                    Button("Decrease width") { state.adjust(horizontal: true, amount: -10, minimum: low, maximum: high) }
+                }
+                if mode.vertical {
+                    Button("Increase height") { state.adjust(horizontal: false, amount: 10, minimum: low, maximum: high) }
+                    Button("Decrease height") { state.adjust(horizontal: false, amount: -10, minimum: low, maximum: high) }
+                }
+            }
+    }
+    private var grip: some View {
+        TWResizeGrip(rtl: direction == .rightToLeft).stroke(.secondary, lineWidth: 1)
+    }
+}
+
+public extension View {
+    /// Adds a corner resize grip, retaining user sizes when the mode changes.
+    /// Inline and block follow native horizontal text flow. Dimensions are in points;
+    /// native fixed frames retain their own layout constraints. Bounds limit user
+    /// resizing; an untouched axis keeps its native authored layout.
+    func resize(_ mode: TW.Resize = .both, minSize: CGSize = .zero,
+        maxSize: CGSize = CGSize(width: CGFloat.infinity, height: CGFloat.infinity)) -> some View {
+        precondition(minSize.width.isFinite && minSize.height.isFinite && minSize.width >= 0 && minSize.height >= 0 &&
+            maxSize.width >= 0 && maxSize.height >= 0, "Resize limits must be nonnegative; minimum dimensions must be finite")
+        return TWResizeDeclaration(base: self, mode: mode, minimum: minSize, maximum: maxSize)
+    }
+}

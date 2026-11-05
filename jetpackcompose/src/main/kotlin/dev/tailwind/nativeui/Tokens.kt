@@ -104,6 +104,8 @@ object TW {
     enum class SnapAlign { Start, Center, End }
     enum class SnapStrictness { Mandatory, Proximity }
 
+    enum class Resize { None, Both, X, Y, Inline, Block }
+
     enum class Cursor {
         Default, Pointer, Text, VerticalText, Crosshair, Grab, Grabbing,
         ZoomIn, ZoomOut, ColResize, RowResize, None,

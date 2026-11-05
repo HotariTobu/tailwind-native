@@ -12,12 +12,14 @@ import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.constrainHeight
 import kotlin.math.roundToInt
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.foundation.layout.IntrinsicSize
 
 /** Size metadata stays on the native modifier chain and preserves other parent data. */
@@ -168,7 +170,11 @@ private class TWSizingNode(initial: TWSizing) : Modifier.Node(), ParentDataModif
 }
 
 internal fun Modifier.sizing(): TWSizing = foldIn(TWSizing()) { value, element ->
-    if (element is TWSizingElement) value.merged(element.sizing) else value
+    when (element) {
+        is TWSizingElement -> value.merged(element.sizing)
+        is TWResizeDeclaration -> value.merged(element.source.sizing())
+        else -> value
+    }
 }
 
 internal fun TWFlexCell.withSizing(sizing: TWSizing): TWFlexCell = copy(
@@ -183,6 +189,8 @@ internal fun TWFlexCell.withSizing(sizing: TWSizing): TWFlexCell = copy(
 )
 
 internal fun Modifier.sizing(value: TWSizing): Modifier {
+    val resize = foldIn<TWResizeDeclaration?>(null) { found, element -> (element as? TWResizeDeclaration) ?: found }
+    if (resize != null) return resize.replay(withoutResizeDeclaration().sizing(value))
     val combined = sizing().merged(value)
     var inserted = false
     val result = foldIn<Modifier>(Modifier) { chain, element ->
@@ -196,6 +204,18 @@ internal fun Modifier.sizing(value: TWSizing): Modifier {
         }
     }
     return if (inserted) result else result.then(TWSizingElement(combined))
+}
+
+// Measure the sizing declaration's own reference box, retaining native padding
+// on either side of it instead of treating all padding as content-box insets.
+internal fun Modifier.recordSizingBox(callback: (IntSize) -> Unit): Modifier {
+    var inserted = false
+    return foldIn<Modifier>(Modifier) { chain, element ->
+        if (element is TWSizingElement && !inserted) {
+            inserted = true
+            chain.onSizeChanged(callback).then(element)
+        } else chain.then(element)
+    }
 }
 
 internal data class TWIntrinsic(val mode: IntrinsicSize, val context: TWFractionContext = TWFractionContext()) {
