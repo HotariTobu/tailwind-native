@@ -3,19 +3,6 @@ import AppKit
 import SwiftUI
 
 @MainActor
-private func twNativeParagraphSource(_ source: NSAttributedString, font: NSFont, foreground: NSColor) -> NSAttributedString {
-    let attributed = NSMutableAttributedString(attributedString: source)
-    let full = NSRange(location: 0, length: source.length)
-    source.enumerateAttribute(.font, in: full) { value, range, _ in
-        if value == nil { attributed.addAttribute(.font, value: font, range: range) }
-    }
-    source.enumerateAttribute(.foregroundColor, in: full) { value, range, _ in
-        if value == nil { attributed.addAttribute(.foregroundColor, value: foreground, range: range) }
-    }
-    return NSAttributedString(attributedString: attributed)
-}
-
-@MainActor
 final class TWNativeParagraphTextView: NSTextView {
     var columnOrigin: NSPoint? {
         didSet {
@@ -201,6 +188,9 @@ private struct TWNativeParagraphMeasurer: NSViewRepresentable {
 }
 
 struct TWNativeParagraphContent: View {
+    @Environment(\.multilineTextAlignment) private var alignment
+    @Environment(\.lineHeight) private var lineHeight
+    @StateObject private var defaults = TWNativeParagraphDefaults()
     @Environment(\.font) private var font
     @Environment(\.fontResolutionContext) private var fontContext
     @Environment(\.layoutDirection) private var direction
@@ -219,7 +209,8 @@ struct TWNativeParagraphContent: View {
         let resolved = (font ?? .body).resolve(in: fontContext)
         let nativeFont = resolved.ctFont as NSFont
         let foreground = NSColor(cgColor: (textColor ?? Color.primary).resolve(in: environment).cgColor)!
-        let attributed = twNativeParagraphSource(source, font: nativeFont, foreground: foreground)
+        let paragraph = defaults.resolve(font: nativeFont, height: lineHeight, alignment: alignment, direction: direction)
+        let attributed = twNativeParagraphSource(source, font: nativeFont, foreground: foreground, paragraph: paragraph)
         let columnGap = gap ?? resolved.pointSize
         let rightToLeft = direction == .rightToLeft
         let plan = logicalSize.map {

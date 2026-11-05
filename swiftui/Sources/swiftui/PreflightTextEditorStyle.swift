@@ -3,40 +3,6 @@ import AppKit
 import Combine
 import SwiftUI
 
-@MainActor private final class TWEditorParagraphResolverState: ObservableObject {
-    @Published var value = AttributedString("x")
-    @Published var font = Font.system(size: 24)
-    @Published var height: AttributedString.LineHeight?
-}
-private struct TWEditorParagraphResolverScene: View {
-    @ObservedObject var state: TWEditorParagraphResolverState
-    var body: some View {
-        TextEditor(text: $state.value).font(state.font).lineHeight(state.height).frame(width: 220, height: 100)
-    }
-}
-// Ask the native rich editor to resolve SwiftUI’s public LineHeight. Legacy min/max
-// paragraph heights have different baseline placement. This host is never mounted.
-@MainActor private final class TWEditorParagraphResolver {
-    let state = TWEditorParagraphResolverState()
-    let host: NSHostingView<TWEditorParagraphResolverScene>
-    init() {
-        host = NSHostingView(rootView: TWEditorParagraphResolverScene(state: state))
-        host.frame = CGRect(x: 0, y: 0, width: 220, height: 100)
-    }
-    func resolve(_ paragraph: NSParagraphStyle, font: NSFont, height: AttributedString.LineHeight?) -> NSParagraphStyle? {
-        let input = NSAttributedString(string: "x", attributes: [.paragraphStyle: paragraph, .font: font])
-        guard var value = try? AttributedString(input, including: \.appKit) else { return nil }
-        value.font = Font(font)
-        value.lineHeight = height
-        state.value = value; state.font = Font(font); state.height = height
-        host.needsLayout = true
-        host.layoutSubtreeIfNeeded()
-        let editors = twEditorDescendants(host).compactMap { $0 as? NSTextView }
-        guard editors.count == 1, let editor = editors.first, editor.window == nil, editor.isRichText,
-              let resolved = editor.textStorage?.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle else { return nil }
-        return resolved.copy() as? NSParagraphStyle
-    }
-}
 @MainActor private func twEditorDescendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(twEditorDescendants) }
 @MainActor private func twEditorParagraph(_ resolved: NSParagraphStyle, preserving original: NSParagraphStyle) -> NSParagraphStyle {
     // Start with the framework’s exact rule, then preserve only public paragraph
