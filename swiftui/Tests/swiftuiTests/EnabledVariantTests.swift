@@ -19,7 +19,7 @@ private struct EnabledScene:View {
    .disabled(!state.active).frame(width:180,height:40)
  }
 }
-@Suite(.serialized) @MainActor struct EnabledVariantTests {
+extension NativeControlTests {
  @Test func nativeEnabledEnvironmentKeepsTheControlAcrossAvailabilityChanges() async throws {
   _ = NSApplication.shared
   let state=EnabledState();let host=NSHostingView(rootView:EnabledScene(state:state))
