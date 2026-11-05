@@ -2,7 +2,7 @@ import SwiftUI
 import Testing
 @testable import swiftui
 
-#if os(macOS)
+#if os(macOS) || os(iOS) || os(visionOS)
 private struct ExplicitGroupBoxStyle: GroupBoxStyle {
     func makeBody(configuration: Configuration) -> some View {
         VStack(alignment: .leading, spacing: 7) {
