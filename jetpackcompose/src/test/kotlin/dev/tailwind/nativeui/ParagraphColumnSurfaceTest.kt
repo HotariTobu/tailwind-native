@@ -27,6 +27,79 @@ import org.robolectric.annotation.GraphicsMode
 
 /** Geometry/drawing prototype only; interaction and accessibility are not implemented. */
 internal class ParagraphColumnSurface(context: Context, val flow: TWParagraphColumnFlow) : View(context) {
+    init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES; isFocusable = true }
+    override fun onInitializeAccessibilityNodeInfo(info: android.view.accessibility.AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        info.text = flow.layout.layoutInput.text.text
+        info.isEditable = false
+        info.setTextSelection(selection.start, selection.end)
+        if (android.os.Build.VERSION.SDK_INT >= 33) info.isTextSelectable = true
+        info.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_SELECTION)
+        info.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_COPY)
+        info.movementGranularities = android.view.accessibility.AccessibilityNodeInfo.MOVEMENT_GRANULARITY_CHARACTER
+        info.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_NEXT_AT_MOVEMENT_GRANULARITY)
+        info.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_PREVIOUS_AT_MOVEMENT_GRANULARITY)
+        info.availableExtraData = listOf(android.view.accessibility.AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY)
+    }
+    override fun onInitializeAccessibilityEvent(event: android.view.accessibility.AccessibilityEvent) {
+        super.onInitializeAccessibilityEvent(event)
+        event.text.add(flow.layout.layoutInput.text.text)
+        if (event.eventType == android.view.accessibility.AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED) {
+            event.fromIndex = selection.start; event.toIndex = selection.end
+            event.itemCount = flow.layout.layoutInput.text.length
+        }
+    }
+    override fun performAccessibilityAction(action: Int, args: android.os.Bundle?): Boolean {
+        val next = action == android.view.accessibility.AccessibilityNodeInfo.ACTION_NEXT_AT_MOVEMENT_GRANULARITY
+        val previous = action == android.view.accessibility.AccessibilityNodeInfo.ACTION_PREVIOUS_AT_MOVEMENT_GRANULARITY
+        if (next || previous) {
+            if (args?.getInt(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_MOVEMENT_GRANULARITY_INT) != android.view.accessibility.AccessibilityNodeInfo.MOVEMENT_GRANULARITY_CHARACTER) return false
+            val iterator = java.text.BreakIterator.getCharacterInstance(resources.configuration.locales[0])
+            iterator.setText(flow.layout.layoutInput.text.text)
+            val boundary = if (next) iterator.following(selection.end) else iterator.preceding(selection.end)
+            if (boundary == java.text.BreakIterator.DONE) return false
+            val from = minOf(boundary, selection.end)
+            val to = maxOf(boundary, selection.end)
+            selection = if (args.getBoolean(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_EXTEND_SELECTION_BOOLEAN)) TextRange(selection.start, boundary) else TextRange(boundary)
+            invalidate()
+            sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED)
+            val event = android.view.accessibility.AccessibilityEvent.obtain(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_TEXT_TRAVERSED_AT_MOVEMENT_GRANULARITY)
+            onInitializeAccessibilityEvent(event)
+            event.action = action
+            event.movementGranularity = android.view.accessibility.AccessibilityNodeInfo.MOVEMENT_GRANULARITY_CHARACTER
+            event.fromIndex = from; event.toIndex = to
+            parent?.requestSendAccessibilityEvent(this, event)
+            return true
+        }
+        if (action == android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_SELECTION) {
+            val start = args?.getInt(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, -1) ?: -1
+            val end = args?.getInt(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, -1) ?: -1
+            if (start !in 0..flow.layout.layoutInput.text.length || end !in 0..flow.layout.layoutInput.text.length) return false
+            selection = TextRange(start, end)
+            invalidate()
+            sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED)
+            return true
+        }
+        if (action == android.view.accessibility.AccessibilityNodeInfo.ACTION_COPY) {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText(null, flow.layout.layoutInput.text.text.substring(selection.min, selection.max)))
+            return true
+        }
+        return super.performAccessibilityAction(action, args)
+    }
+    override fun addExtraDataToAccessibilityNodeInfo(info: android.view.accessibility.AccessibilityNodeInfo, key: String, args: android.os.Bundle?) {
+        if (key != android.view.accessibility.AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY) return
+        val start = args?.getInt(android.view.accessibility.AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_START_INDEX, -1) ?: -1
+        val length = args?.getInt(android.view.accessibility.AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_LENGTH, -1) ?: -1
+        if (start < 0 || length < 0 || start.toLong() + length > flow.layout.layoutInput.text.length) return
+        val origin = IntArray(2); getLocationOnScreen(origin)
+        val rects = Array(length) { index ->
+            val offset = start + index
+            val rect = flow.layout.getBoundingBox(offset).translate(flow.lineForOffset(offset).translation)
+            android.graphics.RectF(rect.left + origin[0], rect.top + origin[1], rect.right + origin[0], rect.bottom + origin[1])
+        }
+        info.extras.putParcelableArray(key, rects)
+    }
     var selection = TextRange.Zero
     var mode: android.view.ActionMode? = null
     var createdModes = 0
