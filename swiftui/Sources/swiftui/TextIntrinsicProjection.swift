@@ -21,7 +21,6 @@ func twIsTextContentGuide(_ guide: HorizontalAlignment) -> Bool { guide == twTex
 func twTextIntrinsicContentMinimum(_ child: LayoutSubview) -> CGFloat? {
     _ = child.sizeThatFits(ProposedViewSize(width: 0, height: nil))
     let traits = TWSizingTraits(child)
-    guard traits.intrinsicSource != nil || traits.projectsIntrinsicWidth else { return nil }
     return traits.intrinsicContentMinimum.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
 }
 
