@@ -27,11 +27,11 @@ struct TWMaxHeightKey: LayoutValueKey { static let defaultValue: CGFloat? = nil 
 public extension View {
     func grow(_ factor: Double = 1) -> some View {
         precondition(factor.isFinite && factor >= 0, "Flex grow must be finite and nonnegative")
-        return layoutValue(key: TWGrowKey.self, value: factor)
+        return TWLayoutSourceRoot(content: self).layoutValue(key: TWGrowKey.self, value: factor)
     }
     func shrink(_ factor: Double = 1) -> some View {
         precondition(factor.isFinite && factor >= 0, "Flex shrink must be finite and nonnegative")
-        return layoutValue(key: TWShrinkKey.self, value: factor)
+        return TWLayoutSourceRoot(content: self).layoutValue(key: TWShrinkKey.self, value: factor)
     }
     func basis(_ value: Double) -> some View { basis(TW.FlexBasis.spacing(value)) }
     func basis(_ value: TW.FlexBasis) -> some View {
@@ -41,7 +41,7 @@ public extension View {
         case .fraction(let fraction):
             precondition(fraction.isFinite && fraction >= 0, "Flex basis fraction must be finite and nonnegative")
         }
-        return layoutValue(key: TWBasisKey.self, value: value)
+        return TWLayoutSourceRoot(content: self).layoutValue(key: TWBasisKey.self, value: value)
     }
     func flex(_ grow: Double = 1, shrink: Double = 1, basis: TW.FlexBasis = .fraction(0)) -> some View {
         self.grow(grow).shrink(shrink).basis(basis)
@@ -49,9 +49,9 @@ public extension View {
     func flexAuto() -> some View { flex(1, shrink: 1, basis: .auto) }
     func flexInitial() -> some View { flex(0, shrink: 1, basis: .auto) }
     func flexNone() -> some View { flex(0, shrink: 0, basis: .auto) }
-    func order(_ value: Int) -> some View { layoutValue(key: TWOrderKey.self, value: value) }
+    func order(_ value: Int) -> some View { TWLayoutSourceRoot(content: self).layoutValue(key: TWOrderKey.self, value: value) }
     func selfAlign(_ value: TW.Align, safe: Bool = false) -> some View {
-        layoutValue(key: TWAlignKey.self, value: value).layoutValue(key: TWAlignSafeKey.self, value: safe)
+        TWLayoutSourceRoot(content: self).layoutValue(key: TWAlignKey.self, value: value).layoutValue(key: TWAlignSafeKey.self, value: safe)
     }
 }
 
@@ -76,7 +76,7 @@ public struct TWFlex<Content: View>: View {
                 gap: Double = 0, gapX: Double? = nil, gapY: Double? = nil,
                 justify: TW.Justify = .start, items: TW.Align = .stretch,
                 contentAlignment: TW.AlignContent = .stretch, justifySafe: Bool = false, alignSafe: Bool = false, itemsSafe: Bool = false,
-                @ViewBuilder content: () -> Content) {
+                @TWLayoutContentBuilder content: () -> Content) {
         self.direction = direction; self.wrap = wrap
         self.gapX = TW.spacing(gapX ?? gap); self.gapY = TW.spacing(gapY ?? gap)
         self.justify = justify; self.justifySafe = justifySafe; self.alignSafe = alignSafe; self.itemsSafe = itemsSafe; self.items = items; self.contentAlignment = contentAlignment
@@ -294,9 +294,12 @@ struct TWFlexLayout: Layout {
             return (index, value.isFinite ? max(0, value) : 0)
         })
         let sourceMinima: [Int: CGFloat] = horizontal ? Dictionary(uniqueKeysWithValues: indices.compactMap { index in
-            guard !traits[index].hasWidth, traits[index].minWidth == nil,
-                  let minimum = twTextIntrinsicMinimum(subviews[index]) else { return nil }
-            return (index, min(minimum, traits[index].maxWidth ?? .infinity))
+            let child = subviews[index]
+            guard let content = twTextIntrinsicContentMinimum(child) ?? twTextIntrinsicMinimum(child, includeAutomatic: true) else { return nil }
+            let declared = TWSizingTraits(child)
+            guard declared.minWidth == nil else { return nil }
+            let specified = declared.width ?? declared.widthFraction.flatMap { fraction in referenceWidth.map { $0 * fraction } }
+            return (index, min(content, min(specified ?? .infinity, declared.maxWidth ?? .infinity)))
         }) : [:]
         func limits(_ index: Int) -> (minimum: CGFloat, maximum: CGFloat) {
             let minimum = (horizontal ? traits[index].minWidth : traits[index].minHeight) ?? sourceMinima[index] ?? 0
@@ -361,8 +364,9 @@ struct TWFlexLayout: Layout {
     }
     func placeSubviews(in bounds: CGRect, proposal proposed: ProposedViewSize, subviews allSubviews: Subviews, cache: inout ()) {
         let subviews = twDisplayedSubviews(allSubviews)
-        let reference = ProposedViewSize(
-            width: proposed.width.flatMap { $0.isFinite ? bounds.width : nil },
+        // Intrinsic width contributions leave cyclic percentages indefinite;
+        // placement resolves them against the container's used width.
+        let reference = ProposedViewSize(width: bounds.width,
             height: proposed.height.flatMap { $0.isFinite ? bounds.height : nil })
         let result = plan(ProposedViewSize(bounds.size), subviews: subviews, reference: reference)
         let crossMode: TW.Justify

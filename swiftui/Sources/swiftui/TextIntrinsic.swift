@@ -179,6 +179,10 @@ private struct TWTextIntrinsicView<Content: View>: View, TWTextIntrinsicSource {
 }
 extension TWTextIntrinsicView: TWSizingSource where Content: TWSizingSource {
     var twSizeOptions: TWSizeOptions { content.twSizeOptions }
+    func twNativeIntrinsicContent(_ source: TWResolvedTextIntrinsicSource?) -> AnyView {
+        if !intrinsic.active { return content.twNativeIntrinsicContent(source) }
+        return twNativeTextIntrinsicContent(self, source: source)
+    }
     func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
                         context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
         AnyView(TWIntrinsicSizingSourceResolver(content: content, intrinsic: intrinsic,
@@ -205,7 +209,7 @@ private struct TWIntrinsicSizingSourceResolver<Content: TWSizingSource>: View {
             locale: environment.locale, wrapping: intrinsic.wrapping, hyphens: intrinsic.hyphens) : nil
         let source = TWResolvedTextIntrinsicSource(packet: metrics.map { TWTextIntrinsicPacket(metrics: $0, provenance: .authored) })
         var resolved = options
-        resolved.intrinsicSourceOverride = source
+        if intrinsic.active { resolved.intrinsicSourceOverride = source }
         return content.twSizedContent(resolved, metadata: metadata, context: context, theme: theme)
     }
 }
@@ -223,7 +227,7 @@ private struct TWIntrinsicGridSourceResolver<Content: TWSizingSource>: View {
         let metrics = intrinsic.active ? twTextIntrinsicMetrics(twTextIntrinsicAttributedString(intrinsic.source, environment: environment),
             locale: environment.locale, wrapping: intrinsic.wrapping, hyphens: intrinsic.hyphens) : nil
         var resolved = cell
-        if resolved.intrinsicSource?.packet == nil {
+        if intrinsic.active && resolved.intrinsicSource?.packet == nil {
             resolved.intrinsicSource = TWResolvedTextIntrinsicSource(packet: metrics.map { TWTextIntrinsicPacket(metrics: $0, provenance: .authored) })
         }
         return content.twSizedGridContent(options, metadata: metadata, context: context, theme: theme, cell: resolved)

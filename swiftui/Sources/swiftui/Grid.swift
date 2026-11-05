@@ -426,7 +426,7 @@ public struct TWGridLayout: Layout {
     public func gapX(_ token: TW.ThemeLength) -> Self { var copy = self; copy.themedGapX = token; copy.explicitGapX = true; return copy }
     public func gapY(_ token: TW.ThemeLength) -> Self { var copy = self; copy.themedGapY = token; copy.explicitGapY = true; return copy }
 
-    @MainActor public func callAsFunction<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+    @MainActor public func callAsFunction<Content: View>(@TWLayoutContentBuilder content: () -> Content) -> some View {
         ThemedGrid(layout: self, content: content())
     }
 

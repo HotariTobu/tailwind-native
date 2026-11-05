@@ -24,6 +24,7 @@ private enum ForEachControlWidth {
     @Published var sourceWidth = ForEachControlWidth.fixed(100)
     @Published var themeWidth: Double = 100
     @Published var viewport: CGFloat = 200
+    @Published var showsConditionalSibling = false
     let counts = ForEachSizingCounts()
     var identities: [String: [UUID]] = [:]
     var sizes: [String: CGSize] = [:]
@@ -50,6 +51,7 @@ private struct ForEachControlScene: View {
     @ObservedObject var model: ForEachControlModel
     let projected: Bool
     var grid = false
+    var conditionalSiblings = false
     var body: some View {
         let rows = ForEach(model.items, id: \.key) { item in
             let _ = { model.counts.builder += 1 }()
@@ -57,7 +59,38 @@ private struct ForEachControlScene: View {
                 .onGeometryChange(for: CGSize.self, of: { $0.size }) { model.sizes[item.key] = $0 }
         }
         Group {
-            if grid {
+            if conditionalSiblings {
+                if grid {
+                    let extra = 1 + (model.showsConditionalSibling ? 1 : 0)
+                    let tracks = Array(repeating: TW.GridTrack.points(0), count: extra) + Array(repeating: .fr(1), count: model.items.count)
+                    let layout = TWGridLayout(columns: tracks, rows: [.points(40)])
+                    if projected {
+                        layout {
+                            if model.showsConditionalSibling { Color.clear.frame(width: 0, height: 0) }
+                            if #available(macOS 26, *) { Color.clear.frame(width: 0, height: 0) }
+                            rows
+                        }
+                    } else {
+                        AnyLayout(layout) {
+                            if model.showsConditionalSibling { Color.clear.frame(width: 0, height: 0) }
+                            if #available(macOS 26, *) { Color.clear.frame(width: 0, height: 0) }
+                            rows
+                        }
+                    }
+                } else if projected {
+                    TWFlex(items: .start) {
+                        if model.showsConditionalSibling { Color.clear.frame(width: 0, height: 0) }
+                        if #available(macOS 26, *) { Color.clear.frame(width: 0, height: 0) }
+                        rows
+                    }
+                } else {
+                    ForEachSizingBaseline {
+                        if model.showsConditionalSibling { Color.clear.frame(width: 0, height: 0) }
+                        if #available(macOS 26, *) { Color.clear.frame(width: 0, height: 0) }
+                        rows
+                    }
+                }
+            } else if grid {
                 let layout = TWGridLayout(columns: Array(repeating: .fr(1), count: max(1, model.items.count)), rows: [.points(40)])
                 if projected { layout { rows } }
                 else { AnyLayout(layout) { rows } }
@@ -71,9 +104,9 @@ private struct ForEachControlScene: View {
 @MainActor private func forEachControls(_ view: NSView) -> [NSTextField] {
     (view as? NSTextField).map { [$0] } ?? view.subviews.flatMap(forEachControls)
 }
-@MainActor private func forEachControlProof(projected: Bool, grid: Bool = false) async throws -> [[Int]] {
+@MainActor private func forEachControlProof(projected: Bool, grid: Bool = false, conditionalSiblings: Bool = false) async throws -> [[Int]] {
     let model = ForEachControlModel()
-    let host = NSHostingView(rootView: ForEachControlScene(model: model, projected: projected, grid: grid))
+    let host = NSHostingView(rootView: ForEachControlScene(model: model, projected: projected, grid: grid, conditionalSiblings: conditionalSiblings))
     let window = NSWindow(contentRect: CGRect(x: 80, y: 80, width: 500, height: 180), styleMask: [.titled], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false; window.contentView = host
     defer { window.close() }
@@ -111,6 +144,15 @@ private struct ForEachControlScene: View {
     }
     try inputRetained()
     var snapshots = [model.counts.value]
+    if conditionalSiblings {
+        for shown in [true, false, true, false] {
+            model.showsConditionalSibling = shown
+            try await settle()
+            try inputRetained()
+            try #require(forEachControls(host).count == 1)
+            snapshots.append(model.counts.value)
+        }
+    }
     var live = ["first": field]
     let phases: [([ForEachControlItem], CGFloat)] = [
         ([ForEachControlItem(key: "first", label: 1), ForEachControlItem(key: "second", label: 2)], 160),
@@ -141,8 +183,20 @@ private struct ForEachControlScene: View {
     for (mode, parentWidth, theme, viewport, expected) in modes {
         model.sourceWidth = mode; model.width = parentWidth; model.themeWidth = theme; model.viewport = viewport
         try await settle(); try inputRetained()
-        if projected { try #require(model.sizes["first"]?.width == (grid && parentWidth == 80 ? 120 : expected)) }
+        if projected { try #require(model.sizes["first"]?.width == (grid && parentWidth == 80 ? 120 : expected), "grid=\(grid), conditionalSiblings=\(conditionalSiblings), parentWidth=\(parentWidth), sourceWidth=\(mode)") }
         snapshots.append(model.counts.value)
+        if conditionalSiblings, case .fraction = mode {
+            for shown in [true, false] {
+                model.showsConditionalSibling = shown
+                try await settle()
+                try inputRetained()
+                if projected {
+                    try #require(model.sizes["first"]?.width == expected,
+                        "Fraction-active prefix must leave the original selected row area unchanged; grid=\(grid), shown=\(shown)")
+                }
+                snapshots.append(model.counts.value)
+            }
+        }
     }
     editor.insertText("XX", replacementRange: NSRange(location: NSNotFound, length: 0))
     try await settle()
@@ -157,6 +211,15 @@ private struct ForEachControlScene: View {
     return snapshots
 }
 extension NativeControlTests {
+    @Test func scopedLayoutBuilderConditionalSiblingsPreserveOriginalNativeInputAndProducerIdentity() async throws {
+        try await withNativeApplication(testName: "scopedLayoutBuilderConditionalSiblingsPreserveOriginalNativeInputAndProducerIdentity") {
+            for grid in [false, true] {
+                let baseline = try await forEachControlProof(projected: false, grid: grid, conditionalSiblings: true)
+                let projected = try await forEachControlProof(projected: true, grid: grid, conditionalSiblings: true)
+                try #require(projected == baseline, "Conditional/availability siblings must retain native producer counts and keyed input state")
+            }
+        }
+    }
     @Test func gridObservedForEachSizingKeepsTheNativeInputLifecycleAndKeyedLocalState() async throws {
         try await withNativeApplication(testName: "gridObservedForEachSizingKeepsTheNativeInputLifecycleAndKeyedLocalState") {
             let baseline = try await forEachControlProof(projected: false, grid: true)

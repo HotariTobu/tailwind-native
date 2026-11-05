@@ -174,6 +174,8 @@ struct TWLayoutSourceRoot<Content: View>: View, TWForEachSizingRoot {
     @ViewBuilder var body: some View {
         if let source = content as? any TWSizingSource {
             twLayoutSourceRootContent(source, token: token)
+        } else if let collection = content as? any TWForEachSizingSource {
+            collection.twProjectedForEachSizing()
         } else { content }
     }
 }
@@ -182,15 +184,20 @@ struct TWLayoutSourceRoot<Content: View>: View, TWForEachSizingRoot {
     return token.map { AnyView(root.twProjectForEachSizing($0)) } ?? AnyView(root)
 }
 extension TWLayoutSourceRoot: TWSizingSource where Content: TWSizingSource {
-    var twNativeSizingInsets: TWNativeSizingInsets { content.twNativeSizingInsets }
-    var twSizeOptions: TWSizeOptions { content.twSizeOptions }
+    // Flattening this boundary must retain the same capture and outer-coordinate
+    // declarations as its body. The native root consumes known padding once.
+    private var nativeRoot: TWNativeSizingRoot<Content> {
+        TWNativeSizingRoot(source: content, capturesIntrinsicText: true)
+    }
+    var twNativeSizingInsets: TWNativeSizingInsets { nativeRoot.twNativeSizingInsets }
+    var twSizeOptions: TWSizeOptions { nativeRoot.twSizeOptions }
     func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
                         context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
-        content.twSizedContent(options, metadata: metadata, context: context, theme: theme)
+        nativeRoot.twSizedContent(options, metadata: metadata, context: context, theme: theme)
     }
     func twSizedGridContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
                             context: TWPreferredSizeContext, theme: TW.Theme, cell: TWGridCell) -> AnyView {
-        content.twSizedGridContent(options, metadata: metadata, context: context, theme: theme, cell: cell)
+        nativeRoot.twSizedGridContent(options, metadata: metadata, context: context, theme: theme, cell: cell)
     }
 }
 extension TWLayoutSourceRoot: TWTextIntrinsicSource where Content: TWTextIntrinsicSource {}
