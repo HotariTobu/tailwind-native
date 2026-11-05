@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
@@ -31,6 +32,8 @@ fun TW.Columns(text: AnnotatedString, modifier: Modifier = Modifier, textStyle: 
     require(columnWidth == null || (columnWidth.value.isFinite() && columnWidth.value >= 0))
     require(columnGap == null || (columnGap.value.isFinite() && columnGap.value >= 0))
     val measurer = rememberTextMeasurer()
+    val uriHandler = LocalUriHandler.current
+    val styledText = remember(text) { paragraphLinkStyles(text) }
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
     BoxWithConstraints(modifier) {
@@ -38,15 +41,18 @@ fun TW.Columns(text: AnnotatedString, modifier: Modifier = Modifier, textStyle: 
         val preferred = with(density) { columnWidth?.roundToPx() }
         val measured = run {
             val natural = if (constraints.hasBoundedWidth) constraints.maxWidth else {
-                val single = preferred ?: measurer.measure(text, textStyle, layoutDirection = direction).size.width
+                val single = preferred ?: measurer.measure(styledText, textStyle, layoutDirection = direction).size.width
                 (single.toLong() * (count ?: 1) + gap.toLong() * ((count ?: 1) - 1)).coerceAtMost((Constraints.Infinity - 1).toLong()).toInt()
             }
-            paragraphColumnFlow(measurer, text, textStyle, constraints.constrainWidth(natural), count, preferred, gap, fill,
+            paragraphColumnFlow(measurer, styledText, textStyle, constraints.constrainWidth(natural), count, preferred, gap, fill,
                 if (constraints.hasBoundedHeight) constraints.maxHeight else null, direction)
         }
         val flow = remember(measured.layout, measured.width, measured.geometry, measured.run, measured.lines) { measured }
         val paints = remember(flow, flow.layout.multiParagraph.intrinsics.hasStaleResolvedFonts) { paragraphColumnPaintFragments(flow) }
-        AndroidView(factory = { TWNativeParagraphColumnView(it, flow, paints) }, update = { it.updateFlow(flow, paints) })
+        AndroidView(factory = { TWNativeParagraphColumnView(it, flow, paints) }, update = {
+            it.openUri = uriHandler::openUri
+            it.updateFlow(flow, paints)
+        })
     }
 }
 
@@ -320,12 +326,31 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
             outRect.set(selectionContentRect())
         }
     }
+    internal var openUri: ((String) -> Unit)? = null
+    internal fun activateLink(point: Offset): Boolean {
+        val text = flow.layout.layoutInput.text
+        val hit = sourceOffset(point)
+        val link = text.getLinkAnnotations(0, text.length).firstOrNull { range ->
+            listOf(hit, hit - 1).any { offset ->
+                offset >= range.start && offset < range.end &&
+                    flow.layout.getBoundingBox(offset).translate(flow.lineForOffset(offset).translation).contains(point)
+            }
+        }?.item ?: return false
+        val listener = link.linkInteractionListener
+        if (listener != null) listener.onClick(link)
+        else if (link is androidx.compose.ui.text.LinkAnnotation.Url) {
+            val handler = openUri ?: return false
+            try { handler(link.url) } catch (_: IllegalArgumentException) { }
+        } else return false
+        return true
+    }
     private val gestures = android.view.GestureDetector(context, object : android.view.GestureDetector.SimpleOnGestureListener() {
         override fun onDown(event: android.view.MotionEvent): Boolean { selecting = false; return true }
         override fun onSingleTapUp(event: android.view.MotionEvent): Boolean {
             mode?.finish()
             selection = TextRange(sourceOffset(Offset(event.x, event.y)))
             invalidate()
+            activateLink(Offset(event.x, event.y))
             performClick()
             return true
         }
@@ -435,4 +460,13 @@ internal fun paragraphColumnPaintFragments(flow: TWParagraphColumnFlow): List<TW
             softWrap = input.softWrap, maxLines = input.maxLines, overflow = input.overflow, placeholders = input.placeholders, skipCache = true)
         TWParagraphColumnPaintFragment(lines.first().translation, paint)
     }
+}
+
+/** Link styling participates in the same continuous native layout as its surrounding source. */
+internal fun paragraphLinkStyles(text: AnnotatedString): AnnotatedString {
+    val links = text.getLinkAnnotations(0, text.length)
+    if (links.none { it.item.styles?.style != null }) return text
+    return AnnotatedString.Builder(text).apply {
+        links.forEach { range -> range.item.styles?.style?.let { addStyle(it, range.start, range.end) } }
+    }.toAnnotatedString()
 }

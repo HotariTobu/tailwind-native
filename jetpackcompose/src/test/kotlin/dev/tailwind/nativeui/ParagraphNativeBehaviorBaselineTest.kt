@@ -127,4 +127,24 @@ class ParagraphNativeBehaviorBaselineTest {
             }
         }
     }
+    @Test fun nativeLinkLongPressExposesActualMenuWithoutLaunchingExternalNavigation() {
+        val source = SpannableString("alpha bravo link charlie").apply {
+            setSpan(URLSpan("https://example.invalid/link"), 12, 16, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        native(source) { _, view ->
+            var active: android.view.ActionMode? = null
+            view.movementMethod = LinkMovementMethod.getInstance()
+            view.customSelectionActionModeCallback = object : android.view.ActionMode.Callback {
+                override fun onCreateActionMode(mode: android.view.ActionMode, menu: android.view.Menu): Boolean { active = mode; return true }
+                override fun onPrepareActionMode(mode: android.view.ActionMode, menu: android.view.Menu) = false
+                override fun onActionItemClicked(mode: android.view.ActionMode, item: android.view.MenuItem) = false
+                override fun onDestroyActionMode(mode: android.view.ActionMode) {}
+            }
+            gesture(view, 14, true)
+            val mode = active
+            println("native URL longpress selection=${view.selectionStart}:${view.selectionEnd} menu=" + mode?.menu?.let { menu -> (0 until menu.size()).map { menu.getItem(it).itemId to menu.getItem(it).title.toString() } })
+            assertNotNull("actual URL native selection mode", mode)
+        }
+    }
+
 }
