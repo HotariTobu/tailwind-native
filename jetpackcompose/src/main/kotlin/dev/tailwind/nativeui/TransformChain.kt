@@ -93,11 +93,22 @@ internal data class TWTransformFactors(
 internal fun transformFactors(operations: List<TWTransformOperation>, width: Double, height: Double, density: Double): TWTransformFactors {
     val matrix = operations.fold(TWTransformMatrix.identity()) { value, operation -> operation.matrix(width, height, density) * value }
     val m = matrix.values
-    val anchor = listOf(0.0 to 0.0, width to 0.0, 0.0 to height, width to height, width / 2 to height / 2)
+    var anchor = listOf(0.0 to 0.0, width to 0.0, 0.0 to height, width to height, width / 2 to height / 2)
         .maxBy { (x, y) -> m[12] * x + m[13] * y + m[15] }
-    val w = m[12] * anchor.first + m[13] * anchor.second + m[15]
+    var w = m[12] * anchor.first + m[13] * anchor.second + m[15]
+    val wholePlaneBehind = m[12] == 0.0 && m[13] == 0.0 && m[15] <= 0.0
+    // Layout corners do not bound native drawing overflow. When the layout
+    // box is behind a tilted camera plane, factor around a positive-W point
+    // on the infinite source plane instead of hiding the original source.
+    if (w <= 0.0 && !wholePlaneBehind) {
+        val gradient = hypot(m[12], m[13])
+        val distance = (1.0 - w) / gradient
+        anchor = (anchor.first + distance * (m[12] / gradient)) to
+            (anchor.second + distance * (m[13] / gradient))
+        w = m[12] * anchor.first + m[13] * anchor.second + m[15]
+    }
     val face = m[0] * (m[5] * m[15] - m[7] * m[13]) - m[1] * (m[4] * m[15] - m[7] * m[12]) + m[3] * (m[4] * m[13] - m[5] * m[12])
-    val hidden = w <= 0 || operations.lastOrNull { it.backface != null }?.backface == TW.Backface.Hidden && face < 0
+    val hidden = wholePlaneBehind || operations.lastOrNull { it.backface != null }?.backface == TW.Backface.Hidden && face < 0
     if (hidden) return TWTransformFactors(hidden = true)
     val tx = (m[0] * anchor.first + m[1] * anchor.second + m[3]) / w
     val ty = (m[4] * anchor.first + m[5] * anchor.second + m[7]) / w

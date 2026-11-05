@@ -81,6 +81,38 @@ class TransformChainTest {
         }
     }
 
+    @Test fun cameraPlaneDoesNotCullVisibleNativeOverflowWhenLayoutCornersAreBehind() {
+        compose.setContent {
+            Box(Modifier.size(320.dp, 240.dp).bg(Color.White).testTag("overflow-scene"), contentAlignment = AbsoluteAlignment.TopLeft) {
+                Box(Modifier.absoluteOffset(250.dp, 80.dp).size(80.dp, 60.dp)
+                    .translateZ(25, origin = TransformOrigin(0f, 0f))
+                    .rotateY(-60, perspective = 40, origin = TransformOrigin(0f, 0f))) {
+                    // This is ordinary native overflow, outside the parent's layout box.
+                    Box(Modifier.absoluteOffset((-60).dp, 0.dp).size(80.dp, 60.dp).bg(Color.Red))
+                }
+            }
+        }
+        val density = compose.activity.resources.displayMetrics.density
+        val bounds = compose.onNodeWithTag("overflow-scene").fetchSemanticsNode().boundsInWindow
+        // Independent scalar CSS point sequence. All layout X in [0,80] has
+        // negative W, but overflowing source (-40,20) is in front of the camera.
+        val x = -40.0; val y = 20.0; val depth = 100.0
+        val rotatedX = kotlin.math.cos(Math.PI / 3) * x - kotlin.math.sin(Math.PI / 3) * depth
+        val rotatedZ = kotlin.math.sin(Math.PI / 3) * x + kotlin.math.cos(Math.PI / 3) * depth
+        val w = 1 - rotatedZ / 40
+        assertTrue(w > 0)
+        val pixelX = (bounds.left + (250 + rotatedX / w) * density).roundToInt()
+        val pixelY = (bounds.top + (80 + y / w) * density).roundToInt()
+        compose.runOnIdle {
+            val view = compose.activity.window.decorView
+            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            try {
+                view.draw(Canvas(bitmap))
+                assertEquals("Visible native overflow must survive a behind-camera layout box", android.graphics.Color.RED, bitmap.getPixel(pixelX, pixelY))
+            } finally { bitmap.recycle() }
+        }
+    }
+
     @Test fun cameraFreeOrderedDepthPreservesNativeInverseSemanticsAndPhysicalTargets() {
         val reversed = mutableStateOf(false); val rtl = mutableStateOf(false)
         var rootCoordinates: LayoutCoordinates? = null
