@@ -63,16 +63,28 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
             let container = NSTextContainer(size: CGSize(width: max(1, width), height: max(1, height)))
             container.lineFragmentPadding = 0
             manager.addTextContainer(container)
-            manager.ensureLayout(for: container)
+            manager.invalidateLayout(forCharacterRange: NSRange(location: 0, length: storage.length),
+                actualCharacterRange: nil)
+            // Appending a container can reflow the previous final line. Resolve
+            // the entire installed chain before deciding whether the source fits.
+            for installed in manager.textContainers { manager.ensureLayout(for: installed) }
             func characters() -> NSRange {
                 manager.ensureLayout(for: container)
                 return manager.characterRange(forGlyphRange: manager.glyphRange(for: container), actualGlyphRange: nil)
             }
             let range = characters()
             let extraHere = manager.extraLineFragmentTextContainer === container
-            guard range.length > 0 || extraHere else { break }
+            guard range.length > 0 || extraHere else {
+                manager.removeTextContainer(at: manager.textContainers.count - 1)
+                break
+            }
+            end = NSMaxRange(range)
+            if end == source.length && (!requiresExtraLine || manager.extraLineFragmentTextContainer != nil) { break }
+        }
+        for container in manager.textContainers {
             heights.append(container.size.height)
             var usedRect = manager.usedRect(for: container)
+            let extraHere = manager.extraLineFragmentTextContainer === container
             if extraHere { usedRect = usedRect.union(manager.extraLineFragmentRect) }
             usedRects.append(usedRect)
             usedHeight = max(usedHeight, manager.usedRect(for: container).maxY)
@@ -83,8 +95,6 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
                 usedHeight = max(usedHeight, manager.extraLineFragmentRect.maxY)
                 lineHeight = max(lineHeight, manager.extraLineFragmentRect.height)
             }
-            end = NSMaxRange(range)
-            if end == source.length && (!requiresExtraLine || manager.extraLineFragmentTextContainer != nil) { break }
         }
         let extra = manager.extraLineFragmentTextContainer != nil
         return (end == source.length && (!requiresExtraLine || extra) && usedHeight <= height,

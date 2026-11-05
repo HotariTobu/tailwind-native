@@ -24,6 +24,34 @@ import Testing
     #expect(finite.size.height == 40)
     #expect(finite.columnWidth == 150)
 }
+@MainActor @Test func paragraphPlanMatchesFullyInstalledSerifContainerChain() {
+    _ = NSApplication.shared
+    let text = "Office affine alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu."
+    for font in [NSFont(name: "TimesNewRomanPSMT", size: 18)!, .systemFont(ofSize: 18)] {
+        for value in [text, text + "\n", "\n"] {
+            let source = NSAttributedString(string: value, attributes: [.font: font, .ligature: 1])
+            let plan = twNativeParagraphPlan(source, proposal: ProposedViewSize(width: 260, height: nil),
+                count: 2, preferredWidth: nil, gap: 20, fill: .balance)
+            let storage = NSTextStorage(attributedString: source), manager = NSLayoutManager()
+            storage.addLayoutManager(manager)
+            for height in plan.columnHeights {
+                let container = NSTextContainer(size: CGSize(width: plan.columnWidth, height: height))
+                container.lineFragmentPadding = 0
+                manager.addTextContainer(container)
+            }
+            manager.invalidateLayout(forCharacterRange: NSRange(location: 0, length: source.length), actualCharacterRange: nil)
+            var end = 0
+            for container in manager.textContainers {
+                manager.ensureLayout(for: container)
+                let range = manager.characterRange(forGlyphRange: manager.glyphRange(for: container), actualGlyphRange: nil)
+                #expect(range.location == end)
+                end = NSMaxRange(range)
+            }
+            #expect(end == source.length)
+            if value.hasSuffix("\n") { #expect(manager.extraLineFragmentTextContainer != nil) }
+        }
+    }
+}
 @MainActor @Test func paragraphMeasurementDoesNotMutateNativeSelectionOrLayout() {
     let view = TWNativeParagraphColumnsView(frame: CGRect(x: 0, y: 0, width: 320, height: 100))
     view.count = 2; view.gap = 20; view.fill = .auto
