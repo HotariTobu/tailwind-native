@@ -44,7 +44,19 @@ class ParagraphColumnInteractionTest {
             assertEquals("bravo", source.text.substring(surface.selection.min, surface.selection.max))
             assertNotNull("actual floating action mode", surface.mode)
             assertTrue(surface.createdModes > 0)
+            assertEquals(2, surface.handlePopups.size)
+            assertTrue(surface.handlePopups.all { it.isShowing })
+            surface.handlePopups.forEach { popup ->
+                val handle = popup.contentView
+                handle.measure(android.view.View.MeasureSpec.makeMeasureSpec(popup.width, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(popup.height, android.view.View.MeasureSpec.EXACTLY))
+                handle.layout(0, 0, popup.width, popup.height)
+                val pixels = android.graphics.Bitmap.createBitmap(popup.width, popup.height, android.graphics.Bitmap.Config.ARGB_8888)
+                handle.draw(android.graphics.Canvas(pixels))
+                assertTrue((0 until pixels.height).any { y -> (0 until pixels.width).any { x -> pixels.getPixel(x, y) ushr 24 != 0 } })
+                pixels.recycle()
+            }
             event(MotionEvent.ACTION_MOVE, target, down)
+            if (android.os.Build.VERSION.SDK_INT >= 37) assertTrue(surface.magnifierShows > 0)
             val hit = surface.sourceOffset(point(target))
             val targetWord = flow.layout.getWordBoundary(hit)
             val expected = if (hit < 6) source.text.substring(targetWord.start, 11) else source.text.substring(6, targetWord.end)
@@ -60,6 +72,13 @@ class ParagraphColumnInteractionTest {
             assertTrue(surface.mode!!.menu.performIdentifierAction(android.R.id.copy, 0))
             val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             assertEquals(expected, clipboard.primaryClip!!.getItemAt(0).text.toString())
+            val handle = surface.handlePopups.first().contentView
+            val owner = IntArray(2); surface.getLocationOnScreen(owner)
+            val handleTarget = point(3)
+            handle.dispatchTouchEvent(MotionEvent.obtain(down, android.os.SystemClock.uptimeMillis(), MotionEvent.ACTION_MOVE,
+                owner[0] + handleTarget.x, owner[1] + handleTarget.y, 0))
+            assertEquals(surface.sourceOffset(handleTarget), surface.selection.start)
+            assertTrue(surface.handlePopups.all { it.isShowing })
             event(MotionEvent.ACTION_UP, target, down)
             surface.mode?.finish()
         }

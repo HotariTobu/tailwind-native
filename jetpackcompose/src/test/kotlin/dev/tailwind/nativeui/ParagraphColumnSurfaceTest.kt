@@ -32,6 +32,43 @@ internal class ParagraphColumnSurface(context: Context, val flow: TWParagraphCol
     var createdModes = 0
     var contentRectCalls = 0
     var contentRect = android.graphics.Rect()
+    val handlePopups = mutableListOf<android.widget.PopupWindow>()
+    var magnifierShows = 0
+    private var magnifier: android.widget.Magnifier? = null
+    private fun showHandles() {
+        val endpoints = listOf(selection.min, selection.max)
+        val attrs = context.obtainStyledAttributes(intArrayOf(android.R.attr.textSelectHandleLeft, android.R.attr.textSelectHandleRight))
+        endpoints.forEachIndexed { index, offset ->
+            val rtl = flow.layout.getBidiRunDirection(offset.coerceAtMost((flow.layout.layoutInput.text.length - 1).coerceAtLeast(0))) == androidx.compose.ui.text.style.ResolvedTextDirection.Rtl
+            val drawable = attrs.getDrawable(if ((index == 0) != rtl) 0 else 1)!!
+            val w = drawable.intrinsicWidth.coerceAtLeast(1)
+            val h = drawable.intrinsicHeight.coerceAtLeast(1)
+            val popup = if (handlePopups.size > index) handlePopups[index] else {
+                val handle = object : View(context) {
+                    override fun onDraw(canvas: Canvas) { drawable.setBounds(0, 0, width, height); drawable.draw(canvas) }
+                }
+                android.widget.PopupWindow(handle, w, h).also { window ->
+                    handlePopups.add(window)
+                    handle.setOnTouchListener { _, event ->
+                        if (event.actionMasked == android.view.MotionEvent.ACTION_MOVE) {
+                            val owner = IntArray(2); getLocationOnScreen(owner)
+                            val hit = sourceOffset(Offset(event.rawX - owner[0], event.rawY - owner[1]))
+                            selection = if (index == 0) TextRange(hit, selection.max) else TextRange(selection.min, hit)
+                            showHandles(); mode?.invalidateContentRect(); invalidate()
+                        }
+                        true
+                    }
+                }
+            }
+            val caret = flow.caret(offset)
+            val owner = IntArray(2); getLocationOnScreen(owner)
+            val hotspot = if ((index == 0) == rtl) w / 4 else 3 * w / 4
+            val x = owner[0] + caret.left.toInt() - hotspot
+            val y = owner[1] + caret.bottom.toInt()
+            if (popup.isShowing) popup.update(x, y, w, h) else popup.showAtLocation(this, android.view.Gravity.NO_GRAVITY, x, y)
+        }
+        attrs.recycle()
+    }
     private var word = TextRange.Zero
     private var selecting = false
     private val actions = object : android.view.ActionMode.Callback2() {
@@ -48,7 +85,11 @@ internal class ParagraphColumnSurface(context: Context, val flow: TWParagraphCol
                 flow.layout.layoutInput.text.text.substring(selection.min, selection.max)))
             return true
         }
-        override fun onDestroyActionMode(mode: android.view.ActionMode) { this@ParagraphColumnSurface.mode = null }
+        override fun onDestroyActionMode(mode: android.view.ActionMode) {
+            this@ParagraphColumnSurface.mode = null
+            handlePopups.forEach { it.dismiss() }
+            magnifier?.dismiss()
+        }
         override fun onGetContentRect(mode: android.view.ActionMode, view: View, outRect: android.graphics.Rect) {
             contentRectCalls++
             val bounds = flow.selection(selection.start, selection.end).map { it.second.getBounds() }
@@ -65,6 +106,7 @@ internal class ParagraphColumnSurface(context: Context, val flow: TWParagraphCol
             selecting = true
             mode?.finish()
             mode = startActionMode(actions, android.view.ActionMode.TYPE_FLOATING)
+            showHandles()
             invalidate()
         }
     })
@@ -74,9 +116,17 @@ internal class ParagraphColumnSurface(context: Context, val flow: TWParagraphCol
             val offset = sourceOffset(Offset(event.x, event.y))
             val targetWord = flow.layout.getWordBoundary(offset)
             selection = if (offset < word.start) TextRange(word.end, targetWord.start) else TextRange(word.start, targetWord.end)
+            showHandles()
+            // SDK31 Robolectric lacks the native magnifier SurfaceInfo; no production workaround.
+            if (android.os.Build.VERSION.SDK_INT >= 37) {
+                if (magnifier == null) magnifier = android.widget.Magnifier.Builder(this).build()
+                magnifier!!.show(event.x, event.y)
+                magnifierShows++
+            }
             mode?.invalidateContentRect()
             invalidate()
         }
+        if (event.actionMasked == android.view.MotionEvent.ACTION_UP || event.actionMasked == android.view.MotionEvent.ACTION_CANCEL) magnifier?.dismiss()
         if (event.actionMasked == android.view.MotionEvent.ACTION_CANCEL) selecting = false
         return true
     }
