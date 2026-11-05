@@ -116,7 +116,6 @@
             let physical = newPlan.physicalBounds(gap: gap, rightToLeft: rightToLeft, displayScale: displayScale)
             if sourceChanged { inputDelegate?.textWillChange(self) }
             inputDelegate?.selectionWillChange(self)
-            storage.beginEditing()
             let width = max(1, newPlan.columnWidth)
             if lineGeometry?.matches(source, width: width) != true {
                 lineGeometry = TWUIKitParagraphLineGeometry(source: source, width: width)
@@ -124,7 +123,9 @@
             manager.delegate = lineGeometry
             if sourceChanged {
                 originalSource = NSAttributedString(attributedString: source)
+                storage.beginEditing()
                 storage.setAttributedString(source)
+                storage.endEditing()
                 if let selected = selection?.range {
                     let start = min(selected.location, source.length)
                     selection = TWParagraphRange(
@@ -138,6 +139,7 @@
             while containers.count < newPlan.columnCount {
                 let container = TWParagraphTextContainer(size: .zero)
                 container.lineFragmentPadding = 0
+                container.configure(width: width, height: newPlan.columnHeights[containers.count], geometry: lineGeometry)
                 containers.append(container)
                 manager.addTextContainer(container)
             }
@@ -153,7 +155,6 @@
                 (container as? TWParagraphTextContainer)?.configure(width: width,
                     height: newPlan.columnHeights[index], geometry: lineGeometry)
             }
-            storage.endEditing()
             manager.invalidateLayout(
                 forCharacterRange: NSRange(location: 0, length: storage.length), actualCharacterRange: nil)
             for container in containers { manager.ensureLayout(for: container) }
