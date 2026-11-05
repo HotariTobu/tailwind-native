@@ -37,7 +37,7 @@
         override var canBecomeFirstResponder: Bool { false }
     }
 
-    @MainActor private final class TWParagraphTextContainer: NSTextContainer {
+    @MainActor private final class TWParagraphTextContainer: TWUIKitParagraphTextContainer {
         private nonisolated let directions = Mutex<[Int: NSWritingDirection]>([:])
         func resetDirections() { directions.withLock { $0.removeAll() } }
         func direction(at index: Int) -> NSWritingDirection {
@@ -61,6 +61,7 @@
         private(set) var originalSource: NSAttributedString
         let storage: NSTextStorage
         let manager = NSLayoutManager()
+        private var lineGeometry: TWUIKitParagraphLineGeometry?
         private(set) var containers: [NSTextContainer]
         private(set) var origins: [CGPoint]
         private(set) var plan: TWNativeParagraphPlan
@@ -115,6 +116,12 @@
             let physical = newPlan.physicalBounds(gap: gap, rightToLeft: rightToLeft, displayScale: displayScale)
             if sourceChanged { inputDelegate?.textWillChange(self) }
             inputDelegate?.selectionWillChange(self)
+            storage.beginEditing()
+            let width = max(1, newPlan.columnWidth)
+            if lineGeometry?.matches(source, width: width) != true {
+                lineGeometry = TWUIKitParagraphLineGeometry(source: source, width: width)
+            }
+            manager.delegate = lineGeometry
             if sourceChanged {
                 originalSource = NSAttributedString(attributedString: source)
                 storage.setAttributedString(source)
@@ -143,8 +150,10 @@
             }
             for (index, container) in containers.enumerated() {
                 (container as? TWParagraphTextContainer)?.resetDirections()
-                container.size = CGSize(width: max(1, newPlan.columnWidth), height: newPlan.columnHeights[index])
+                (container as? TWParagraphTextContainer)?.configure(width: width,
+                    height: newPlan.columnHeights[index], geometry: lineGeometry)
             }
+            storage.endEditing()
             manager.invalidateLayout(
                 forCharacterRange: NSRange(location: 0, length: storage.length), actualCharacterRange: nil)
             for container in containers { manager.ensureLayout(for: container) }
@@ -536,21 +545,6 @@
         }
     }
 
-    @MainActor
-    private func twUIKitParagraphSource(_ source: NSAttributedString, font: UIFont, foreground: UIColor)
-        -> NSAttributedString
-    {
-        let result = NSMutableAttributedString(attributedString: source)
-        let full = NSRange(location: 0, length: source.length)
-        source.enumerateAttribute(.font, in: full) { value, range, _ in
-            if value == nil { result.addAttribute(.font, value: font, range: range) }
-        }
-        source.enumerateAttribute(.foregroundColor, in: full) { value, range, _ in
-            if value == nil { result.addAttribute(.foregroundColor, value: foreground, range: range) }
-        }
-        return NSAttributedString(attributedString: result)
-    }
-
     private struct TWUIKitParagraphAdapter: UIViewRepresentable {
         let source: NSAttributedString
         let openURL: OpenURLAction
@@ -594,6 +588,9 @@
     }
 
     struct TWNativeParagraphContent: View {
+        @Environment(\.multilineTextAlignment) private var alignment
+        @Environment(\.lineHeight) private var lineHeight
+        @StateObject private var defaults = TWNativeParagraphDefaults()
         @Environment(\.font) private var font
         @Environment(\.fontResolutionContext) private var fontContext
         @Environment(\.layoutDirection) private var direction
@@ -612,7 +609,9 @@
             let resolved = (font ?? .body).resolve(in: fontContext)
             let nativeFont = resolved.ctFont as UIFont
             let foreground = UIColor(cgColor: (textColor ?? Color.primary).resolve(in: environment).cgColor)
-            let attributed = twUIKitParagraphSource(source, font: nativeFont, foreground: foreground)
+            let paragraph = defaults.resolve(font: nativeFont, height: lineHeight, alignment: alignment, direction: direction)
+            let attributed = twNativeParagraphSource(source, font: nativeFont, foreground: foreground, paragraph: paragraph,
+                modernLineHeight: lineHeight != nil)
             let columnGap = gap ?? resolved.pointSize
             let rightToLeft = direction == .rightToLeft
             let plan =
