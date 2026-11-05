@@ -96,7 +96,7 @@ final class TWNativeParagraphColumnsView: NSView {
         let physical = committedPlan.map { $0.physicalBounds(gap: gap, rightToLeft: rightToLeft, displayScale: displayScale) } ?? .zero
         let selection = selectionState()
         while textViews.count < result.columnCount {
-            let container = NSTextContainer(size: .zero)
+            let container = TWParagraphWhitespaceContainer(size: .zero)
             container.lineFragmentPadding = 0
             manager.addTextContainer(container)
             let view = TWNativeParagraphTextView(frame: .zero, textContainer: container)
@@ -123,8 +123,10 @@ final class TWNativeParagraphColumnsView: NSView {
             containers.remove(at: index)
         }
         for index in textViews.indices {
-            containers[index].size = CGSize(width: max(1, result.columnWidth), height: result.columnHeights[index])
             let region = result.columnRegion(index)
+            let overflow = whitespaceMapping?.mode != nil
+            (containers[index] as? TWParagraphWhitespaceContainer)?.setLogicalWidth(overflow ? max(1, result.columnWidth) : nil)
+            containers[index].size = CGSize(width: max(1, overflow ? max(result.columnWidth, region.maxX) : result.columnWidth), height: result.columnHeights[index])
             let raw = result.columnFrame(index, gap: gap, rightToLeft: rightToLeft)
             let projected = result.pixelColumnFrame(index, gap: gap, rightToLeft: rightToLeft, displayScale: displayScale)
             let inset = CGSize(width: raw.minX - projected.minX - region.minX,

@@ -27,6 +27,78 @@ import SwiftUI
         }
     }
 
+    @Test func physicalWhitespaceContainersKeepNativeAlignmentTabsAndColumnFlow() throws {
+        for name in ["Menlo-Regular", "Menlo-Italic"] { for size: CGFloat in [20, 30] { for tabs in 0...2 {
+            let font = try #require(NSFont(name: name, size: size))
+            for direction: NSWritingDirection in [.leftToRight, .rightToLeft] {
+                for alignment: NSTextAlignment in [.left, .center, .right] {
+                    let paragraph = NSMutableParagraphStyle()
+                    paragraph.lineBreakMode = .byClipping; paragraph.alignment = alignment; paragraph.baseWritingDirection = direction
+                    if tabs == 1 {
+                        paragraph.tabStops = []
+                        paragraph.defaultTabInterval = (" " as NSString).size(withAttributes: [.font: font]).width * 4
+                    } else if tabs == 2 {
+                        paragraph.tabStops = [75, 180, 360].map { NSTextTab(textAlignment: .left, location: $0) }
+                        paragraph.defaultTabInterval = 75
+                    }
+                    let source = NSAttributedString(string: "a\tb\nabcdefghijk\tC\nx\tY  \nאב\tגד\n汉😀\nA B abcdefghijk",
+                        attributes: [.font: font, .paragraphStyle: paragraph, .foregroundColor: NSColor.red])
+                    let original = NSAttributedString(attributedString: source)
+                    var flows: [[String]] = [], nativeSources: [NSAttributedString] = []
+                    for physical in [false, true] {
+                        let storage = NSTextStorage(attributedString: source), manager = NSLayoutManager()
+                        manager.backgroundLayoutEnabled = false; storage.addLayoutManager(manager)
+                        let delegate = TWParagraphWhitespaceLayout(source: source); manager.delegate = delegate
+                        var containers: [NSTextContainer] = []
+                        for _ in 0..<source.length {
+                            let container: NSTextContainer
+                            if physical {
+                                let extended = TWParagraphWhitespaceContainer(size: CGSize(width: 400, height: 48))
+                                extended.setLogicalWidth(50); container = extended
+                            } else { container = NSTextContainer(size: CGSize(width: 50, height: 48)) }
+                            container.lineFragmentPadding = 0; manager.addTextContainer(container); containers.append(container)
+                            for installed in containers { manager.ensureLayout(for: installed) }
+                            if NSMaxRange(manager.characterRange(forGlyphRange: manager.glyphRange(for: container), actualGlyphRange: nil)) == source.length { break }
+                        }
+                        let last = try #require(containers.last)
+                        #expect(NSMaxRange(manager.characterRange(forGlyphRange: manager.glyphRange(for: last), actualGlyphRange: nil)) == source.length)
+                        let measured = TWParagraphWhitespaceBounds(source: source, mode: .pre)
+                        for container in containers {
+                            let bounds = measured.bounds(in: manager, container: container)
+                            var outlines = CGRect.null
+                            let range = manager.glyphRange(for: container)
+                            for index in range.location..<NSMaxRange(range) where !manager.propertyForGlyph(at: index).contains(.controlCharacter)
+                                && !manager.propertyForGlyph(at: index).contains(.null) {
+                                let character = manager.characterIndexForGlyph(at: index)
+                                let nativeFont = try #require(storage.attribute(.font, at: character, effectiveRange: nil) as? NSFont)
+                                let ink = nativeFont.boundingRect(forGlyph: manager.glyph(at: index))
+                                let line = manager.lineFragmentRect(forGlyphAt: index, effectiveRange: nil)
+                                let point = manager.location(forGlyphAt: index)
+                                if !ink.isEmpty { outlines = outlines.union(CGRect(x: line.minX + point.x + ink.minX,
+                                    y: line.minY + point.y - ink.maxY, width: ink.width, height: ink.height)) }
+                            }
+                            #expect(bounds.width.isFinite && bounds.height.isFinite)
+                            #expect(outlines.isNull || bounds.contains(outlines))
+                        }
+                        flows.append(containers.map { container in
+                            let range = manager.glyphRange(for: container)
+                            return "\(range):" + (range.location..<NSMaxRange(range)).map { index in
+                                let rect = manager.lineFragmentRect(forGlyphAt: index, effectiveRange: nil)
+                                let point = manager.location(forGlyphAt: index)
+                                return "\(rect.minX + point.x),\(rect.minY + point.y)"
+                            }.joined(separator: ";")
+                        })
+                        nativeSources.append(NSAttributedString(attributedString: storage))
+                        withExtendedLifetime(delegate) {}
+                    }
+                    #expect(flows[0] == flows[1])
+                    #expect(nativeSources[0].isEqual(to: nativeSources[1]))
+                    #expect(source.isEqual(to: original))
+                }
+            }
+        } } }
+    }
+
     @Test func preservedAndCollapsedNoWrapReachNativeGlyphLayoutWithoutEmergencyBreaks() throws {
         _ = NSApplication.shared
         for size: CGFloat in [20, 30] {
@@ -103,6 +175,10 @@ import SwiftUI
     var mode: TW.ParagraphWhitespace? = .pre
     var opened: [URL] = []
 }
+@MainActor private final class ParagraphWhitespaceReferenceLinks: NSObject, NSTextViewDelegate {
+    var opened = 0
+    func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool { opened += 1; return true }
+}
 @MainActor private final class ParagraphWhitespaceRoot: NSView { override var isFlipped: Bool { true } }
 private struct ParagraphWhitespaceScene: View {
     let source: NSAttributedString
@@ -121,6 +197,7 @@ extension NativeControlTests {
                 .font: NSFont(name: "Menlo-Regular", size: 20)!, .foregroundColor: NSColor.red])
             let b = (source.string as NSString).range(of: "B")
             let link = URL(string: "https://example.invalid/b")!; source.addAttribute(.link, value: link, range: b)
+            source.addAttribute(.link, value: link, range: (source.string as NSString).range(of: "e"))
             let original = NSAttributedString(attributedString: source)
             let state = ParagraphWhitespaceState()
             let host = NSHostingView(rootView: ParagraphWhitespaceScene(source: source, state: state))
@@ -133,6 +210,7 @@ extension NativeControlTests {
             referenceContainer.lineFragmentPadding = 0; referenceManager.addTextContainer(referenceContainer)
             let control = NSTextView(frame: NSRect(x: 360, y: 20, width: 300, height: 140), textContainer: referenceContainer)
             control.isEditable = false; control.isSelectable = true; control.drawsBackground = true; control.backgroundColor = .white
+            let referenceLinks = ParagraphWhitespaceReferenceLinks(); control.delegate = referenceLinks
             control.textContainerInset = .zero; control.isHorizontallyResizable = false; control.isVerticallyResizable = false
             referenceContainer.widthTracksTextView = false; referenceContainer.heightTracksTextView = false
             root.addSubview(control)
@@ -164,9 +242,44 @@ extension NativeControlTests {
                 let expectedText = mode == .nowrap ? "A B abcdefghijk" : original.string
                 try #require(native.storage.string == expectedText)
                 referenceStorage.setAttributedString(NSAttributedString(attributedString: native.storage))
-                referenceContainer.size = CGSize(width: 50, height: 140)
+                referenceContainer.size = CGSize(width: mode == nil ? 50 : 300, height: 140)
                 referenceManager.ensureLayout(for: referenceContainer)
                 control.setSelectedRange(NSRange(location: 0, length: 0))
+                if mode != nil {
+                    let outsideLink = (native.storage.string as NSString).range(of: "e")
+                    let glyphs = referenceManager.glyphRange(forCharacterRange: outsideLink, actualCharacterRange: nil)
+                    let linkRect = referenceManager.boundingRect(forGlyphRange: glyphs, in: referenceContainer)
+                    try #require(linkRect.midX > 50)
+                    for range in [outsideLink, (native.storage.string as NSString).range(of: "k")] {
+                        let actualAX = text.convert(window.convertFromScreen(text.accessibilityFrame(for: range)), from: nil)
+                        let referenceAX = control.convert(window.convertFromScreen(control.accessibilityFrame(for: range)), from: nil)
+                        try #require(referenceAX.width > 0 && actualAX == referenceAX,
+                            "Native overflow AX range must retain actual glyph geometry: actual=\(actualAX), reference=\(referenceAX)")
+                    }
+                    let point = text.convert(NSPoint(x: linkRect.midX + text.textContainerOrigin.x,
+                        y: linkRect.midY + text.textContainerOrigin.y), to: nil)
+                    let parent = try #require(host.superview)
+                    let hit = host.hitTest(parent.convert(point, from: nil))
+                    try #require(hit === text || hit?.isDescendant(of: text) == true)
+                    @MainActor func click(_ point: NSPoint) throws {
+                        for (number, type) in [NSEvent.EventType.leftMouseDown, .leftMouseUp].enumerated() {
+                            let event = try #require(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                                timestamp: ProcessInfo.processInfo.systemUptime + Double(number) * 0.01,
+                                windowNumber: window.windowNumber, context: nil, eventNumber: number, clickCount: 1,
+                                pressure: type == .leftMouseUp ? 0 : 1))
+                            NSApplication.shared.postEvent(event, atStart: false)
+                        }
+                    }
+                    let positive = referenceLinks.opened
+                    try click(control.convert(NSPoint(x: linkRect.midX, y: linkRect.midY), to: nil))
+                    try await Task.sleep(for: .milliseconds(50))
+                    try #require(referenceLinks.opened == positive + 1, "Independent standard native link window-event positive")
+                    let opened = state.opened.count
+                    try click(point); try await Task.sleep(for: .milliseconds(50))
+                    try #require(state.opened.count == opened + 1 && state.opened.last == link)
+                    try #require(window.makeFirstResponder(text)); text.setSelectedRange(selection)
+                    try #require(text.accessibilitySelectedTextRange() == selection && text.accessibilitySelectedText() == "B")
+                }
                 text.setSelectedRange(NSRange(location: selection.location, length: 0))
                 root.layoutSubtreeIfNeeded()
                 let image = try #require(root.bitmapImageRepForCachingDisplay(in: root.bounds))
@@ -181,6 +294,11 @@ extension NativeControlTests {
                     if x > Int(50 * scale) && e > 0 { positive += 1 }
                     if a != e { different += 1 }
                 } }
+                if positive <= 20 || different != 0 {
+                    let glyphs = referenceManager.glyphRange(for: referenceContainer)
+                    print("WHITESPACE_NATIVE_REFERENCE mode=\(String(describing: mode)) positive=\(positive) different=\(different) bitmap=\(image.pixelsWide)x\(image.pixelsHigh) scale=\(scale) root=\(root.bounds) host=\(host.frame) control=\(control.frame) controlBounds=\(control.bounds) visible=\(control.visibleRect) container=\(referenceContainer.size) glyphs=\(glyphs) used=\(referenceManager.usedRect(for: referenceContainer)) ink=\(referenceManager.boundingRect(forGlyphRange: glyphs, in: referenceContainer)) origin=\(control.textContainerOrigin) color=\(String(describing: referenceStorage.attribute(.foregroundColor, at: 0, effectiveRange: nil)))")
+                    try image.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "/tmp/tailwind-native-paragraph-whitespace-factory-diagnostic.png"))
+                }
                 text.setSelectedRange(selection)
                 try #require(text.selectedRange() == selection && window.firstResponder === text)
                 if mode != nil { try #require(positive > 20, "Independent native text view must paint real glyphs beyond logical50") }

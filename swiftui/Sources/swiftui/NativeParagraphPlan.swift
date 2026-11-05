@@ -48,6 +48,7 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
     count: Int?, preferredWidth: CGFloat?, gap: CGFloat, fill: TW.ColumnFill,
     whitespace: TW.ParagraphWhitespace? = nil) -> TWNativeParagraphPlan {
     let whitespaceLayout = whitespace == .pre ? TWParagraphWhitespaceLayout(source: source) : nil
+    let whitespaceBounds = whitespace.map { TWParagraphWhitespaceBounds(source: source, mode: $0) }
     defer { withExtendedLifetime(whitespaceLayout) {} }
     var requiresExtraLine = false
     var intrinsicLineHeights: [NSRange: CGFloat] = [:]
@@ -92,6 +93,7 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
         for container in manager.textContainers {
             heights.append(container.size.height)
             var usedRect = manager.usedRect(for: container)
+            if let whitespaceBounds { usedRect = usedRect.union(whitespaceBounds.bounds(in: manager, container: container)) }
             let extraHere = manager.extraLineFragmentTextContainer === container
             if extraHere { usedRect = usedRect.union(manager.extraLineFragmentRect) }
             usedRects.append(usedRect)

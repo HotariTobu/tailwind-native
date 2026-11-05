@@ -58,7 +58,7 @@ internal fun paragraphColumnFlow(
     require(preferredWidth == null || preferredWidth >= 0)
     val geometry = columnGeometry(width, count, preferredWidth, gap)
     val display = paragraphWhitespaceText(text, whitespace)
-    val mapping = TWParagraphWhitespaceMapping(text.text, whitespace)
+    val mapping = TWParagraphWhitespaceMapping(text, whitespace)
     val layout = measurer.measure(display, style, softWrap = whitespace == null,
         overflow = if (whitespace == null) androidx.compose.ui.text.style.TextOverflow.Clip else androidx.compose.ui.text.style.TextOverflow.Visible,
         constraints = Constraints(minWidth = geometry.width, maxWidth = geometry.width), layoutDirection = direction)
