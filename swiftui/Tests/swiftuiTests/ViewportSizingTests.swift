@@ -196,10 +196,31 @@ extension NativeControlTests {
         #expect(state.values["grid"] == expected["grid"])
         #expect(state.values["shrinkInside"] == expected["shrinkInside"])
         #expect(state.values["nativeStackChild"] == expected["nativeStackChild"])
-        withKnownIssue("onGeometryChange outside viewport sizing hides the layout values required for Flex allocation") {
-            #expect(state.values["shrink"] == expected["shrink"])
+        #expect(state.values["shrink"] == expected["shrink"])
+    }
+    @Test func viewportDimensionsRetainTheirNativeObserverOutsideSizingAfterResize() async throws {
+        let state = ViewportSizingState()
+        let host = NSHostingView(rootView: ViewportLayoutScene(state: state))
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 500, height: 400),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.close() }
+        for (width, height) in [(200.0, 120.0), (400.0, 240.0), (100.0, 80.0), (80.0, 64.0)] {
+            state.width = width; state.height = height
+            let preferred = CGSize(width: width * 0.5, height: height * 0.5)
+            let allocated = CGSize(width: min(48, preferred.width), height: preferred.height)
+            let expected = ["noShrink": preferred, "shrink": allocated, "shrinkInside": allocated,
+                "grid": preferred, "nativeStackChild": preferred]
+            for _ in 0..<40 {
+                host.layoutSubtreeIfNeeded()
+                if state.values == expected { break }
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            #expect(state.values == expected)
         }
     }
+
     @Test func viewportDimensionsCanOverflowANarrowParent() async throws {
         let state = ViewportSizingState()
         let host = NSHostingView(rootView: ViewportOverflowScene(state: state))
