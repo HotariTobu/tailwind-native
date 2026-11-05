@@ -173,13 +173,22 @@ private struct TWTextIntrinsicLayout: Layout {
             return size
         }
         let useMinimum = minimumWidth || proposal.width == 0
-        let size = subviews[0].sizeThatFits(ProposedViewSize(width: useMinimum ? metrics.minimum : proposal.width, height: proposal.height))
+        // Source-aware word measurement must not lower a native control or renderer's minimum.
+        let nativeMinimum = useMinimum
+            ? subviews[0].sizeThatFits(ProposedViewSize(width: 0, height: proposal.height)).width : 0
+        let minimum = max(metrics.minimum, nativeMinimum)
+        let size = subviews[0].sizeThatFits(ProposedViewSize(width: useMinimum ? minimum : proposal.width, height: proposal.height))
         context.inherit(TWSizingTraits(subviews[0]))
-        return CGSize(width: useMinimum ? max(metrics.minimum, size.width) : size.width, height: size.height)
+        return CGSize(width: useMinimum ? max(minimum, size.width) : size.width, height: size.height)
     }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let width: CGFloat
+        if minimumWidth, let metrics {
+            width = max(metrics.minimum,
+                subviews[0].sizeThatFits(ProposedViewSize(width: 0, height: proposal.height)).width)
+        } else { width = bounds.width }
         subviews[0].place(at: bounds.origin, anchor: .topLeading,
-            proposal: ProposedViewSize(width: minimumWidth ? metrics?.minimum ?? bounds.width : bounds.width, height: bounds.height))
+            proposal: ProposedViewSize(width: width, height: bounds.height))
     }
 }
 private struct TWTextIntrinsicModifier: ViewModifier {
