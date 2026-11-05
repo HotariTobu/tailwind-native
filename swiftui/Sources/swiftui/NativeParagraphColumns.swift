@@ -53,16 +53,35 @@ final class TWNativeParagraphColumnsView: NSView {
     }
     required init?(coder: NSCoder) { return nil }
 
+    private struct SelectionState {
+        let owner: TWNativeParagraphTextView
+        let ranges: [NSValue]
+        let affinity: NSSelectionAffinity
+    }
+    private func selectionState() -> SelectionState? {
+        guard let owner = textViews.first(where: { $0 === window?.firstResponder }) ?? textViews.first else { return nil }
+        return SelectionState(owner: owner, ranges: owner.selectedRanges, affinity: owner.selectionAffinity)
+    }
+    private func restoreSelection(_ selection: SelectionState?) {
+        guard let selection,
+            let owner = textViews.first(where: { $0 === selection.owner }) ?? textViews.first
+        else { return }
+        let clamped = selection.ranges.map { value in
+            let range = value.rangeValue
+            let location = min(range.location, storage.length)
+            return NSRange(location: location, length: min(range.length, storage.length - location))
+        }
+        let nonempty = clamped.filter { $0.length > 0 }
+        let ranges = nonempty.isEmpty ? [clamped.first ?? NSRange(location: 0, length: 0)] : nonempty
+        owner.setSelectedRanges(ranges.map { NSValue(range: $0) }, affinity: selection.affinity, stillSelecting: false)
+    }
+
     func update(source: NSAttributedString, font: NSFont, foreground: NSColor = .labelColor) {
         let attributed = twNativeParagraphSource(source, font: font, foreground: foreground)
-        let full = NSRange(location: 0, length: source.length)
         if !storage.isEqual(to: attributed) {
-            let selection = textViews.first?.selectedRange()
+            let selection = selectionState()
             storage.setAttributedString(attributed)
-            if let selection, let first = textViews.first {
-                let location = min(selection.location, source.length)
-                first.setSelectedRange(NSRange(location: location, length: min(selection.length, source.length - location)))
-            }
+            restoreSelection(selection)
         }
         needsLayout = true
     }
@@ -73,7 +92,7 @@ final class TWNativeParagraphColumnsView: NSView {
         super.layout()
         let result = committedPlan ?? plan(ProposedViewSize(width: bounds.width, height: bounds.height))
         let physical = committedPlan.map { $0.physicalBounds(gap: gap, rightToLeft: rightToLeft, displayScale: displayScale) } ?? .zero
-        let selection = textViews.first?.selectedRange()
+        let selection = selectionState()
         while textViews.count < result.columnCount {
             let container = NSTextContainer(size: .zero)
             container.lineFragmentPadding = 0
@@ -118,7 +137,7 @@ final class TWNativeParagraphColumnsView: NSView {
             textViews[index].frame = result.pixelColumnFrame(index, gap: gap, rightToLeft: rightToLeft, displayScale: displayScale)
                 .offsetBy(dx: -physical.minX, dy: -physical.minY)
         }
-        if let selection, let first = textViews.first { first.setSelectedRange(selection) }
+        restoreSelection(selection)
     }
 }
 
