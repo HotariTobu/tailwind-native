@@ -7,7 +7,7 @@ let package = Package(
     products: [.library(name: "swiftui", targets: ["swiftui"])],
     targets: [
         .target(name: "swiftui", resources: [.copy("Resources/LICENSE.tailwind")]),
-        .testTarget(name: "swiftuiTests", dependencies: ["swiftui"])
+        .testTarget(name: "swiftuiTests", dependencies: ["swiftui"], resources: [.copy("Fixtures/TransformChain")])
     ],
     swiftLanguageModes: [.v6]
 )

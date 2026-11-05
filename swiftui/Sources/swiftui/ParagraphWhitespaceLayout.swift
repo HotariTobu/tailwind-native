@@ -15,6 +15,7 @@ typealias TWWhitespaceFont = UIFont
 @MainActor
 final class TWParagraphWhitespaceContainer: NSTextContainer {
     private nonisolated let widths = Mutex<CGFloat?>(nil)
+    nonisolated var logicalWidth: CGFloat? { widths.withLock { $0 } }
     func setLogicalWidth(_ width: CGFloat?) {
         let changed = widths.withLock { value in
             guard value != width else { return false }
@@ -36,6 +37,15 @@ final class TWParagraphWhitespaceContainer: NSTextContainer {
 
 /// Native glyph formatting only: source characters, fonts and glyph IDs stay intact.
 final class TWParagraphWhitespaceLayout: NSObject, NSLayoutManagerDelegate {
+    #if os(macOS)
+    var lineGeometry: TWNativeParagraphLineGeometry?
+    func layoutManager(_ manager: NSLayoutManager, shouldSetLineFragmentRect rect: UnsafeMutablePointer<NSRect>,
+        lineFragmentUsedRect used: UnsafeMutablePointer<NSRect>, baselineOffset: UnsafeMutablePointer<CGFloat>,
+        in container: NSTextContainer, forGlyphRange glyphs: NSRange) -> Bool {
+        lineGeometry?.layoutManager(manager, shouldSetLineFragmentRect: rect, lineFragmentUsedRect: used,
+            baselineOffset: baselineOffset, in: container, forGlyphRange: glyphs) ?? false
+    }
+    #endif
     private var tabWidths: [Int: CGFloat]?
 
     init(source: NSAttributedString) {
@@ -119,6 +129,9 @@ final class TWParagraphWhitespaceBounds {
     private let manager = NSLayoutManager()
     private let container = NSTextContainer(size: CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude))
     private let glyphLayout: TWParagraphWhitespaceLayout?
+    #if os(macOS)
+    private let lineGeometry = TWNativeParagraphLineGeometry()
+    #endif
 
     init(source: NSAttributedString, mode: TW.ParagraphWhitespace) {
         let copy = NSMutableAttributedString(attributedString: source)
@@ -133,7 +146,14 @@ final class TWParagraphWhitespaceBounds {
         manager.backgroundLayoutEnabled = false
         #endif
         storage.addLayoutManager(manager); container.lineFragmentPadding = 0
-        manager.addTextContainer(container); manager.delegate = glyphLayout
+        manager.addTextContainer(container)
+        #if os(macOS)
+        manager.typesetter = TWNativeParagraphTypesetter(geometry: lineGeometry)
+        glyphLayout?.lineGeometry = lineGeometry
+        manager.delegate = glyphLayout ?? lineGeometry
+        #else
+        manager.delegate = glyphLayout
+        #endif
         manager.ensureLayout(for: container)
     }
 

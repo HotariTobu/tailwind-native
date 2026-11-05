@@ -99,6 +99,38 @@ import SwiftUI
         } } }
     }
 
+    @Test func whitespaceAndModernLineGeometryPreserveNativeMetricsTogether() throws {
+        let font = NSFont.systemFont(ofSize: 24)
+        let rule = try #require(TWEditorParagraphResolver().resolve(.default, font: font, height: .exact(points: 64)))
+        let source = NSAttributedString(string: "  x\tY  \n漢😀 abcdefghijk",
+            attributes: [.font: font, .paragraphStyle: rule, .twNativeModernLineHeight: true])
+        let original = NSAttributedString(attributedString: source)
+        let native = TWNativeParagraphColumnsView(frame: CGRect(x: 0, y: 0, width: 50, height: 1000))
+        native.count = 1; native.gap = 0; native.fill = .auto
+        var first: TWNativeParagraphTextView?
+        for mode: TW.ParagraphWhitespace? in [.pre, .nowrap, nil, .pre] {
+            let prepared = twParagraphWhitespace(source, mode: mode)
+            let plan = twNativeParagraphPlan(prepared, proposal: ProposedViewSize(width: 50, height: 1000),
+                count: 1, preferredWidth: nil, gap: 0, fill: .auto, whitespace: mode)
+            native.committedPlan = plan
+            native.update(source: prepared, font: font, whitespaceMapping: TWParagraphWhitespaceMapping(source: source, mode: mode))
+            native.layout()
+            let text = try #require(native.textViews.first)
+            if let first { #expect(text === first) } else { first = text; text.setSelectedRange((prepared.string as NSString).range(of: "Y")) }
+            #expect((native.storage.string as NSString).substring(with: text.selectedRange()) == "Y")
+            let geometry = try #require((native.manager.delegate as? TWParagraphWhitespaceLayout)?.lineGeometry
+                ?? native.manager.delegate as? TWNativeParagraphLineGeometry)
+            #expect(geometry.unmatchedLines.isEmpty)
+            let content = NSTextContentStorage(), modern = NSTextLayoutManager()
+            content.addTextLayoutManager(modern)
+            let box = NSTextContainer(size: CGSize(width: 50, height: 1000)); box.lineFragmentPadding = 0
+            modern.textContainer = box; content.textStorage?.setAttributedString(prepared)
+            modern.ensureLayout(for: content.documentRange)
+            #expect(abs(plan.size.height - modern.usageBoundsForTextContainer.maxY) < 0.001)
+            #expect(source.isEqual(to: original))
+        }
+    }
+
     @Test func preservedAndCollapsedNoWrapReachNativeGlyphLayoutWithoutEmergencyBreaks() throws {
         _ = NSApplication.shared
         for size: CGFloat in [20, 30] {

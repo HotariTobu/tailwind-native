@@ -108,7 +108,8 @@ private struct TWEditorParagraphResolverScene: View {
 
 /// Fill absent native attributes only. A supplied paragraph style owns all its native properties.
 @MainActor func twNativeParagraphSource(_ source: NSAttributedString, font: TWNativeParagraphFont,
-                                      foreground: TWNativeParagraphColor, paragraph: NSParagraphStyle? = nil) -> NSAttributedString {
+                                      foreground: TWNativeParagraphColor, paragraph: NSParagraphStyle? = nil,
+                                      modernLineHeight: Bool = false) -> NSAttributedString {
     let result = NSMutableAttributedString(attributedString: source)
     let full = NSRange(location: 0, length: source.length)
     source.enumerateAttribute(.font, in: full) { value, range, _ in
@@ -119,7 +120,12 @@ private struct TWEditorParagraphResolverScene: View {
     }
     if let paragraph {
         source.enumerateAttribute(.paragraphStyle, in: full) { value, range, _ in
-            if value == nil { result.addAttribute(.paragraphStyle, value: paragraph, range: range) }
+            if value == nil {
+                result.addAttribute(.paragraphStyle, value: paragraph, range: range)
+                #if os(macOS)
+                if modernLineHeight { result.addAttribute(.twNativeModernLineHeight, value: true, range: range) }
+                #endif
+            }
         }
     }
     return NSAttributedString(attributedString: result)

@@ -73,19 +73,6 @@ private struct ContextMetricReference: View {
 }
 @MainActor private func contextNativeMetricsWorkload(_ progress: ContextMetricsProgress) async throws {
     @MainActor func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
-    @MainActor func metrics(_ text: NSTextView) throws -> (NSTextAlignment, NSWritingDirection, [CGRect], [CGPoint]) {
-        let storage = try #require(text.textStorage)
-        let paragraph = try #require(storage.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)
-        let manager = try #require(text.layoutManager)
-        let container = try #require(text.textContainer)
-        container.lineFragmentPadding = 0; text.textContainerInset = .zero
-        manager.ensureLayout(for: container)
-        var lines: [CGRect] = [], glyphs: [CGPoint] = []
-        manager.enumerateLineFragments(forGlyphRange: manager.glyphRange(for: container)) { rect, _, _, range, _ in
-            lines.append(rect); glyphs.append(manager.location(forGlyphAt: range.location))
-        }
-        return (paragraph.alignment, paragraph.baseWritingDirection, lines, glyphs)
-    }
     for direction in [LayoutDirection.leftToRight, .rightToLeft] {
         for alignment in [TextAlignment.leading, .center, .trailing] {
             for height: AttributedString.LineHeight? in [nil, .exact(points: 64), .multiple(factor: 1.5)] {
@@ -96,17 +83,18 @@ private struct ContextMetricReference: View {
                 host.frame = CGRect(x: 0, y: 0, width: 240, height: 240)
                 host.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(25)); host.layoutSubtreeIfNeeded()
                 let native = try #require(descendants(host).compactMap { $0 as? TWNativeParagraphColumnsView }.first)
-                let actual = try metrics(try #require(native.textViews.first))
+                let actual = try nativeParagraphTestMetrics(try #require(native.textViews.first))
                 let reference = NSHostingView(rootView: ContextMetricReference(alignment: alignment, height: height, direction: direction))
                 reference.frame = host.frame
                 reference.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(25)); reference.layoutSubtreeIfNeeded()
-                let expected = try metrics(try #require(descendants(reference).compactMap { $0 as? NSTextView }.first))
-                try #require(actual.0 == expected.0 && actual.1 == expected.1)
-                try #require(actual.2.count == 3 && expected.2.count == 3)
-                for (line, target) in zip(actual.2, expected.2) {
+                let expected = try nativeParagraphTestMetrics(try #require(descendants(reference).compactMap { $0 as? NSTextView }.first))
+                try #require(actual.alignment == expected.alignment && actual.direction == expected.direction)
+                try #require(actual.lineRects.count == 3 && expected.lineRects.count == 3)
+                try #require(actual.characterRanges == expected.characterRanges)
+                for (line, target) in zip(actual.lineRects, expected.lineRects) {
                     try #require(abs(line.minY - target.minY) < 0.001 && abs(line.height - target.height) < 0.001)
                 }
-                for (glyph, target) in zip(actual.3, expected.3) {
+                for (glyph, target) in zip(actual.glyphLocations, expected.glyphLocations) {
                     try #require(abs(glyph.x - target.x) < 0.001 && abs(glyph.y - target.y) < 0.001)
                 }
                 progress.completed += 1

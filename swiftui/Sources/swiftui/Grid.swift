@@ -69,6 +69,7 @@ struct TWGridCell: Sendable, Equatable {
     var alignSafe = false
     var stretchContext: TWPreferredSizeContext? = nil
     var sourceAware = false
+    var intrinsicSource: TWResolvedTextIntrinsicSource? = nil
 }
 struct TWGridCellKey: LayoutValueKey { static let defaultValue: TWGridCell? = nil }
 
@@ -142,10 +143,13 @@ extension TWGridItemSizingSource: TWNativeSpacerSource where Content: TWNativeSp
                                                      sourceAware: Bool? = nil) -> AnyView {
     #if os(macOS)
     if let text = content as? Text {
-        return AnyView(TWImmutableTextIntrinsicView(content: text, text: text)
+        return AnyView(TWImmutableTextIntrinsicView(content: text, text: text, sourceOverride: cell.intrinsicSource)
             .modifier(TWGridItem(sourceAware: true, cell: cell)))
     }
     #endif
+    if let source = cell.intrinsicSource {
+        return AnyView(TWResolvedTextIntrinsicView(content: content, source: source).modifier(TWGridItem(sourceAware: true, cell: cell)))
+    }
     return AnyView(content.modifier(TWGridItem(sourceAware: sourceAware ?? (content is any TWTextIntrinsicSource), cell: cell)))
 }
 
@@ -172,10 +176,16 @@ private struct TWGridMinimumBridge: Layout {
     let traitsContext: TWPreferredSizeContext
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let size = subviews[0].sizeThatFits(proposal)
-        traitsContext.inherit(TWSizingTraits(subviews[0]))
-        context.record(authored: twTextIntrinsicMinimum(subviews[0]),
-            automatic: twTextIntrinsicMinimum(subviews[0], includeAutomatic: true),
+        let authored = twTextIntrinsicMinimum(subviews[0])
+        let automatic = twProjectedTextIntrinsicMinimum(subviews[0]) ?? twTextIntrinsicMinimum(subviews[0], includeAutomatic: true)
+        context.record(authored: authored, automatic: automatic,
             native: subviews[0].sizeThatFits(ProposedViewSize(width: 0, height: nil)).width)
+        var traits = TWSizingTraits(subviews[0])
+        if traitsContext.axes.contains(.horizontal), traits.projectsIntrinsicWidth {
+            traits.intrinsicMinimum = automatic
+            traits.intrinsicEnvelopeMinimum = automatic
+        }
+        traitsContext.inherit(traits)
         return size
     }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
@@ -205,7 +215,7 @@ private struct TWGridItem: ViewModifier {
         let axes = context.axes
         let resolved: TWGridCell = { var value = cell; value.stretchContext = context; value.sourceAware = sourceAware; return value }()
         if sourceAware {
-            TWTextIntrinsicProjectionLayout(minimum: { minimumContext.minimum(includeAutomatic: $0) }) {
+            TWTextIntrinsicProjectionLayout(minimum: { minimumContext.minimum(includeAutomatic: $0) }, horizontal: axes.contains(.horizontal)) {
                 TWGridMinimumBridge(context: minimumContext, traitsContext: context) { content }
                     .frame(minWidth: axes.contains(.horizontal) ? 0 : nil, maxWidth: axes.contains(.horizontal) ? .infinity : nil,
                            minHeight: axes.contains(.vertical) ? 0 : nil, maxHeight: axes.contains(.vertical) ? .infinity : nil, alignment: .topLeading)
@@ -603,8 +613,8 @@ public struct TWGridLayout: Layout {
             let measuredMinimum = subviews[index].sizeThatFits(ProposedViewSize(width: 0, height: nil)).width
             let maximum = subviews[index].sizeThatFits(.unspecified).width
             let traits = TWSizingTraits(subviews[index])
-            let minimum = traits.hasWidth ? measuredMinimum
-                : twTextIntrinsicMinimum(subviews[index], includeAutomatic: true) ?? measuredMinimum
+            let minimum = twProjectedTextIntrinsicMinimum(subviews[index]) ?? (traits.hasWidth ? measuredMinimum
+                : twTextIntrinsicMinimum(subviews[index], includeAutomatic: true) ?? measuredMinimum)
             let minimumContribution = traits.hasWidth && traits.widthFraction == nil ? minimum : traits.minWidth
             return [TWSubgridContribution(range: range, minimum: minimum, maximum: maximum, minimumContribution: minimumContribution)]
         }
