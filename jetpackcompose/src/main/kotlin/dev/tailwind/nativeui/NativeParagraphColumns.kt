@@ -66,12 +66,17 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
     fun updateFlow(value: TWParagraphColumnFlow, paints: List<TWParagraphColumnPaintFragment> = paragraphColumnPaintFragments(value)) {
         if (flow === value && paintFragments === paints) return
         paintFragments = paints
-        val replaced = flow.layout.layoutInput.text.text != value.layout.layoutInput.text.text
+        val previousText = flow.layout.layoutInput.text
+        val currentText = value.layout.layoutInput.text
+        val replaced = previousText.text != currentText.text
+        val linksChanged = paragraphAccessibleLinks(previousText) != paragraphAccessibleLinks(currentText)
         flow = value
         if (replaced) {
             val hadSelection = selectionDefined
             selectedRange = TextRange.Zero; selectionDefined = false; mode?.finish()
             if (hadSelection) sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED)
+        }
+        if (replaced || linksChanged) {
             val event = android.view.accessibility.AccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
             event.contentChangeTypes = android.view.accessibility.AccessibilityEvent.CONTENT_CHANGE_TYPE_TEXT
             if ((context.getSystemService(Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager).isEnabled) sendAccessibilityEventUnchecked(event)

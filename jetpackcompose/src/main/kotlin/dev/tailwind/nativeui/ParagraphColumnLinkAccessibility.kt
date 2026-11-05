@@ -15,7 +15,7 @@ internal class TWParagraphLinkAccessibility(private val activate: (LinkAnnotatio
     private var accessible: CharSequence = ""
 
     fun text(source: AnnotatedString): CharSequence {
-        val current = source.getLinkAnnotations(0, source.length).filter { it.start < it.end }
+        val current = paragraphAccessibleLinks(source)
         if (characters == source.text && links == current) return accessible
         characters = source.text
         links = current
@@ -33,3 +33,6 @@ internal class TWParagraphLinkAccessibility(private val activate: (LinkAnnotatio
         return accessible
     }
 }
+
+internal fun paragraphAccessibleLinks(source: AnnotatedString): List<AnnotatedString.Range<LinkAnnotation>> =
+    source.getLinkAnnotations(0, source.length).filter { it.start < it.end }

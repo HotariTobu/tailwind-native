@@ -77,4 +77,59 @@ class ParagraphNativeLinkAccessibilityTest {
             }
         } finally { controller.pause().stop().destroy() }
     }
+    @Test fun nativeSameCharactersLinkReplacementPublishesObservableContentEvents() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup().visible().windowFocusChanged(true)
+        val activity = controller.get()
+        val manager = shadowOf(activity.getSystemService(Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager)
+        manager.setEnabled(true)
+        val callbacks = mutableListOf<String>()
+        fun source(url: String, callback: String) = SpannableString("alpha link bravo").apply {
+            setSpan(object : URLSpan(url) {
+                override fun onClick(widget: View) { callbacks.add(callback) }
+            }, 6, 10, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        val native = TextView(activity).apply { text = source("https://example.invalid/one", "one"); setTextIsSelectable(true) }
+        val events = mutableListOf<android.view.accessibility.AccessibilityEvent>()
+        val parent = object : android.widget.FrameLayout(activity) {
+            override fun requestSendAccessibilityEvent(child: View, event: android.view.accessibility.AccessibilityEvent): Boolean {
+                if (child === native) events.add(android.view.accessibility.AccessibilityEvent.obtain(event))
+                return super.requestSendAccessibilityEvent(child, event)
+            }
+        }.apply { addView(native, android.widget.FrameLayout.LayoutParams(320, 100)) }
+        activity.setContentView(parent)
+        parent.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(100, View.MeasureSpec.EXACTLY))
+        parent.layout(0, 0, 320, 100)
+        try {
+            AccessibilityNodeInfo().setQueryFromAppProcessEnabled(native, true)
+            fun wrapper(): ClickableSpan {
+                val node = native.createAccessibilityNodeInfo()
+                node.setQueryFromAppProcessEnabled(native, true)
+                val text = node.text as Spanned
+                return text.getSpans(6, 10, ClickableSpan::class.java).single()
+            }
+            var old = wrapper()
+            old.onClick(native); shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+            assertEquals(listOf("one"), callbacks)
+            for ((label, replacement) in listOf(
+                "destination" to source("https://example.invalid/two", "two"),
+                "callback" to source("https://example.invalid/two", "changedCallback"))) {
+                events.clear()
+                val sentBefore = manager.sentAccessibilityEvents.size
+                val selectionBefore = native.selectionStart to native.selectionEnd
+                native.text = replacement
+                shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+                println("native outgoing metadata $label selection=$selectionBefore→${native.selectionStart}:${native.selectionEnd} events=" + manager.sentAccessibilityEvents.drop(sentBefore).map { listOf(it.eventType, it.contentChangeTypes, it.className, it.text.toString()) })
+                println("native link metadata $label events=" + events.map { listOf(it.eventType, it.contentChangeTypes, it.text.toString()) })
+                val before = callbacks.size
+                old.onClick(native); shadowOf(Looper.getMainLooper()).idle()
+                assertEquals(before, callbacks.size)
+                val current = wrapper()
+                current.onClick(native); shadowOf(Looper.getMainLooper()).idle()
+                old = current
+                assertTrue(manager.sentAccessibilityEvents.drop(sentBefore).any { it.eventType == android.view.accessibility.AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED })
+                assertEquals(if (label == "destination") "two" else "changedCallback", callbacks.last())
+            }
+        } finally { controller.pause().stop().destroy() }
+    }
+
 }

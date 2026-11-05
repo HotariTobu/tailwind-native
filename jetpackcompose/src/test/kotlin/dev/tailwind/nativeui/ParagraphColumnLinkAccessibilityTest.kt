@@ -38,9 +38,9 @@ class ParagraphColumnLinkAccessibilityTest {
     @get:Rule val compose = androidx.compose.ui.test.junit4.v2.createAndroidComposeRule<ComponentActivity>()
     @Test fun actualFactoryFrameworkSpansActivateCurrentLinksAndRejectReplacedCallbacksAndSources() {
         val events = mutableListOf<String>()
-        fun source(url: String = "https://example.invalid/one", listener: LinkInteractionListener? = null) = AnnotatedString.Builder().apply {
-            append("alpha link bravo action")
-            addLink(LinkAnnotation.Url(url, linkInteractionListener = listener), 6, 10)
+        fun source(url: String = "https://example.invalid/one", listener: LinkInteractionListener? = null, characters: String = "alpha link bravo action", linkStart: Int = 6, linkEnd: Int = 10) = AnnotatedString.Builder().apply {
+            append(characters)
+            addLink(LinkAnnotation.Url(url, linkInteractionListener = listener), linkStart, linkEnd)
             addLink(LinkAnnotation.Clickable("action", linkInteractionListener = LinkInteractionListener { events.add("action") }), 17, 23)
         }.toAnnotatedString()
         val text = mutableStateOf(source())
@@ -62,6 +62,13 @@ class ParagraphColumnLinkAccessibilityTest {
             // Public testing connection only. It is absent from all production code.
             AccessibilityNodeInfo().setQueryFromAppProcessEnabled(owner, true)
         }
+        val manager = compose.runOnIdle { shadowOf(compose.activity.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager) }
+        fun marker() = compose.runOnIdle { manager.sentAccessibilityEvents.size }
+        fun assertUpdates(start: Int, textEvents: Int, selectionEvents: Int = 0) = compose.runOnIdle {
+            val updates = manager.sentAccessibilityEvents.drop(start).filter { event -> event.text.any { it.toString() == text.value.text } }
+            assertEquals("actual outgoing text-content notifications", textEvents, updates.count { it.eventType == android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED && it.contentChangeTypes and android.view.accessibility.AccessibilityEvent.CONTENT_CHANGE_TYPE_TEXT != 0 })
+            assertEquals("no fabricated selection change for annotations", selectionEvents, updates.count { it.eventType == android.view.accessibility.AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED })
+        }
         fun span(offset: Int) = compose.runOnIdle {
             val node = owner.createAccessibilityNodeInfo()
             node.setQueryFromAppProcessEnabled(owner, true)
@@ -80,9 +87,12 @@ class ParagraphColumnLinkAccessibilityTest {
             assertSame(initialFlow, owner.flow)
             assertEquals(TextRange(0, 5), owner.selection)
         }
+        val beforeHandler = marker()
         compose.runOnIdle { handler.value = 1; count.value = 3 }
         click(original)
         compose.runOnIdle { assertEquals("handler1:https://example.invalid/one", events.last()) }
+        assertUpdates(beforeHandler, 0)
+        val beforeAnnotation = marker()
         compose.runOnIdle { text.value = source(listener = LinkInteractionListener { events.add("listenerA") }) }
         val beforeOld = compose.runOnIdle { events.size }
         click(original)
@@ -90,6 +100,8 @@ class ParagraphColumnLinkAccessibilityTest {
         val listenerA = span(7)
         click(listenerA)
         compose.runOnIdle { assertEquals("listenerA", events.last()) }
+        assertUpdates(beforeAnnotation, 1)
+        val beforeCallback = marker()
         compose.runOnIdle { text.value = source(listener = LinkInteractionListener { events.add("listenerB") }) }
         val beforeListenerUpdate = compose.runOnIdle { events.size }
         click(listenerA)
@@ -97,16 +109,41 @@ class ParagraphColumnLinkAccessibilityTest {
         val listenerB = span(7)
         click(listenerB)
         compose.runOnIdle { assertEquals("listenerB", events.last()) }
+        assertUpdates(beforeCallback, 1)
+        val beforeDestination = marker()
         compose.runOnIdle { text.value = source("https://example.invalid/two") }
         val beforeSource = compose.runOnIdle { events.size }
         click(listenerB)
         compose.runOnIdle { assertEquals(beforeSource, events.size) }
-        click(span(7))
+        val currentDestination = span(7)
+        click(currentDestination)
+        assertUpdates(beforeDestination, 1)
         compose.runOnIdle {
             assertEquals("handler1:https://example.invalid/two", events.last())
             assertSame(owner, locate(compose.activity.window.decorView))
             assertEquals(TextRange(0, 5), owner.selection)
             assertEquals(text.value, owner.flow.layout.layoutInput.text)
         }
+        val beforeRange = marker()
+        compose.runOnIdle { text.value = source("https://example.invalid/two", linkStart = 7) }
+        val beforeOldRange = compose.runOnIdle { events.size }
+        click(currentDestination)
+        compose.runOnIdle { assertEquals(beforeOldRange, events.size) }
+        val movedRange = span(8)
+        click(movedRange)
+        assertUpdates(beforeRange, 1)
+        compose.runOnIdle { assertEquals(TextRange(0, 5), owner.selection) }
+        val beforeCharacters = marker()
+        compose.runOnIdle { text.value = source("https://example.invalid/two", characters = "omega link bravo action") }
+        val beforeOldCharacters = compose.runOnIdle { events.size }
+        click(movedRange)
+        compose.runOnIdle { assertEquals(beforeOldCharacters, events.size) }
+        assertUpdates(beforeCharacters, 1, 1)
+        compose.runOnIdle {
+            val node = owner.createAccessibilityNodeInfo()
+            assertEquals(-1, node.textSelectionStart); assertEquals(-1, node.textSelectionEnd)
+        }
+        click(span(7))
+        compose.runOnIdle { assertEquals("handler1:https://example.invalid/two", events.last()) }
     }
 }
