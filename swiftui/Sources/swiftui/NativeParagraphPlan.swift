@@ -54,6 +54,9 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
         let manager = NSLayoutManager()
         #if os(macOS)
         manager.backgroundLayoutEnabled = false
+        let lineGeometry = TWNativeParagraphLineGeometry()
+        manager.delegate = lineGeometry
+        defer { withExtendedLifetime(lineGeometry) {} }
         #endif
         storage.addLayoutManager(manager)
         var heights: [CGFloat] = []

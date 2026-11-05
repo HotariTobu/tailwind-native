@@ -19,6 +19,7 @@ final class TWNativeParagraphTextView: NSTextView {
 final class TWNativeParagraphColumnsView: NSView {
     let storage = NSTextStorage()
     let manager = NSLayoutManager()
+    private let lineGeometry = TWNativeParagraphLineGeometry()
     private(set) var textViews: [TWNativeParagraphTextView] = []
     private var containers: [NSTextContainer] = []
     var count: Int?
@@ -37,6 +38,7 @@ final class TWNativeParagraphColumnsView: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         storage.addLayoutManager(manager)
+        manager.delegate = lineGeometry
     }
     required init?(coder: NSCoder) { return nil }
 
@@ -225,7 +227,8 @@ struct TWNativeParagraphContent: View {
         let nativeFont = resolved.ctFont as NSFont
         let foreground = NSColor(cgColor: (textColor ?? Color.primary).resolve(in: environment).cgColor)!
         let paragraph = defaults.resolve(font: nativeFont, height: lineHeight, alignment: alignment, direction: direction)
-        let attributed = twNativeParagraphSource(source, font: nativeFont, foreground: foreground, paragraph: paragraph)
+        let attributed = twNativeParagraphSource(source, font: nativeFont, foreground: foreground,
+            paragraph: paragraph, modernLineHeight: lineHeight != nil)
         let columnGap = gap ?? resolved.pointSize
         let rightToLeft = direction == .rightToLeft
         let plan = logicalSize.map {
