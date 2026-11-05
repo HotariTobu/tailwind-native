@@ -329,6 +329,18 @@ struct TWPreferredSize<Content: View>: View, TWSizingSource {
 }
 extension TWPreferredSize: TWNativeSpacerSource where Content: TWNativeSpacerSource {}
 
+// Transparent sources keep raw declarations during sizing negotiation. Apply
+// native author-position offsets only when the source renders its root.
+struct TWNativeSizingRoot<Source: TWSizingSource>: View, TWSizingSource {
+    let source: Source
+    var twSizeOptions: TWSizeOptions { source.twSizeOptions.offsetting(source.twNativeSizingInsets) }
+    func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+        context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
+        source.twSizedContent(options, metadata: metadata, context: context, theme: theme)
+    }
+    var body: some View { TWPreferredSize(content: self, options: TWSizeOptions()) }
+}
+
 private struct TWNativeSize<Content: View>: View {
     let content: Content
     let options: TWResolvedSizeOptions

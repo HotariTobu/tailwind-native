@@ -49,18 +49,6 @@ private protocol TWResizeSource: TWSizingSource {
         context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView
 }
 
-// Normal rendering preserves authored native positions. Later sizing utilities
-// still negotiate the raw declarations, exactly as they do without resize.
-private struct TWResizeNativeRoot<Source: TWSizingSource>: View, TWSizingSource {
-    let source: Source
-    var twSizeOptions: TWSizeOptions { source.twSizeOptions.offsetting(source.twNativeSizingInsets) }
-    func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
-        context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
-        source.twSizedContent(options, metadata: metadata, context: context, theme: theme)
-    }
-    var body: some View { TWPreferredSize(content: self, options: TWSizeOptions()) }
-}
-
 // Declaration forwarding removes only resize wrappers. Native modifiers retain
 // their existing sizing behavior, and descendant view bodies are never inspected.
 private struct TWResizeStripped<Source: TWResizeSource>: View, TWSizingSource {
@@ -71,7 +59,7 @@ private struct TWResizeStripped<Source: TWResizeSource>: View, TWSizingSource {
         context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
         source.twUnresizedContent(options, metadata: metadata, context: context, theme: theme)
     }
-    var body: some View { TWResizeNativeRoot(source: self) }
+    var body: some View { TWNativeSizingRoot(source: self) }
 }
 
 extension ModifiedContent: TWResizeSource where Content: TWResizeSource, Modifier: ViewModifier {
@@ -109,7 +97,7 @@ private struct TWResizeDeclaration<Base: View>: View, TWSizingSource, TWResizeSo
         return TWPreferredSize(content: base, options: TWSizeOptions())
             .twSizedContent(options, metadata: metadata, context: context, theme: theme)
     }
-    var body: some View { TWResizeNativeRoot(source: self) }
+    var body: some View { TWNativeSizingRoot(source: self) }
 }
 
 private struct TWResizeRenderer<Base: View>: View {
