@@ -184,9 +184,25 @@ private struct ReusedGridTextContextProbe: Layout {
         completed.font(.system(size: 30, design: .monospaced))
     }).cgImage)
     #expect(capture.snapshot().0[-1] == [1, 0])
-    #expect(try #require(capture.snapshot().0[0]?.first) >= gridNativeWord("Alpha", size: 10))
-    #expect(try #require(capture.snapshot().0[1]?.first) >= gridNativeWord("Alpha", size: 30))
-    #expect(try #require(capture.snapshot().0[0]?.first) < #require(capture.snapshot().0[1]?.first))
+    #expect(capture.snapshot().0[0] == [0])
+    #expect(capture.snapshot().0[1] == [0])
+    let grid = TWGridLayout(columns: [.auto, .auto, .fr(1)], rows: [.points(80)]) {
+        completed.font(.system(size: 10, design: .monospaced))
+            .background { GeometryReader { proxy in Color.clear.onAppear { capture.lines([proxy.size.width], owner: 0) } } }
+        completed.font(.system(size: 30, design: .monospaced))
+            .background { GeometryReader { proxy in Color.clear.onAppear { capture.lines([proxy.size.width], owner: 1) } } }
+        Color.clear
+    }.frame(width: 40, height: 80)
+    let host = NSHostingView(rootView: grid)
+    host.frame = CGRect(x: 0, y: 0, width: 40, height: 80)
+    host.layoutSubtreeIfNeeded()
+    let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+    host.cacheDisplay(in: host.bounds, to: bitmap)
+    RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+    let firstWord = try #require(ImageRenderer(content: Text("Alpha").font(.system(size: 10, design: .monospaced))).cgImage)
+    let secondWord = try #require(ImageRenderer(content: Text("Alpha").font(.system(size: 30, design: .monospaced))).cgImage)
+    #expect(capture.snapshot().0[0] == [CGFloat(firstWord.width)])
+    #expect(capture.snapshot().0[1] == [CGFloat(secondWord.width)])
 }
 @MainActor @Test func immutableTextSourceReleasesItsOwnedNativeHost() throws {
     weak var released: TWImmutableTextSource?
