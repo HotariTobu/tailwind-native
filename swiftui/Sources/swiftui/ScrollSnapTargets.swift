@@ -1,5 +1,6 @@
 import SwiftUI
 import Foundation
+import Combine
 
 struct TWSnapViewport {
     var offset: CGPoint
@@ -213,34 +214,52 @@ extension EnvironmentValues {
 }
 final class TWSnapLayoutRegistration: ObservableObject {
     let id = UUID()
+    let objectWillChange = ObservableObjectPublisher()
+    private(set) var generation: UInt64 = 0
     private var isActive = false
     private var point: CGPoint?
+    private var pointGeneration: UInt64?
+    private weak var pointTargets: TW.SnapTargets?
     private weak var viewport: (any TWSnapViewportReader)?
     private weak var targets: TW.SnapTargets?
 
     func updateTargets(in targets: TW.SnapTargets?) {
         guard self.targets !== targets else { return }
+        let validCache = pointGeneration == generation && (isActive ? pointTargets === self.targets : pointTargets === targets)
+        generation &+= 1
+        if validCache { pointGeneration = generation; pointTargets = targets }
         if isActive { self.targets?.deactivateLayout(id) }
         self.targets = targets
-        if isActive { targets?.activateLayout(self) }
+        if isActive {
+            objectWillChange.send()
+            targets?.activateLayout(self)
+        }
     }
-    func updateOrigin(_ point: CGPoint?, viewport: (any TWSnapViewportReader)? = nil, in targets: TW.SnapTargets?) {
+    func updateOrigin(_ point: CGPoint?, viewport: (any TWSnapViewportReader)? = nil, in targets: TW.SnapTargets?, generation: UInt64? = nil) {
+        guard generation == nil || generation == self.generation,
+              !isActive || self.targets === targets else { return }
         self.point = point; self.viewport = viewport
-        updateTargets(in: targets)
+        pointGeneration = self.generation; pointTargets = targets
         if let targets { publishCachedOrigin(to: targets) }
     }
     func appear(in targets: TW.SnapTargets?) {
+        if !isActive, pointGeneration != generation || pointTargets !== targets {
+            point = nil; viewport = nil; pointGeneration = nil; pointTargets = nil
+        }
         updateTargets(in: targets)
+        let wasInactive = !isActive
         isActive = true
+        if wasInactive { objectWillChange.send() }
         targets?.activateLayout(self)
     }
     func disappear() {
         isActive = false
+        generation &+= 1
         targets?.deactivateLayout(id)
         targets = nil
     }
     func publishCachedOrigin(to targets: TW.SnapTargets) {
-        guard isActive, self.targets === targets else { return }
+        guard isActive, self.targets === targets, pointGeneration == generation, pointTargets === targets else { return }
         targets.setContentOrigin(point, owner: id, viewport: viewport)
     }
 }
@@ -253,9 +272,10 @@ private struct TWSnapTargetLayoutModifier: ViewModifier {
     func body(content: Content) -> some View {
         let resolved = targets ?? inheritedTargets
         let name = registration.id
+        let generation = registration.generation
         content.coordinateSpace(name: name)
             .background(TWSnapContentFrameReader(trigger: layoutFrame) {
-                registration.updateOrigin($0, viewport: $1, in: resolved)
+                registration.updateOrigin($0, viewport: $1, in: resolved, generation: generation)
             })
             .environment(\.twSnapSpace, resolved.map { TWSnapSpace(name: name, targets: $0) })
             .scrollTargetLayout()
@@ -268,28 +288,74 @@ private struct TWSnapTargetLayoutModifier: ViewModifier {
 struct TWSnapMeasurement: Equatable {
     let layoutOwner: UUID?
     let frame: CGRect?
+    // A handoff must reread even an unchanged rectangle with the new callback generation.
+    let generation: UInt64
+    init(layoutOwner: UUID?, frame: CGRect?, generation: UInt64 = 0) {
+        self.layoutOwner = layoutOwner; self.frame = frame; self.generation = generation
+    }
 }
 
 final class TWSnapRegistration: ObservableObject {
     let id = UUID()
+    let objectWillChange = ObservableObjectPublisher()
+    private(set) var generation: UInt64 = 0
     private var isActive = false
     private var measurement = TWSnapMeasurement(layoutOwner: nil, frame: nil)
+    private weak var measurementTargets: TW.SnapTargets?
+    private var scopedMeasurement = false
     private var targets: TW.SnapTargets?
-    func measure(_ value: TWSnapMeasurement) { measurement = value }
+    func measure(_ value: TWSnapMeasurement) {
+        measurement = TWSnapMeasurement(layoutOwner: value.layoutOwner, frame: value.frame, generation: generation)
+        measurementTargets = nil; scopedMeasurement = false
+    }
     func appear(to value: TW.SnapTargets?, margin: EdgeInsets, rtl: Bool, layoutOwner: UUID? = nil) {
+        if measurement.generation != generation || (scopedMeasurement && measurementTargets !== value) {
+            measurement = TWSnapMeasurement(layoutOwner: nil, frame: nil, generation: generation)
+            measurementTargets = nil; scopedMeasurement = false
+        }
         isActive = true
         if let value { attach(to: value, margin: margin, rtl: rtl, layoutOwner: layoutOwner) }
         else { disconnect() }
     }
     func attach(to value: TW.SnapTargets, margin: EdgeInsets, rtl: Bool, layoutOwner: UUID? = nil) {
         guard isActive else { return }
-        if targets !== value { targets?.set(id, frame: nil); targets = value }
-        let frame = measurement.layoutOwner == layoutOwner ? measurement.frame : nil
-        value.set(id, frame: frame.map { twSnapArea($0, margin: margin, rtl: rtl) }, layoutOwner: layoutOwner)
+        if targets !== value {
+            let validCache = measurement.generation == generation && (!scopedMeasurement || measurementTargets === targets || measurementTargets === value)
+            generation &+= 1
+            if validCache {
+                measurement = TWSnapMeasurement(layoutOwner: measurement.layoutOwner, frame: measurement.frame, generation: generation)
+                if scopedMeasurement { measurementTargets = value }
+            }
+            targets?.set(id, frame: nil); targets = value
+            objectWillChange.send()
+        }
+        publish(to: value, margin: margin, rtl: rtl, layoutOwner: layoutOwner)
     }
-    func disconnect() { targets?.set(id, frame: nil); targets = nil }
+    func publishMeasurement(_ value: TWSnapMeasurement, to expected: TW.SnapTargets?, margin: EdgeInsets, rtl: Bool, layoutOwner: UUID? = nil) {
+        guard value.generation == generation, !isActive || targets === expected else { return }
+        measurement = value; measurementTargets = expected; scopedMeasurement = true
+        publish(to: expected, margin: margin, rtl: rtl, layoutOwner: layoutOwner)
+    }
+    func publish(to expected: TW.SnapTargets?, margin: EdgeInsets, rtl: Bool, layoutOwner: UUID? = nil) {
+        guard isActive, let expected, targets === expected else { return }
+        let valid = measurement.generation == generation && (!scopedMeasurement || measurementTargets === expected)
+        let frame = valid && measurement.layoutOwner == layoutOwner ? measurement.frame : nil
+        expected.set(id, frame: frame.map { twSnapArea($0, margin: margin, rtl: rtl) }, layoutOwner: layoutOwner)
+    }
+    func disconnect() {
+        if targets != nil {
+            let validCache = isActive && measurement.generation == generation && (!scopedMeasurement || measurementTargets === targets)
+            generation &+= 1
+            if validCache {
+                measurement = TWSnapMeasurement(layoutOwner: measurement.layoutOwner, frame: measurement.frame, generation: generation)
+                if scopedMeasurement { measurementTargets = nil }
+            }
+        }
+        targets?.set(id, frame: nil); targets = nil
+    }
     func detach() { isActive = false; disconnect() }
 }
+
 private struct TWSnapTargetModifier: ViewModifier {
     let targets: TW.SnapTargets?
     let margin: EdgeInsets
@@ -300,25 +366,25 @@ private struct TWSnapTargetModifier: ViewModifier {
     func body(content: Content) -> some View {
         let resolved = targets ?? inheritedTargets
         let space = space
+        let generation = registration.generation
         let coordinateOwner = resolved.flatMap { resolved in
             space.flatMap { $0.targets === resolved ? $0.name : nil }
         }
         content.onGeometryChange(for: TWSnapMeasurement.self, of: { proxy in
-            guard let coordinateOwner else { return TWSnapMeasurement(layoutOwner: nil, frame: nil) }
-            return TWSnapMeasurement(layoutOwner: coordinateOwner, frame: proxy.frame(in: .named(coordinateOwner)))
+            guard let coordinateOwner else { return TWSnapMeasurement(layoutOwner: nil, frame: nil, generation: generation) }
+            return TWSnapMeasurement(layoutOwner: coordinateOwner, frame: proxy.frame(in: .named(coordinateOwner)), generation: generation)
         }) { value in
-            registration.measure(value)
-            if let resolved { registration.attach(to: resolved, margin: margin, rtl: direction == .rightToLeft, layoutOwner: coordinateOwner) } else { registration.disconnect() }
+            registration.publishMeasurement(value, to: resolved, margin: margin, rtl: direction == .rightToLeft, layoutOwner: coordinateOwner)
         }
         .onAppear { registration.appear(to: resolved, margin: margin, rtl: direction == .rightToLeft, layoutOwner: coordinateOwner) }
         .onChange(of: resolved.map { ObjectIdentifier($0) }) {
             if let resolved { registration.attach(to: resolved, margin: margin, rtl: direction == .rightToLeft, layoutOwner: coordinateOwner) } else { registration.disconnect() }
         }
         .onChange(of: margin) {
-            if let resolved { registration.attach(to: resolved, margin: margin, rtl: direction == .rightToLeft, layoutOwner: coordinateOwner) }
+            if let resolved { registration.publish(to: resolved, margin: margin, rtl: direction == .rightToLeft, layoutOwner: coordinateOwner) }
         }
         .onChange(of: direction) {
-            if let resolved { registration.attach(to: resolved, margin: margin, rtl: direction == .rightToLeft, layoutOwner: coordinateOwner) }
+            if let resolved { registration.publish(to: resolved, margin: margin, rtl: direction == .rightToLeft, layoutOwner: coordinateOwner) }
         }
         .onDisappear { registration.detach() }
     }
