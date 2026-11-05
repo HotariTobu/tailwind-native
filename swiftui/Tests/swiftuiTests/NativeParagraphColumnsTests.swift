@@ -128,6 +128,8 @@ import Testing
     var rightToLeft = false
     var dark = false
     var color: Color = .primary
+    var paragraphColorScheme: ColorScheme?
+    let colorObservation = ParagraphColorObservation()
     var opened: [URL] = []
 }
 private struct ParagraphColumnScene: View {
@@ -249,13 +251,26 @@ extension NativeControlTests {
     }
 }
 
+@MainActor private final class ParagraphColorObservation {
+    var environment: EnvironmentValues?
+}
+private struct ParagraphColorEnvironmentProbe: NSViewRepresentable {
+    let observation: ParagraphColorObservation
+    func makeNSView(context: Context) -> NSView { NSView() }
+    func updateNSView(_ view: NSView, context: Context) { observation.environment = context.environment }
+}
+
 private struct ParagraphThemeScene: View {
     let state: ParagraphColumnSceneState
     let source: NSAttributedString
     var body: some View {
-        TW.columns(source, count: 2).text(TW.ThemeColor("paragraph", fallback: .orange))
+        TW.columns(source, count: 2)
+            .background(ParagraphColorEnvironmentProbe(observation: state.colorObservation)
+                .frame(width: 1, height: 1).allowsHitTesting(false).accessibilityHidden(true))
+            .text(TW.ThemeColor("paragraph", fallback: .orange))
             .environment(\.twTheme, TW.Theme(colors: ["paragraph": state.color]))
             .font(.system(size: state.size)).frame(width: 340, height: 100)
+            .transformEnvironment(\.colorScheme) { if let scheme = state.paragraphColorScheme { $0 = scheme } }
     }
 }
 extension NativeControlTests {
@@ -278,15 +293,22 @@ extension NativeControlTests {
         let native = try #require(find(host))
         let storage = ObjectIdentifier(native.storage)
         let selection = NSRange(location: 3, length: 55); native.textViews[0].setSelectedRange(selection)
-        for color in [Color.green, .purple] {
-            state.color = color; state.size = 24
-            try await Task.sleep(for: .milliseconds(40)); host.layoutSubtreeIfNeeded()
-            try #require(find(host) === native && ObjectIdentifier(native.storage) == storage)
-            let actual = try #require((native.storage.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor)?.usingColorSpace(.sRGB))
-            let expected = try #require(NSColor(cgColor: color.resolve(in: EnvironmentValues()).cgColor)?.usingColorSpace(.sRGB))
-            try #require(abs(actual.redComponent - expected.redComponent) < 0.001 && abs(actual.greenComponent - expected.greenComponent) < 0.001)
-            try #require(native.storage.attribute(.foregroundColor, at: 6, effectiveRange: nil) as? NSColor == .red)
-            try #require(native.textViews.allSatisfy { $0.selectedRange() == selection })
+        // Adaptive colors must resolve in the same environment as the native paragraph.
+        for scheme: ColorScheme? in [nil, .light, .dark, .light] {
+            state.paragraphColorScheme = scheme
+            for color in [Color.green, .purple, Color(.sRGB, red: 0.2, green: 0.4, blue: 0.6)] {
+                state.color = color; state.size = 24
+                try await Task.sleep(for: .milliseconds(40)); host.layoutSubtreeIfNeeded()
+                try #require(find(host) === native && ObjectIdentifier(native.storage) == storage)
+                let environment = try #require(state.colorObservation.environment)
+                if let scheme { try #require(environment.colorScheme == scheme) }
+                let actual = try #require((native.storage.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor)?.usingColorSpace(.sRGB))
+                let expected = try #require(NSColor(cgColor: color.resolve(in: environment).cgColor)?.usingColorSpace(.sRGB))
+                try #require(abs(actual.redComponent - expected.redComponent) < 0.001 && abs(actual.greenComponent - expected.greenComponent) < 0.001)
+                try #require(abs(actual.blueComponent - expected.blueComponent) < 0.001 && abs(actual.alphaComponent - expected.alphaComponent) < 0.001)
+                try #require(native.storage.attribute(.foregroundColor, at: 6, effectiveRange: nil) as? NSColor == .red)
+                try #require(native.textViews.allSatisfy { $0.selectedRange() == selection })
+            }
         }
     
         }
