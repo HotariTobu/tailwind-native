@@ -61,45 +61,34 @@ private struct ShapeThemeTestScene: View {
     #expect(try pixel(image: image, x: 19, y: 40) == [0, 0, 255, 255])
 }
 @MainActor @Test func nativeGradientShapeStylesReachTheStrokeWithoutChangingGeometry() throws {
-    // CGImage storage may use different row strides; compare the displayed sRGB pixels.
-    func rgbaPixels(_ image: CGImage) throws -> [UInt8] {
-        var bytes = [UInt8](repeating: 0, count: image.width * image.height * 4)
-        try bytes.withUnsafeMutableBytes { storage in
-            let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
-            let context = try #require(CGContext(data: storage.baseAddress, width: image.width, height: image.height,
-                bitsPerComponent: 8, bytesPerRow: image.width * 4, space: space,
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        }
-        return bytes
-    }
     let red = Color(.sRGB, red: 1, green: 0, blue: 0)
     let blue = Color(.sRGB, red: 0, green: 0, blue: 1)
     let white = Color(.sRGB, red: 1, green: 1, blue: 1)
     let styles = [AnyShapeStyle(LinearGradient(colors: [red, blue], startPoint: .leading, endPoint: .trailing)),
                   AnyShapeStyle(RadialGradient(colors: [red, blue], center: .center, startRadius: 0, endRadius: 25)),
                   AnyShapeStyle(AngularGradient(colors: [red, blue, red], center: .center))]
-    for style in styles {
+    for (styleIndex, style) in styles.enumerated() {
         for direction in [LayoutDirection.leftToRight, .rightToLeft] {
-            let painted = Circle().fill(style).frame(width: 40, height: 40)
-                .overlay(Circle().stroke(style, width: 4)).frame(width: 80, height: 80).background(white)
-                .environment(\.layoutDirection, direction)
-            let native = Circle().fill(style).frame(width: 40, height: 40)
-                .overlay(Circle().stroke(style, style: StrokeStyle(lineWidth: 4, miterLimit: 4)))
+            func scene<Overlay: View>(_ overlay: Overlay) -> some View {
+                Circle().fill(style).frame(width: 40, height: 40).overlay(overlay)
+                    .frame(width: 80, height: 80).background(white).environment(\.layoutDirection, direction)
+            }
+            let native = scene(Circle().stroke(style, style: StrokeStyle(lineWidth: 4, miterLimit: 4)))
+            let plain = Circle().fill(style).frame(width: 40, height: 40)
                 .frame(width: 80, height: 80).background(white).environment(\.layoutDirection, direction)
-            let actual = try #require(ImageRenderer(content: painted).cgImage)
-            let expected = try #require(ImageRenderer(content: native).cgImage)
-            #expect(actual.width == expected.width && actual.height == expected.height)
-            #expect(Array(try #require(actual.dataProvider?.data) as Data) == Array(try #require(expected.dataProvider?.data) as Data))
-            let zero = Circle().fill(style).frame(width: 40, height: 40)
-                .overlay(Circle().stroke(style, width: 0)).frame(width: 80, height: 80).background(white)
-                .environment(\.layoutDirection, direction)
-            let noStroke = Circle().fill(style).frame(width: 40, height: 40)
-                .frame(width: 80, height: 80).background(white).environment(\.layoutDirection, direction)
-            let empty = try #require(ImageRenderer(content: zero).cgImage)
-            let filled = try #require(ImageRenderer(content: noStroke).cgImage)
-            #expect(empty.width == filled.width && empty.height == filled.height)
-            #expect(try rgbaPixels(empty) == rgbaPixels(filled))
+            let painted = scene(Circle().stroke(style, width: 4))
+            let zero = scene(Circle().stroke(style, width: 0))
+            for (width, pair) in [(4, try nativeShapeComparison(painted, native)),
+                                  (0, try nativeShapeComparison(zero, plain))] {
+                #expect(pair.0.width == pair.1.width && pair.0.height == pair.1.height)
+                let actual = try #require(pair.0.dataProvider?.data) as Data
+                let expected = try #require(pair.1.dataProvider?.data) as Data
+                #expect(actual == expected, shapePixelDifference(actual, expected, style: styleIndex, direction: direction, width: width))
+            }
+            let identical = try nativeShapeComparison(plain, plain)
+            #expect(try #require(identical.0.dataProvider?.data) as Data == #require(identical.1.dataProvider?.data) as Data)
+            let visible = try nativeShapeComparison(native, plain)
+            #expect(try #require(visible.0.dataProvider?.data) as Data != #require(visible.1.dataProvider?.data) as Data)
         }
     }
 }
@@ -150,5 +139,38 @@ private struct ShapeThemeTestScene: View {
         let expected = try #require(ImageRenderer(content: reference).cgImage)
         #expect(Array(try #require(actual.dataProvider?.data) as Data) == Array(try #require(expected.dataProvider?.data) as Data))
     }
+}
+#endif
+
+#if os(macOS)
+// Native gradient rasterization can vary across captures and device positions.
+// Draw one prepared display list at the same device origin in identical contexts.
+@MainActor private func nativeShapeComparison<Actual: View, Expected: View>(_ actual: Actual, _ expected: Expected) throws -> (CGImage, CGImage) {
+    let renderer = ImageRenderer(content: HStack(spacing: 0) { actual; expected }.environment(\.layoutDirection, .leftToRight))
+    var reportedSize: CGSize?
+    var images: (CGImage, CGImage)?
+    renderer.render(rasterizationScale: 1) { size, draw in
+        reportedSize = size
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let left = CGContext(data: nil, width: 80, height: 80, bitsPerComponent: 8, bytesPerRow: 320,
+                  space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let right = CGContext(data: nil, width: 80, height: 80, bitsPerComponent: 8, bytesPerRow: 320,
+                  space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+        draw(left)
+        right.translateBy(x: -80, y: 0)
+        draw(right)
+        if let a = left.makeImage(), let b = right.makeImage() { images = (a, b) }
+    }
+    try #require(reportedSize == CGSize(width: 160, height: 80))
+    let pair = try #require(images)
+    try #require(pair.0.width == 80 && pair.0.height == 80 && pair.1.width == 80 && pair.1.height == 80)
+    try #require(pair.0.bytesPerRow == 320 && pair.1.bytesPerRow == 320)
+    return pair
+}
+
+private func shapePixelDifference(_ actual: Data, _ expected: Data, style: Int, direction: LayoutDirection, width: Int) -> Comment {
+    let index = zip(actual, expected).enumerated().first { $0.element.0 != $0.element.1 }?.offset
+    let first = index.map { "pixel(\(($0 / 4) % 80),\(($0 / 4) / 80)) channel\($0 % 4):\(actual[$0])/\(expected[$0])" } ?? "lengths \(actual.count)/\(expected.count)"
+    return Comment(rawValue: "style=\(style) direction=\(direction) width=\(width) firstDiff=\(first)")
 }
 #endif
