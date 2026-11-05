@@ -35,7 +35,13 @@ class ParagraphColumnAccessibilityTest {
         val view = ParagraphColumnSurface(activity, flow)
         view.layout(0, 0, 380, flow.run.height)
         val native = TextView(activity).apply { this.text = text; setTextIsSelectable(true) }
-        val root = android.widget.LinearLayout(activity).apply {
+        val events = mutableListOf<Pair<android.view.View, android.view.accessibility.AccessibilityEvent>>()
+        val root = object : android.widget.LinearLayout(activity) {
+            override fun requestSendAccessibilityEvent(child: android.view.View, event: android.view.accessibility.AccessibilityEvent): Boolean {
+                events.add(child to android.view.accessibility.AccessibilityEvent.obtain(event))
+                return super.requestSendAccessibilityEvent(child, event)
+            }
+        }.apply {
             orientation = android.widget.LinearLayout.VERTICAL
             addView(native, android.widget.LinearLayout.LayoutParams(380, 200))
             addView(view, android.widget.LinearLayout.LayoutParams(380, flow.run.height))
@@ -79,7 +85,15 @@ class ParagraphColumnAccessibilityTest {
                         putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_MOVEMENT_GRANULARITY_INT, AccessibilityNodeInfo.MOVEMENT_GRANULARITY_CHARACTER)
                         putBoolean(AccessibilityNodeInfo.ACTION_ARGUMENT_EXTEND_SELECTION_BOOLEAN, extend)
                     }
-                    assertEquals(native.performAccessibilityAction(action, movement), view.performAccessibilityAction(action, movement))
+                    events.clear()
+                    val nativeResult = native.performAccessibilityAction(action, movement)
+                    fun eventData(owner: android.view.View) = events.filter { it.first === owner }.map { (_, event) ->
+                        listOf(event.eventType, event.fromIndex, event.toIndex, event.itemCount, event.action, event.movementGranularity, event.text.toString())
+                    }
+                    val nativeEvents = eventData(native)
+                    val ownedResult = view.performAccessibilityAction(action, movement)
+                    assertEquals(nativeResult, ownedResult)
+                    assertEquals(nativeEvents, eventData(view))
                     val nativeNode = AccessibilityNodeInfo.obtain().also { native.onInitializeAccessibilityNodeInfo(it) }
                     val ownedNode = AccessibilityNodeInfo.obtain().also { view.onInitializeAccessibilityNodeInfo(it) }
                     assertEquals(nativeNode.textSelectionStart, ownedNode.textSelectionStart)
@@ -101,6 +115,16 @@ class ParagraphColumnAccessibilityTest {
             assertEquals(expectedRect.bottom + origin[1], actual.bottom, 0f)
         }
         assertFalse(view.performAccessibilityAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, Bundle()))
+        events.clear()
+        native.text = "replacement"
+        fun replacements(owner: android.view.View) = events.filter { it.first === owner && it.second.eventType == android.view.accessibility.AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED }.map { (_, event) ->
+            listOf(event.fromIndex, event.removedCount, event.addedCount, event.beforeText?.toString(), event.text.toString())
+        }
+        val nativeReplacements = replacements(native)
+        view.updateFlow(paragraphColumnFlow(TextMeasurer(createFontFamilyResolver(activity), Density(1f), LayoutDirection.Rtl), AnnotatedString("replacement"), TextStyle(fontSize = 18.sp), 380, count = 3, direction = LayoutDirection.Rtl))
+        assertEquals(nativeReplacements, replacements(view))
+        assertTrue(events.any { it.first === view && it.second.eventType == android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED && it.second.contentChangeTypes == android.view.accessibility.AccessibilityEvent.CONTENT_CHANGE_TYPE_TEXT })
+        assertEquals("replacement", AccessibilityNodeInfo.obtain().also { view.onInitializeAccessibilityNodeInfo(it) }.text.toString())
         controller.pause().stop().destroy()
     }
 }

@@ -19,6 +19,7 @@ internal data class TWParagraphColumnLine(
 
 internal class TWParagraphColumnFlow(
     val layout: TextLayoutResult,
+    val width: Int,
     val geometry: TWColumnGeometry,
     val run: TWColumnRun,
     val lines: List<TWParagraphColumnLine>,
@@ -66,5 +67,5 @@ internal fun paragraphColumnFlow(
             top, layout.getLineBottom(index), Offset(physicalX.toFloat(), -origins.getOrPut(placement.column) { top }))
     }
     val nativeHeight = lines.maxOfOrNull { ceil((it.nativeBottom + it.translation.y).toDouble()).toInt() } ?: 0
-    return TWParagraphColumnFlow(layout, geometry, run.copy(height = nativeHeight), lines)
+    return TWParagraphColumnFlow(layout, width, geometry, run.copy(height = nativeHeight), lines)
 }

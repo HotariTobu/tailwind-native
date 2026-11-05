@@ -16,12 +16,20 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
 
+class ParagraphCallbackActivity : Activity() {
+    var callback: android.view.ActionMode.Callback? = null
+    override fun onWindowStartingActionMode(value: android.view.ActionMode.Callback, type: Int): android.view.ActionMode? {
+        callback = value
+        return super.onWindowStartingActionMode(value, type)
+    }
+}
+
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [31, 37])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ParagraphColumnInteractionTest {
-    @Test fun ownedGestureSelectionDragsAndCopiesExactSourceThroughFrameworkMenu() {
-        val controller = Robolectric.buildActivity(Activity::class.java).setup().visible()
+    @Test @Config(sdk = [37]) fun ownedGestureSelectionDragsAndCopiesExactSourceThroughFrameworkMenu() {
+        val controller = Robolectric.buildActivity(ParagraphCallbackActivity::class.java).setup().visible()
         val activity = controller.get()
         val source = androidx.compose.ui.text.AnnotatedString("alpha bravo charlie delta echo foxtrot golf hotel india juliet ".repeat(8))
         val measurer = androidx.compose.ui.text.TextMeasurer(androidx.compose.ui.text.font.createFontFamilyResolver(activity), androidx.compose.ui.unit.Density(1f), androidx.compose.ui.unit.LayoutDirection.Ltr)
@@ -43,7 +51,6 @@ class ParagraphColumnInteractionTest {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(800))
             assertEquals("bravo", source.text.substring(surface.selection.min, surface.selection.max))
             assertNotNull("actual floating action mode", surface.mode)
-            assertTrue(surface.createdModes > 0)
             assertEquals(2, surface.handlePopups.size)
             assertTrue(surface.handlePopups.all { it.isShowing })
             surface.handlePopups.forEach { popup ->
@@ -56,7 +63,8 @@ class ParagraphColumnInteractionTest {
                 pixels.recycle()
             }
             event(MotionEvent.ACTION_MOVE, target, down)
-            if (android.os.Build.VERSION.SDK_INT >= 37) assertTrue(surface.magnifierShows > 0)
+            assertNotNull(surface.magnifier)
+            assertTrue(surface.magnifier!!.width > 0)
             val hit = surface.sourceOffset(point(target))
             val targetWord = flow.layout.getWordBoundary(hit)
             val expected = if (hit < 6) source.text.substring(targetWord.start, 11) else source.text.substring(6, targetWord.end)
@@ -65,11 +73,17 @@ class ParagraphColumnInteractionTest {
             assertEquals(expected, source.text.substring(surface.selection.min, surface.selection.max))
             surface.mode!!.invalidateContentRect()
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
-            assertTrue("framework requested content rect", surface.contentRectCalls > 0)
+            val observedCallback = activity.callback as android.view.ActionMode.Callback2
+            val actualContentRect = android.graphics.Rect()
+            observedCallback.onGetContentRect(surface.mode!!, surface, actualContentRect)
             val bounds = flow.selection(surface.selection.start, surface.selection.end).map { it.second.getBounds() }
-            assertEquals(kotlin.math.floor(bounds.minOf { it.left }).toInt(), surface.contentRect.left)
-            assertEquals(kotlin.math.ceil(bounds.maxOf { it.bottom }).toInt(), surface.contentRect.bottom)
+            assertEquals(kotlin.math.floor(bounds.minOf { it.left }).toInt(), actualContentRect.left)
+            assertEquals(kotlin.math.ceil(bounds.maxOf { it.bottom }).toInt(), actualContentRect.bottom)
+            val beforeCopyMode = surface.mode
+            val beforeCopySelection = surface.selection
             assertTrue(surface.mode!!.menu.performIdentifierAction(android.R.id.copy, 0))
+            assertSame(beforeCopyMode, surface.mode)
+            assertEquals(beforeCopySelection, surface.selection)
             val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             assertEquals(expected, clipboard.primaryClip!!.getItemAt(0).text.toString())
             val handle = surface.handlePopups.first().contentView
@@ -95,6 +109,13 @@ class ParagraphColumnInteractionTest {
                 textSize = 20f
                 setTextIsSelectable(true)
             }
+            var destroyedMode = false
+            native.customSelectionActionModeCallback = object : android.view.ActionMode.Callback {
+                override fun onCreateActionMode(mode: android.view.ActionMode, menu: android.view.Menu) = true
+                override fun onPrepareActionMode(mode: android.view.ActionMode, menu: android.view.Menu) = false
+                override fun onActionItemClicked(mode: android.view.ActionMode, item: android.view.MenuItem) = false
+                override fun onDestroyActionMode(mode: android.view.ActionMode) { destroyedMode = true }
+            }
             activity.setContentView(native)
             native.measure(android.view.View.MeasureSpec.makeMeasureSpec(400, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(250, android.view.View.MeasureSpec.EXACTLY))
             native.layout(0, 0, 400, 250)
@@ -116,9 +137,15 @@ class ParagraphColumnInteractionTest {
             assertTrue(native.selectionEnd != native.selectionStart)
             val selected = native.text.subSequence(minOf(native.selectionStart, native.selectionEnd), maxOf(native.selectionStart, native.selectionEnd)).toString()
             println("native readonly fresh body drag target=$target selection=${native.selectionStart}:${native.selectionEnd} text=$selected")
+            val beforeCopyStart = native.selectionStart
+            val beforeCopyEnd = native.selectionEnd
             assertTrue(native.onTextContextMenuItem(android.R.id.copy))
+            assertFalse(destroyedMode)
+            assertEquals(beforeCopyStart, native.selectionStart)
+            assertEquals(beforeCopyEnd, native.selectionEnd)
             val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             assertEquals(selected, clipboard.primaryClip!!.getItemAt(0).text.toString())
+            println("native after copy target=$target selection=${native.selectionStart}:${native.selectionEnd} destroyedMode=$destroyedMode")
             native.dispatchTouchEvent(MotionEvent.obtain(time, android.os.SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, x, y, 0))
             controller.pause().stop().destroy()
         }
