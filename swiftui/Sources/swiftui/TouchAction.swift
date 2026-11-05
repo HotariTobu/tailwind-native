@@ -33,7 +33,11 @@ private struct TWTouchActionModifier: ViewModifier {
     }
     private var snapshots: [ObjectIdentifier: Snapshot] = [:]
     func applyNone(to scroll: UIScrollView) {
-        for recognizer in [scroll.panGestureRecognizer, scroll.pinchGestureRecognizer].compactMap({ $0 }) {
+        var recognizers: [UIGestureRecognizer] = [scroll.panGestureRecognizer]
+        #if !os(tvOS)
+        if let pinch = scroll.pinchGestureRecognizer { recognizers.append(pinch) }
+        #endif
+        for recognizer in recognizers {
             let identity = ObjectIdentifier(recognizer)
             let current = recognizer.allowedTouchTypes
             var saved = snapshots[identity] ?? Snapshot(recognizer: recognizer, original: current, installed: current)

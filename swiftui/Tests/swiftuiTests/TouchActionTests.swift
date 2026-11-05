@@ -3,6 +3,7 @@ import Testing
 import UIKit
 @testable import swiftui
 
+#if !os(tvOS)
 @MainActor private final class TWTouchZoomDelegate: NSObject, UIScrollViewDelegate {
     let content = UIView(frame: CGRect(x: 0, y: 0, width: 600, height: 800))
     func viewForZooming(in scrollView: UIScrollView) -> UIView? { content }
@@ -35,6 +36,7 @@ func touchNoneKeepsNativeRecognizersAndOnlyFiltersDirectTouches() throws {
     policy.restore()
     #expect(pan.allowedTouchTypes == all && pinch.allowedTouchTypes == all)
 }
+#endif
 
 @Test @MainActor
 func touchPolicyRestorationPreservesExternalNativeChanges() {
