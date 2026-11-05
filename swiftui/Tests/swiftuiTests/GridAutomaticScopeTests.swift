@@ -123,4 +123,20 @@ private struct GridScopeQuery: Layout {
         }
     }
 }
+@MainActor @Test func automaticGridSourceKeepsPreferredPercentagesNativeOutsideTheGrid() throws {
+    let text = Text("Alpha beta").font(.system(size: 20, design: .monospaced))
+    for width: CGFloat in [40, 80, 200] {
+        for fraction: Double in [0, 0.5, 1] {
+            for outer in [false, true] {
+                let sizes = GridScopeSizes()
+                let typed = outer ? AnyView(text.gridItem(stretchWidth: true).wFraction(fraction)) : AnyView(text.wFraction(fraction).gridItem(stretchWidth: true))
+                let native = outer ? AnyView(AnyView(text).gridItem(stretchWidth: true).wFraction(fraction)) : AnyView(AnyView(text).wFraction(fraction).gridItem(stretchWidth: true))
+                let typedPixels = try gridScopePixels(HStack(spacing: 0) { typed; Color.blue.frame(width: 2, height: 2) }, key: "typed", width: width, sizes: sizes)
+                let nativePixels = try gridScopePixels(HStack(spacing: 0) { native; Color.blue.frame(width: 2, height: 2) }, key: "native", width: width, sizes: sizes)
+                #expect(typedPixels == nativePixels)
+                #expect(sizes.value("typed") == sizes.value("native"))
+            }
+        }
+    }
+}
 #endif

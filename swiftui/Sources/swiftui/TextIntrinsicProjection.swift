@@ -22,16 +22,7 @@ func twTextIntrinsicContentMinimum(_ child: LayoutSubview) -> CGFloat? {
     _ = child.sizeThatFits(ProposedViewSize(width: 0, height: nil))
     let traits = TWSizingTraits(child)
     guard traits.intrinsicSource != nil || traits.projectsIntrinsicWidth else { return nil }
-    let d = child.dimensions(in: ProposedViewSize(width: 0, height: nil))
-    if let start = d[explicit: twTextContentStart], let end = d[explicit: twTextContentMinimum] {
-        let result = end - start
-        return result.isFinite && result > 0 ? result : nil
-    }
-    if let start = d[explicit: twTextSourceStart], let end = d[explicit: twTextSourceMinimum] {
-        let result = end - start
-        return result.isFinite && result > 0 ? result : nil
-    }
-    return nil
+    return traits.intrinsicContentMinimum.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
 }
 
 /// A contribution query changes no native layout inputs. The source's available
@@ -43,8 +34,8 @@ func twProjectedTextIntrinsicMinimum(_ child: LayoutSubview) -> CGFloat? {
         let d = child.dimensions(in: ProposedViewSize(width: width, height: nil))
         guard let start = d[explicit: twProjectedTextStart],
               let end = d[explicit: twProjectedTextAvailable],
-              let minimumEnd = d[explicit: twProjectedTextMinimum] else { return nil }
-        let available = end - start, minimum = minimumEnd - start
+              let minimum = TWSizingTraits(child).intrinsicMinimum else { return nil }
+        let available = end - start
         guard d.width.isFinite, d.width >= 0, available.isFinite, available >= 0,
               minimum.isFinite, minimum > 0 else { return nil }
         return (d.width, available, minimum)
@@ -54,7 +45,7 @@ func twProjectedTextIntrinsicMinimum(_ child: LayoutSubview) -> CGFloat? {
     guard let base = query(zero.width), base.width == zero.width,
           base.available == zero.available, base.minimum == zero.minimum else { return nil }
     let envelope = base.width - base.available
-    let proposal = base.width + base.minimum - base.available
+    let proposal = base.width + (base.minimum - base.available)
     guard envelope >= 0, proposal.isFinite, let next = query(proposal),
           next.minimum == base.minimum, next.available >= next.minimum,
           next.available - base.available == proposal - zero.width else { return nil }
@@ -101,7 +92,16 @@ private struct TWNativeFrameIntrinsicLayout: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let native = subviews[0].sizeThatFits(proposal)
         var traits = TWSizingTraits(subviews[0])
+        let floor = subviews[0].sizeThatFits(ProposedViewSize(width: 0, height: nil)).width
+        let inset = padding ? subviews[1].sizeThatFits(ProposedViewSize(width: 0, height: nil)).width : 0
+        let minimum = traits.intrinsicEnvelopeMinimum ?? traits.intrinsicMinimum
+        let content = traits.intrinsicContentMinimum
+        let projected = minimum.map { subviews[1].sizeThatFits(ProposedViewSize(width: $0 + inset, height: nil)).width } ?? floor
+        let raw = content.map { subviews[1].sizeThatFits(ProposedViewSize(width: $0 + inset, height: nil)).width } ?? floor
         traits.projectsIntrinsicWidth = true
+        traits.intrinsicMinimum = projected > 0 ? projected : nil
+        traits.intrinsicEnvelopeMinimum = projected > 0 ? projected : nil
+        traits.intrinsicContentMinimum = raw > 0 ? raw : nil
         context.inherit(traits)
         return native
     }
@@ -113,17 +113,11 @@ private struct TWNativeFrameIntrinsicLayout: Layout {
                            subviews: Subviews, cache: inout ()) -> CGFloat? {
         guard twIsProjectedTextGuide(guide) || twIsTextContentGuide(guide) else { return subviews[0].dimensions(in: proposal)[explicit: guide] }
         let original = subviews[0]
-        let d = original.dimensions(in: proposal)
+        _ = original.dimensions(in: proposal)
         let nativeFloor = original.sizeThatFits(ProposedViewSize(width: 0, height: nil)).width
-        let raw: CGFloat?
-        if twIsTextContentGuide(guide), let start = d[explicit: twTextContentStart], let end = d[explicit: twTextContentMinimum] { raw = end - start }
-        else if let start = d[explicit: twProjectedTextStart], let end = d[explicit: twProjectedTextMinimum] { raw = end - start }
-        else if let start = d[explicit: twTextSourceStart], let end = d[explicit: twTextSourceMinimum] { raw = end - start }
-        else { raw = nil }
-        let inset = padding ? subviews[1].sizeThatFits(ProposedViewSize(width: 0, height: nil)).width : 0
-        let required = raw.map { subviews[1].sizeThatFits(ProposedViewSize(width: $0 + inset, height: nil)).width } ?? nativeFloor
+        let required = twIsTextContentGuide(guide) ? context.traits.intrinsicContentMinimum : context.traits.intrinsicMinimum
         let available = max(nativeFloor, subviews[1].sizeThatFits(ProposedViewSize(width: proposal.width ?? 0, height: nil)).width)
-        guard required.isFinite, required > 0, available.isFinite else { return nil }
+        guard let required, required.isFinite, required > 0, available.isFinite else { return nil }
         if guide == twProjectedTextStart || guide == twTextContentStart { return 0 }
         if guide == twProjectedTextAvailable { return available }
         return required

@@ -181,7 +181,8 @@ extension TWTextIntrinsicView: TWSizingSource where Content: TWSizingSource {
     var twSizeOptions: TWSizeOptions { content.twSizeOptions }
     func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
                         context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
-        AnyView(TWTextIntrinsicView<AnyView>(content: content.twSizedContent(options, metadata: metadata, context: context, theme: theme), intrinsic: intrinsic))
+        AnyView(TWIntrinsicSizingSourceResolver(content: content, intrinsic: intrinsic,
+            options: options, metadata: metadata, context: context, theme: theme))
     }
     func twSizedGridContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
                            context: TWPreferredSizeContext, theme: TW.Theme, cell: TWGridCell) -> AnyView {
@@ -189,6 +190,24 @@ extension TWTextIntrinsicView: TWSizingSource where Content: TWSizingSource {
             options: options, metadata: metadata, context: context, theme: theme, cell: cell))
     }
 
+}
+
+private struct TWIntrinsicSizingSourceResolver<Content: TWSizingSource>: View {
+    let content: Content
+    let intrinsic: TWTextIntrinsicModifier
+    let options: TWResolvedSizeOptions
+    let metadata: TWResolvedSizeOptions
+    let context: TWPreferredSizeContext
+    let theme: TW.Theme
+    @Environment(\.self) private var environment
+    var body: some View {
+        let metrics = intrinsic.active ? twTextIntrinsicMetrics(twTextIntrinsicAttributedString(intrinsic.source, environment: environment),
+            locale: environment.locale, wrapping: intrinsic.wrapping, hyphens: intrinsic.hyphens) : nil
+        let source = TWResolvedTextIntrinsicSource(packet: metrics.map { TWTextIntrinsicPacket(metrics: $0, provenance: .authored) })
+        var resolved = options
+        resolved.intrinsicSourceOverride = source
+        return content.twSizedContent(resolved, metadata: metadata, context: context, theme: theme)
+    }
 }
 
 private struct TWIntrinsicGridSourceResolver<Content: TWSizingSource>: View {
@@ -320,6 +339,15 @@ private struct TWTextIntrinsicLayout: Layout {
         let native = subviews[0].sizeThatFits(proposal)
         var traits = TWSizingTraits(subviews[0])
         if packet != nil || traits.intrinsicSource == nil { traits.intrinsicSource = TWResolvedTextIntrinsicSource(packet: packet) }
+        if !traits.projectsIntrinsicWidth {
+            let floor = subviews[0].sizeThatFits(ProposedViewSize(width: 0, height: nil)).width
+            let minimum = packet.map { value in
+                value.provenance == .automatic && floor > 0 ? floor : max(floor, subviews[0].sizeThatFits(ProposedViewSize(width: value.metrics.minimum, height: nil)).width)
+            } ?? floor
+            traits.intrinsicMinimum = minimum > 0 ? minimum : nil
+            traits.intrinsicEnvelopeMinimum = minimum > 0 ? minimum : nil
+            traits.intrinsicContentMinimum = minimum > 0 ? minimum : nil
+        }
         context.inherit(traits)
         return native
     }

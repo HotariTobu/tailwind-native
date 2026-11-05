@@ -92,6 +92,10 @@ struct TWForEachSizingSnapshot: Equatable, Sendable {
         value.gridCell?.stretchContext = current.gridCell?.stretchContext
         value.subgridRows = current.subgridRows
         value.subgridColumns = current.subgridColumns
+        value.intrinsicSource = current.intrinsicSource
+        value.intrinsicMinimum = current.intrinsicMinimum
+        value.intrinsicEnvelopeMinimum = current.intrinsicEnvelopeMinimum
+        value.intrinsicContentMinimum = current.intrinsicContentMinimum
         return value
     }
 }

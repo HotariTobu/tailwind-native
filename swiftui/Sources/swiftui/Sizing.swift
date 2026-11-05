@@ -19,6 +19,9 @@ struct TWSizingTraits: Equatable, Sendable {
     var width: CGFloat? = nil
     var intrinsicSource: TWResolvedTextIntrinsicSource? = nil
     var projectsIntrinsicWidth = false
+    var intrinsicMinimum: CGFloat? = nil
+    var intrinsicEnvelopeMinimum: CGFloat? = nil
+    var intrinsicContentMinimum: CGFloat? = nil
     var hasWidth = false
     var hasHeight = false
     var absolutePosition: TWAbsolutePosition? = nil
@@ -34,6 +37,9 @@ struct TWSizingTraits: Equatable, Sendable {
         width = child[TWPreferredWidthKey.self]?.traits.width ?? inherited.width
         intrinsicSource = inherited.intrinsicSource
         projectsIntrinsicWidth = inherited.projectsIntrinsicWidth
+        intrinsicMinimum = inherited.intrinsicMinimum
+        intrinsicEnvelopeMinimum = inherited.intrinsicEnvelopeMinimum
+        intrinsicContentMinimum = inherited.intrinsicContentMinimum
         grow = child[TWGrowKey.self] ?? inherited.grow
         shrink = child[TWShrinkKey.self] ?? inherited.shrink
         basis = child[TWBasisKey.self] ?? inherited.basis
@@ -330,7 +336,7 @@ extension Text: TWSizingSource, TWTextIntrinsicSource {
     var twSizeOptions: TWSizeOptions { TWSizeOptions() }
     func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
                         context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
-        AnyView(TWNativeSize(content: twNativeTextIntrinsicContent(self, source: options.intrinsicSourceOverride), options: options,
+        AnyView(TWNativeSize(content: self, options: options,
             metadata: metadata, context: context, spacer: false, resetInheritedSizing: false))
     }
     func twSizedGridContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
@@ -503,7 +509,7 @@ private struct TWNativeSize<Content: View>: View {
             content.frame(minWidth: horizontal.minimum, idealWidth: horizontal.ideal, maxWidth: horizontal.maximum,
                 minHeight: vertical.minimum, idealHeight: vertical.ideal, maxHeight: vertical.maximum)
         } else {
-            Group(subviews: content) { subviews in
+            Group(subviews: twNativeTextIntrinsicContent(content, source: options.intrinsicSourceOverride)) { subviews in
                 ForEach(subviews) { subview in
                     TWNativeSizeLeaf(content: subview, options: options, metadata: metadata,
                         resetInheritedSizing: resetInheritedSizing, sharedContext: context, single: subviews.count == 1)
@@ -629,6 +635,24 @@ private struct TWUnifiedSizeLayout: Layout {
         var final = result(size)
         if reflowWidth { final.width = first.width }
         if reflowHeight { final.height = first.height }
+        // Source metadata can first appear while the native child is measured.
+        // Publish that completed metadata without changing the native plan.
+        _ = prepare(proposal, subviews)
+        let source = TWSizingTraits(subviews[0])
+        let nativeFloor = subviews[0].sizeThatFits(ProposedViewSize(width: 0, height: nil)).width
+        let baseMinimum = source.intrinsicEnvelopeMinimum ?? source.intrinsicMinimum ?? nativeFloor
+        let contentMinimum = source.intrinsicContentMinimum ?? source.intrinsicEnvelopeMinimum ?? source.intrinsicMinimum ?? nativeFloor
+        let preferredMinimum: CGFloat
+        if let width = combined.width { preferredMinimum = width }
+        else if combined.widthMaxContent { preferredMinimum = subviews[0].sizeThatFits(.unspecified).width }
+        else if let source = minimumContentWidth { preferredMinimum = source }
+        else { preferredMinimum = baseMinimum }
+        let minimum = min(max(combined.minWidth ?? 0, combined.maxWidth ?? .infinity), max(combined.minWidth ?? 0, preferredMinimum))
+        var completed = context.traits
+        completed.intrinsicMinimum = minimum > 0 ? minimum : nil
+        completed.intrinsicEnvelopeMinimum = minimum > 0 ? minimum + options.intrinsicContentPadding : nil
+        completed.intrinsicContentMinimum = contentMinimum > 0 ? contentMinimum + options.intrinsicContentPadding : nil
+        context.inherit(completed)
         return (final, child)
     }
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -649,22 +673,15 @@ private struct TWUnifiedSizeLayout: Layout {
                            subviews: Subviews, cache: inout ()) -> CGFloat? {
         guard !subviews.isEmpty else { return nil }
         let child = subviews[0]
-        if twIsTextContentGuide(guide) {
-            let raw = twTextIntrinsicContentMinimum(child) ?? twTextIntrinsicMinimum(child, includeAutomatic: true)
-                ?? child.sizeThatFits(ProposedViewSize(width: 0, height: nil)).width
-            guard raw.isFinite, raw > 0 else { return nil }
-            return guide == twTextContentStart ? 0 : raw + options.intrinsicContentPadding
+        let planned = plan(proposal, subviews)
+        if twIsTextContentGuide(guide), let minimum = context.traits.intrinsicContentMinimum {
+            return guide == twTextContentStart ? 0 : minimum
         }
-        if options.widthFraction != nil {
-            let raw = twProjectedTextIntrinsicMinimum(child) ?? twTextIntrinsicMinimum(child, includeAutomatic: true)
-                ?? child.sizeThatFits(ProposedViewSize(width: 0, height: nil)).width
-            let required = min(max(options.minWidth ?? 0, options.maxWidth ?? .infinity), max(options.minWidth ?? 0, raw))
-            guard required.isFinite, required > 0 else { return nil }
+        if options.widthFraction != nil, let required = context.traits.intrinsicMinimum {
             if guide == twProjectedTextStart { return 0 }
             if guide == twProjectedTextAvailable { return proposal.width }
             if guide == twProjectedTextMinimum { return required }
         }
-        let planned = plan(proposal, subviews)
         let dimensions = child.dimensions(in: planned.child)
         return dimensions[explicit: guide].map { $0 + (planned.size.width - dimensions.width) / 2 }
     }

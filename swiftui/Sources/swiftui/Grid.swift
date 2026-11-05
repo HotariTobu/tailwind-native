@@ -176,10 +176,16 @@ private struct TWGridMinimumBridge: Layout {
     let traitsContext: TWPreferredSizeContext
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let size = subviews[0].sizeThatFits(proposal)
-        traitsContext.inherit(TWSizingTraits(subviews[0]))
-        context.record(authored: twTextIntrinsicMinimum(subviews[0]),
-            automatic: twProjectedTextIntrinsicMinimum(subviews[0]) ?? twTextIntrinsicMinimum(subviews[0], includeAutomatic: true),
+        let authored = twTextIntrinsicMinimum(subviews[0])
+        let automatic = twProjectedTextIntrinsicMinimum(subviews[0]) ?? twTextIntrinsicMinimum(subviews[0], includeAutomatic: true)
+        context.record(authored: authored, automatic: automatic,
             native: subviews[0].sizeThatFits(ProposedViewSize(width: 0, height: nil)).width)
+        var traits = TWSizingTraits(subviews[0])
+        if traitsContext.axes.contains(.horizontal), traits.projectsIntrinsicWidth {
+            traits.intrinsicMinimum = automatic
+            traits.intrinsicEnvelopeMinimum = automatic
+        }
+        traitsContext.inherit(traits)
         return size
     }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
