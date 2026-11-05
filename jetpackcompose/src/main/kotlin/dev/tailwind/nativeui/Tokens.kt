@@ -198,6 +198,23 @@ object TW {
         fun container(token: ThemeContainer): Float = containers[token.name] ?: token.fallback
         fun breakpoint(token: ThemeBreakpoint): Float = breakpoints[token.name] ?: token.fallback
     }
+    sealed interface PeerCondition {
+        data object Hover : PeerCondition
+        data object Pressed : PeerCondition
+        data object Focus : PeerCondition
+        data object Disabled : PeerCondition
+        data object Checked : PeerCondition
+        data object Selected : PeerCondition
+        data object Invalid : PeerCondition
+        data object Valid : PeerCondition
+        data object Empty : PeerCondition
+        data object PlaceholderShown : PeerCondition
+        data object ReadOnly : PeerCondition
+        data object Required : PeerCondition
+        data class Not(val condition: PeerCondition) : PeerCondition
+        data class All(val conditions: List<PeerCondition>) : PeerCondition
+        data class Any(val conditions: List<PeerCondition>) : PeerCondition
+    }
     sealed interface GroupCondition {
         data object Hover : GroupCondition
         data object Pressed : GroupCondition
