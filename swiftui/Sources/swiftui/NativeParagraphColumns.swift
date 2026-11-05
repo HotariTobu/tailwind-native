@@ -2,8 +2,25 @@
 import AppKit
 import SwiftUI
 
+final class TWParagraphWhitespaceLayoutManager: NSLayoutManager {
+    var whitespaceBounds: TWParagraphWhitespaceBounds?
+    override func characterIndex(for point: NSPoint, in container: NSTextContainer,
+        fractionOfDistanceBetweenInsertionPoints fraction: UnsafeMutablePointer<CGFloat>?) -> Int {
+        whitespaceBounds?.characterIndex(for: point, in: self, container: container, fraction: fraction)
+            ?? super.characterIndex(for: point, in: container, fractionOfDistanceBetweenInsertionPoints: fraction)
+    }
+}
+
 @MainActor
 final class TWNativeParagraphTextView: NSTextView {
+    var whitespaceBounds: TWParagraphWhitespaceBounds?
+    override func accessibilityFrame(for range: NSRange) -> NSRect {
+        guard let whitespaceBounds, let manager = layoutManager, let container = textContainer, let window,
+              let rect = whitespaceBounds.rangeBounds(range, in: manager, container: container) else {
+            return super.accessibilityFrame(for: range)
+        }
+        return window.convertToScreen(convert(rect.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y), to: nil))
+    }
     var columnOrigin: NSPoint? {
         didSet {
             if oldValue != columnOrigin { invalidateTextContainerOrigin(); needsDisplay = true }
@@ -18,7 +35,7 @@ final class TWNativeParagraphTextView: NSTextView {
 @MainActor
 final class TWNativeParagraphColumnsView: NSView {
     let storage = NSTextStorage()
-    let manager = NSLayoutManager()
+    let manager = TWParagraphWhitespaceLayoutManager()
     private let lineGeometry = TWNativeParagraphLineGeometry()
     private(set) var textViews: [TWNativeParagraphTextView] = []
     private var containers: [NSTextContainer] = []
@@ -67,16 +84,44 @@ final class TWNativeParagraphColumnsView: NSView {
         owner.setSelectedRanges(ranges.map { NSValue(range: $0) }, affinity: selection.affinity, stillSelecting: false)
     }
 
-    func update(source: NSAttributedString, font: NSFont, foreground: NSColor = .labelColor) {
+    private var whitespaceMapping: TWParagraphWhitespaceMapping?
+    private var whitespaceLayout: TWParagraphWhitespaceLayout?
+    private var whitespaceBounds: TWParagraphWhitespaceBounds?
+
+    func update(source: NSAttributedString, font: NSFont, foreground: NSColor = .labelColor,
+                whitespaceMapping mapping: TWParagraphWhitespaceMapping? = nil) {
         let attributed = twNativeParagraphSource(source, font: font, foreground: foreground)
-        if !storage.isEqual(to: attributed) {
-            if pendingSelection == nil { pendingSelection = selectionState() }
+        let changed = !storage.isEqual(to: attributed)
+        let formattingChanged = changed || mapping?.mode != whitespaceMapping?.mode
+        if formattingChanged {
+            manager.whitespaceBounds = nil
+            for view in textViews { view.whitespaceBounds = nil }
+        }
+        if changed {
+            pendingSelection = (pendingSelection ?? selectionState()).map { state in
+                SelectionState(owner: state.owner, ranges: state.ranges.map { value in
+                    NSValue(range: whitespaceMapping.flatMap { old in mapping.flatMap { old.remap(value.rangeValue, to: $0) } } ?? value.rangeValue)
+                }, affinity: state.affinity)
+            }
             storage.setAttributedString(attributed)
         }
+        if formattingChanged && (mapping?.mode == .pre || whitespaceLayout != nil) {
+            whitespaceLayout = mapping?.mode == .pre ? TWParagraphWhitespaceLayout(source: attributed) : nil
+            whitespaceLayout?.lineGeometry = lineGeometry
+            manager.delegate = whitespaceLayout ?? lineGeometry
+            manager.invalidateGlyphs(forCharacterRange: NSRange(location: 0, length: storage.length), changeInLength: 0, actualCharacterRange: nil)
+        }
+        if formattingChanged {
+            whitespaceBounds = (mapping?.mode).map { TWParagraphWhitespaceBounds(source: attributed, mode: $0) }
+            manager.whitespaceBounds = whitespaceBounds
+            for view in textViews { view.whitespaceBounds = whitespaceBounds }
+        }
+        whitespaceMapping = mapping
         needsLayout = true
     }
     func plan(_ proposal: ProposedViewSize) -> TWNativeParagraphPlan {
-        twNativeParagraphPlan(storage, proposal: proposal, count: count, preferredWidth: preferredWidth, gap: gap, fill: fill)
+        twNativeParagraphPlan(storage, proposal: proposal, count: count, preferredWidth: preferredWidth, gap: gap,
+            fill: fill, whitespace: whitespaceMapping?.mode)
     }
     override func layout() {
         super.layout()
@@ -97,20 +142,27 @@ final class TWNativeParagraphColumnsView: NSView {
         for index in containers.indices {
             containers[index].widthTracksTextView = false
             containers[index].heightTracksTextView = false
-            containers[index].size = CGSize(width: max(1, result.columnWidth), height: result.columnHeights[index])
+            let region = result.columnRegion(index)
+            let overflow = whitespaceMapping?.mode != nil
+            (containers[index] as? TWParagraphWhitespaceContainer)?.setLogicalWidth(overflow ? max(1, result.columnWidth) : nil)
+            containers[index].size = CGSize(width: max(1, overflow ? max(result.columnWidth, region.maxX) : result.columnWidth), height: result.columnHeights[index])
         }
         while textViews.count < result.columnCount {
             let index = textViews.count
-            let size = CGSize(width: max(1, result.columnWidth), height: result.columnHeights[index])
+            let region = result.columnRegion(index)
+            let overflow = whitespaceMapping?.mode != nil
+            let size = CGSize(width: max(1, overflow ? max(result.columnWidth, region.maxX) : result.columnWidth), height: result.columnHeights[index])
             let frame = result.pixelColumnFrame(index, gap: gap, rightToLeft: rightToLeft, displayScale: displayScale)
                 .offsetBy(dx: -physical.minX, dy: -physical.minY)
-            let container = NSTextContainer(size: size)
+            let container = TWParagraphWhitespaceContainer(size: size)
+            container.setLogicalWidth(overflow ? max(1, result.columnWidth) : nil)
             container.lineFragmentPadding = 0
             container.widthTracksTextView = false
             container.heightTracksTextView = false
             manager.addTextContainer(container)
             let view = TWNativeParagraphTextView(frame: frame, textContainer: container)
             view.drawsBackground = false
+            view.whitespaceBounds = whitespaceBounds
             view.delegate = textDelegate
             view.isEditable = false
             view.isSelectable = true
@@ -125,7 +177,6 @@ final class TWNativeParagraphColumnsView: NSView {
             containers.append(container)
         }
         for index in textViews.indices {
-            containers[index].size = CGSize(width: max(1, result.columnWidth), height: result.columnHeights[index])
             let region = result.columnRegion(index)
             let raw = result.columnFrame(index, gap: gap, rightToLeft: rightToLeft)
             let projected = result.pixelColumnFrame(index, gap: gap, rightToLeft: rightToLeft, displayScale: displayScale)
@@ -148,6 +199,7 @@ final class TWNativeParagraphColumnsView: NSView {
 
 private struct TWNativeParagraphAdapter: NSViewRepresentable {
     let source: NSAttributedString
+    let whitespaceMapping: TWParagraphWhitespaceMapping
     let font: NSFont
     let foreground: NSColor
     let openURL: OpenURLAction
@@ -175,7 +227,7 @@ private struct TWNativeParagraphAdapter: NSViewRepresentable {
         view.textDelegate = context.coordinator
         view.count = count; view.preferredWidth = preferredWidth; view.gap = gap
         view.fill = fill; view.rightToLeft = rightToLeft; view.committedPlan = plan; view.displayScale = displayScale
-        view.update(source: source, font: font, foreground: foreground)
+        view.update(source: source, font: font, foreground: foreground, whitespaceMapping: whitespaceMapping)
     }
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: TWNativeParagraphColumnsView, context: Context) -> CGSize? {
         CGSize(width: proposal.width ?? 0, height: proposal.height ?? 0)
@@ -192,6 +244,7 @@ private struct TWNativeParagraphMeasurer: NSViewRepresentable {
     let preferredWidth: CGFloat?
     let gap: CGFloat
     let fill: TW.ColumnFill
+    var whitespace: TW.ParagraphWhitespace? = nil
 
     func makeNSView(context: Context) -> NSView {
         let view = TWNativeParagraphMeasuringView(frame: .zero)
@@ -201,7 +254,7 @@ private struct TWNativeParagraphMeasurer: NSViewRepresentable {
     }
     func updateNSView(_ view: NSView, context: Context) {}
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSView, context: Context) -> CGSize? {
-        twNativeParagraphPlan(source, proposal: proposal, count: count, preferredWidth: preferredWidth, gap: gap, fill: fill).size
+        twNativeParagraphPlan(source, proposal: proposal, count: count, preferredWidth: preferredWidth, gap: gap, fill: fill, whitespace: whitespace).size
     }
 }
 
@@ -222,25 +275,26 @@ struct TWNativeParagraphContent: View {
     let preferredWidth: CGFloat?
     let gap: CGFloat?
     let fill: TW.ColumnFill
+    var whitespace: TW.ParagraphWhitespace? = nil
 
     var body: some View {
         let resolved = (font ?? .body).resolve(in: fontContext)
         let nativeFont = resolved.ctFont as NSFont
         let foreground = NSColor(cgColor: (textColor ?? Color.primary).resolve(in: environment).cgColor)!
         let paragraph = defaults.resolve(font: nativeFont, height: lineHeight, alignment: alignment, direction: direction)
-        let attributed = twNativeParagraphSource(source, font: nativeFont, foreground: foreground,
-            paragraph: paragraph, modernLineHeight: lineHeight != nil)
+        let attributed = twParagraphWhitespace(twNativeParagraphSource(source, font: nativeFont, foreground: foreground,
+            paragraph: paragraph, modernLineHeight: lineHeight != nil), mode: whitespace)
         let columnGap = gap ?? resolved.pointSize
         let rightToLeft = direction == .rightToLeft
         let plan = logicalSize.map {
             twNativeParagraphPlan(attributed, proposal: ProposedViewSize($0), count: count,
-                                  preferredWidth: preferredWidth, gap: columnGap, fill: fill)
+                                  preferredWidth: preferredWidth, gap: columnGap, fill: fill, whitespace: whitespace)
         } ?? TWNativeParagraphPlan(size: .zero, columnWidth: 0, geometryCount: 0, columnHeights: [], usedRects: [])
         let physical = plan.physicalBounds(gap: columnGap, rightToLeft: rightToLeft, displayScale: displayScale)
-        TWNativeParagraphMeasurer(source: attributed, count: count, preferredWidth: preferredWidth, gap: columnGap, fill: fill)
+        TWNativeParagraphMeasurer(source: attributed, count: count, preferredWidth: preferredWidth, gap: columnGap, fill: fill, whitespace: whitespace)
             .allowsHitTesting(false)
             .overlay(alignment: rightToLeft ? .topTrailing : .topLeading) {
-                TWNativeParagraphAdapter(source: attributed, font: nativeFont, foreground: foreground,
+                TWNativeParagraphAdapter(source: attributed, whitespaceMapping: TWParagraphWhitespaceMapping(source: source, mode: whitespace), font: nativeFont, foreground: foreground,
                     openURL: openURL, count: count, preferredWidth: preferredWidth, gap: columnGap,
                     fill: fill, rightToLeft: rightToLeft, plan: plan, displayScale: displayScale)
                     .frame(width: physical.width, height: physical.height)

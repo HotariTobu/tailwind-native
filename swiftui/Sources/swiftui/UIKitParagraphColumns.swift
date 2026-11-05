@@ -108,8 +108,10 @@
             isOpaque = false
         }
         required init?(coder: NSCoder) { nil }
+        private var whitespaceMapping: TWParagraphWhitespaceMapping?
+        private var whitespaceLayout: TWParagraphWhitespaceLayout?
         func update(
-            source: NSAttributedString, plan newPlan: TWNativeParagraphPlan, gap: CGFloat,
+            source: NSAttributedString, whitespaceMapping mapping: TWParagraphWhitespaceMapping? = nil, plan newPlan: TWNativeParagraphPlan, gap: CGFloat,
             rightToLeft: Bool, displayScale: CGFloat
         ) {
             let sourceChanged = !originalSource.isEqual(to: source)
@@ -127,11 +129,18 @@
                 storage.setAttributedString(source)
                 storage.endEditing()
                 if let selected = selection?.range {
-                    let start = min(selected.location, source.length)
+                    let mapped = whitespaceMapping.flatMap { old in mapping.flatMap { old.remap(selected, to: $0) } } ?? selected
+                    let start = min(mapped.location, source.length)
                     selection = TWParagraphRange(
-                        NSRange(location: start, length: min(selected.length, source.length - start)))
+                        NSRange(location: start, length: min(mapped.length, source.length - start)))
                 }
             }
+            if (sourceChanged || mapping?.mode != whitespaceMapping?.mode) && (mapping?.mode == .pre || whitespaceLayout != nil) {
+                whitespaceLayout = mapping?.mode == .pre ? TWParagraphWhitespaceLayout(source: source) : nil
+                manager.delegate = whitespaceLayout
+                manager.invalidateGlyphs(forCharacterRange: NSRange(location: 0, length: storage.length), changeInLength: 0, actualCharacterRange: nil)
+            }
+            whitespaceMapping = mapping
             while containers.count > newPlan.columnCount {
                 manager.removeTextContainer(at: containers.count - 1)
                 containers.removeLast()
@@ -548,6 +557,7 @@
 
     private struct TWUIKitParagraphAdapter: UIViewRepresentable {
         let source: NSAttributedString
+        let whitespaceMapping: TWParagraphWhitespaceMapping
         let openURL: OpenURLAction
         let gap: CGFloat
         let rightToLeft: Bool
@@ -557,7 +567,7 @@
         func makeUIView(context: Context) -> TWNativeParagraphUIKitView { .init(frame: .zero) }
         func updateUIView(_ view: TWNativeParagraphUIKitView, context: Context) {
             view.openURL = { [openURL] url in openURL(url) }
-            view.update(source: source, plan: plan, gap: gap, rightToLeft: rightToLeft, displayScale: displayScale)
+            view.update(source: source, whitespaceMapping: whitespaceMapping, plan: plan, gap: gap, rightToLeft: rightToLeft, displayScale: displayScale)
         }
         func sizeThatFits(_ proposal: ProposedViewSize, uiView: TWNativeParagraphUIKitView, context: Context) -> CGSize?
         {
@@ -571,6 +581,7 @@
         let preferredWidth: CGFloat?
         let gap: CGFloat
         let fill: TW.ColumnFill
+        var whitespace: TW.ParagraphWhitespace? = nil
 
         func makeUIView(context: Context) -> UIView {
             let view = UIView(frame: .zero)
@@ -583,7 +594,7 @@
         func updateUIView(_ view: UIView, context: Context) {}
         func sizeThatFits(_ proposal: ProposedViewSize, uiView: UIView, context: Context) -> CGSize? {
             twNativeParagraphPlan(
-                source, proposal: proposal, count: count, preferredWidth: preferredWidth, gap: gap, fill: fill
+                source, proposal: proposal, count: count, preferredWidth: preferredWidth, gap: gap, fill: fill, whitespace: whitespace
             ).size
         }
     }
@@ -605,32 +616,33 @@
         let preferredWidth: CGFloat?
         let gap: CGFloat?
         let fill: TW.ColumnFill
+        var whitespace: TW.ParagraphWhitespace? = nil
 
         var body: some View {
             let resolved = (font ?? .body).resolve(in: fontContext)
             let nativeFont = resolved.ctFont as UIFont
             let foreground = UIColor(cgColor: (textColor ?? Color.primary).resolve(in: environment).cgColor)
             let paragraph = defaults.resolve(font: nativeFont, height: lineHeight, alignment: alignment, direction: direction)
-            let attributed = twNativeParagraphSource(source, font: nativeFont, foreground: foreground, paragraph: paragraph,
-                modernLineHeight: lineHeight != nil)
+            let attributed = twParagraphWhitespace(twNativeParagraphSource(source, font: nativeFont,
+                foreground: foreground, paragraph: paragraph, modernLineHeight: lineHeight != nil), mode: whitespace)
             let columnGap = gap ?? resolved.pointSize
             let rightToLeft = direction == .rightToLeft
             let plan =
                 logicalSize.map {
                     twNativeParagraphPlan(
                         attributed, proposal: ProposedViewSize($0), count: count,
-                        preferredWidth: preferredWidth, gap: columnGap, fill: fill)
+                        preferredWidth: preferredWidth, gap: columnGap, fill: fill, whitespace: whitespace)
                 }
                 ?? TWNativeParagraphPlan(
                     size: .zero, columnWidth: 0, geometryCount: 0, columnHeights: [], usedRects: [])
             let physical = plan.physicalBounds(gap: columnGap, rightToLeft: rightToLeft, displayScale: displayScale)
             TWUIKitParagraphMeasurer(
-                source: attributed, count: count, preferredWidth: preferredWidth, gap: columnGap, fill: fill
+                source: attributed, count: count, preferredWidth: preferredWidth, gap: columnGap, fill: fill, whitespace: whitespace
             )
             .allowsHitTesting(false)
             .overlay(alignment: rightToLeft ? .topTrailing : .topLeading) {
                 TWUIKitParagraphAdapter(
-                    source: attributed, openURL: openURL, gap: columnGap,
+                    source: attributed, whitespaceMapping: TWParagraphWhitespaceMapping(source: source, mode: whitespace), openURL: openURL, gap: columnGap,
                     rightToLeft: rightToLeft, plan: plan, displayScale: displayScale
                 )
                 .frame(width: physical.width, height: physical.height)

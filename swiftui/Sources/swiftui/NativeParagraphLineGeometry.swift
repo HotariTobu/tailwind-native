@@ -26,9 +26,10 @@ final class TWNativeParagraphLineGeometry: NSObject, NSLayoutManagerDelegate {
     func line(at character: Int, manager: NSLayoutManager, container: NSTextContainer) -> Line? {
         guard let storage = manager.textStorage, container.size.width > 0, character < storage.length,
               storage.attribute(.twNativeModernLineHeight, at: character, effectiveRange: nil) as? Bool == true else { return nil }
-        if width != container.size.width || source?.isEqual(to: storage) != true {
+        let logicalWidth = (container as? TWParagraphWhitespaceContainer)?.logicalWidth ?? container.size.width
+        if width != logicalWidth || source?.isEqual(to: storage) != true {
             source = NSAttributedString(attributedString: storage)
-            width = container.size.width
+            width = logicalWidth
             lines = [:]
             unmatchedLineStarts = []
             unmatchedLines = []

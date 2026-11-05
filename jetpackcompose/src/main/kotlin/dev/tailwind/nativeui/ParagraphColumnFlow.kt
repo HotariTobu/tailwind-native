@@ -10,6 +10,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
 import kotlin.math.ceil
+import kotlin.math.floor
 
 /** Geometry only: no selection controller or independently re-laid source fragments. */
 internal data class TWParagraphColumnLine(
@@ -23,6 +24,8 @@ internal class TWParagraphColumnFlow(
     val geometry: TWColumnGeometry,
     val run: TWColumnRun,
     val lines: List<TWParagraphColumnLine>,
+    val whitespaceMapping: TWParagraphWhitespaceMapping? = null,
+    val physicalBounds: Rect? = null,
 ) {
     fun lineForOffset(offset: Int): TWParagraphColumnLine = lines[layout.getLineForOffset(offset)]
 
@@ -49,11 +52,16 @@ internal fun paragraphColumnFlow(
     width: Int, count: Int? = null, preferredWidth: Int? = null, gap: Int = 0,
     fill: TWColumnFill = TWColumnFill.Balance, height: Int? = null,
     direction: LayoutDirection = LayoutDirection.Ltr,
+    whitespace: TWParagraphWhitespace? = null,
 ): TWParagraphColumnFlow {
     require(width >= 0 && gap >= 0 && (count == null || count > 0))
     require(preferredWidth == null || preferredWidth >= 0)
     val geometry = columnGeometry(width, count, preferredWidth, gap)
-    val layout = measurer.measure(text, style, constraints = Constraints(minWidth = geometry.width, maxWidth = geometry.width), layoutDirection = direction)
+    val display = paragraphWhitespaceText(text, whitespace)
+    val mapping = TWParagraphWhitespaceMapping(text, whitespace)
+    val layout = measurer.measure(display, style, softWrap = whitespace == null,
+        overflow = if (whitespace == null) androidx.compose.ui.text.style.TextOverflow.Clip else androidx.compose.ui.text.style.TextOverflow.Visible,
+        constraints = Constraints(minWidth = geometry.width, maxWidth = geometry.width), layoutDirection = direction)
     val blocks = (0 until layout.lineCount).map { line ->
         TWColumnBlock(ceil(layout.getLineBottom(line).toDouble()).toInt() - ceil(layout.getLineTop(line).toDouble()).toInt())
     }
@@ -67,5 +75,15 @@ internal fun paragraphColumnFlow(
             top, layout.getLineBottom(index), Offset(physicalX.toFloat(), -origins.getOrPut(placement.column) { top }))
     }
     val nativeHeight = lines.maxOfOrNull { ceil((it.nativeBottom + it.translation.y).toDouble()).toInt() } ?: 0
-    return TWParagraphColumnFlow(layout, width, geometry, run.copy(height = nativeHeight), lines)
+    if (whitespace == null) return TWParagraphColumnFlow(layout, width, geometry, run.copy(height = nativeHeight), lines, mapping)
+    var left = 0f; var top = 0f; var right = width.toFloat(); var bottom = nativeHeight.toFloat()
+    for (line in lines) for (index in line.start until line.end) {
+        val bounds = layout.getBoundingBox(index).translate(line.translation)
+        left = minOf(left, bounds.left); top = minOf(top, bounds.top)
+        right = maxOf(right, bounds.right); bottom = maxOf(bottom, bounds.bottom)
+    }
+    val physical = Rect(floor(left), floor(top), ceil(right), ceil(bottom))
+    val origin = Offset(-physical.left, -physical.top)
+    return TWParagraphColumnFlow(layout, width, geometry, run.copy(height = nativeHeight),
+        lines.map { it.copy(translation = it.translation + origin) }, mapping, physical)
 }

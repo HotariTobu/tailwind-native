@@ -45,7 +45,11 @@ struct TWNativeParagraphPlan {
 
 @MainActor
 func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewSize,
-    count: Int?, preferredWidth: CGFloat?, gap: CGFloat, fill: TW.ColumnFill) -> TWNativeParagraphPlan {
+    count: Int?, preferredWidth: CGFloat?, gap: CGFloat, fill: TW.ColumnFill,
+    whitespace: TW.ParagraphWhitespace? = nil) -> TWNativeParagraphPlan {
+    let whitespaceLayout = whitespace == .pre ? TWParagraphWhitespaceLayout(source: source) : nil
+    let whitespaceBounds = whitespace.map { TWParagraphWhitespaceBounds(source: source, mode: $0) }
+    defer { withExtendedLifetime(whitespaceLayout) {} }
     var requiresExtraLine = false
     var intrinsicLineHeights: [NSRange: CGFloat] = [:]
     var intrinsicExtraLineHeight: CGFloat = 0
@@ -56,11 +60,13 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
     func layout(width: CGFloat, height: CGFloat, limit: Int) -> (fits: Bool, heights: [CGFloat], height: CGFloat, lineHeight: CGFloat, extraLine: Bool, usedRects: [CGRect], lineHeights: [NSRange: CGFloat], extraLineHeight: CGFloat) {
         let storage = NSTextStorage(attributedString: source)
         let manager = NSLayoutManager()
+        if let whitespaceLayout { manager.delegate = whitespaceLayout }
         #if os(macOS)
         manager.backgroundLayoutEnabled = false
         let lineGeometry = TWNativeParagraphLineGeometry()
         manager.typesetter = TWNativeParagraphTypesetter(geometry: lineGeometry)
-        manager.delegate = lineGeometry
+        whitespaceLayout?.lineGeometry = lineGeometry
+        manager.delegate = whitespaceLayout ?? lineGeometry
         defer { withExtendedLifetime(lineGeometry) {} }
         #else
         let nativeWidth = max(1, width)
@@ -114,6 +120,7 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
             heights.append((container as? TWUIKitParagraphTextContainer)?.logicalHeight ?? container.size.height)
             #endif
             var usedRect = manager.usedRect(for: container)
+            if let whitespaceBounds { usedRect = usedRect.union(whitespaceBounds.bounds(in: manager, container: container)) }
             let extraHere = manager.extraLineFragmentTextContainer === container
             if extraHere { usedRect = usedRect.union(manager.extraLineFragmentRect) }
             usedRects.append(usedRect)
