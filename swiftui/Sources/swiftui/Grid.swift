@@ -78,7 +78,7 @@ public extension View {
     func gridItem(row: Int = 0, column: Int = 0, rowSpan: Int? = nil, columnSpan: Int? = nil, alignment: UnitPoint = .topLeading, rowEnd: Int = 0, columnEnd: Int = 0, autoMargins: Set<TW.Edge> = [], stretchWidth: Bool = false, stretchHeight: Bool = false, justifySafe: Bool = false, alignSafe: Bool = false) -> some View {
         precondition((rowSpan ?? 1) > 0 && (columnSpan ?? 1) > 0, "Invalid grid cell or span")
         precondition(alignment.x.isFinite && alignment.y.isFinite, "Grid alignment must be finite")
-        return modifier(TWGridItem(sourceAware: self is any TWTextIntrinsicSource, cell: TWGridCell(row: row, column: column, rowSpan: rowSpan ?? 1, columnSpan: columnSpan ?? 1, alignment: alignment, rowEnd: rowEnd, columnEnd: columnEnd, autoMargins: autoMargins, rowSpanSpecified: rowSpan != nil, columnSpanSpecified: columnSpan != nil, stretchWidth: stretchWidth, stretchHeight: stretchHeight, justifySafe: justifySafe, alignSafe: alignSafe)))
+        return TWGridItemSizingSource(content: self, cell: TWGridCell(row: row, column: column, rowSpan: rowSpan ?? 1, columnSpan: columnSpan ?? 1, alignment: alignment, rowEnd: rowEnd, columnEnd: columnEnd, autoMargins: autoMargins, rowSpanSpecified: rowSpan != nil, columnSpanSpecified: columnSpan != nil, stretchWidth: stretchWidth, stretchHeight: stretchHeight, justifySafe: justifySafe, alignSafe: alignSafe))
     }
 }
 
@@ -93,6 +93,61 @@ public extension Text {
     }
 }
 #endif
+
+/// Retain sizing declarations until the native grid frame has been placed at
+/// their leaf. Utility bounds then wrap that frame instead of being hidden by it.
+private struct TWGridItemSizingSource<Content: View>: View, TWForEachSizingRoot {
+    let content: Content
+    let cell: TWGridCell
+    private var projectionToken: UUID? = nil
+    init(content: Content, cell: TWGridCell) { self.content = content; self.cell = cell }
+    static var twCanProjectForEachSizing: Bool { Content.self is any TWSizingSource.Type }
+    func twProjectForEachSizing(_ token: UUID) -> Self {
+        var copy = self
+        copy.projectionToken = token
+        return copy
+    }
+    var twNativeSizingInsets: TWNativeSizingInsets {
+        (content as? any TWSizingSource)?.twNativeSizingInsets ?? TWNativeSizingInsets()
+    }
+    var twSizeOptions: TWSizeOptions { (content as? any TWSizingSource)?.twSizeOptions ?? TWSizeOptions() }
+    func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+        context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
+        if let source = content as? any TWSizingSource {
+            return source.twSizedGridContent(options, metadata: metadata, context: context, theme: theme, cell: cell)
+        }
+        return TWPreferredSize(content: twGridItemNativeContent(content, cell: cell), options: TWSizeOptions())
+            .twSizedContent(options, metadata: metadata, context: context, theme: theme)
+    }
+    @ViewBuilder var body: some View {
+        if let source = self as? any TWSizingSource {
+            twGridItemSizingRoot(source, projectionToken: projectionToken)
+        } else {
+            twGridItemNativeContent(content, cell: cell)
+        }
+    }
+}
+
+@MainActor private func twGridItemSizingRoot<Source: TWSizingSource>(_ source: Source, projectionToken: UUID?) -> AnyView {
+    let root = TWPreferredSize(content: TWNativeSizingRoot(source: source), options: TWSizeOptions())
+    if let projectionToken { return AnyView(root.twProjectForEachSizing(projectionToken)) }
+    return AnyView(root)
+}
+
+extension TWGridItemSizingSource: TWSizingSource where Content: TWSizingSource {}
+extension TWGridItemSizingSource: TWTextIntrinsicSource where Content: TWTextIntrinsicSource {}
+extension TWGridItemSizingSource: TWNativeSpacerSource where Content: TWNativeSpacerSource {}
+
+@MainActor func twGridItemNativeContent<Content: View>(_ content: Content, cell: TWGridCell,
+                                                     sourceAware: Bool? = nil) -> AnyView {
+    #if os(macOS)
+    if let text = content as? Text {
+        return AnyView(TWImmutableTextIntrinsicView(content: text, text: text)
+            .modifier(TWGridItem(sourceAware: true, cell: cell)))
+    }
+    #endif
+    return AnyView(content.modifier(TWGridItem(sourceAware: sourceAware ?? (content is any TWTextIntrinsicSource), cell: cell)))
+}
 
 // Preserve the native child measurement that an expanding frame otherwise masks.
 private final class TWGridMinimumContext: Sendable {
