@@ -36,6 +36,7 @@ fun TW.Columns(text: AnnotatedString, modifier: Modifier = Modifier, textStyle: 
     val measurer = rememberTextMeasurer()
     val uriHandler = LocalUriHandler.current
     val styledText = remember(text) { paragraphLinkStyles(text) }
+    val displayText = remember(styledText, whitespace) { paragraphWhitespaceText(styledText, whitespace) }
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
     BoxWithConstraints(modifier) {
@@ -43,13 +44,16 @@ fun TW.Columns(text: AnnotatedString, modifier: Modifier = Modifier, textStyle: 
         val preferred = with(density) { columnWidth?.roundToPx() }
         val measured = run {
             val natural = if (constraints.hasBoundedWidth) constraints.maxWidth else {
-                val single = preferred ?: measurer.measure(styledText, textStyle, layoutDirection = direction).size.width
+                val single = preferred ?: measurer.measure(displayText, textStyle, layoutDirection = direction,
+                    softWrap = whitespace == null,
+                    overflow = if (whitespace == null) androidx.compose.ui.text.style.TextOverflow.Clip else androidx.compose.ui.text.style.TextOverflow.Visible).size.width
                 (single.toLong() * (count ?: 1) + gap.toLong() * ((count ?: 1) - 1)).coerceAtMost((Constraints.Infinity - 1).toLong()).toInt()
             }
             paragraphColumnFlow(measurer, styledText, textStyle, constraints.constrainWidth(natural), count, preferred, gap, fill,
                 if (constraints.hasBoundedHeight) constraints.maxHeight else null, direction, whitespace)
         }
-        val flow = remember(measured.layout, measured.width, measured.geometry, measured.run, measured.lines) { measured }
+        val flow = remember(measured.layout, measured.width, measured.geometry, measured.run, measured.lines,
+            measured.whitespaceMapping?.original, measured.whitespaceMapping?.mode, measured.physicalBounds) { measured }
         val paints = remember(flow, flow.layout.multiParagraph.intrinsics.hasStaleResolvedFonts) { paragraphColumnPaintFragments(flow) }
         val physical = flow.physicalBounds
         val interop = if (physical == null) Modifier else Modifier.layout { measurable, limits ->

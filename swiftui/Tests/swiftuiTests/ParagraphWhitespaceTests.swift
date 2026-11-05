@@ -7,15 +7,18 @@ import AppKit
 import SwiftUI
 
 @Suite @MainActor struct ParagraphWhitespaceTests {
-    private func layout(_ source: NSAttributedString, width: CGFloat) -> (NSTextStorage, NSLayoutManager, NSTextContainer) {
+    private func layout(_ source: NSAttributedString, width: CGFloat, whitespace: TW.ParagraphWhitespace? = nil) -> (NSTextStorage, NSLayoutManager, NSTextContainer) {
         let storage = NSTextStorage(attributedString: source)
         let manager = NSLayoutManager(); storage.addLayoutManager(manager)
         let container = NSTextContainer(size: CGSize(width: width, height: 10_000))
-        container.lineFragmentPadding = 0; manager.addTextContainer(container); manager.ensureLayout(for: container)
+        container.lineFragmentPadding = 0; manager.addTextContainer(container)
+        let delegate = whitespace == .pre ? TWParagraphWhitespaceLayout(source: source) : nil
+        manager.delegate = delegate
+        withExtendedLifetime(delegate) { manager.ensureLayout(for: container) }
         return (storage, manager, container)
     }
-    private func positions(_ source: NSAttributedString, width: CGFloat) -> [CGPoint] {
-        let (storage, manager, _) = layout(source, width: width)
+    private func positions(_ source: NSAttributedString, width: CGFloat, whitespace: TW.ParagraphWhitespace? = nil) -> [CGPoint] {
+        let (storage, manager, _) = layout(source, width: width, whitespace: whitespace)
         return (0..<storage.length).map { index in
             let glyph = manager.glyphIndexForCharacter(at: index)
             let point = manager.location(forGlyphAt: glyph)
@@ -36,9 +39,34 @@ import SwiftUI
                     let actual = twParagraphWhitespace(source, mode: mode)
                     let control = NSAttributedString(string: mode == .pre ? raw : collapsed, attributes: [.font: font])
                     #expect(actual.string == control.string)
-                    #expect(positions(actual, width: 50) == positions(control, width: 1000))
+                    #expect(positions(actual, width: 50, whitespace: mode) == positions(control, width: 1000))
                     #expect(source.string == raw)
                 }
+            }
+        }
+    }
+
+    @Test func prePreservesTrailingSpaceAlignmentAndItsNativeIdealWidth() throws {
+        _ = NSApplication.shared
+        for size: CGFloat in [20, 30] {
+            let font = try #require(NSFont(name: "Menlo-Regular", size: size))
+            let advance = positions(NSAttributedString(string: "aaaaaa", attributes: [.font: font]), width: 1000)[5].x
+            for alignment: NSTextAlignment in [.left, .center, .right] {
+                let paragraph = NSMutableParagraphStyle(); paragraph.alignment = alignment
+                let source = NSAttributedString(string: "ab   ", attributes: [.font: font, .paragraphStyle: paragraph])
+                let display = twParagraphWhitespace(source, mode: .pre)
+                for width: CGFloat in [50, 200] {
+                    let factor: CGFloat = alignment == .center ? 0.5 : (alignment == .right ? 1 : 0)
+                    let expected = width < advance ? 0 : (width - advance) * factor
+                    #expect(positions(display, width: width, whitespace: .pre)[0].x == expected)
+                }
+                let ideal = twNativeParagraphPlan(display, proposal: .unspecified, count: 1, preferredWidth: nil,
+                    gap: 0, fill: .balance, whitespace: .pre)
+                #expect(ideal.size.width == advance)
+                let collapsed = twParagraphWhitespace(source, mode: .nowrap)
+                let collapsedIdeal = twNativeParagraphPlan(collapsed, proposal: .unspecified, count: 1,
+                    preferredWidth: nil, gap: 0, fill: .balance, whitespace: .nowrap)
+                #expect(ideal.size.width > collapsedIdeal.size.width)
             }
         }
     }

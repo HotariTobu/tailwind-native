@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.offset
@@ -86,7 +87,9 @@ class ParagraphWhitespaceTest {
             addLink(LinkAnnotation.Url("https://example.invalid/b"), b, b + 1)
             addLink(LinkAnnotation.Url("https://example.invalid/a"), raw.indexOf('A'), raw.indexOf('A') + 1)
         }.toAnnotatedString()
+        val currentSource = mutableStateOf(source)
         val opened = mutableListOf<String>()
+        val bounded = mutableStateOf(true)
         val mode = mutableStateOf<TWParagraphWhitespace?>(TWParagraphWhitespace.Pre)
         var logicalSize = androidx.compose.ui.unit.IntSize.Zero
         var referenceOrigin = Offset.Zero
@@ -96,16 +99,17 @@ class ParagraphWhitespaceTest {
             CompositionLocalProvider(LocalDensity provides Density(1f), LocalLayoutDirection provides LayoutDirection.Ltr,
                 LocalUriHandler provides object : UriHandler { override fun openUri(uri: String) { opened.add(uri) } }) {
                 Box(Modifier.requiredSize(300.dp, 600.dp).background(Color.White).testTag("whitespace-scene")) {
-                    TW.Columns(source, Modifier.offset(20.dp, 20.dp).width(50.dp).onGloballyPositioned { logicalSize = it.size }, style,
+                    val sizing = if (bounded.value) Modifier.width(50.dp) else Modifier.wrapContentWidth(unbounded = true)
+                    TW.Columns(currentSource.value, Modifier.offset(20.dp, 20.dp).then(sizing).onGloballyPositioned { logicalSize = it.size }, style,
                         count = 1, columnGap = 0.dp, whitespace = mode.value)
-                    val display = if (mode.value == TWParagraphWhitespace.Nowrap) "A B abcdefghijk" else raw
+                    val display = if (mode.value == TWParagraphWhitespace.Nowrap) "A B abcdefghijk" else currentSource.value.text
                     val index = display.indexOf('B')
                     val control = AnnotatedString.Builder(display).apply {
                         addStyle(SpanStyle(color = Color.Red, fontSize = 24.sp), index, index + 1)
                         addLink(LinkAnnotation.Url("https://example.invalid/b"), index, index + 1)
                         addLink(LinkAnnotation.Url("https://example.invalid/a"), display.indexOf('A'), display.indexOf('A') + 1)
                     }.toAnnotatedString()
-                    BasicText(control, Modifier.offset(20.dp, 320.dp).width(50.dp)
+                    BasicText(control, Modifier.offset(20.dp, 320.dp).then(sizing)
                         .onGloballyPositioned { referenceOrigin = it.positionInWindow() }, style,
                         softWrap = mode.value == null,
                         overflow = if (mode.value == null) androidx.compose.ui.text.style.TextOverflow.Clip else androidx.compose.ui.text.style.TextOverflow.Visible,
@@ -224,6 +228,41 @@ class ParagraphWhitespaceTest {
                 assertEquals(saved, original.selection)
                 assertEquals("B", original.flow.layout.layoutInput.text.text.substring(saved.min, saved.max))
             }
+        }
+        compose.runOnIdle { bounded.value = false; mode.value = TWParagraphWhitespace.Nowrap }
+        val collapsedIdeal = compose.runOnIdle {
+            assertSame(original, locate(compose.activity.window.decorView))
+            assertEquals(requireNotNull(referenceLayout).size.width, logicalSize.width)
+            assertEquals(logicalSize.width, original.flow.width)
+            assertEquals("B", original.flow.layout.layoutInput.text.text.substring(original.selection.min, original.selection.max))
+            logicalSize.width
+        }
+        compose.runOnIdle { mode.value = TWParagraphWhitespace.Pre }
+        compose.runOnIdle {
+            assertSame(original, locate(compose.activity.window.decorView))
+            assertEquals(requireNotNull(referenceLayout).size.width, logicalSize.width)
+            assertEquals(logicalSize.width, original.flow.width)
+            assertTrue("Preserved whitespace must contribute to native no-wrap ideal width", logicalSize.width > collapsedIdeal)
+            assertEquals("B", original.flow.layout.layoutInput.text.text.substring(original.selection.min, original.selection.max))
+        }
+        compose.runOnIdle { bounded.value = true; mode.value = TWParagraphWhitespace.Nowrap }
+        val beforeReplacement = compose.runOnIdle { original.flow.layout.layoutInput.text.text }
+        val replacedRaw = raw.replace("          ", "           ")
+        val replaced = AnnotatedString.Builder(replacedRaw).apply {
+            val index = replacedRaw.indexOf('B')
+            addStyle(SpanStyle(color = Color.Red, fontSize = 24.sp), index, index + 1)
+            addLink(LinkAnnotation.Url("https://example.invalid/b"), index, index + 1)
+            addLink(LinkAnnotation.Url("https://example.invalid/a"), replacedRaw.indexOf('A'), replacedRaw.indexOf('A') + 1)
+        }.toAnnotatedString()
+        compose.runOnIdle { currentSource.value = replaced }
+        compose.runOnIdle {
+            assertSame(original, locate(compose.activity.window.decorView))
+            assertEquals(beforeReplacement, original.flow.layout.layoutInput.text.text)
+            assertEquals(replacedRaw, original.flow.whitespaceMapping!!.original)
+            val node = original.createAccessibilityNodeInfo()
+            assertEquals("Real original-source replacement remains distinguishable from unchanged display text", -1, node.textSelectionStart)
+            assertEquals(-1, node.textSelectionEnd)
+            assertEquals(raw, source.text)
         }
     }
 }
