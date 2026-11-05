@@ -20,7 +20,7 @@ fun TW.whitespaceCollapse(preserveLineBreaks: Boolean = false, active: Boolean =
     }
 }
 
-private fun whitespacePlan(source: String, preserveBreaks: Boolean): IntArray {
+internal fun whitespacePlan(source: String, preserveBreaks: Boolean): IntArray {
     val plan = IntArray(source.length) { 1 }
     fun bidi(char: Char) = char == '\u061c' || char == '\u200e' || char == '\u200f' ||
         char in '\u202a'..'\u202e' || char in '\u2066'..'\u2069'

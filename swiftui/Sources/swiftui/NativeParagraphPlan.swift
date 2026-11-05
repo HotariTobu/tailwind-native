@@ -45,13 +45,17 @@ struct TWNativeParagraphPlan {
 
 @MainActor
 func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewSize,
-    count: Int?, preferredWidth: CGFloat?, gap: CGFloat, fill: TW.ColumnFill) -> TWNativeParagraphPlan {
+    count: Int?, preferredWidth: CGFloat?, gap: CGFloat, fill: TW.ColumnFill,
+    whitespace: TW.ParagraphWhitespace? = nil) -> TWNativeParagraphPlan {
+    let whitespaceLayout = whitespace == .pre ? TWParagraphWhitespaceLayout(source: source) : nil
+    defer { withExtendedLifetime(whitespaceLayout) {} }
     var requiresExtraLine = false
     var intrinsicLineHeights: [NSRange: CGFloat] = [:]
     var intrinsicExtraLineHeight: CGFloat = 0
     func layout(width: CGFloat, height: CGFloat, limit: Int) -> (fits: Bool, heights: [CGFloat], height: CGFloat, lineHeight: CGFloat, extraLine: Bool, usedRects: [CGRect], lineHeights: [NSRange: CGFloat], extraLineHeight: CGFloat) {
         let storage = NSTextStorage(attributedString: source)
         let manager = NSLayoutManager()
+        if let whitespaceLayout { manager.delegate = whitespaceLayout }
         #if os(macOS)
         manager.backgroundLayoutEnabled = false
         #endif
