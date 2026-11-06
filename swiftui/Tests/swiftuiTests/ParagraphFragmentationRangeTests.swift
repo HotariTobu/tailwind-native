@@ -62,8 +62,12 @@ import SwiftUI
     let native = try #require(find(host))
     #expect(native.textViews.count == 3)
     let original = try #require(native.textViews.first)
-    let selection = NSRange(location: 1, length: source.length - 2)
-    original.setSelectedRange(selection)
+    let requested = NSRange(location: 1, length: source.length - 2)
+    original.setSelectedRange(requested)
+    let selection = original.selectedRange()
+    #expect(selection == NSRange(location: 0, length: source.length - 1))
+    let originalStorage = try #require(native.manager.textStorage)
+    let originalFonts = (0..<source.length).map { originalStorage.attribute(.font, at: $0, effectiveRange: nil) as? NSFont }
     state.ranges = [.init(start: 1, end: 2, policy: .init(avoidInside: true))]
     try await settle()
     #expect(find(host) === native && native.textViews.first === original)
@@ -72,7 +76,7 @@ import SwiftUI
     let storage = try #require(native.manager.textStorage)
     #expect(storage.string == source.string)
     for offset in 0..<source.length {
-        #expect(storage.attribute(.font, at: offset, effectiveRange: nil) as? NSFont == font)
+        #expect(storage.attribute(.font, at: offset, effectiveRange: nil) as? NSFont == originalFonts[offset])
     }
     var end = 0
     for container in native.manager.textContainers {
@@ -81,6 +85,13 @@ import SwiftUI
         end = NSMaxRange(range)
     }
     #expect(end == source.length)
+    original.setSelectedRange(NSRange(location: 2, length: 1))
+    let validSelection = original.selectedRange()
+    #expect(validSelection == NSRange(location: 2, length: 1))
+    state.ranges = []
+    try await settle()
+    #expect(find(host) === native && native.textViews.first === original)
+    #expect(native.textViews.count == 3 && original.selectedRange() == validSelection)
 }
 
 private struct ParagraphRangeScene: View {

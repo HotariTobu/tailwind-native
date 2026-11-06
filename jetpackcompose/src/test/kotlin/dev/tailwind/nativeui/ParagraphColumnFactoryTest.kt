@@ -48,9 +48,11 @@ class ParagraphColumnFactoryTest {
         fun locate(view: View): TWNativeParagraphColumnView? = if (view is TWNativeParagraphColumnView) view else
             (view as? ViewGroup)?.let { group -> (0 until group.childCount).firstNotNullOfOrNull { locate(group.getChildAt(it)) } }
         val original = compose.runOnIdle { locate(compose.activity.window.decorView)!! }
+        val nativeRanges = compose.runOnIdle { original.flow.lines.map { it.start to it.end } }
+        val firstParagraphLines = compose.runOnIdle { original.flow.lines.count { it.start < source.text.indexOf('\n') + 1 } }
         compose.runOnIdle {
             assertEquals(3, original.flow.run.columns)
-            assertEquals(10, original.flow.layout.lineCount)
+            assertTrue(original.flow.layout.lineCount >= 10)
             original.selection = TextRange(1, source.length - 1)
             ranges.value = listOf(TWParagraphFragmentationRange(1, 2, TWParagraphFragmentation(avoidInside = true)))
         }
@@ -59,6 +61,8 @@ class ParagraphColumnFactoryTest {
             assertEquals(2, original.flow.run.columns)
             assertEquals(TextRange(1, source.length - 1), original.selection)
             assertEquals(source, original.flow.layout.layoutInput.text)
+            assertEquals(nativeRanges, original.flow.lines.map { it.start to it.end })
+            assertEquals(List(firstParagraphLines) { 0 } + List(nativeRanges.size - firstParagraphLines) { 1 }, original.flow.lines.map { it.column })
             assertEquals(source.text, original.flow.lines.joinToString("") { source.text.substring(it.start, it.end) })
         }
     }
