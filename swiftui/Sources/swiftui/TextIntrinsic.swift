@@ -363,7 +363,7 @@ private struct TWTextIntrinsicLayout: Layout {
                            subviews: Subviews, cache: inout ()) -> CGFloat? {
         if let packet {
             if guide == twTextSourceStart { return 0 }
-            if guide == twTextSourceProposal { return proposal.width }
+            if guide == twTextSourceProposal { return subviews[0].dimensions(in: proposal).width }
             if guide == twTextSourceMinimum || (guide == twAuthoredTextSourceMinimum && packet.provenance == .authored) {
                 if packet.provenance == .automatic, subviews[0].sizeThatFits(ProposedViewSize(width: 0, height: proposal.height)).width > 0 { return nil }
                 return subviews[0].sizeThatFits(ProposedViewSize(width: packet.metrics.minimum, height: proposal.height)).width
