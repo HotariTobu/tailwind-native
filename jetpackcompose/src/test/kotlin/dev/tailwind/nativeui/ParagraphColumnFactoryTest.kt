@@ -34,6 +34,32 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ParagraphColumnFactoryTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+    @Test fun rangedKeepReflowsTheSameNativeSourceAndSelection() {
+        val source = AnnotatedString("😀a\u2028a\u2028a\u2028a\u2028a\nb\u2028b\u2028b\u2028b\u2028b")
+        val ranges = mutableStateOf(emptyList<TWParagraphFragmentationRange>())
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                TW.Columns(source, Modifier.width(380.dp), TextStyle(fontSize = 17.sp, lineHeight = 24.sp),
+                    count = 3, columnGap = 10.dp, fragmentation = TWParagraphFragmentation(widows = 1, orphans = 1),
+                    fragmentationRanges = ranges.value)
+            }
+        }
+        fun locate(view: View): TWNativeParagraphColumnView? = if (view is TWNativeParagraphColumnView) view else
+            (view as? ViewGroup)?.let { group -> (0 until group.childCount).firstNotNullOfOrNull { locate(group.getChildAt(it)) } }
+        val original = compose.runOnIdle { locate(compose.activity.window.decorView)!! }
+        compose.runOnIdle {
+            assertEquals(3, original.flow.run.columns)
+            original.selection = TextRange(1, source.length - 1)
+            ranges.value = listOf(TWParagraphFragmentationRange(1, 2, TWParagraphFragmentation(avoidInside = true)))
+        }
+        compose.runOnIdle {
+            assertSame(original, locate(compose.activity.window.decorView))
+            assertEquals(2, original.flow.run.columns)
+            assertEquals(TextRange(1, source.length - 1), original.selection)
+            assertEquals(source, original.flow.layout.layoutInput.text)
+            assertEquals(source.text, original.flow.lines.joinToString("") { source.text.substring(it.start, it.end) })
+        }
+    }
     @Test fun publicFactoryPreservesViewAndSelectionThroughReflowAndSpanChangesAndMatchesNativeReplacement() {
         val raw = "alpha bravo 👩🏽‍💻 café 日本語 אבגדה العربية ".repeat(8)
         val source = mutableStateOf(AnnotatedString(raw))

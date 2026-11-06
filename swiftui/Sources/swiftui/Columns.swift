@@ -195,12 +195,11 @@ public extension TW {
     /// Flow an explicit native attributed paragraph through linked, selectable text views.
     @MainActor static func columns(_ source: NSAttributedString, count: Int? = nil, columnWidth: CGFloat? = nil,
         columnGap: CGFloat? = nil, fill: ColumnFill = .balance, whitespace: ParagraphWhitespace? = nil,
-        fragmentation: ParagraphFragmentation = .init()) -> some View {
+        fragmentation: ParagraphFragmentation = .init(), fragmentationRanges: [ParagraphFragmentationRange] = []) -> some View {
         precondition(count == nil || count! > 0, "Column count must be positive")
         precondition(columnWidth == nil || (columnWidth!.isFinite && columnWidth! >= 0), "Column width must be finite and nonnegative")
         precondition(columnGap == nil || (columnGap!.isFinite && columnGap! >= 0), "Column gap must be finite and nonnegative")
-        let attributed = NSMutableAttributedString(attributedString: source)
-        attributed.addAttribute(.twParagraphFragmentation, value: fragmentation, range: NSRange(location: 0, length: source.length))
+        let attributed = twParagraphFragmentationSource(source, policy: fragmentation, ranges: fragmentationRanges)
         return TWNativeParagraphContent(source: attributed, count: count, preferredWidth: columnWidth, gap: columnGap, fill: fill, whitespace: whitespace)
     }
 }

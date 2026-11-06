@@ -78,9 +78,6 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
     var intrinsicLineHeights: [NSRange: CGFloat] = [:]
     var intrinsicExtraLineHeight: CGFloat = 0
     var intrinsicLines: [(range: NSRange, height: CGFloat)] = []
-    let fragmentation = source.length > 0
-        ? (source.attribute(.twParagraphFragmentation, at: 0, effectiveRange: nil) as? TW.ParagraphFragmentation ?? .init())
-        : TW.ParagraphFragmentation()
     let nativeString = source.string as NSString
     #if os(macOS)
     let cachedLineGeometry = TWNativeParagraphLineGeometry()
@@ -168,6 +165,9 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
                    let start = intrinsicLines.firstIndex(where: { $0.range.location == first.0.location }) {
                     let end = min(intrinsicLines.count, start + fragments.count)
                     let paragraphs = intrinsicLines.map { nativeString.paragraphRange(for: $0.range).location }
+                    let paragraphStart = paragraphs[min(end, paragraphs.count - 1)]
+                    let fragmentation = source.attribute(.twParagraphFragmentation, at: paragraphStart, effectiveRange: nil)
+                        as? TW.ParagraphFragmentation ?? .init()
                     let boundary = twParagraphFragmentEnd(start: start, end: end, paragraphs: paragraphs,
                         heights: intrinsicLines.map(\.height), limit: height, policy: fragmentation, strict: strict)
                     if boundary == start { respectsFragmentation = false }

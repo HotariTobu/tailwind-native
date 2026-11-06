@@ -23,6 +23,24 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [31, 37])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ParagraphColumnFlowTest {
+    @Test fun perParagraphMinimaUseOriginalFullSourceFontAndCaretGeometry() {
+        val raw = "😀a\u2028a\u2028a\nb\u2028b\u2028b\u2028b\u2028b"
+        val source = AnnotatedString(raw, listOf(AnnotatedString.Range(SpanStyle(fontWeight = FontWeight.Bold), 0, 3)))
+        val measurer = TextMeasurer(createFontFamilyResolver(RuntimeEnvironment.getApplication()), Density(1f), LayoutDirection.Ltr)
+        val style = TextStyle(fontSize = 17.sp, lineHeight = 24.sp)
+        val reference = measurer.measure(source, style, constraints = Constraints(minWidth = 120, maxWidth = 120))
+        val start = raw.indexOf('b')
+        val flow = paragraphColumnFlow(measurer, source, style, 380, count = 3, gap = 10,
+            fragmentation = TWParagraphFragmentation(widows = 1, orphans = 1),
+            fragmentationRanges = listOf(TWParagraphFragmentationRange(start, start + 1, TWParagraphFragmentation(widows = 3, orphans = 2))))
+        assertEquals(listOf(0, 0, 0, 1, 1, 2, 2, 2), flow.lines.map { it.column })
+        assertEquals(source, flow.layout.layoutInput.text)
+        assertEquals(8, reference.lineCount)
+        for (line in flow.lines) for (offset in line.start until line.end) {
+            assertEquals(reference.getBoundingBox(offset), flow.layout.getBoundingBox(offset))
+            assertEquals(reference.getCursorRect(offset).translate(line.translation), flow.caret(offset))
+        }
+    }
     @Test fun widowsUseWholeSourceNativeLineRangesWithoutReshaping() {
         val source = AnnotatedString("Native attributed paragraph typography and selection retain the complete continuous source. ".repeat(5))
         val measurer = TextMeasurer(createFontFamilyResolver(RuntimeEnvironment.getApplication()), Density(1f), LayoutDirection.Ltr)

@@ -11,6 +11,49 @@ public extension TW {
             self.avoidInside = avoidInside; self.widows = widows; self.orphans = orphans
         }
     }
+
+    /// Half-open UTF-16 source range. Each intersected paragraph, including its
+    /// separator, receives this policy. Empty ranges do nothing; later entries win.
+    struct ParagraphFragmentationRange: Sendable, Hashable {
+        public let start: Int
+        public let end: Int
+        public let policy: ParagraphFragmentation
+        public init(start: Int, end: Int, policy: ParagraphFragmentation) {
+            precondition(start >= 0 && end >= start)
+            self.start = start; self.end = end; self.policy = policy
+        }
+    }
+}
+
+func twSourceParagraphRanges(_ text: String) -> [NSRange] {
+    let source = text as NSString
+    var result: [NSRange] = []
+    var start = 0
+    var offset = 0
+    while offset < source.length {
+        let character = source.character(at: offset)
+        if character == 13 || character == 10 || character == 0x2029 {
+            offset += character == 13 && offset + 1 < source.length && source.character(at: offset + 1) == 10 ? 2 : 1
+            result.append(NSRange(location: start, length: offset - start)); start = offset
+        } else { offset += 1 }
+    }
+    result.append(NSRange(location: start, length: source.length - start))
+    return result
+}
+
+func twParagraphFragmentationSource(_ source: NSAttributedString, policy: TW.ParagraphFragmentation,
+    ranges: [TW.ParagraphFragmentationRange]) -> NSAttributedString {
+    let result = NSMutableAttributedString(attributedString: source)
+    result.addAttribute(.twParagraphFragmentation, value: policy, range: NSRange(location: 0, length: source.length))
+    let paragraphs = twSourceParagraphRanges(source.string)
+    for range in ranges {
+        precondition(range.end <= source.length)
+        guard range.start < range.end else { continue }
+        for paragraph in paragraphs where paragraph.location < range.end && NSMaxRange(paragraph) > range.start {
+            result.addAttribute(.twParagraphFragmentation, value: range.policy, range: paragraph)
+        }
+    }
+    return result
 }
 
 extension NSAttributedString.Key {
