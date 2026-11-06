@@ -1,10 +1,8 @@
 package dev.tailwind.nativeui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -39,7 +37,7 @@ fun Modifier.maxW(value: Number) = sizing(TWSizing(maxWidth = TW.spacing(value))
 fun Modifier.minH(value: Number) = sizing(TWSizing(minHeight = TW.spacing(value)))
 fun Modifier.maxH(value: Number) = sizing(TWSizing(maxHeight = TW.spacing(value)))
 fun Modifier.bg(color: Color) = background(color)
-fun Modifier.rounded(radius: TW.Radius = TW.Radius.Sm) = clip(radius.shape())
+fun Modifier.rounded(radius: TW.Radius = TW.Radius.Sm) = roundedDeclaration(radius)
 fun Modifier.rounded(points: Number): Modifier {
     val value = finiteNumber(points)
     require(value >= 0) { "Corner radius must be nonnegative" }
@@ -48,8 +46,7 @@ fun Modifier.rounded(points: Number): Modifier {
 fun Modifier.border(color: Color, width: Float = 1f, radius: TW.Radius = TW.Radius.None,
                     style: TW.LineStyle = TW.LineStyle.Solid): Modifier {
     require(width.isFinite() && width >= 0) { "Border width must be finite and nonnegative" }
-    return if (width == 0f) this else if (style == TW.LineStyle.Solid) border(width.dp, color, radius.shape())
-        else outline(color, width, offset = -width, radius = radius, style = style)
+    return borderDeclaration(color, width, radius, style)
 }
 fun Modifier.opacityPercent(value: Number): Modifier {
     val percent = finiteNumber(value)
@@ -82,8 +79,6 @@ inline fun Modifier.variant(condition: Boolean, transform: Modifier.() -> Modifi
     if (condition) transform() else this
 
 fun Modifier.maxW(token: TW.Container) = sizing(TWSizing(maxWidth = token.points.dp))
-
-private fun TW.Radius.shape() = TW.roundedShape(this, this, this, this)
 
 fun Modifier.pl(value: Number) = paddingDeclaration(left = TW.spacing(value))
 fun Modifier.pr(value: Number) = paddingDeclaration(right = TW.spacing(value))
