@@ -220,4 +220,95 @@ extension NativeControlTests {
         }
     }
 }
+
+@MainActor private final class CaretEligibilityState: ObservableObject {
+    let label = NSTextField(labelWithString: "Public native label")
+    @Published var field = "Styled field"
+    @Published var baselineField = "Baseline field"
+    @Published var editor = "Styled editor"
+    @Published var baselineEditor = "Baseline editor"
+    @Published var active = false
+    @Published var disabled = false
+}
+private struct NativeCaretLabel: NSViewRepresentable {
+    let label: NSTextField
+    func makeNSView(context: Context) -> NSTextField { label }
+    func updateNSView(_ view: NSTextField, context: Context) {}
+}
+private struct CaretEligibilityScene: View {
+    @ObservedObject var state: CaretEligibilityState
+    var body: some View {
+        VStack {
+            VStack {
+                NativeCaretLabel(label: state.label).frame(height: 20)
+                TextField("", text: $state.field).textFieldStyle(.plain).disabled(state.disabled)
+                TextEditor(text: $state.editor).disabled(state.disabled).frame(height: 50)
+            }.caret(Color(.sRGB, red: 1, green: 0, blue: 0), state.active)
+            TextField("", text: $state.baselineField).textFieldStyle(.plain).disabled(state.disabled)
+            TextEditor(text: $state.baselineEditor).disabled(state.disabled).frame(height: 50)
+        }.font(.system(size: 24)).frame(width: 300, height: 260)
+    }
+}
+extension NativeControlTests {
+    @Test func swiftUICaretIgnoresLabelsAndFollowsNativeDisabledInputState() async throws {
+        try await withNativeApplication(testName: "swiftUICaretIgnoresLabelsAndFollowsNativeDisabledInputState") {
+            let state = CaretEligibilityState()
+            let host = NSHostingView(rootView: CaretEligibilityScene(state: state))
+            let window = NSWindow(contentRect: CGRect(x: 100, y: 100, width: 320, height: 280), styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false; window.contentView = host; window.makeKeyAndOrderFront(nil)
+            defer { window.close() }
+            @MainActor func settle() async throws {
+                host.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(80)); host.layoutSubtreeIfNeeded(); window.update()
+            }
+            try await settle()
+            let fields = caretDescendants(host).compactMap { $0 as? NSTextField }
+            let field = try #require(fields.first(where: { $0.stringValue == state.field }))
+            let baseline = try #require(fields.first(where: { $0.stringValue == state.baselineField }))
+            let editors = caretDescendants(host).compactMap { $0 as? NSTextView }.filter { !$0.isFieldEditor }
+            let editor = try #require(editors.first(where: { $0.string == state.editor }))
+            let baselineEditor = try #require(editors.first(where: { $0.string == state.baselineEditor }))
+            try #require(!state.label.isEditable && !state.label.isSelectable)
+            let labelValue = NSAttributedString(attributedString: state.label.attributedStringValue)
+            let labelFont = state.label.font, labelColor = state.label.textColor, labelFrame = state.label.frame
+            let fieldSize = field.frame.size, editorSize = editor.frame.size, editorStorage = editor.textStorage
+            let originalEditorColor = editor.insertionPointColor, baselineEditorColor = baselineEditor.insertionPointColor
+            try #require(window.makeFirstResponder(field)); try await settle()
+            let shared = try #require(field.currentEditor() as? NSTextView)
+            let original = shared.insertionPointColor
+            state.active = true; try await settle()
+            try requireCaretColor(shared, (1, 0, 0)); try requireCaretColor(editor, (1, 0, 0))
+            try #require(baselineEditor.insertionPointColor == baselineEditorColor)
+            try #require(window.makeFirstResponder(baseline)); try await settle()
+            try #require(baseline.currentEditor() === shared && shared.insertionPointColor == original)
+            state.disabled = true; try await settle()
+            try #require(!field.isEnabled && !baseline.isEnabled)
+            try #require(field.isEditable == baseline.isEditable && editor.isEditable == baselineEditor.isEditable)
+            try #require(field.isSelectable == baseline.isSelectable && editor.isSelectable == baselineEditor.isSelectable)
+            state.disabled = false; try await settle()
+            try #require(field.isEnabled && baseline.isEnabled && field.isEditable == baseline.isEditable)
+            try #require(editor.isEditable == baselineEditor.isEditable)
+            try #require(caretDescendants(host).contains(where: { $0 === field }) && caretDescendants(host).contains(where: { $0 === editor }))
+            try #require(window.makeFirstResponder(field)); try await settle()
+            try #require(field.currentEditor() === shared)
+            try requireCaretColor(shared, (1, 0, 0)); try requireCaretColor(editor, (1, 0, 0))
+            shared.setSelectedRange(NSRange(location: 1, length: 2))
+            shared.setMarkedText("日本語", selectedRange: NSRange(location: 1, length: 1), replacementRange: shared.selectedRange())
+            try #require(shared.hasMarkedText())
+            let marked = shared.markedRange(), selection = shared.selectedRange(), text = shared.string
+            let attributes = NSDictionary(dictionary: shared.selectedTextAttributes), ax = shared.accessibilitySelectedTextRange()
+            for active in [false, true, false] {
+                state.active = active; try await settle()
+                try #require(field.currentEditor() === shared && window.firstResponder === shared)
+                try #require(shared.hasMarkedText() && shared.markedRange() == marked && shared.selectedRange() == selection && shared.string == text)
+                try #require(attributes.isEqual(to: shared.selectedTextAttributes) && shared.accessibilitySelectedTextRange() == ax)
+                if active { try requireCaretColor(shared, (1, 0, 0)) }
+                else { try #require(shared.insertionPointColor == original) }
+            }
+            try #require(field.frame.size == fieldSize && editor.frame.size == editorSize && editor.textStorage === editorStorage)
+            try #require(state.label.attributedStringValue.isEqual(to: labelValue) && state.label.font == labelFont && state.label.textColor == labelColor && state.label.frame == labelFrame)
+            try #require(!state.label.isEditable && !state.label.isSelectable && state.label.currentEditor() == nil)
+            try #require(editor.insertionPointColor == originalEditorColor && baselineEditor.insertionPointColor == baselineEditorColor)
+        }
+    }
+}
 #endif

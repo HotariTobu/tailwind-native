@@ -78,8 +78,8 @@ private final class TWNativeCaretWeakDeclaration {
             return
         }
         let controls = rootViews.filter {
-            if $0 is NSTextField { return true }
-            if let text = $0 as? NSTextView { return !text.isFieldEditor }
+            if let field = $0 as? NSTextField { return field.isEditable }
+            if let text = $0 as? NSTextView { return text.isEditable && !text.isFieldEditor }
             return false
         }
         let rootIDs = Set(rootViews.map(ObjectIdentifier.init))
