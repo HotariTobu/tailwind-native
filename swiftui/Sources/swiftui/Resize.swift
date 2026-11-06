@@ -226,3 +226,22 @@ public extension View {
         return TWResizeDeclaration(base: self, mode: mode, minimum: minSize, maximum: maxSize)
     }
 }
+
+extension TWOpacityDeclaration: TWResizeSource where Content: TWResizeSource {
+    fileprivate func twUnresizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+        context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
+        guard let native = twNativeDeclarationContent as? any TWResizeSource else {
+            preconditionFailure("A visual declaration must retain its admitted native resize source")
+        }
+        return native.twUnresizedContent(options, metadata: metadata, context: context, theme: theme)
+    }
+}
+extension TWVisibilityDeclaration: TWResizeSource where Content: TWResizeSource {
+    fileprivate func twUnresizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+        context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
+        guard let native = twNativeDeclarationContent as? any TWResizeSource else {
+            preconditionFailure("A visual declaration must retain its admitted native resize source")
+        }
+        return native.twUnresizedContent(options, metadata: metadata, context: context, theme: theme)
+    }
+}
