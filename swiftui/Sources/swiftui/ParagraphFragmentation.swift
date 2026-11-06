@@ -2,7 +2,7 @@ import Foundation
 
 public extension TW {
     /// CSS fragmentation constraints for the native attributed paragraph surface.
-    struct ParagraphFragmentation: Sendable, Equatable {
+    struct ParagraphFragmentation: Sendable, Hashable {
         public let avoidInside: Bool
         public let widows: Int
         public let orphans: Int
