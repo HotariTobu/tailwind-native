@@ -15,15 +15,15 @@ import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.layout.layout
 import kotlin.math.roundToInt
 
-fun Modifier.p(value: Number) = padding(TW.spacing(value))
-fun Modifier.px(value: Number) = padding(horizontal = TW.spacing(value))
-fun Modifier.py(value: Number) = padding(vertical = TW.spacing(value))
+fun Modifier.p(value: Number) = paddingDeclaration(start = TW.spacing(value), top = TW.spacing(value), end = TW.spacing(value), bottom = TW.spacing(value))
+fun Modifier.px(value: Number) = paddingDeclaration(start = TW.spacing(value), end = TW.spacing(value))
+fun Modifier.py(value: Number) = paddingDeclaration(top = TW.spacing(value), bottom = TW.spacing(value))
 fun Modifier.pbs(value: Number) = pt(value)
 fun Modifier.pbe(value: Number) = pb(value)
-fun Modifier.pt(value: Number) = padding(top = TW.spacing(value))
-fun Modifier.pb(value: Number) = padding(bottom = TW.spacing(value))
-fun Modifier.ps(value: Number) = padding(start = TW.spacing(value))
-fun Modifier.pe(value: Number) = padding(end = TW.spacing(value))
+fun Modifier.pt(value: Number) = paddingDeclaration(top = TW.spacing(value))
+fun Modifier.pb(value: Number) = paddingDeclaration(bottom = TW.spacing(value))
+fun Modifier.ps(value: Number) = paddingDeclaration(start = TW.spacing(value))
+fun Modifier.pe(value: Number) = paddingDeclaration(end = TW.spacing(value))
 fun Modifier.w(value: Number) = sizing(TWSizing(width = TW.spacing(value)))
 fun Modifier.h(value: Number) = sizing(TWSizing(height = TW.spacing(value)))
 fun Modifier.size(value: Number) = sizing(TWSizing(width = TW.spacing(value), height = TW.spacing(value)))
@@ -53,7 +53,7 @@ fun Modifier.border(color: Color, width: Float = 1f, radius: TW.Radius = TW.Radi
 }
 fun Modifier.opacityPercent(value: Number): Modifier {
     val percent = finiteNumber(value)
-    return groupOpacity { (percent.coerceIn(0.0, 100.0) / 100).toFloat() }
+    return opacityDeclaration((percent.coerceIn(0.0, 100.0) / 100).toFloat())
 }
 fun Modifier.overflowHidden() = clipToBounds()
 fun Modifier.rotate(value: Number, origin: TransformOrigin = TransformOrigin.Center): Modifier {
@@ -85,5 +85,5 @@ fun Modifier.maxW(token: TW.Container) = sizing(TWSizing(maxWidth = token.points
 
 private fun TW.Radius.shape() = TW.roundedShape(this, this, this, this)
 
-fun Modifier.pl(value: Number) = absolutePadding(left = TW.spacing(value))
-fun Modifier.pr(value: Number) = absolutePadding(right = TW.spacing(value))
+fun Modifier.pl(value: Number) = paddingDeclaration(left = TW.spacing(value))
+fun Modifier.pr(value: Number) = paddingDeclaration(right = TW.spacing(value))
