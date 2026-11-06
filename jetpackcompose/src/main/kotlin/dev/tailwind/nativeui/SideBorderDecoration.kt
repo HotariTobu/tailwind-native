@@ -2,6 +2,8 @@ package dev.tailwind.nativeui
 
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.CacheDrawScope
+import androidx.compose.ui.draw.DrawResult
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -21,7 +23,12 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 
 internal data class TWBorderSide(val color: Color, val width: Float, val style: TW.LineStyle) {
-    fun pixels(density: Float): Float = if (style == TW.LineStyle.None) 0f else width * density
+    fun pixels(density: Float): Double {
+        if (style == TW.LineStyle.None) return 0.0
+        val native = width * density
+        // Preserve ordinary native Dp rounding; retain an overflowing product in Double.
+        return if (native.isFinite()) native.toDouble() else width.toDouble() * density.toDouble()
+    }
 }
 internal data class TWBorderSideDeclaration(val edges: Set<TW.Edge>?, val side: TWBorderSide)
 private val emptySide = TWBorderSide(Color.Transparent, 0f, TW.LineStyle.None)
@@ -44,16 +51,20 @@ private fun Outline.path(): Path = Path().also { path -> when (this) {
     is Outline.Rounded -> path.addRoundRect(roundRect)
     is Outline.Generic -> path.addPath(this.path)
 } }
-private fun insetOutline(outer: Outline, size: Size, widths: List<Float>, amount: Float): Outline {
-    val t = widths[0] * amount; val r = widths[1] * amount
-    val b = widths[2] * amount; val l = widths[3] * amount
-    val left = l.coerceAtMost(size.width); val top = t.coerceAtMost(size.height)
-    val rect = Rect(left, top, maxOf(left, size.width-r), maxOf(top,size.height-b))
+private fun insetOutline(outer: Outline, size: Size, widths: List<Double>, amount: Float): Outline {
+    fun inset(width: Double): Double {
+        val native = width.toFloat() * amount
+        return if (native.isFinite()) native.toDouble() else width * amount.toDouble()
+    }
+    val t=inset(widths[0]); val r=inset(widths[1]); val b=inset(widths[2]); val l=inset(widths[3])
+    val left=minOf(l,size.width.toDouble()).toFloat(); val top=minOf(t,size.height.toDouble()).toFloat()
+    val rect=Rect(left,top,maxOf(left,(size.width.toDouble()-r).toFloat()),maxOf(top,(size.height.toDouble()-b).toFloat()))
     return when (outer) {
         is Outline.Rectangle -> Outline.Rectangle(rect)
         is Outline.Rounded -> {
             val rounded = outer.roundRect
-            fun corner(value: CornerRadius, x: Float, y: Float) = CornerRadius((value.x-x).coerceAtLeast(0f),(value.y-y).coerceAtLeast(0f))
+            fun corner(value: CornerRadius, x: Double, y: Double) = CornerRadius(
+                (value.x.toDouble()-x).coerceAtLeast(0.0).toFloat(),(value.y.toDouble()-y).coerceAtLeast(0.0).toFloat())
             Outline.Rounded(RoundRect(rect.left,rect.top,rect.right,rect.bottom,
                 corner(rounded.topLeftCornerRadius,l,t),corner(rounded.topRightCornerRadius,r,t),
                 corner(rounded.bottomRightCornerRadius,r,b),corner(rounded.bottomLeftCornerRadius,l,b)))
@@ -67,11 +78,11 @@ internal data class TWBorderPaddingShape(val outer: Shape, val declarations: Lis
             declarations.resolve(layoutDirection).map { it.pixels(density.density) },1f)
 }
 /** Clip the border ring into corner transition regions; zero-width neighbors own no corner area. */
-private fun sideRegion(index: Int, widths: List<Float>, size: Size): Path {
-    val left=widths[3].coerceAtMost(size.width)
-    val top=widths[0].coerceAtMost(size.height)
-    val right=maxOf(left,size.width-widths[1])
-    val bottom=maxOf(top,size.height-widths[2])
+private fun sideRegion(index: Int, widths: List<Double>, size: Size): Path {
+    val left=minOf(widths[3],size.width.toDouble()).toFloat()
+    val top=minOf(widths[0],size.height.toDouble()).toFloat()
+    val right=maxOf(left,(size.width.toDouble()-widths[1]).toFloat())
+    val bottom=maxOf(top,(size.height.toDouble()-widths[2]).toFloat())
     val points=when(index) {
         0 -> listOf(Offset.Zero,Offset(size.width,0f),Offset(right,top),Offset(left,top))
         1 -> listOf(Offset(size.width,0f),Offset(size.width,size.height),Offset(right,bottom),Offset(right,top))
@@ -82,7 +93,10 @@ private fun sideRegion(index: Int, widths: List<Float>, size: Size): Path {
         moveTo(points[0].x,points[0].y); points.drop(1).forEach { lineTo(it.x,it.y) }; close()
     }
 }
-internal fun Modifier.borderSideStroke(declarations: List<TWBorderSideDeclaration>, shape: Shape): Modifier = drawWithCache {
+internal fun Modifier.borderSideStroke(declarations: List<TWBorderSideDeclaration>, shape: Shape): Modifier =
+    drawWithCache { sideBorderDrawResult(declarations,shape) }
+
+internal fun CacheDrawScope.sideBorderDrawResult(declarations: List<TWBorderSideDeclaration>, shape: Shape): DrawResult {
     val sides=declarations.resolve(layoutDirection)
     val widths=sides.map { it.pixels(density) }
     val outer=shape.createOutline(size,layoutDirection,this)
@@ -95,10 +109,23 @@ internal fun Modifier.borderSideStroke(declarations: List<TWBorderSideDeclaratio
     }
     val fullRing=ring(0f,1f)
     val doubleRing=Path().apply { fillType=PathFillType.EvenOdd; addPath(ring(0f,1f/3)); addPath(ring(2f/3,1f)) }
-    val center=insetOutline(outer,size,widths,.5f).path()
-    val regions=(0..3).map { if(widths[it]>0f) sideRegion(it,widths,size) else null }
+    val centerOutline=insetOutline(outer,size,widths,.5f)
+    val centerBounds=centerOutline.bounds
+    val collapsed=centerBounds.width==0f || centerBounds.height==0f
+    // A collapsed rectangular contour still has a forward/reverse traversal. Express it as
+    // one open polyline instead of a zero-area closed polygon culled by some native backends.
+    val center=if(collapsed) Path().apply {
+        moveTo(centerBounds.left,centerBounds.top);lineTo(centerBounds.right,centerBounds.bottom)
+        lineTo(centerBounds.left,centerBounds.top)
+    } else centerOutline.path()
+    val contourLength=2*kotlin.math.hypot(centerBounds.width.toDouble(),centerBounds.height.toDouble())
+    val firstDot=centerBounds.topLeft
+    val farthestSquared=listOf(Offset.Zero,Offset(size.width,0f),Offset(0f,size.height),Offset(size.width,size.height)).maxOf {
+        val x=it.x.toDouble()-firstDot.x;val y=it.y.toDouble()-firstDot.y;x*x+y*y
+    }
+    val regions=(0..3).map { if(widths[it]>0.0) sideRegion(it,widths,size) else null }
     val painted = mutableSetOf<Int>()
-    val groups = mutableListOf<Triple<Path?,TWBorderSide,Float>>()
+    val groups = mutableListOf<Triple<Path?,TWBorderSide,Double>>()
     for (i in 0..3) {
         if (i in painted) continue
         var region=regions[i] ?: continue
@@ -112,7 +139,7 @@ internal fun Modifier.borderSideStroke(declarations: List<TWBorderSideDeclaratio
         }
         groups.add(Triple(if (members.size==regions.count { it!=null }) null else region,side,width))
     }
-    onDrawWithContent {
+    return onDrawWithContent {
         drawContent()
         for ((region,side,width) in groups) {
             fun paint() {
@@ -122,9 +149,37 @@ internal fun Modifier.borderSideStroke(declarations: List<TWBorderSideDeclaratio
                     TW.LineStyle.Double -> drawPath(doubleRing,side.color)
                     TW.LineStyle.Dashed,TW.LineStyle.Dotted -> clipPath(fullRing) {
                         val dotted=side.style==TW.LineStyle.Dotted
-                        drawPath(center,side.color,style=Stroke(width,
-                            cap=if(dotted) StrokeCap.Round else StrokeCap.Butt,
-                            pathEffect=PathEffect.dashPathEffect(if(dotted) floatArrayOf(0f,width*2) else floatArrayOf(width*3,width*3))))
+                        val radius=width/2
+                        when {
+                            collapsed && dotted && width*2>contourLength && radius*radius>=farthestSquared -> {
+                                // Exactly one dot; its circle contains every corner of this convex viewport.
+                                drawRect(side.color)
+                            }
+                            collapsed && !dotted && width*3>=contourLength -> {
+                                // The entire forward/reverse line is in the first on-run. Its butt stroke
+                                // intersects the viewport in this bounded rectangle, with no phase change.
+                                if(centerBounds.width>0f) {
+                                    val top=maxOf(0.0,centerBounds.top.toDouble()-radius).toFloat()
+                                    val bottom=minOf(size.height.toDouble(),centerBounds.top.toDouble()+radius).toFloat()
+                                    if(bottom>top) drawRect(side.color,Offset(centerBounds.left,top),Size(centerBounds.width,bottom-top))
+                                } else if(centerBounds.height>0f) {
+                                    val left=maxOf(0.0,centerBounds.left.toDouble()-radius).toFloat()
+                                    val right=minOf(size.width.toDouble(),centerBounds.left.toDouble()+radius).toFloat()
+                                    if(right>left) drawRect(side.color,Offset(left,centerBounds.top),Size(right-left,centerBounds.height))
+                                }
+                            }
+                            collapsed && dotted && contourLength==0.0 -> drawCircle(side.color,radius.toFloat(),firstDot)
+                            else -> {
+                                // Noncollapsed geometry, or a visible repeated run, bounds these native
+                                // values by the finite viewport/contour length, not by an arbitrary cap.
+                                val nativeWidth=width.toFloat()
+                                val period=if(dotted)nativeWidth*2 else nativeWidth*3
+                                check(nativeWidth.isFinite() && period.isFinite())
+                                drawPath(center,side.color,style=Stroke(nativeWidth,
+                                    cap=if(dotted) StrokeCap.Round else StrokeCap.Butt,
+                                    pathEffect=PathEffect.dashPathEffect(if(dotted)floatArrayOf(0f,period) else floatArrayOf(period,period))))
+                            }
+                        }
                     }
                 }
             }

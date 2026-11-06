@@ -245,6 +245,11 @@ private data class PaddingCurve(val outer: Shape, val border: Float) : Shape {
 
 /** Non-solid borders use native outline strokes, clipped only in their own paint pass. */
 private fun Modifier.borderShapeStroke(color: Color, width: Float, shape: Shape, style: TW.LineStyle): Modifier = drawWithCache {
+    val pixels=TWBorderSide(color,width,style).pixels(density)
+    val halfMinimum=size.minDimension.toDouble()/2
+    val collapsed=if(style==TW.LineStyle.Double) pixels*5/6>=halfMinimum else pixels/2>=halfMinimum
+    if(collapsed) return@drawWithCache sideBorderDrawResult(
+        listOf(TWBorderSideDeclaration(null,TWBorderSide(color,width,style))),shape)
     val outer = shape.createOutline(size, layoutDirection, this)
     val clip = Path().apply {
         when (outer) {

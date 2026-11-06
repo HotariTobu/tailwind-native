@@ -270,4 +270,107 @@ class BorderSideDeclarationTest {
         assertArrayEquals("caller native border/clip survives utility reset",reference,pixels())
     }
 
+    @Test fun extremeFiniteSideWidthsRetainTheVisibleFirstDashAndDotAndDoubleOuterBand() {
+        val mode=mutableStateOf(0)
+        val full=mutableStateOf(false)
+        val density=mutableStateOf(1f)
+        val width=mutableStateOf(Float.MAX_VALUE)
+        val style=mutableStateOf(TW.LineStyle.Solid)
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(density.value)) {
+                val nativeLarge=Modifier.drawWithCache {
+                    // Independent bounded native calibration: the first dash/dot covers the viewport.
+                    // Width1024 >2*hypot(160,160), period > global forward/reverse contour length320.
+                    val line=Path().apply {
+                        val start=if(full.value)Offset(size.width,size.height) else Offset(0f,size.height)
+                        moveTo(start.x,start.y);lineTo(size.width,size.height);lineTo(start.x,start.y)
+                    }
+                    onDrawWithContent {
+                        drawContent()
+                        when(style.value) {
+                            TW.LineStyle.None -> Unit
+                            TW.LineStyle.Solid,TW.LineStyle.Double -> drawRect(Color.Red)
+                            TW.LineStyle.Dashed,TW.LineStyle.Dotted -> {
+                                val dotted=style.value==TW.LineStyle.Dotted
+                                if(full.value && dotted) drawCircle(Color.Red,512f,Offset(size.width,size.height))
+                                else drawPath(line,Color.Red,style=Stroke(1024f,
+                                    cap=if(dotted)StrokeCap.Round else StrokeCap.Butt,
+                                    pathEffect=PathEffect.dashPathEffect(if(dotted)floatArrayOf(0f,2048f) else floatArrayOf(3072f,3072f))))
+                            }
+                        }
+                    }
+                }
+                val decoration=when(mode.value) {
+                    0 -> if(style.value==TW.LineStyle.None || full.value && style.value==TW.LineStyle.Dashed)Modifier else Modifier.background(Color.Red)
+                    1 -> nativeLarge
+                    else -> if(full.value)Modifier.border(Color.Red,width.value,style=style.value) else Modifier.borderT(Color.Red,width.value,style.value)
+                }
+                Box(Modifier.size(40.dp).background(Color.Green).then(decoration).testTag("sides"))
+            }
+        }
+        for(allSides in listOf(false,true)) for(scale in listOf(1f,2f,4f)) for(lineStyle in TW.LineStyle.entries) {
+            compose.runOnIdle { full.value=allSides;density.value=scale;style.value=lineStyle;mode.value=0 }
+            val reference=pixels()
+            compose.runOnIdle { mode.value=1 }
+            assertArrayEquals("bounded independent native first-run control density=$scale style=$lineStyle",reference,pixels())
+        }
+        for(allSides in listOf(false,true)) for(scale in listOf(1f,2f,4f)) for(lineStyle in TW.LineStyle.entries) for(value in listOf(Float.MAX_VALUE/16,Float.MAX_VALUE/2,Float.MAX_VALUE)) {
+            compose.runOnIdle { full.value=allSides;density.value=scale;style.value=lineStyle;width.value=value;mode.value=0 }
+            val reference=pixels()
+            compose.runOnIdle { mode.value=2 }
+            assertArrayEquals("finite allSides=$allSides width=$value density=$scale style=$lineStyle",reference,pixels())
+        }
+    }
+
+    @Test fun extremeTopWidthKeepsTheGlobalContourPhaseForDifferentNativeSideStyles() {
+        val actual=mutableStateOf(false)
+        val scale=mutableStateOf(1f)
+        val topStyle=mutableStateOf(TW.LineStyle.Solid)
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(scale.value)) {
+                val reference=Modifier.drawWithCache {
+                    val l=2*density;val r=6*density
+                    val left=l/2;val right=size.width-r/2
+                    // One global forward/reverse contour, never restarted for individual sides.
+                    val center=Path().apply { moveTo(left,size.height);lineTo(right,size.height);lineTo(left,size.height) }
+                    val regions=listOf(
+                        Path().apply { moveTo(0f,0f);lineTo(size.width,0f);lineTo(size.width-r,size.height);lineTo(l,size.height);close() },
+                        Path().apply { moveTo(size.width,0f);lineTo(size.width,size.height);lineTo(size.width-r,size.height);close() },
+                        Path(),
+                        Path().apply { moveTo(0f,size.height);lineTo(0f,0f);lineTo(l,size.height);close() })
+                    val colors=listOf(Color.Red,Color.Blue,Color.Yellow,Color.Magenta)
+                    val styles=listOf(topStyle.value,TW.LineStyle.Dotted,TW.LineStyle.Double,TW.LineStyle.Dashed)
+                    val widths=listOf(1024f,6*density,8*density,2*density)
+                    onDrawWithContent {
+                        drawContent()
+                        for(i in listOf(0,1,3)) clipPath(regions[i]) {
+                            val style=styles[i];val width=widths[i]
+                            when(style) {
+                                TW.LineStyle.None -> Unit
+                                TW.LineStyle.Solid,TW.LineStyle.Double -> drawRect(colors[i])
+                                TW.LineStyle.Dashed,TW.LineStyle.Dotted -> {
+                                    val dotted=style==TW.LineStyle.Dotted
+                                    drawPath(center,colors[i],style=Stroke(width,
+                                        cap=if(dotted)StrokeCap.Round else StrokeCap.Butt,
+                                        pathEffect=PathEffect.dashPathEffect(if(dotted)floatArrayOf(0f,width*2) else floatArrayOf(width*3,width*3))))
+                                }
+                            }
+                        }
+                    }
+                }
+                val utility=Modifier.borderT(Color.Red,Float.MAX_VALUE,topStyle.value)
+                    .borderR(Color.Blue,6f,TW.LineStyle.Dotted).borderB(Color.Yellow,8f,TW.LineStyle.Double)
+                    .borderL(Color.Magenta,2f,TW.LineStyle.Dashed)
+                Box(Modifier.size(40.dp).background(Color.Green).then(if(actual.value)utility else reference).testTag("sides"))
+            }
+        }
+        // None changes the global centerline itself, so the extreme-geometry oracle applies visible top styles.
+        for(density in listOf(1f,2f,4f)) for(style in listOf(TW.LineStyle.Solid,TW.LineStyle.Double,TW.LineStyle.Dashed,TW.LineStyle.Dotted)) {
+            compose.runOnIdle { scale.value=density;topStyle.value=style;actual.value=false }
+            val reference=pixels()
+            compose.runOnIdle { actual.value=true }
+            assertArrayEquals("global phase density=$density top=$style",reference,pixels())
+        }
+    }
+
 }
