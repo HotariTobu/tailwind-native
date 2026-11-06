@@ -32,7 +32,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 @Composable
 fun TW.Columns(text: AnnotatedString, modifier: Modifier = Modifier, textStyle: TextStyle = TextStyle.Default,
                count: Int? = null, columnWidth: Dp? = null, columnGap: Dp? = null,
-               fill: TWColumnFill = TWColumnFill.Balance, whitespace: TWParagraphWhitespace? = null) {
+               fill: TWColumnFill = TWColumnFill.Balance, whitespace: TWParagraphWhitespace? = null,
+               fragmentation: TWParagraphFragmentation = TWParagraphFragmentation()) {
     require(count == null || count > 0)
     require(columnWidth == null || (columnWidth.value.isFinite() && columnWidth.value >= 0))
     require(columnGap == null || (columnGap.value.isFinite() && columnGap.value >= 0))
@@ -54,7 +55,7 @@ fun TW.Columns(text: AnnotatedString, modifier: Modifier = Modifier, textStyle: 
                 (single.toLong() * (count ?: 1) + gap.toLong() * ((count ?: 1) - 1)).coerceAtMost((Constraints.Infinity - 1).toLong()).toInt()
             }
             paragraphColumnFlow(measurer, styledText, textStyle, constraints.constrainWidth(natural), count, preferred, gap, fill,
-                if (constraints.hasBoundedHeight) constraints.maxHeight else null, direction, whitespace)
+                if (constraints.hasBoundedHeight) constraints.maxHeight else null, direction, whitespace, fragmentation)
         }
         val flow = remember(measured.layout, measured.width, measured.geometry, measured.run, measured.lines,
             measured.whitespaceMapping?.original, measured.whitespaceMapping?.mode, measured.physicalBounds) { measured }
