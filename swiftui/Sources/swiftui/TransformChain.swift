@@ -75,10 +75,15 @@ struct TWTransformMatrix4: Sendable {
     }
     var projection: ProjectionTransform {
         let m = values
+        // Constant positive W is affine. Normalize only the final plane so
+        // SwiftUI uses its affine renderer; retain the full ordered 4×4 matrix.
+        let affine = m[12] == 0 && m[13] == 0 && m[15].isFinite && m[15] > 0
+            && [m[0], m[1], m[3], m[4], m[5], m[7]].allSatisfy { ($0 / m[15]).isFinite }
+        let divisor = affine ? m[15] : 1
         var result = ProjectionTransform()
-        result.m11 = m[0]; result.m21 = m[1]; result.m31 = m[3]
-        result.m12 = m[4]; result.m22 = m[5]; result.m32 = m[7]
-        result.m13 = m[12]; result.m23 = m[13]; result.m33 = m[15]
+        result.m11 = m[0] / divisor; result.m21 = m[1] / divisor; result.m31 = m[3] / divisor
+        result.m12 = m[4] / divisor; result.m22 = m[5] / divisor; result.m32 = m[7] / divisor
+        result.m13 = m[12] / divisor; result.m23 = m[13] / divisor; result.m33 = m[15] / divisor
         return result
     }
 }

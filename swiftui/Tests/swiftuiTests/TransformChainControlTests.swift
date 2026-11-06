@@ -8,6 +8,7 @@ import ApplicationServices
 @MainActor @Observable private final class TransformChainControlModel {
     var enabled = false
     var reversed = false
+    var affine = false
     var text = "Field 1"
     var clicks = 0
     var identities: [UUID] = []
@@ -32,8 +33,8 @@ private struct TransformChainControlScene: View {
     let model: TransformChainControlModel
     var body: some View {
         let source = TransformChainOriginalControl(model: model).frame(width: 80, height: 60, alignment: .topLeading)
-        let depth = model.enabled ? 10.0 : 0
-        let x = model.enabled ? 30.0 : 0, y = model.enabled ? 45.0 : 0
+        let depth = model.enabled ? (model.affine ? 50.0 : 10.0) : 0
+        let x = model.enabled && !model.affine ? 30.0 : 0, y = model.enabled && !model.affine ? 45.0 : 0
         let transformed = model.reversed
             ? source.rotate3D(x: x, y: y, origin: .topLeading).translateZ(depth, perspective: 300, origin: .topLeading)
             : source.translateZ(depth, origin: .topLeading).rotate3D(x: x, y: y, perspective: 300, origin: .topLeading)
@@ -94,8 +95,9 @@ extension NativeControlTests {
             editor.setMarkedText("仮", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
             let marked = editor.markedRange(), selected = editor.selectedRange(), text = editor.string
             try #require(marked.location != NSNotFound && marked.length > 0)
-            for (enabled, reversed) in [(true,false),(true,true),(false,true),(true,false),(true,true)] {
-                model.enabled = enabled; model.reversed = reversed; try await settle()
+            for (enabled, reversed, affine) in [(true,false,false),(true,true,false),(false,true,false),(true,false,false),(true,true,false),
+                (true,false,true),(false,false,true),(true,true,true),(true,false,false)] {
+                model.enabled = enabled; model.reversed = reversed; model.affine = affine; try await settle()
                 try #require(transformChainFields(host).first { $0.placeholderString == "Native field" } === field)
                 try #require(field.currentEditor() === editor && window.firstResponder === editor)
                 try #require(editor.markedRange() == marked && editor.selectedRange() == selected && editor.string == text)
@@ -116,9 +118,14 @@ extension NativeControlTests {
                 try #require(model.clicks == before + 1)
             }
             for reversed in [false,true,false] {
-                model.enabled = true; model.reversed = reversed; try await settle()
+                model.enabled = true; model.reversed = reversed; model.affine = false; try await settle()
                 try #require(model.buttonCenter != .zero)
                 try await click(transformChainButtonPoint(model.buttonCenter, reversed: reversed))
+            }
+            for enabled in [false,true,false,true] {
+                model.enabled = enabled; model.reversed = false; model.affine = true; try await settle()
+                let scale = enabled ? 3.0 : 1
+                try await click(CGPoint(x: 80 + scale * model.buttonCenter.x, y: 80 + scale * model.buttonCenter.y))
             }
         }
     }
