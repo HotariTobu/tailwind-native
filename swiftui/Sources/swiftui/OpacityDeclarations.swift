@@ -12,6 +12,9 @@ struct TWOpacityDeclaration<Content: View>: View, TWOpacityDeclarationSource, TW
     let value: Double
     private var active = true
     init(content: Content, value: Double) { self.content = content; self.value = value }
+    func twRebindingCornerContent<New: View>(_ content: New) -> TWOpacityDeclaration<New> {
+        var copy = TWOpacityDeclaration<New>(content: content, value: value); copy.active = active; return copy
+    }
     func twNeutralizingOpacityDeclaration() -> Self { var copy = self; copy.active = false; return copy }
     var twNativeDeclarationContent: some View {
         let original = (content as? any TWOpacityDeclarationSource)?.twNeutralizingOpacityDeclaration() as? Content ?? content
@@ -24,6 +27,9 @@ struct TWVisibilityDeclaration<Content: View>: View, TWVisibilityDeclarationSour
     let hidden: Bool
     private var active = true
     init(content: Content, hidden: Bool) { self.content = content; self.hidden = hidden }
+    func twRebindingCornerContent<New: View>(_ content: New) -> TWVisibilityDeclaration<New> {
+        var copy = TWVisibilityDeclaration<New>(content: content, hidden: hidden); copy.active = active; return copy
+    }
     func twNeutralizingVisibilityDeclaration() -> Self { var copy = self; copy.active = false; return copy }
     var twNativeDeclarationContent: some View {
         let original = (content as? any TWVisibilityDeclarationSource)?.twNeutralizingVisibilityDeclaration() as? Content ?? content

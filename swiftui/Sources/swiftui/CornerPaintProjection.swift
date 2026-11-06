@@ -69,7 +69,7 @@ struct TWCornerProjection<Content: View>: View, TWCornerDeclarationSource {
         self.content = content; self.declaration = declaration; self.declarations = declarations; self.ownsHitShape = ownsHitShape
     }
     var twCornerDeclarations: [TWCornerDeclaration] {
-        ((content as? any TWCornerDeclarationSource)?.twCornerDeclarations ?? []) + [declaration]
+        twMergingCornerDeclarations((content as? any TWCornerDeclarationSource)?.twCornerDeclarations ?? [], [declaration])
     }
     var twHasCornerOwner: Bool { ownsHitShape || (content as? any TWCornerDeclarationSource)?.twHasCornerOwner == true }
     func twApplyingCornerDeclarations(_ declarations: [TWCornerDeclaration]) -> Self {
@@ -80,9 +80,7 @@ struct TWCornerProjection<Content: View>: View, TWCornerDeclarationSource {
     }
     func twResolvedCornerDeclarations(_ direction: LayoutDirection) -> [TWCornerDeclaration] {
         var records = declarations
-        if let index = declaration.sourceIndex {
-            for offset in records.indices where records[offset].sourceIndex == index { records[offset].direction = direction }
-        }
+        for offset in records.indices where records[offset].id == declaration.id { records[offset].direction = direction }
         return records
     }
     func twNativeCornerModifier(_ records: [TWCornerDeclaration]) -> TWRoundedDeclarationModifier {

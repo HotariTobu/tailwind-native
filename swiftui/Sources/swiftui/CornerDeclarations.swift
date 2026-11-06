@@ -4,7 +4,7 @@ struct TWCornerDeclaration: Equatable {
     enum Target: Sendable { case all, t, b, l, r, s, e, tl, tr, bl, br, ss, se, es, ee }
     let target: Target
     let radius: TW.Radius
-    var sourceIndex: Int? = nil
+    let id = UUID()
     var direction: LayoutDirection? = nil
     func indices(_ direction: LayoutDirection) -> [Int] {
         let start = direction == .leftToRight ? [0, 3] : [1, 2]
@@ -28,6 +28,10 @@ struct TWCornerDeclaration: Equatable {
         }
     }
 }
+func twMergingCornerDeclarations(_ earlier: [TWCornerDeclaration], _ later: [TWCornerDeclaration]) -> [TWCornerDeclaration] {
+    let ids = Set(later.map(\.id))
+    return earlier.filter { !ids.contains($0.id) } + later
+}
 func twResolvedCorners(_ declarations: [TWCornerDeclaration], direction: LayoutDirection) -> [TW.Radius] {
     var result = Array(repeating: TW.Radius.none, count: 4)
     for declaration in declarations { for index in declaration.indices(declaration.direction ?? direction) { result[index] = declaration.radius } }
@@ -49,7 +53,10 @@ private protocol TWCornerRecordModifier: TWCornerConsumerModifier {
 extension ModifiedContent: TWCornerDeclarationSource where Content: View, Modifier: ViewModifier {
     var twCornerDeclarations: [TWCornerDeclaration] {
         var result = (content as? any TWCornerDeclarationSource)?.twCornerDeclarations ?? []
-        if let own = modifier as? any TWCornerRecordModifier { result.append(own.declaration) }
+        if let environment = modifier as? _EnvironmentKeyWritingModifier<LayoutDirection>, environment.keyPath == \.layoutDirection {
+            for index in result.indices where result[index].direction == nil { result[index].direction = environment.value }
+        }
+        if let own = modifier as? any TWCornerRecordModifier { result = twMergingCornerDeclarations(result, [own.declaration]) }
         return result
     }
     var twHasCornerOwner: Bool {
@@ -84,7 +91,7 @@ struct TWCornerShape: InsettableShape {
     var layoutDirectionBehavior: LayoutDirectionBehavior { .fixed }
     init(_ declarations: [TWCornerDeclaration], direction: LayoutDirection) {
         corners = twResolvedCorners(declarations, direction: direction).map { TWRoundedShape(radius: $0) }
-        uniform = declarations.allSatisfy { $0.target == .all }
+        uniform = declarations.last.map { $0.target == .all } ?? true
     }
     var animatableData: Four {
         get { Four(AnimatablePair(corners[0].animatableData, corners[1].animatableData), AnimatablePair(corners[2].animatableData, corners[3].animatableData)) }
@@ -123,7 +130,7 @@ struct TWRoundedDeclarationModifier: TWCornerRecordModifier {
 extension View {
     func twRounded(_ target: TWCornerDeclaration.Target, _ radius: TW.Radius) -> some View {
         let source = self as? any TWCornerDeclarationSource
-        let declaration = TWCornerDeclaration(target: target, radius: radius, sourceIndex: source?.twCornerDeclarations.count ?? 0)
+        let declaration = TWCornerDeclaration(target: target, radius: radius)
         let declarations = (source?.twCornerDeclarations ?? []) + [declaration]
         let original = source?.twApplyingCornerDeclarations(declarations) as? Self ?? self
         return TWCornerProjection(content: original, declaration: declaration, declarations: declarations,

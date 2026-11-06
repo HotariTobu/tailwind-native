@@ -76,5 +76,37 @@ private struct LedgerCornerReference: Shape {
             .background(LedgerCornerReference(radii:[12,8,8,12]).fill(.black)))
         #expect(try #require(actual.dataProvider?.data) as Data == #require(reference.dataProvider?.data) as Data)
     }
+
+    @Test func laterBackgroundConsumerRetainsEarlierNativeDirectionBoundaries() throws {
+        let actual = try renderedImage(Color.clear.frame(width:48,height:40)
+            .roundedS(12.0).environment(\.layoutDirection,.leftToRight)
+            .roundedS(8.0).environment(\.layoutDirection,.rightToLeft).bg(.black))
+        let reference = try renderedImage(Color.clear.frame(width:48,height:40)
+            .background(LedgerCornerReference(radii:[12,8,8,12]).fill(.black)))
+        #expect(try #require(actual.dataProvider?.data) as Data == #require(reference.dataProvider?.data) as Data)
+    }
+
+    @Test func lateCornersOverrideVariantIntroducedDeclarationsWithoutReplacingNativePaint() throws {
+        for scheme in [ColorScheme.light,.dark] {
+            let base = Color.black.frame(width:40,height:40)
+            let reset = try renderedImage(base.dark {view,dark in view.rounded(dark ? .full : .none)}
+                .rounded(.none).background(.white).environment(\.colorScheme,scheme))
+            let rectangle = try renderedImage(base.clipShape(Rectangle()).background(.white))
+            #expect(try #require(reset.dataProvider?.data) as Data == #require(rectangle.dataProvider?.data) as Data)
+            let partial = try renderedImage(base.dark {view,dark in view.roundedTL(dark ? .xl : .none)}
+                .roundedBR(8.0).background(.white).environment(\.colorScheme,scheme))
+            let reference = try renderedImage(Color.clear.frame(width:40,height:40)
+                .background(LedgerCornerReference(radii:[scheme == .dark ? 12:0,0,8,0]).fill(.black)).background(.white))
+            #expect(try #require(partial.dataProvider?.data) as Data == #require(reference.dataProvider?.data) as Data)
+        }
+    }
+
+    @Test func radiusAndOpacityPreserveEachOthersNativeDeclarationsAcrossPadding() throws {
+        let actual = try renderedImage(Color.black.frame(width:40,height:40).opacityPercent(50)
+            .p(2).rounded(.full).opacityPercent(100).background(.white))
+        let reference = try renderedImage(Color.black.clipShape(RoundedRectangle(cornerRadius:20,style:.circular))
+            .frame(width:40,height:40).padding(8).background(.white))
+        #expect(try #require(actual.dataProvider?.data) as Data == #require(reference.dataProvider?.data) as Data)
+    }
 }
 #endif
