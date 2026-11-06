@@ -64,6 +64,39 @@ class ParagraphColumnFlowTest {
         assertEquals(source, native.toString())
         assertEquals(source.length until source.length, sourceParagraphRanges(source).last())
     }
+    @Test fun terminalEmptyParagraphUsesGlobalPolicyWithoutInventingNativeRows() {
+        val global = TWParagraphFragmentation(widows = 4, orphans = 3)
+        val override = TWParagraphFragmentation(avoidInside = true, widows = 1, orphans = 1)
+        val measurer = TextMeasurer(createFontFamilyResolver(RuntimeEnvironment.getApplication()), Density(1f), LayoutDirection.Ltr)
+        val style = TextStyle(fontSize = 17.sp, lineHeight = 24.sp)
+        for (ending in listOf("", "\n", "\r\n", "\u2029")) for (stem in listOf("", "one two three four five six seven eight nine")) {
+            val source = AnnotatedString(stem + ending)
+            val ranges = listOf(TWParagraphFragmentationRange(0, source.length, override),
+                TWParagraphFragmentationRange(source.length, source.length, TWParagraphFragmentation(avoidInside = true, widows = 9, orphans = 9)))
+            val policies = paragraphFragmentationPolicies(source.text, global, ranges)
+            if (ending.isNotEmpty() || source.isEmpty()) assertEquals(global, policies[source.length])
+            val reference = measurer.measure(source, style, constraints = Constraints(minWidth = 120, maxWidth = 120))
+            for (fill in TWColumnFill.entries) for (height in listOf(null, 48)) {
+                val flow = paragraphColumnFlow(measurer, source, style, 250, count = 2, gap = 10,
+                    fill = fill, height = height, fragmentation = global, fragmentationRanges = ranges)
+                assertEquals(source, flow.layout.layoutInput.text)
+                assertEquals(reference.lineCount, flow.lines.size)
+                assertEquals(source.text, flow.lines.joinToString("") { source.text.substring(it.start, it.end) })
+                flow.lines.forEach { line ->
+                    assertEquals(reference.getLineStart(line.index), line.start)
+                    assertEquals(reference.getLineEnd(line.index), line.end)
+                }
+                if (flow.lines.last().start == source.length && (ending.isNotEmpty() || source.isEmpty())) {
+                    // This is the sourceStart used by paragraphColumnFlow's
+                    // mapping for the native terminal row, never the preceding
+                    // overridden paragraph's attribute/policy.
+                    val mapping = TWParagraphWhitespaceMapping(source, null)
+                    assertEquals(source.length, mapping.sourceOffset(flow.lines.last().start))
+                    assertEquals(global, policies[mapping.sourceOffset(flow.lines.last().start)])
+                }
+            }
+        }
+    }
     @Test fun widowsUseWholeSourceNativeLineRangesWithoutReshaping() {
         val source = AnnotatedString("Native attributed paragraph typography and selection retain the complete continuous source. ".repeat(5))
         val measurer = TextMeasurer(createFontFamilyResolver(RuntimeEnvironment.getApplication()), Density(1f), LayoutDirection.Ltr)

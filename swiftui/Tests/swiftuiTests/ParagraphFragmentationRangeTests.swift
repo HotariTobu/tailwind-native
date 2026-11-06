@@ -126,4 +126,92 @@ private struct ParagraphRangeScene: View {
     #expect(columns == [0, 0, 0, 1, 1, 2, 2, 2])
     #expect(storage.string == source.string)
 }
+
+@MainActor @Test(arguments: ["", "\n", "\r\n", "\u{2029}"])
+func paragraphRangeTerminalRowsStayOutsideAttributedPolicyLookups(ending: String) throws {
+    _ = NSApplication.shared
+    let font = NSFont.monospacedSystemFont(ofSize: 16, weight: .regular)
+    let global = TW.ParagraphFragmentation(widows: 4, orphans: 3)
+    let override = TW.ParagraphFragmentation(avoidInside: true, widows: 1, orphans: 1)
+    for stem in ["", "one two three four five six seven eight nine"] {
+        for modern in [false, true] {
+            let raw = stem + ending
+            let base = NSMutableAttributedString(string: raw, attributes: [.font: font])
+            if modern {
+                let rule = try #require(TWEditorParagraphResolver().resolve(.default, font: font, height: .exact(points: 8)))
+                base.addAttributes([.paragraphStyle: rule, .twNativeModernLineHeight: true], range: NSRange(location: 0, length: base.length))
+            }
+            let styled = twParagraphFragmentationSource(base, policy: global, ranges: [
+                .init(start: 0, end: base.length, policy: override),
+                .init(start: base.length, end: base.length, policy: .init(avoidInside: true, widows: 9, orphans: 9))])
+            let withoutEmptyRange = twParagraphFragmentationSource(base, policy: global,
+                ranges: [.init(start: 0, end: base.length, policy: override)])
+            #expect(styled.isEqual(to: withoutEmptyRange))
+            if styled.length == 0 {
+                // The real planner returns before constructing any native
+                // layout manager or attempting an attributed policy lookup.
+                for fill in [TW.ColumnFill.auto, .balance] {
+                    for maximum in [CGFloat?.none, CGFloat?(32)] {
+                        let plan = twNativeParagraphPlan(styled, proposal: ProposedViewSize(width: 250, height: maximum),
+                            count: 2, preferredWidth: nil, gap: 10, fill: fill)
+                        #expect(plan.columnCount == 0 && plan.size.height == 0)
+                    }
+                }
+                continue
+            }
+            func nativeChain(_ heights: [CGFloat]) -> (NSTextStorage, TWNativeParagraphLayoutManager, [NSRange]) {
+                let storage = NSTextStorage(attributedString: styled)
+                let manager = TWNativeParagraphLayoutManager()
+                let geometry = TWNativeParagraphLineGeometry()
+                manager.backgroundLayoutEnabled = false
+                geometry.prepare(source: styled, storage: storage, width: 120, padding: 0)
+                manager.typesetter = TWNativeParagraphTypesetter(geometry: geometry)
+                manager.nativeLineGeometry = geometry; manager.delegate = geometry
+                storage.addLayoutManager(manager)
+                for height in heights {
+                    let container = NSTextContainer(size: CGSize(width: 120, height: height))
+                    container.lineFragmentPadding = 0; manager.addTextContainer(container)
+                }
+                for container in manager.textContainers { manager.ensureLayout(for: container) }
+                var ranges: [NSRange] = []
+                for container in manager.textContainers {
+                    manager.enumerateLineFragments(forGlyphRange: manager.glyphRange(for: container)) { _, _, _, glyphs, _ in
+                        ranges.append(manager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil))
+                    }
+                }
+                // Match the planner's glyph-range enumeration exactly. Its
+                // terminal extra fragment is a separate native property, never
+                // an intrinsic line whose paragraph start may equal length.
+                for range in ranges {
+                    #expect(range.length > 0 && range.location < styled.length)
+                    #expect((raw as NSString).paragraphRange(for: range).location < styled.length)
+                }
+                withExtendedLifetime(geometry) {}
+                return (storage, manager, ranges)
+            }
+            let (fullStorage, full, intrinsicRanges) = nativeChain([CGFloat.greatestFiniteMagnitude])
+            #expect(!intrinsicRanges.contains(NSRange(location: styled.length, length: 0)))
+            if !ending.isEmpty && styled.length > 0 {
+                #expect(twSourceParagraphRanges(raw).last == NSRange(location: styled.length, length: 0))
+            }
+            for fill in [TW.ColumnFill.auto, .balance] {
+                for maximum in [CGFloat?.none, CGFloat?(32)] {
+                    let plan = twNativeParagraphPlan(styled, proposal: ProposedViewSize(width: 250, height: maximum),
+                        count: 2, preferredWidth: nil, gap: 10, fill: fill)
+                    let (linkedStorage, linked, _) = nativeChain(plan.columnHeights)
+                    var end = 0
+                    for container in linked.textContainers {
+                        let range = linked.characterRange(forGlyphRange: linked.glyphRange(for: container), actualGlyphRange: nil)
+                        #expect(range.location == end); end = NSMaxRange(range)
+                    }
+                    #expect(end == styled.length)
+                    #expect(linkedStorage.string == raw)
+                    #expect((linked.extraLineFragmentTextContainer != nil) == (full.extraLineFragmentTextContainer != nil))
+                    withExtendedLifetime(linkedStorage) {}
+                }
+            }
+            withExtendedLifetime(fullStorage) {}
+        }
+    }
+}
 #endif
