@@ -428,6 +428,14 @@ struct TWPreferredSize<Content: View>: View, TWSizingSource, TWForEachSizingRoot
     init(content: Content, options: TWSizeOptions, intrinsicSource: TWResolvedTextIntrinsicSource? = nil) {
         self.content = content; own = options; intrinsicSourceOverride = intrinsicSource
     }
+    func twRebindingCornerContent<New: View>(_ content: New) -> TWPreferredSize<New> {
+        var copy = TWPreferredSize<New>(content: content, options: own, intrinsicSource: intrinsicSourceOverride)
+        copy.forEachProjectionToken = forEachProjectionToken
+        copy._context = _context; copy._windowSize = _windowSize
+        copy._theme = _theme; copy._environment = _environment
+        copy._viewport = _viewport; copy._hasViewport = _hasViewport
+        return copy
+    }
     static var twCanProjectForEachSizing: Bool { true }
     func twProjectForEachSizing(_ token: UUID) -> Self {
         var copy = self

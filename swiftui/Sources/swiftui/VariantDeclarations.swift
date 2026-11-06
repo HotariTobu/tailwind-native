@@ -2,13 +2,20 @@ import SwiftUI
 
 struct TWVariantDeclarations {
     var padding: [TWResolvedPadding] = []
+    var corners: [TWCornerDeclaration] = []
     var neutralizesOpacity = false
     var neutralizesVisibility = false
 }
-protocol TWVariantDeclarationSource: TWPaddingSource, TWOpacityDeclarationSource, TWVisibilityDeclarationSource {
+protocol TWVariantDeclarationSource: TWPaddingSource, TWOpacityDeclarationSource, TWVisibilityDeclarationSource, TWCornerDeclarationSource, TWNativeCornerProjectionSource where ProjectedCornerContent == Self {
     var twVariantDeclarations: TWVariantDeclarations { get set }
 }
 extension TWVariantDeclarationSource {
+    var twCornerDeclarations: [TWCornerDeclaration] { twVariantDeclarations.corners }
+    var twHasCornerOwner: Bool { false }
+    func twApplyingCornerDeclarations(_ values: [TWCornerDeclaration]) -> Self {
+        var copy = self; copy.twVariantDeclarations.corners = values; return copy
+    }
+    func twProjectNativeCorners(_ values: [TWCornerDeclaration]) -> Self { twApplyingCornerDeclarations(values) }
     var twHasPadding: Bool { true }
     func twNeutralizingOpacityDeclaration() -> Self {
         var copy = self; copy.twVariantDeclarations.neutralizesOpacity = true; return copy
@@ -45,6 +52,26 @@ struct TWVariantContent<Content: View>: View {
         let receives = (resolved as? any TWPaddingSource)?.twHasPadding == true
         let rendered = receives ? twPaddingAppending(resolved, declarations.padding) : resolved
         let insets = receives ? EdgeInsets() : twPaddingInsets(declarations.padding, direction: direction)
-        rendered.padding(insets)
+        TWVariantCornerContent(content: rendered, later: declarations.corners).padding(insets)
+    }
+}
+
+
+private struct TWVariantCornerContent<Content: View>: View {
+    let content: Content
+    let later: [TWCornerDeclaration]
+    @ViewBuilder var body: some View {
+        if later.isEmpty { content }
+        else {
+            let source = content as? any TWCornerDeclarationSource
+            let records = twMergingCornerDeclarations(source?.twCornerDeclarations ?? [], later)
+            let original = source?.twApplyingCornerDeclarations(records) as? Content ?? content
+            if let projection = original as? any TWNativeCornerProjectionSource {
+                AnyView(projection.twProjectNativeCorners(records))
+            } else {
+                original.modifier(TWRoundedDeclarationModifier(declaration: records[records.count - 1], declarations: records,
+                    ownsHitShape: source?.twHasCornerOwner != true))
+            }
+        }
     }
 }

@@ -38,20 +38,20 @@ public extension View {
     func maxH(_ value: Double) -> some View {
         TWPreferredSize(content: self, maxHeight: TW.spacing(value))
     }
-    func bg(_ color: Color) -> some View { background(color) }
+    func bg(_ color: Color) -> some View { twCornerBackground(.color(color)) }
     func text(_ color: Color) -> some View {
         foregroundStyle(color).environment(\.twTextColor, color)
     }
     func text(_ size: TW.TextSize) -> some View { modifier(TWTextSizeModifier(size)) }
     func font(_ weight: TW.Weight) -> some View { fontWeight(weight.native) }
     func rounded(_ radius: TW.Radius = .sm) -> some View {
-        clipShape(TWRoundedShape(radius: radius))
+        twRounded(.all, radius)
     }
     func rounded(_ points: Double) -> some View {
         precondition(points.isFinite && points >= 0, "Corner radius must be finite and nonnegative")
         return rounded(TW.Radius(points))
     }
-    func border(_ color: Color, width: CGFloat = 1, radius: TW.Radius = .none,
+    func border(_ color: Color, width: CGFloat = 1, radius: TW.Radius,
                 style: TW.LineStyle = .solid) -> some View {
         precondition(width.isFinite && width >= 0, "Border width must be finite and nonnegative")
         return outline(color, width: width, offset: -width, radius: radius, style: style)
@@ -60,7 +60,11 @@ public extension View {
         precondition(value.isFinite, "Opacity must be finite")
         return TWOpacityDeclaration(content: self, value: min(100, max(0, value)) / 100)
     }
-    func overflowHidden() -> some View { clipped() }
+    func border(_ color: Color, width: CGFloat = 1, style: TW.LineStyle = .solid) -> some View {
+        precondition(width.isFinite && width >= 0, "Border width must be finite and nonnegative")
+        return modifier(TWCornerBorderModifier(paint: .color(color), width: width, style: style, declarations: twOwnCornerDeclarations))
+    }
+    func overflowHidden() -> some View { modifier(TWCornerOverflowModifier(declarations: twOwnCornerDeclarations)) }
     func rotate(_ degrees: Double, origin: UnitPoint = .center) -> some View {
         modifier(TWDirectionalTransform(effect: TWPhysicalAffine(degrees: TW.finite(degrees).truncatingRemainder(dividingBy: 360), origin: origin)))
     }
