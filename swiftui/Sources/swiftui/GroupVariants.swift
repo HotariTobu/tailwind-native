@@ -28,14 +28,15 @@ private struct TWGroupModifier: ViewModifier {
         #endif
     }
 }
-private struct TWGroupVariant<Base: View, Content: View>: View {
+private struct TWGroupVariant<Base: View, Content: View>: View, TWVariantDeclarationSource {
     @Environment(\.twGroups) private var groups
     let base: Base
     let name: String?
     let matches: (TWGroupEntry) -> Bool
+    var twVariantDeclarations = TWVariantDeclarations()
     let transform: (Base, Bool) -> Content
     var body: some View {
-        transform(base, groups.contains(where: { $0.name == name && matches($0) }))
+        TWVariantContent(content: transform(base, groups.contains(where: { $0.name == name && matches($0) })), declarations: twVariantDeclarations)
     }
 }
 public extension View {

@@ -11,41 +11,6 @@ public extension TW {
         }
     }
 }
-private enum TWLengthOperation {
-    case padding(Edge.Set), physicalPadding(left: Bool)
-}
-private struct TWThemedLength<Content: View>: View {
-    let content: Content
-    @Environment(\.twTheme) private var theme
-    @Environment(\.layoutDirection) private var direction
-    let token: TW.ThemeLength
-    let operation: TWLengthOperation
-    @ViewBuilder var body: some View {
-        let value = CGFloat(theme.length(token))
-        switch operation {
-        case let .padding(edges): content.padding(edges, value)
-        case let .physicalPadding(left): content.padding(left == (direction == .leftToRight) ? .leading : .trailing, value)
-        }
-    }
-}
-extension TWThemedLength: TWNativeSpacerSource where Content: TWNativeSpacerSource {}
-extension TWThemedLength: TWSizingSource where Content: TWSizingSource {
-    var twSizeOptions: TWSizeOptions { content.twSizeOptions }
-    func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
-        context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
-        let value = CGFloat(theme.length(token))
-        let width: CGFloat
-        let height: CGFloat
-        switch operation {
-        case let .padding(edges):
-            width = CGFloat((edges.contains(.leading) ? 1 : 0) + (edges.contains(.trailing) ? 1 : 0)) * value
-            height = CGFloat((edges.contains(.top) ? 1 : 0) + (edges.contains(.bottom) ? 1 : 0)) * value
-        case .physicalPadding: width = value; height = 0
-        }
-        return AnyView(TWThemedLength<AnyView>(content: content.twSizedContent(options.insetting(width: width, height: height),
-            metadata: metadata, context: context, theme: theme), token: token, operation: operation))
-    }
-}
 public extension View {
     func w(_ token: TW.ThemeLength) -> some View { TWPreferredSize(content: self, options: TWSizeOptions(width: .theme(token))) }
     func h(_ token: TW.ThemeLength) -> some View { TWPreferredSize(content: self, options: TWSizeOptions(height: .theme(token))) }
@@ -54,15 +19,15 @@ public extension View {
     func maxW(_ token: TW.ThemeLength) -> some View { TWPreferredSize(content: self, options: TWSizeOptions(maxWidth: .theme(token))) }
     func minH(_ token: TW.ThemeLength) -> some View { TWPreferredSize(content: self, options: TWSizeOptions(minHeight: .theme(token))) }
     func maxH(_ token: TW.ThemeLength) -> some View { TWPreferredSize(content: self, options: TWSizeOptions(maxHeight: .theme(token))) }
-    func p(_ token: TW.ThemeLength) -> some View { TWThemedLength(content: self, token: token, operation: .padding(.all)) }
-    func px(_ token: TW.ThemeLength) -> some View { TWThemedLength(content: self, token: token, operation: .padding(.horizontal)) }
-    func py(_ token: TW.ThemeLength) -> some View { TWThemedLength(content: self, token: token, operation: .padding(.vertical)) }
+    func p(_ token: TW.ThemeLength) -> some View { TWPadding(content: self, edges: .logical(.all), length: .theme(token)) }
+    func px(_ token: TW.ThemeLength) -> some View { TWPadding(content: self, edges: .logical(.horizontal), length: .theme(token)) }
+    func py(_ token: TW.ThemeLength) -> some View { TWPadding(content: self, edges: .logical(.vertical), length: .theme(token)) }
     func pbs(_ token: TW.ThemeLength) -> some View { pt(token) }
     func pbe(_ token: TW.ThemeLength) -> some View { pb(token) }
-    func pt(_ token: TW.ThemeLength) -> some View { TWThemedLength(content: self, token: token, operation: .padding(.top)) }
-    func pb(_ token: TW.ThemeLength) -> some View { TWThemedLength(content: self, token: token, operation: .padding(.bottom)) }
-    func ps(_ token: TW.ThemeLength) -> some View { TWThemedLength(content: self, token: token, operation: .padding(.leading)) }
-    func pe(_ token: TW.ThemeLength) -> some View { TWThemedLength(content: self, token: token, operation: .padding(.trailing)) }
-    func pl(_ token: TW.ThemeLength) -> some View { TWThemedLength(content: self, token: token, operation: .physicalPadding(left: true)) }
-    func pr(_ token: TW.ThemeLength) -> some View { TWThemedLength(content: self, token: token, operation: .physicalPadding(left: false)) }
+    func pt(_ token: TW.ThemeLength) -> some View { TWPadding(content: self, edges: .logical(.top), length: .theme(token)) }
+    func pb(_ token: TW.ThemeLength) -> some View { TWPadding(content: self, edges: .logical(.bottom), length: .theme(token)) }
+    func ps(_ token: TW.ThemeLength) -> some View { TWPadding(content: self, edges: .logical(.leading), length: .theme(token)) }
+    func pe(_ token: TW.ThemeLength) -> some View { TWPadding(content: self, edges: .logical(.trailing), length: .theme(token)) }
+    func pl(_ token: TW.ThemeLength) -> some View { TWPadding(content: self, edges: .physical(left: true), length: .theme(token)) }
+    func pr(_ token: TW.ThemeLength) -> some View { TWPadding(content: self, edges: .physical(left: false), length: .theme(token)) }
 }

@@ -173,9 +173,15 @@ extension ModifiedContent: TWTextIntrinsicSource where Content: TWTextIntrinsicS
 extension TWPreferredSize: TWTextIntrinsicSource where Content: TWTextIntrinsicSource {}
 
 private struct TWTextIntrinsicView<Content: View>: View, TWTextIntrinsicSource {
-    let content: Content
+    var content: Content
     let intrinsic: TWTextIntrinsicModifier
     var body: some View { content.modifier(intrinsic) }
+}
+extension TWTextIntrinsicView: TWPaddingSource {
+    var twHasPadding: Bool { (content as? any TWPaddingSource)?.twHasPadding == true }
+    func twAppendingPadding(_ values: [TWResolvedPadding]) -> Self {
+        var copy = self; copy.content = twPaddingAppending(content, values); return copy
+    }
 }
 extension TWTextIntrinsicView: TWSizingSource where Content: TWSizingSource {
     var twSizeOptions: TWSizeOptions { content.twSizeOptions }

@@ -163,6 +163,7 @@ struct TWSizeOptions: Sendable {
     var heightFraction: Double? = nil
     var widthFractionInset: CGFloat = 0
     var heightFractionInset: CGFloat = 0
+    var deferredPadding: [TWDeferredPaddingInset] = []
     var hasDeclarations: Bool {
         width != nil || height != nil || minWidth != nil || maxWidth != nil ||
         minHeight != nil || maxHeight != nil || widthFraction != nil || heightFraction != nil
@@ -178,7 +179,8 @@ struct TWSizeOptions: Sendable {
              widthFraction: outer.width != nil ? nil : outer.widthFraction ?? widthFraction,
              heightFraction: outer.height != nil ? nil : outer.heightFraction ?? heightFraction,
              widthFractionInset: outer.width != nil || outer.widthFraction != nil ? outer.widthFractionInset : widthFractionInset,
-             heightFractionInset: outer.height != nil || outer.heightFraction != nil ? outer.heightFractionInset : heightFractionInset)
+             heightFractionInset: outer.height != nil || outer.heightFraction != nil ? outer.heightFractionInset : heightFractionInset,
+             deferredPadding: twMergingPaddingInsets(twClearingPaddingInsets(deferredPadding, fields: .declared(outer)), outer.deferredPadding))
     }
     func applying(lengths: [String: Double], replace: Bool) -> Self {
         var value = self
@@ -200,6 +202,9 @@ struct TWSizeOptions: Sendable {
         value.maxHeight = maxHeight?.offsetting(insets.maxHeight)
         if widthFraction != nil { value.widthFractionInset += insets.width }
         if heightFraction != nil { value.heightFractionInset += insets.height }
+        let fields = TWPaddingInsetFields.declared(self)
+        let deferred = insets.deferredPadding.map { TWDeferredPaddingInset(id: $0.id, fields: $0.fields.intersection(fields)) }
+        value.deferredPadding = twMergingPaddingInsets(value.deferredPadding, deferred)
         return value
     }
     func resolved(_ theme: TW.Theme, viewport: CGSize? = nil, minimumContentWidth: CGFloat? = nil) -> TWResolvedSizeOptions {
@@ -210,7 +215,7 @@ struct TWSizeOptions: Sendable {
             widthMaxContent: width?.isMaxContent ?? false, heightMaxContent: height?.isMaxContent ?? false,
             widthMinContent: width?.isMinContent ?? false, widthMinContentMinimum: minimumContentWidth,
             widthInset: -widthFractionInset, heightInset: -heightFractionInset,
-            widthFractionInset: widthFractionInset, heightFractionInset: heightFractionInset)
+            widthFractionInset: widthFractionInset, heightFractionInset: heightFractionInset, deferredPadding: deferredPadding)
     }
 }
 struct TWResolvedSizeOptions: Sendable {
@@ -233,6 +238,7 @@ struct TWResolvedSizeOptions: Sendable {
     var intrinsicSourceOverride: TWResolvedTextIntrinsicSource? = nil
     var intrinsicContentPadding: CGFloat = 0
     var capturesIntrinsicText = false
+    var deferredPadding: [TWDeferredPaddingInset] = []
 }
 
 /// Native padding outside each authored size declaration, without allocation state.
@@ -240,10 +246,11 @@ struct TWNativeSizingInsets: Sendable {
     var width: CGFloat = 0, height: CGFloat = 0
     var minWidth: CGFloat = 0, maxWidth: CGFloat = 0
     var minHeight: CGFloat = 0, maxHeight: CGFloat = 0
+    var deferredPadding: [TWDeferredPaddingInset] = []
     func padding(_ size: CGSize) -> Self {
         Self(width: width + size.width, height: height + size.height,
             minWidth: minWidth + size.width, maxWidth: maxWidth + size.width,
-            minHeight: minHeight + size.height, maxHeight: maxHeight + size.height)
+            minHeight: minHeight + size.height, maxHeight: maxHeight + size.height, deferredPadding: deferredPadding)
     }
     func resetting(_ options: TWSizeOptions) -> Self {
         var value = self
@@ -253,6 +260,7 @@ struct TWNativeSizingInsets: Sendable {
         if options.maxWidth != nil { value.maxWidth = 0 }
         if options.minHeight != nil { value.minHeight = 0 }
         if options.maxHeight != nil { value.maxHeight = 0 }
+        value.deferredPadding = twClearingPaddingInsets(deferredPadding, fields: .declared(options))
         return value
     }
 }
@@ -576,14 +584,18 @@ extension TWResolvedSizeOptions {
             widthMaxContent: widthMaxContent, heightMaxContent: heightMaxContent,
             widthMinContent: widthMinContent, widthMinContentMinimum: widthMinContentMinimum.map { max(0, $0 - width) },
             widthInset: widthInset + width, heightInset: heightInset + height,
-            widthFractionInset: widthFractionInset, heightFractionInset: heightFractionInset, intrinsicSourceOverride: intrinsicSourceOverride, intrinsicContentPadding: intrinsicContentPadding + width, capturesIntrinsicText: capturesIntrinsicText)
+            widthFractionInset: widthFractionInset, heightFractionInset: heightFractionInset, intrinsicSourceOverride: intrinsicSourceOverride, intrinsicContentPadding: intrinsicContentPadding + width, capturesIntrinsicText: capturesIntrinsicText, deferredPadding: deferredPadding)
     }
     func traits() -> TWSizingTraits {
         var traits = TWSizingTraits()
-        traits.minWidth = minWidth; traits.maxWidth = maxWidth
-        traits.minHeight = minHeight; traits.maxHeight = maxHeight
-        traits.width = width
-        traits.widthFraction = widthFraction; traits.heightFraction = heightFraction
+        let pending = pendingPaddingFields
+        traits.minWidth = pending.contains(.minWidth) ? nil : minWidth
+        traits.maxWidth = pending.contains(.maxWidth) ? nil : maxWidth
+        traits.minHeight = pending.contains(.minHeight) ? nil : minHeight
+        traits.maxHeight = pending.contains(.maxHeight) ? nil : maxHeight
+        traits.width = pending.contains(.width) ? nil : width
+        traits.widthFraction = pending.contains(.width) ? nil : widthFraction
+        traits.heightFraction = pending.contains(.height) ? nil : heightFraction
         traits.hasWidth = width != nil || widthFraction != nil || widthMaxContent || widthMinContent
         traits.hasHeight = height != nil || heightFraction != nil || heightMaxContent
         return traits

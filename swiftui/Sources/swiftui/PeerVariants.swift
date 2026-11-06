@@ -117,14 +117,15 @@ private struct TWPeerModifier: ViewModifier {
     }
 }
 
-private struct TWPeerVariant<Base: View, Content: View>: View {
+private struct TWPeerVariant<Base: View, Content: View>: View, TWVariantDeclarationSource {
     @ObservedObject var scope: TWPeerScope
     let base: Base
     let index: Int
     let name: String?
     let condition: TW.PeerCondition
+    var twVariantDeclarations = TWVariantDeclarations()
     let transform: (Base, Bool) -> Content
-    var body: some View { transform(base, scope.matches(condition, before: index, name: name)) }
+    var body: some View { TWVariantContent(content: transform(base, scope.matches(condition, before: index, name: name)), declarations: twVariantDeclarations) }
 }
 
 public extension View {

@@ -52,7 +52,7 @@ private protocol TWResizeSource: TWSizingSource {
 // Declaration forwarding removes only resize wrappers. Native modifiers retain
 // their existing sizing behavior, and descendant view bodies are never inspected.
 private struct TWResizeStripped<Source: TWResizeSource>: View, TWSizingSource {
-    let source: Source
+    var source: Source
     var twSizeOptions: TWSizeOptions { source.twSizeOptions }
     var twNativeSizingInsets: TWNativeSizingInsets { source.twNativeSizingInsets }
     func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
@@ -100,6 +100,28 @@ private struct TWResizeDeclaration<Base: View>: View, TWSizingSource, TWResizeSo
     var body: some View { TWNativeSizingRoot(source: self) }
 }
 
+extension TWResizeStripped: TWPaddingSource {
+    var twHasPadding: Bool { (source as? any TWPaddingSource)?.twHasPadding == true }
+    func twAppendingPadding(_ values: [TWResolvedPadding]) -> Self {
+        var copy = self; copy.source = twPaddingAppending(source, values); return copy
+    }
+}
+extension TWResizeDeclaration: TWPaddingSource {
+    var twHasPadding: Bool { (base as? any TWPaddingSource)?.twHasPadding == true }
+    func twAppendingPadding(_ values: [TWResolvedPadding]) -> Self {
+        var copy = self; copy.base = twPaddingAppending(base, values); return copy
+    }
+}
+extension TWPadding: TWResizeSource where Content: TWResizeSource {
+    fileprivate func twUnresizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+        context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
+        var stripped = TWPadding<TWResizeStripped<Content>>(content: TWResizeStripped(source: content), edges: edges, length: length)
+        stripped.later = later
+        stripped.paddingID = paddingID
+        return stripped.twSizedContent(options, metadata: metadata, context: context, theme: theme)
+    }
+}
+
 private struct TWResizeRenderer<Base: View>: View {
     let base: Base
     let mode: TW.Resize
@@ -113,19 +135,24 @@ private struct TWResizeRenderer<Base: View>: View {
     @GestureState private var dragging = false
 
     private var low: CGSize {
-        CGSize(width: max(minimum.width, options.minWidth ?? 0), height: max(minimum.height, options.minHeight ?? 0))
+        let traits = context.traits
+        return CGSize(width: max(minimum.width, options.pendingPaddingFields.contains(.minWidth) ? traits.minWidth ?? options.minWidth ?? 0 : options.minWidth ?? 0),
+            height: max(minimum.height, options.pendingPaddingFields.contains(.minHeight) ? traits.minHeight ?? options.minHeight ?? 0 : options.minHeight ?? 0))
     }
     private var high: CGSize {
-        CGSize(width: max(low.width, min(maximum.width, options.maxWidth ?? .infinity)),
-            height: max(low.height, min(maximum.height, options.maxHeight ?? .infinity)))
+        let traits = context.traits
+        return CGSize(width: max(low.width, min(maximum.width, options.pendingPaddingFields.contains(.maxWidth) ? traits.maxWidth ?? options.maxWidth ?? .infinity : options.maxWidth ?? .infinity)),
+            height: max(low.height, min(maximum.height, options.pendingPaddingFields.contains(.maxHeight) ? traits.maxHeight ?? options.maxHeight ?? .infinity : options.maxHeight ?? .infinity)))
     }
     private var resolved: TWResolvedSizeOptions {
         var value = options
         if let width = state.width {
+            value.deferredPadding = twClearingPaddingInsets(value.deferredPadding, fields: .width)
             value.width = min(high.width, max(low.width, width)); value.widthFraction = nil; value.widthMaxContent = false
             value.widthInset += value.widthFractionInset; value.widthFractionInset = 0
         }
         if let height = state.height {
+            value.deferredPadding = twClearingPaddingInsets(value.deferredPadding, fields: .height)
             value.height = min(high.height, max(low.height, height)); value.heightFraction = nil; value.heightMaxContent = false
             value.heightInset += value.heightFractionInset; value.heightFractionInset = 0
         }
@@ -133,8 +160,8 @@ private struct TWResizeRenderer<Base: View>: View {
     }
     private var resolvedMetadata: TWResolvedSizeOptions {
         var value = metadata
-        if state.width != nil { value.width = resolved.width.map { $0 + resolved.widthInset }; value.widthFraction = nil; value.widthMaxContent = false }
-        if state.height != nil { value.height = resolved.height.map { $0 + resolved.heightInset }; value.heightFraction = nil; value.heightMaxContent = false }
+        if state.width != nil { value.deferredPadding = twClearingPaddingInsets(value.deferredPadding, fields: .width); value.width = resolved.width.map { $0 + resolved.widthInset }; value.widthFraction = nil; value.widthMaxContent = false }
+        if state.height != nil { value.deferredPadding = twClearingPaddingInsets(value.deferredPadding, fields: .height); value.height = resolved.height.map { $0 + resolved.heightInset }; value.heightFraction = nil; value.heightMaxContent = false }
         return value
     }
     var body: some View {
@@ -233,5 +260,24 @@ extension TWCornerProjection: TWResizeSource where Content: TWResizeSource {
     fileprivate func twUnresizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
         context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
         AnyView(TWCornerUnresizedProjection(source: self, options: options, metadata: metadata, context: context, theme: theme))
+    }
+}
+
+extension TWOpacityDeclaration: TWResizeSource where Content: TWResizeSource {
+    fileprivate func twUnresizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+        context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
+        guard let native = twNativeDeclarationContent as? any TWResizeSource else {
+            preconditionFailure("A visual declaration must retain its admitted native resize source")
+        }
+        return native.twUnresizedContent(options, metadata: metadata, context: context, theme: theme)
+    }
+}
+extension TWVisibilityDeclaration: TWResizeSource where Content: TWResizeSource {
+    fileprivate func twUnresizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+        context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
+        guard let native = twNativeDeclarationContent as? any TWResizeSource else {
+            preconditionFailure("A visual declaration must retain its admitted native resize source")
+        }
+        return native.twUnresizedContent(options, metadata: metadata, context: context, theme: theme)
     }
 }
