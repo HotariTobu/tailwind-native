@@ -12,15 +12,15 @@ extension EnvironmentValues {
 }
 
 public extension View {
-    func p(_ value: Double) -> some View { padding(TW.spacing(value)) }
-    func px(_ value: Double) -> some View { padding(.horizontal, TW.spacing(value)) }
-    func py(_ value: Double) -> some View { padding(.vertical, TW.spacing(value)) }
+    func p(_ value: Double) -> some View { TWPadding(content: self, edges: .all, value: TW.spacing(value)) }
+    func px(_ value: Double) -> some View { TWPadding(content: self, edges: .horizontal, value: TW.spacing(value)) }
+    func py(_ value: Double) -> some View { TWPadding(content: self, edges: .vertical, value: TW.spacing(value)) }
     func pbs(_ value: Double) -> some View { pt(value) }
     func pbe(_ value: Double) -> some View { pb(value) }
-    func pt(_ value: Double) -> some View { padding(.top, TW.spacing(value)) }
-    func pb(_ value: Double) -> some View { padding(.bottom, TW.spacing(value)) }
-    func ps(_ value: Double) -> some View { padding(.leading, TW.spacing(value)) }
-    func pe(_ value: Double) -> some View { padding(.trailing, TW.spacing(value)) }
+    func pt(_ value: Double) -> some View { TWPadding(content: self, edges: .top, value: TW.spacing(value)) }
+    func pb(_ value: Double) -> some View { TWPadding(content: self, edges: .bottom, value: TW.spacing(value)) }
+    func ps(_ value: Double) -> some View { TWPadding(content: self, edges: .leading, value: TW.spacing(value)) }
+    func pe(_ value: Double) -> some View { TWPadding(content: self, edges: .trailing, value: TW.spacing(value)) }
     func w(_ value: Double) -> some View { TWPreferredSize(content: self, width: TW.spacing(value)) }
     func h(_ value: Double) -> some View { TWPreferredSize(content: self, height: TW.spacing(value)) }
     func size(_ value: Double) -> some View { TWPreferredSize(content: self, width: TW.spacing(value), height: TW.spacing(value)) }

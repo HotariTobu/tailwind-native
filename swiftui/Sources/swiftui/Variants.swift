@@ -1,27 +1,30 @@
 import SwiftUI
 
-private struct DarkVariant<Base: View, Content: View>: View {
+private struct DarkVariant<Base: View, Content: View>: View, TWVariantDeclarationSource {
     @Environment(\.colorScheme) private var scheme
     let base: Base
+    var twVariantDeclarations = TWVariantDeclarations()
     let transform: (Base, Bool) -> Content
-    var body: some View { transform(base, scheme == .dark) }
+    var body: some View { TWVariantContent(content: transform(base, scheme == .dark), declarations: twVariantDeclarations) }
 }
-private struct EnvironmentVariant<Base: View, Content: View>: View {
+private struct EnvironmentVariant<Base: View, Content: View>: View, TWVariantDeclarationSource {
     @Environment(\.self) private var environment
     let base: Base
     let matches: (EnvironmentValues) -> Bool
+    var twVariantDeclarations = TWVariantDeclarations()
     let transform: (Base, Bool) -> Content
-    var body: some View { transform(base, matches(environment)) }
+    var body: some View { TWVariantContent(content: transform(base, matches(environment)), declarations: twVariantDeclarations) }
 }
-private struct HoverVariant<Base: View, Content: View>: View {
+private struct HoverVariant<Base: View, Content: View>: View, TWVariantDeclarationSource {
     @State private var hovered = false
     let base: Base
+    var twVariantDeclarations = TWVariantDeclarations()
     let transform: (Base, Bool) -> Content
     var body: some View {
         #if os(macOS) || os(iOS)
-        transform(base, hovered).onHover { hovered = $0 }
+        TWVariantContent(content: transform(base, hovered), declarations: twVariantDeclarations).onHover { hovered = $0 }
         #else
-        transform(base, false)
+        TWVariantContent(content: transform(base, false), declarations: twVariantDeclarations)
         #endif
     }
 }

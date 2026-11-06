@@ -39,7 +39,7 @@ private struct TWQueryContainer: ViewModifier {
             .onGeometryChange(for: CGSize.self, of: { $0.size }) { measured = $0 }
     }
 }
-private struct TWContainerVariant<Base: View, Content: View>: View {
+private struct TWContainerVariant<Base: View, Content: View>: View, TWVariantDeclarationSource {
     @Environment(\.twContainers) private var containers
     let name: String?
     var viewport = false
@@ -49,6 +49,7 @@ private struct TWContainerVariant<Base: View, Content: View>: View {
     let orientation: TW.Orientation?
     let minimumHeight: Double?
     let maximumHeight: Double?
+    var twVariantDeclarations = TWVariantDeclarations()
     let transform: (Base, Bool) -> Content
     var body: some View {
         let needsHeight = minimumHeight != nil || maximumHeight != nil || orientation != nil
@@ -59,7 +60,7 @@ private struct TWContainerVariant<Base: View, Content: View>: View {
             guard let width = selected?.width, let height = selected?.height else { return false }
             return value.matches(width: width, height: height)
         } ?? true
-        return transform(base, widthMatches && heightMatches && orientationMatches)
+        return TWVariantContent(content: transform(base, widthMatches && heightMatches && orientationMatches), declarations: twVariantDeclarations)
     }
 }
 public extension View {
