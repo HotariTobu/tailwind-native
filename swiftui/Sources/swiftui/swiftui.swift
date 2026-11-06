@@ -58,7 +58,7 @@ public extension View {
     }
     func opacityPercent(_ value: Double) -> some View {
         precondition(value.isFinite, "Opacity must be finite")
-        return opacity(min(100, max(0, value)) / 100)
+        return TWOpacityDeclaration(content: self, value: min(100, max(0, value)) / 100)
     }
     func overflowHidden() -> some View { clipped() }
     func rotate(_ degrees: Double, origin: UnitPoint = .center) -> some View {
