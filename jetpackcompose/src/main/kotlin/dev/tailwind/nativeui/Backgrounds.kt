@@ -31,21 +31,22 @@ internal fun checkedStops(stops: List<Pair<Float, Color>>): Array<Pair<Float, Co
 }
 
 private fun Modifier.gradientBackground(origin: BackgroundBox, clip: BackgroundBox, border: PaddingValues,
-    padding: PaddingValues, clipShape: Shape, prepare: CacheDrawScope.(Size) -> (DrawScope.() -> Unit)) = drawWithCache {
+    padding: PaddingValues, clipShape: Shape, prepare: CacheDrawScope.(Size) -> (DrawScope.() -> Unit)) = radiusAwareBackground { radius -> Modifier.drawWithCache {
     val positioning = backgroundRect(size, origin, border, padding, layoutDirection)
     val painting = backgroundRect(size, clip, border, padding, layoutDirection)
     val path = backgroundClipPath(clipShape, painting, layoutDirection)
+    val radiusPath = backgroundRadiusClipPath(radius, size, painting, layoutDirection)
     val prepared = if (positioning.width > 0 && positioning.height > 0) prepare(positioning.size) else null
     val xs = if (prepared != null) backgroundTilePositions(positioning.width, positioning.width, 0f,
         TW.BackgroundAxisRepeat.Repeat, paintStart = painting.left - positioning.left, paintEnd = painting.right - positioning.left) else emptyList()
     val ys = if (prepared != null) backgroundTilePositions(positioning.height, positioning.height, 0f,
         TW.BackgroundAxisRepeat.Repeat, paintStart = painting.top - positioning.top, paintEnd = painting.bottom - positioning.top) else emptyList()
     onDrawBehind {
-        if (prepared != null) clipPath(path) {
+        if (prepared != null) withBackgroundRadius(radiusPath) { clipPath(path) {
             for (y in ys) for (x in xs) translate(positioning.left + x, positioning.top + y) { prepared() }
-        }
+        } }
     }
-}
+} }
 
 fun Modifier.bgLinear(stops: List<Pair<Float, Color>>, degrees: Number = 180, interpolation: TW.GradientInterpolation = TW.GradientInterpolation.Oklab,
                      origin: BackgroundBox = BackgroundBox.Padding, clip: BackgroundBox = BackgroundBox.Border,

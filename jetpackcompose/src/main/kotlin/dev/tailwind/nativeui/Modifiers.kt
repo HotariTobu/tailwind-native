@@ -1,9 +1,7 @@
 package dev.tailwind.nativeui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -36,14 +34,14 @@ fun Modifier.minW(value: Number) = sizing(TWSizing(minWidth = TW.spacing(value))
 fun Modifier.maxW(value: Number) = sizing(TWSizing(maxWidth = TW.spacing(value)))
 fun Modifier.minH(value: Number) = sizing(TWSizing(minHeight = TW.spacing(value)))
 fun Modifier.maxH(value: Number) = sizing(TWSizing(maxHeight = TW.spacing(value)))
-fun Modifier.bg(color: Color) = background(color)
+fun Modifier.bg(color: Color) = backgroundDeclaration(color)
 fun Modifier.rounded(radius: TW.Radius = TW.Radius.Sm) = roundedDeclaration(radius)
 fun Modifier.rounded(points: Number): Modifier {
     val value = finiteNumber(points)
     require(value >= 0) { "Corner radius must be nonnegative" }
     return rounded(TW.Radius(value))
 }
-fun Modifier.border(color: Color, width: Float = 1f, radius: TW.Radius = TW.Radius.None,
+fun Modifier.border(color: Color, width: Float = 1f, radius: TW.Radius? = null,
                     style: TW.LineStyle = TW.LineStyle.Solid): Modifier {
     require(width.isFinite() && width >= 0) { "Border width must be finite and nonnegative" }
     return borderDeclaration(color, width, radius, style)
@@ -52,7 +50,7 @@ fun Modifier.opacityPercent(value: Number): Modifier {
     val percent = finiteNumber(value)
     return opacityDeclaration((percent.coerceIn(0.0, 100.0) / 100).toFloat())
 }
-fun Modifier.overflowHidden() = clipToBounds()
+fun Modifier.overflowHidden() = overflowDeclaration()
 fun Modifier.rotate(value: Number, origin: TransformOrigin = TransformOrigin.Center): Modifier {
     val degrees = (finiteNumber(value) % 360).toFloat()
     return graphicsLayer { rotationZ = degrees; transformOrigin = origin }
