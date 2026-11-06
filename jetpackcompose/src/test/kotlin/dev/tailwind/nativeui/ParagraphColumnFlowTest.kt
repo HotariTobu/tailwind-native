@@ -23,6 +23,28 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [31, 37])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ParagraphColumnFlowTest {
+    @Test fun widowsUseWholeSourceNativeLineRangesWithoutReshaping() {
+        val source = AnnotatedString("Native attributed paragraph typography and selection retain the complete continuous source. ".repeat(5))
+        val measurer = TextMeasurer(createFontFamilyResolver(RuntimeEnvironment.getApplication()), Density(1f), LayoutDirection.Ltr)
+        val style = TextStyle(fontSize = 17.sp, lineHeight = 24.sp)
+        val reference = measurer.measure(source, style, constraints = Constraints(minWidth = 120, maxWidth = 120))
+        assertTrue(reference.lineCount > 4)
+        val capacity = kotlin.math.ceil(reference.getLineBottom(reference.lineCount - 2).toDouble()).toInt()
+        val flow = paragraphColumnFlow(measurer, source, style, 250, count = 2, gap = 10,
+            fill = TWColumnFill.Auto, height = capacity)
+        assertEquals(2, flow.lines.count { it.column == 1 })
+        assertEquals(reference.lineCount - 2, flow.lines.count { it.column == 0 })
+        assertEquals(source, flow.layout.layoutInput.text)
+        for (line in flow.lines) {
+            assertEquals(reference.getLineStart(line.index), line.start)
+            assertEquals(reference.getLineEnd(line.index), line.end)
+            for (offset in line.start until line.end) {
+                assertEquals(reference.getBoundingBox(offset), flow.layout.getBoundingBox(offset))
+                assertEquals(reference.getCursorRect(offset).translate(line.translation), flow.caret(offset))
+            }
+        }
+    }
+
     @Test fun nativeContinuousLayoutRetainsSourceAndGeometryAcrossColumns() {
         val raw = "Latin 👩🏽‍💻 café words 日本語の文章 אבגדה العربية words repeat text. ".repeat(5) + "\nLast paragraph"
         val source = AnnotatedString(raw, listOf(AnnotatedString.Range(SpanStyle(fontWeight = FontWeight.Bold, fontSize = 21.sp), 0, 28)))
@@ -65,7 +87,9 @@ class ParagraphColumnFlowTest {
                     assertEquals(native.translate(line.translation), path.getBounds())
                 }
                 val blocks = plan.lines.map { TWColumnBlock(kotlin.math.ceil(it.nativeBottom.toDouble()).toInt() - kotlin.math.ceil(it.nativeTop.toDouble()).toInt()) }
-                assertEquals(columnRun(blocks, 3, fill, if (fill == TWColumnFill.Auto) 150 else null).placements, plan.run.placements)
+                val paragraphs = plan.lines.map { line -> source.text.take(line.start).count { it == '\n' } }
+                assertEquals(paragraphFragmentRun(blocks.map { it.height }, paragraphs, 3, fill,
+                    if (fill == TWColumnFill.Auto) 150 else null, TWParagraphFragmentation()).placements, plan.run.placements)
                 plan.lines.groupBy { it.column }.values.forEach { column ->
                     assertEquals(0f, column.first().nativeTop + column.first().translation.y, 0f)
                     column.forEach { assertEquals(column.first().translation.y, it.translation.y, 0f) }

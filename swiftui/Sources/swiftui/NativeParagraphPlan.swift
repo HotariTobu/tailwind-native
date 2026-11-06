@@ -77,6 +77,11 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
     var requiresExtraLine = false
     var intrinsicLineHeights: [NSRange: CGFloat] = [:]
     var intrinsicExtraLineHeight: CGFloat = 0
+    var intrinsicLines: [(range: NSRange, height: CGFloat)] = []
+    let fragmentation = source.length > 0
+        ? (source.attribute(.twParagraphFragmentation, at: 0, effectiveRange: nil) as? TW.ParagraphFragmentation ?? .init())
+        : TW.ParagraphFragmentation()
+    let nativeString = source.string as NSString
     #if os(macOS)
     let cachedLineGeometry = TWNativeParagraphLineGeometry()
     #else
@@ -150,6 +155,32 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
             // Appending a container can reflow the previous final line. Resolve
             // the entire installed chain before deciding whether the source fits.
             for installed in manager.textContainers { manager.ensureLayout(for: installed) }
+            // Choose only existing native line boundaries. Reducing the linked
+            // container's capacity lets TextKit perform the actual continuation;
+            // the source, glyph generator, selection and accessibility remain native.
+            if !intrinsicLines.isEmpty {
+                var fragments: [(NSRange, CGRect)] = []
+                manager.enumerateLineFragments(forGlyphRange: manager.glyphRange(for: container)) { rect, _, _, glyphs, _ in
+                    fragments.append((manager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil), rect))
+                }
+                if let first = fragments.first,
+                   let start = intrinsicLines.firstIndex(where: { $0.range.location == first.0.location }) {
+                    let end = min(intrinsicLines.count, start + fragments.count)
+                    let paragraphs = intrinsicLines.map { nativeString.paragraphRange(for: $0.range).location }
+                    let boundary = twParagraphFragmentEnd(start: start, end: end, paragraphs: paragraphs,
+                        heights: intrinsicLines.map(\.height), limit: height, policy: fragmentation)
+                    if boundary > start && boundary < end {
+                        let capacity = fragments[boundary - start - 1].1.maxY
+                        #if os(macOS)
+                        container.size.height = capacity
+                        #else
+                        container.configure(width: max(1, width), height: capacity, geometry: lineGeometry)
+                        #endif
+                        manager.invalidateLayout(forCharacterRange: NSRange(location: 0, length: storage.length), actualCharacterRange: nil)
+                        for installed in manager.textContainers { manager.ensureLayout(for: installed) }
+                    }
+                }
+            }
             func characters() -> NSRange {
                 manager.ensureLayout(for: container)
                 return manager.characterRange(forGlyphRange: manager.glyphRange(for: container), actualGlyphRange: nil)
@@ -175,8 +206,9 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
             if extraHere { usedRect = usedRect.union(manager.extraLineFragmentRect) }
             usedRects.append(usedRect)
             usedHeight = max(usedHeight, manager.usedRect(for: container).maxY)
-            manager.enumerateLineFragments(forGlyphRange: manager.glyphRange(for: container)) { _, used, _, glyphs, _ in
+            manager.enumerateLineFragments(forGlyphRange: manager.glyphRange(for: container)) { rect, used, _, glyphs, _ in
                 let range = manager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+                if height == CGFloat.greatestFiniteMagnitude { intrinsicLines.append((range, rect.height)) }
                 lineHeights[range] = used.height
                 if !intrinsicLineHeights.isEmpty {
                     preservesLineHeights = preservesLineHeights
