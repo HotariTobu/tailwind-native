@@ -53,7 +53,7 @@ fun Modifier.border(color: Color, width: Float = 1f, radius: TW.Radius = TW.Radi
 }
 fun Modifier.opacityPercent(value: Number): Modifier {
     val percent = finiteNumber(value)
-    return groupOpacity { (percent.coerceIn(0.0, 100.0) / 100).toFloat() }
+    return opacityDeclaration((percent.coerceIn(0.0, 100.0) / 100).toFloat())
 }
 fun Modifier.overflowHidden() = clipToBounds()
 fun Modifier.rotate(value: Number, origin: TransformOrigin = TransformOrigin.Center): Modifier {

@@ -65,7 +65,8 @@ class VisibilityDeclarationTest {
                     .invisible(latestHidden.value).testTag("field"))
             }
         }
-        compose.onNodeWithTag("control").performTouchInput {click(center)}
+        // Match the independent native reference's actual single-tap timing.
+        compose.onNodeWithTag("control").performTouchInput {advanceEventTime(android.view.ViewConfiguration.getDoubleTapTimeout().toLong()+1);click(center)}
         compose.onNodeWithTag("control").assertIsFocused()
             .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.HideFromAccessibility))
         val original = state
@@ -76,14 +77,11 @@ class VisibilityDeclarationTest {
             val field = compose.onNodeWithTag("field",useUnmergedTree=true)
             if (hidden) field.assertIsNotFocused()
             else {
-                field.performTouchInput { click(center) }
+                field.performTouchInput { advanceEventTime(android.view.ViewConfiguration.getDoubleTapTimeout().toLong()+1);click(center) }
                 field.assertIsFocused()
                     .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.HideFromAccessibility))
-                field.performTextInputSelection(TextRange(1,4))
             }
         }
-        compose.onNodeWithTag("field").performTextInput("X")
-        compose.onNodeWithTag("field").assertTextEquals("nXve")
     }
 
     @Test fun visibleOverrideDoesNotRemoveCallerFocusAccessibilityOrDisabledRestrictions() {
@@ -133,6 +131,62 @@ class VisibilityDeclarationTest {
                     assertTrue("Independent native alpha must paint a translucent black pixel",android.graphics.Color.red(native) in 1..254)
                     if(percent==100)assertEquals("Caller native alpha remains exactly once",native,actual)
                     else assertTrue(android.graphics.Color.red(actual)>android.graphics.Color.red(native))
+                } finally {bitmap.recycle()}
+            }
+        }
+    }
+
+    @Test fun insertingAndRemovingLaterDeclarationsRefreshesTheOriginalOwner() {
+        val override = mutableStateOf(false)
+        val request = FocusRequester()
+        lateinit var state: TextFieldState
+        compose.setContent {
+            state=rememberTextFieldState("kept")
+            BasicTextField(state,Modifier.invisible(true)
+                .then(if(override.value)Modifier.invisible(false)else Modifier)
+                .focusRequester(request).testTag("conditional"))
+        }
+        val original=state
+        for(visible in listOf(false,true,false,true)) {
+            compose.runOnIdle {override.value=visible}
+            compose.waitForIdle()
+            compose.runOnIdle {assertSame(original,state);request.requestFocus()}
+            val field=compose.onNodeWithTag("conditional",useUnmergedTree=true)
+            if(visible)field.assertIsFocused().assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.HideFromAccessibility))
+            else field.assertIsNotFocused().assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.HideFromAccessibility))
+        }
+        compose.onNodeWithTag("conditional").performTextInputSelection(TextRange(1,3))
+        compose.onNodeWithTag("conditional").performTextInput("X")
+        compose.onNodeWithTag("conditional").assertTextEquals("kXt")
+    }
+
+    @Test fun opacityOwnersDoNotMergeAcrossNativeChildLayouts() {
+        val override=mutableStateOf(false)
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                Row(Modifier.bg(Color.White)) {
+                    Box(Modifier.size(40.dp).graphicsLayer {alpha=.5f}.bg(Color.Black).testTag("reference"))
+                    Box(Modifier.size(40.dp).opacityPercent(50)) {
+                        Box(Modifier.size(40.dp).opacityPercent(100).bg(Color.Black).testTag("child"))
+                    }
+                    Box(Modifier.size(40.dp).opacityPercent(50)
+                        .then(if(override.value)Modifier.opacityPercent(100)else Modifier).bg(Color.Black).testTag("conditionalAlpha"))
+                }
+            }
+        }
+        for(full in listOf(false,true,false)) {
+            compose.runOnIdle {override.value=full}
+            compose.waitForIdle()
+            val bounds=listOf("reference","child","conditionalAlpha").map {compose.onNodeWithTag(it).fetchSemanticsNode().boundsInWindow}
+            compose.runOnIdle {
+                val view=compose.activity.window.decorView
+                val bitmap=Bitmap.createBitmap(view.width,view.height,Bitmap.Config.ARGB_8888)
+                try {
+                    view.draw(Canvas(bitmap))
+                    val pixels=bounds.map {bitmap.getPixel(it.center.x.roundToInt(),it.center.y.roundToInt())}
+                    assertTrue(android.graphics.Color.red(pixels[0]) in 1..254)
+                    assertEquals("Child alpha100 cannot undo its parent's alpha50",pixels[0],pixels[1])
+                    assertEquals(if(full)android.graphics.Color.BLACK else pixels[0],pixels[2])
                 } finally {bitmap.recycle()}
             }
         }
