@@ -20,8 +20,12 @@ public extension View {
     func clearNone() -> some View { layoutValue(key: TWFloatClearKey.self, value: .none) }
 }
 
+#if os(macOS) || os(iOS) || os(visionOS)
 #if os(macOS)
 import AppKit
+#else
+import UIKit
+#endif
 import Observation
 import Synchronization
 
@@ -42,21 +46,43 @@ private final class TWFloatGeometry: Observable, Sendable {
     }
 }
 
+@MainActor private final class TWNativeFloatOwner: ObservableObject {
+    let geometry = TWFloatGeometry()
+    let defaults = TWNativeParagraphDefaults()
+    #if !os(macOS)
+    let measurer = TWUIKitFloatMeasurer()
+    #endif
+}
+
+#if os(macOS)
 @MainActor private final class TWTypedFloatOwner: ObservableObject {
     let source = TWImmutableTextSource()
     let geometry = TWFloatGeometry()
 }
+#endif
 
 @MainActor private struct TWFloatLayout: @preconcurrency Layout {
     let geometry: TWFloatGeometry
     let direction: LayoutDirection
     let source: NSAttributedString?
+    #if !os(macOS)
+    let measurer: TWUIKitFloatMeasurer
+    #endif
     private struct Plan { var size: CGSize; var frames: [CGRect]; var exclusions: [CGRect] }
+
+    private func paragraphSize(_ source: NSAttributedString, width: CGFloat?, exclusions: [CGRect] = []) -> CGSize {
+        #if os(macOS)
+        return twNativeParagraphPlan(source, proposal: .init(width: width, height: nil), count: 1,
+            preferredWidth: nil, gap: 0, fill: .auto, exclusionRects: exclusions).size
+        #else
+        return measurer.size(source: source, width: width, exclusionRects: exclusions)
+        #endif
+    }
 
     private func plan(_ proposal: ProposedViewSize, subviews: Subviews) -> Plan {
         guard let body = subviews.first else { return .init(size: .zero, frames: [], exclusions: []) }
         let ideal = source.map {
-            twNativeParagraphPlan($0, proposal: .unspecified, count: 1, preferredWidth: nil, gap: 0, fill: .auto).size.width
+            paragraphSize($0, width: nil).width
         } ?? body.sizeThatFits(.unspecified).width
         let width = max(0, proposal.width.flatMap { $0.isFinite ? $0 : nil }
             ?? ideal)
@@ -96,8 +122,7 @@ private final class TWFloatGeometry: Observable, Sendable {
             return clipped.isEmpty ? nil : clipped
         }
         let bodySize = source.map {
-            twNativeParagraphPlan($0, proposal: .init(width: width, height: nil), count: 1,
-                preferredWidth: nil, gap: 0, fill: .auto, exclusionRects: exclusions).size
+            paragraphSize($0, width: width, exclusions: exclusions)
         } ?? body.sizeThatFits(ProposedViewSize(width: width, height: nil))
         frames[0] = CGRect(x: 0, y: paragraphY, width: width, height: bodySize.height)
         return .init(size: CGSize(width: width, height: frames.map(\.maxY).max() ?? 0), frames: frames, exclusions: exclusions)
@@ -118,6 +143,7 @@ private final class TWFloatGeometry: Observable, Sendable {
     }
 }
 
+#if os(macOS)
 private struct TWFloatParagraph: NSViewRepresentable {
     let source: NSAttributedString
     let font: NSFont
@@ -158,7 +184,28 @@ private struct TWFloatParagraph: NSViewRepresentable {
         return plan.size
     }
 }
+#else
+private struct TWFloatParagraph: UIViewRepresentable {
+    let source: NSAttributedString
+    let geometry: TWFloatGeometry
+    let measurer: TWUIKitFloatMeasurer
+    let selectable: Bool
+    let openURL: OpenURLAction
+    func makeCoordinator() -> TWUIKitFloatParagraphState { TWUIKitFloatParagraphState() }
+    func makeUIView(context: Context) -> UITextView { context.coordinator.view }
+    func updateUIView(_ view: UITextView, context: Context) {
+        context.coordinator.openURL = { openURL($0) }
+        let configuration = geometry.configuration
+        context.coordinator.update(source: source, width: configuration.width,
+            exclusionRects: configuration.exclusions, selectable: selectable)
+    }
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
+        measurer.size(source: source, width: proposal.width, exclusionRects: geometry.configuration.exclusions)
+    }
+}
+#endif
 
+#if os(macOS)
 private struct TWTypedFloatContent<Content: View>: View {
     let text: Text
     let selectable: Bool
@@ -186,8 +233,60 @@ private struct TWTypedFloatContent<Content: View>: View {
         }
     }
 }
+#endif
+
+private struct TWNativeFloatContent<Content: View>: View {
+    let source: NSAttributedString
+    let selectable: Bool
+    let content: Content
+    @Environment(\.self) private var environment
+    @Environment(\.font) private var font
+    @Environment(\.fontResolutionContext) private var fontContext
+    @Environment(\.layoutDirection) private var direction
+    @Environment(\.displayScale) private var displayScale
+    @Environment(\.openURL) private var openURL
+    @Environment(\.twTextColor) private var textColor
+    @Environment(\.lineHeight) private var lineHeight
+    @Environment(\.multilineTextAlignment) private var alignment
+    @StateObject private var owner = TWNativeFloatOwner()
+
+    var body: some View {
+        let resolved = (font ?? .body).resolve(in: fontContext)
+        let nativeFont = resolved.ctFont as TWNativeParagraphFont
+        #if os(macOS)
+        let foreground = NSColor(cgColor: (textColor ?? Color.primary).resolve(in: environment).cgColor)!
+        #else
+        let foreground = UIColor(cgColor: (textColor ?? Color.primary).resolve(in: environment).cgColor)
+        #endif
+        let paragraph = owner.defaults.resolve(font: nativeFont, height: lineHeight, alignment: alignment, direction: direction)
+        let attributed = twNativeParagraphSource(source, font: nativeFont, foreground: foreground,
+            paragraph: paragraph, modernLineHeight: lineHeight != nil)
+        #if os(macOS)
+        TWFloatLayout(geometry: owner.geometry, direction: direction, source: attributed) {
+            TWFloatParagraph(source: attributed, font: nativeFont, foreground: foreground,
+                geometry: owner.geometry, selectable: selectable, direction: direction,
+                displayScale: displayScale, openURL: openURL)
+            content
+        }
+        #else
+        TWFloatLayout(geometry: owner.geometry, direction: direction, source: attributed, measurer: owner.measurer) {
+            TWFloatParagraph(source: attributed, geometry: owner.geometry, measurer: owner.measurer,
+                selectable: selectable, openURL: openURL)
+            content
+        }
+        #endif
+    }
+}
 
 public extension TW {
+    /// Flow an explicit native attributed paragraph around the original child views.
+    /// Inherited defaults fill only absent source attributes. Selection belongs to this paragraph.
+    @MainActor static func float<Content: View>(_ source: NSAttributedString, selectable: Bool = true,
+        @ViewBuilder content: () -> Content) -> some View {
+        TWNativeFloatContent(source: NSAttributedString(attributedString: source), selectable: selectable, content: content())
+    }
+
+    #if os(macOS)
     /// Create a contained float formatting context for original child views and an immutable
     /// Text paragraph. Children precede the paragraph in flow; floatNone restores a child block.
     /// Selection is owned explicitly by this native paragraph, rather than inferred from a
@@ -196,5 +295,6 @@ public extension TW {
         @ViewBuilder content: () -> Content) -> some View {
         TWTypedFloatContent(text: text, selectable: selectable, content: content())
     }
+    #endif
 }
 #endif
