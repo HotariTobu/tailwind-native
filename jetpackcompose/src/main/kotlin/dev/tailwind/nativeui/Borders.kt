@@ -17,25 +17,7 @@ import androidx.compose.ui.unit.LayoutDirection
 fun Modifier.borderEdges(edges: Set<TW.Edge>, color: Color, width: Float = 1f,
                          style: TW.LineStyle = TW.LineStyle.Solid): Modifier {
     require(width.isFinite() && width >= 0) { "Border width must be finite and nonnegative" }
-    return drawWithCache {
-        val w = (width * density).coerceAtMost(size.width)
-        val h = (width * density).coerceAtMost(size.height)
-        val left = TW.Edge.Left in edges || (if (layoutDirection == LayoutDirection.Ltr) TW.Edge.Start else TW.Edge.End) in edges
-        val right = TW.Edge.Right in edges || (if (layoutDirection == LayoutDirection.Ltr) TW.Edge.End else TW.Edge.Start) in edges
-        val path = android.graphics.Path()
-        fun band(rect: Rect, horizontal: Boolean) {
-            path.op(borderBand(rect, horizontal, style), android.graphics.Path.Op.UNION)
-        }
-        if (TW.Edge.Top in edges) band(Rect(0f, 0f, size.width, h), true)
-        if (TW.Edge.Bottom in edges) band(Rect(0f, size.height - h, size.width, size.height), true)
-        if (left) band(Rect(0f, 0f, w, size.height), false)
-        if (right) band(Rect(size.width - w, 0f, size.width, size.height), false)
-        val outline = path.asComposePath()
-        onDrawWithContent {
-            drawContent()
-            clipRect { drawPath(outline, color) }
-        }
-    }
+    return if (edges.isEmpty()) this else borderDeclaration(color, width, null, style, edges)
 }
 
 fun Modifier.borderBS(color: Color, width: Float = 1f, style: TW.LineStyle = TW.LineStyle.Solid) = borderT(color, width, style)
@@ -56,42 +38,6 @@ fun Modifier.borderX(color: Color, width: Float = 1f, style: TW.LineStyle = TW.L
     borderEdges(setOf(TW.Edge.Left, TW.Edge.Right), color, width, style)
 fun Modifier.borderY(color: Color, width: Float = 1f, style: TW.LineStyle = TW.LineStyle.Solid) =
     borderEdges(setOf(TW.Edge.Top, TW.Edge.Bottom), color, width, style)
-
-private fun borderBand(rect: Rect, horizontal: Boolean, style: TW.LineStyle): android.graphics.Path {
-    val path = android.graphics.Path()
-    val thickness = if (horizontal) rect.height else rect.width
-    if (thickness <= 0 || rect.width <= 0 || rect.height <= 0 || style == TW.LineStyle.None) return path
-    fun rectangle(left: Float, top: Float, right: Float, bottom: Float) {
-        path.addRect(left, top, right, bottom, android.graphics.Path.Direction.CW)
-    }
-    when (style) {
-        TW.LineStyle.None -> Unit
-        TW.LineStyle.Solid -> rectangle(rect.left, rect.top, rect.right, rect.bottom)
-        TW.LineStyle.Double -> if (horizontal) {
-            rectangle(rect.left, rect.top, rect.right, rect.top + thickness / 3)
-            rectangle(rect.left, rect.bottom - thickness / 3, rect.right, rect.bottom)
-        } else {
-            rectangle(rect.left, rect.top, rect.left + thickness / 3, rect.bottom)
-            rectangle(rect.right - thickness / 3, rect.top, rect.right, rect.bottom)
-        }
-        TW.LineStyle.Dashed, TW.LineStyle.Dotted -> {
-            val line = android.graphics.Path().apply {
-                if (horizontal) { moveTo(rect.left, rect.center.y); lineTo(rect.right, rect.center.y) }
-                else { moveTo(rect.center.x, rect.top); lineTo(rect.center.x, rect.bottom) }
-            }
-            val paint = android.graphics.Paint().apply {
-                this.style = android.graphics.Paint.Style.STROKE
-                strokeWidth = thickness
-                strokeCap = if (style == TW.LineStyle.Dotted) android.graphics.Paint.Cap.ROUND else android.graphics.Paint.Cap.BUTT
-                pathEffect = android.graphics.DashPathEffect(
-                    if (style == TW.LineStyle.Dashed) floatArrayOf(thickness * 3, thickness * 3)
-                    else floatArrayOf(0f, thickness * 2), 0f)
-            }
-            paint.getFillPath(line, path)
-        }
-    }
-    return path
-}
 
 fun Modifier.outline(color: Color, width: Float = 1f, offset: Float = 0f,
                      radius: TW.Radius = TW.Radius.None, style: TW.LineStyle = TW.LineStyle.Solid): Modifier {

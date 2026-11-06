@@ -63,9 +63,10 @@ fun Modifier.bgImage(image: ImageBitmap, size: TW.BackgroundSize = TW.Background
             val region = viewport?.coordinates?.takeIf { it.isAttached }
             viewportRect = if (attachment == TW.BackgroundAttachment.Fixed && region != null)
                 Rect(own.localPositionOf(region, Offset.Zero), Size(region.size.width.toFloat(), region.size.height.toFloat())) else null
-        }.drawWithCache {
+        }.radiusAwareBackground { radius -> Modifier.drawWithCache {
     val paintBox = backgroundRect(this.size, clip, border, padding, layoutDirection)
     val originBox = backgroundRect(this.size, origin, border, padding, layoutDirection)
+    val radiusPath = backgroundRadiusClipPath(radius, this.size, paintBox, layoutDirection)
     val reference = if (attachment == TW.BackgroundAttachment.Fixed) viewportRect ?: Rect(Offset.Zero, this.size) else originBox
     val box = reference.size
     val natural = Size(image.width.toFloat(), image.height.toFloat())
@@ -127,7 +128,7 @@ fun Modifier.bgImage(image: ImageBitmap, size: TW.BackgroundSize = TW.Background
         this.filterQuality = filterQuality
     } else null
     onDrawBehind {
-        clipRect(paintBox.left, paintBox.top, paintBox.right, paintBox.bottom) {
+        withBackgroundRadius(radiusPath) { clipRect(paintBox.left, paintBox.top, paintBox.right, paintBox.bottom) {
             if (paint != null && spaced) clipRect {
                 drawIntoCanvas { canvas ->
                     val bitmapPaint = paint.asFrameworkPaint()
@@ -139,9 +140,9 @@ fun Modifier.bgImage(image: ImageBitmap, size: TW.BackgroundSize = TW.Background
             } else if (paint != null && right > left && bottom > top) clipRect(left, top, right, bottom) {
                 drawIntoCanvas { it.drawRect(androidx.compose.ui.geometry.Rect(0f, 0f, this.size.width, this.size.height), paint) }
             }
-        }
+        } }
     }
-}
+} }
 
 }
 
