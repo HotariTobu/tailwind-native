@@ -1,3 +1,4 @@
+#if os(macOS) || os(iOS) || os(tvOS) || os(visionOS)
 import Foundation
 #if canImport(AppKit)
 import AppKit
@@ -119,4 +120,6 @@ import Testing
         focused: nil, hovered: fontDeclarations.first?.key, pressed: nil)
     #expect(fontRendered.attribute(twNativeParagraphLinkPaintKey, at: 0, effectiveRange: nil) == nil)
 }
+#endif
+
 #endif

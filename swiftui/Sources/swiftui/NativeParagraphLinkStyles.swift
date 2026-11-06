@@ -1,3 +1,4 @@
+#if os(macOS) || os(iOS) || os(tvOS) || os(visionOS)
 import Foundation
 #if canImport(AppKit)
 import AppKit
@@ -151,3 +152,5 @@ func twNativeParagraphStyledLinks(_ source: NSAttributedString,
     }
     return NSAttributedString(attributedString: result)
 }
+
+#endif
