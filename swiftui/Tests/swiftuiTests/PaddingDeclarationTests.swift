@@ -127,5 +127,72 @@ import AppKit
         let after = Text(source).w(30).resize(.both).p(4).resize(.none).ps(0)
         #expect(paddingSize(after) == paddingSize(reference))
     }
+    @Test func threeNestedVariantsKeepTheOutermostPaddingPriority() throws {
+        let base = Color.black.frame(width: 10, height: 6)
+        let actual = base.p(4)
+            .dark { view, _ in view.ps(0) }
+            .ltr { view, _ in view.px(1) }
+            .dark { view, _ in view.ps(3) }
+            .ps(0)
+        let native = base.padding(EdgeInsets(top: 16, leading: 0, bottom: 16, trailing: 4))
+        #expect(paddingSize(actual) == paddingSize(native))
+        let a = try renderedImage(actual.background(.white)), b = try renderedImage(native.background(.white))
+        #expect(try #require(a.dataProvider?.data) as Data == #require(b.dataProvider?.data) as Data)
+        let reversed = base.p(4).ps(0).dark { view, _ in view.ps(3) }
+        #expect(paddingSize(reversed) == paddingSize(base.padding(EdgeInsets(top: 16, leading: 12, bottom: 16, trailing: 16))))
+    }
+    @Test func paddingKeepsSourceMinimaInNativeFlexAndGridLayouts() throws {
+        var source = AttributedString("Alpha beta gamma")
+        source.font = .system(size: 20, design: .monospaced)
+        let insets = EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 4)
+        let actual = Text(source).wMin(source).p(1).ps(0)
+        let native = Text(source).wMin(source).padding(insets)
+        func flex<V: View>(_ view: V) -> some View {
+            TWFlex(direction: .row, gapX: 0, gapY: 0) {
+                view.flexInitial().background(.red)
+                Color.blue.frame(width: 10, height: 10)
+            }.frame(width: 180, height: 100).background(.white)
+        }
+        func grid<V: View>(_ view: V) -> some View {
+            TWGridLayout(columns: [.auto, .fr(1)], rows: [.points(100)]) {
+                view.gridItem(stretchWidth: true).background(.red)
+                Color.blue
+            }.frame(width: 180, height: 100).background(.white)
+        }
+        let a = try renderedImage(flex(actual)), b = try renderedImage(flex(native))
+        #expect(try #require(a.dataProvider?.data) as Data == #require(b.dataProvider?.data) as Data)
+        let c = try renderedImage(grid(actual)), d = try renderedImage(grid(native))
+        func redBounds(_ image: CGImage) throws -> CGRect {
+            let bytes = try #require(image.dataProvider?.data) as Data
+            var minX = image.width, maxX = -1, minY = image.height, maxY = -1
+            for y in 0..<image.height { for x in 0..<image.width {
+                let i = y * image.bytesPerRow + x * 4
+                if Int(bytes[i]) > Int(bytes[i + 1]) * 2 && Int(bytes[i]) > Int(bytes[i + 2]) * 2 && bytes[i + 3] > 0 {
+                    minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
+                }
+            } }
+            try #require(maxX >= minX && maxY >= minY, "independent native red paint positive")
+            return CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1)
+        }
+        print("PADDING_GRID_NATIVE_BOUNDS actual", try redBounds(c), "reference", try redBounds(d))
+        #expect(try #require(c.dataProvider?.data) as Data == #require(d.dataProvider?.data) as Data)
+    }
+    @Test func resizePaddingMetadataMatchesThemeRTLAndLaterWidthReset() {
+        let base = Text("A").font(.system(size: 20))
+        let token = TW.ThemeLength("pad", fallback: 2), physical = TW.ThemeLength("left", fallback: 3)
+        for direction in [LayoutDirection.leftToRight, .rightToLeft] {
+            for amount in [8.0, 20.0] {
+                let actual = base.w(30).p(token).ps(0).pl(physical).resize(.none)
+                    .theme(lengths: ["pad": amount, "left": 6]).environment(\.layoutDirection, direction)
+                let insets = EdgeInsets(top: amount, leading: direction == .leftToRight ? 6 : 0,
+                    bottom: amount, trailing: direction == .leftToRight ? amount : 6)
+                let native = base.w(30).padding(insets).resize(.none).environment(\.layoutDirection, direction)
+                #expect(paddingSize(actual) == paddingSize(native))
+            }
+        }
+        let insets = EdgeInsets(top: 16, leading: 0, bottom: 16, trailing: 16)
+        #expect(paddingSize(base.w(20).p(4).ps(0).w(30).resize(.none))
+            == paddingSize(base.w(20).padding(insets).w(30).resize(.none)))
+    }
 }
 #endif
