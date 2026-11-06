@@ -1,8 +1,8 @@
 #if os(macOS) || os(iOS) || os(tvOS) || os(visionOS)
 import Foundation
-#if canImport(AppKit)
+#if os(macOS)
 import AppKit
-#elseif canImport(UIKit)
+#elseif os(iOS) || os(tvOS) || os(visionOS)
 import UIKit
 #endif
 import Testing
