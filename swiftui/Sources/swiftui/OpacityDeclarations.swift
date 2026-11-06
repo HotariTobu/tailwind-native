@@ -110,3 +110,27 @@ extension TWVisibilityDeclaration: TWForEachSizingRoot where Content: TWForEachS
         var copy = self; copy.content = content.twProjectForEachSizing(token); return copy
     }
 }
+
+// Each carrier keeps its original concrete value and native declaration scope.
+extension TWPadding: TWOpacityDeclarationSource where Content: TWOpacityDeclarationSource {
+    func twNeutralizingOpacityDeclaration() -> Self {
+        var copy = self; copy.content = content.twNeutralizingOpacityDeclaration(); return copy
+    }
+}
+extension TWPadding: TWVisibilityDeclarationSource where Content: TWVisibilityDeclarationSource {
+    func twNeutralizingVisibilityDeclaration() -> Self {
+        var copy = self; copy.content = content.twNeutralizingVisibilityDeclaration(); return copy
+    }
+}
+extension TWOpacityDeclaration: TWPaddingSource where Content: TWPaddingSource {
+    var twHasPadding: Bool { content.twHasPadding }
+    func twAppendingPadding(_ values: [TWResolvedPadding]) -> Self {
+        var copy = self; copy.content = content.twAppendingPadding(values); return copy
+    }
+}
+extension TWVisibilityDeclaration: TWPaddingSource where Content: TWPaddingSource {
+    var twHasPadding: Bool { content.twHasPadding }
+    func twAppendingPadding(_ values: [TWResolvedPadding]) -> Self {
+        var copy = self; copy.content = content.twAppendingPadding(values); return copy
+    }
+}
