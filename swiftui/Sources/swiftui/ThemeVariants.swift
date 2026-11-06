@@ -5,17 +5,18 @@ private extension TW.Breakpoint {
         TW.ThemeBreakpoint(self == .xxl ? "2xl" : String(describing: self), fallback: rawValue)
     }
 }
-private struct TWThemedBreakpoint<Base: View, Content: View>: View {
+private struct TWThemedBreakpoint<Base: View, Content: View>: View, TWVariantDeclarationSource {
     @Environment(\.twTheme) private var theme
     let base: Base
     let minimum: TW.ThemeBreakpoint?
     let maximum: TW.ThemeBreakpoint?
     let width: Double?
+    var twVariantDeclarations = TWVariantDeclarations()
     let transform: (Base, Bool) -> Content
     @ViewBuilder var body: some View {
         let lower = minimum.map(theme.breakpoint), upper = maximum.map(theme.breakpoint)
-        if let width { transform(base, TW.matchesWidth(width, min: lower, max: upper)) }
-        else { base.at(minWidth: lower, maxWidth: upper, transform) }
+        if let width { TWVariantContent(content: transform(base, TW.matchesWidth(width, min: lower, max: upper)), declarations: twVariantDeclarations) }
+        else { TWVariantContent(content: base.at(minWidth: lower, maxWidth: upper, transform), declarations: twVariantDeclarations) }
     }
 }
 public extension View {
@@ -54,15 +55,16 @@ extension TW.Container {
         return TW.ThemeContainer(name, fallback: rawValue)
     }
 }
-private struct TWThemedContainer<Base: View, Content: View>: View {
+private struct TWThemedContainer<Base: View, Content: View>: View, TWVariantDeclarationSource {
     @Environment(\.twTheme) private var theme
     let base: Base
     let minimum: TW.ThemeContainer
     let maximum: TW.ThemeContainer?
     let name: String?
+    var twVariantDeclarations = TWVariantDeclarations()
     let transform: (Base, Bool) -> Content
     var body: some View {
-        base.atContainer(minWidth: theme.container(minimum), maxWidth: maximum.map(theme.container), name: name, transform)
+        TWVariantContent(content: base.atContainer(minWidth: theme.container(minimum), maxWidth: maximum.map(theme.container), name: name, transform), declarations: twVariantDeclarations)
     }
 }
 public extension View {

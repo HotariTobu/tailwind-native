@@ -52,7 +52,7 @@ private protocol TWResizeSource: TWSizingSource {
 // Declaration forwarding removes only resize wrappers. Native modifiers retain
 // their existing sizing behavior, and descendant view bodies are never inspected.
 private struct TWResizeStripped<Source: TWResizeSource>: View, TWSizingSource {
-    let source: Source
+    var source: Source
     var twSizeOptions: TWSizeOptions { source.twSizeOptions }
     var twNativeSizingInsets: TWNativeSizingInsets { source.twNativeSizingInsets }
     func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
@@ -77,7 +77,7 @@ extension TWPreferredSize: TWResizeSource where Content: TWResizeSource {
 }
 
 private struct TWResizeDeclaration<Base: View>: View, TWSizingSource, TWResizeSource {
-    let base: Base
+    var base: Base
     let mode: TW.Resize
     let minimum: CGSize, maximum: CGSize
     var twSizeOptions: TWSizeOptions { (base as? any TWSizingSource)?.twSizeOptions ?? TWSizeOptions() }
@@ -98,6 +98,27 @@ private struct TWResizeDeclaration<Base: View>: View, TWSizingSource, TWResizeSo
             .twSizedContent(options, metadata: metadata, context: context, theme: theme)
     }
     var body: some View { TWNativeSizingRoot(source: self) }
+}
+
+extension TWResizeStripped: TWPaddingSource {
+    var twHasPadding: Bool { (source as? any TWPaddingSource)?.twHasPadding == true }
+    func twAppendingPadding(_ values: [TWResolvedPadding]) -> Self {
+        var copy = self; copy.source = twPaddingAppending(source, values); return copy
+    }
+}
+extension TWResizeDeclaration: TWPaddingSource {
+    var twHasPadding: Bool { (base as? any TWPaddingSource)?.twHasPadding == true }
+    func twAppendingPadding(_ values: [TWResolvedPadding]) -> Self {
+        var copy = self; copy.base = twPaddingAppending(base, values); return copy
+    }
+}
+extension TWPadding: TWResizeSource where Content: TWResizeSource {
+    fileprivate func twUnresizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+        context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
+        var stripped = TWPadding<TWResizeStripped<Content>>(content: TWResizeStripped(source: content), edges: edges, length: length)
+        stripped.later = later
+        return stripped.twSizedContent(options, metadata: metadata, context: context, theme: theme)
+    }
 }
 
 private struct TWResizeRenderer<Base: View>: View {
