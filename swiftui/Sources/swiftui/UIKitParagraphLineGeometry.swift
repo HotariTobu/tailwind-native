@@ -18,7 +18,11 @@ final class TWUIKitParagraphLineGeometry: NSObject, NSLayoutManagerDelegate {
     private let width: CGFloat
     let lines: [Line]
 
-    init?(source: NSAttributedString, width: CGFloat) {
+    @MainActor private final class MetricsView: UITextView {
+        override var canBecomeFirstResponder: Bool { false }
+    }
+
+    @MainActor init?(source: NSAttributedString, width: CGFloat) {
         let full = NSRange(location: 0, length: source.length)
         var inherited = false
         source.enumerateAttribute(.twNativeModernLineHeight, in: full) { value, _, _ in
@@ -27,13 +31,26 @@ final class TWUIKitParagraphLineGeometry: NSObject, NSLayoutManagerDelegate {
         guard inherited else { return nil }
         self.source = NSAttributedString(attributedString: source)
         self.width = width
-        let content = NSTextContentStorage()
-        let modern = NSTextLayoutManager()
-        content.addTextLayoutManager(modern)
-        let box = NSTextContainer(size: CGSize(width: width, height: .greatestFiniteMagnitude))
+        let attributes = source.attributes(at: source.length - 1, effectiveRange: nil)
+        let reference = MetricsView(usingTextLayoutManager: true)
+        reference.frame = CGRect(x: 0, y: 0, width: width, height: 1)
+        reference.isEditable = false
+        reference.isUserInteractionEnabled = false
+        reference.isAccessibilityElement = false
+        reference.accessibilityElementsHidden = true
+        reference.textContainerInset = .zero
+        let box = reference.textContainer
+        box.widthTracksTextView = false
+        box.heightTracksTextView = false
+        box.size = CGSize(width: width, height: .greatestFiniteMagnitude)
         box.lineFragmentPadding = 0
-        modern.textContainer = box
-        content.textStorage?.setAttributedString(source)
+        reference.font = attributes[.font] as? UIFont
+        reference.attributedText = source
+        // The extra native row inherits typing defaults, even when its source
+        // paragraph contains only a newline and has no drawable glyphs.
+        reference.typingAttributes = attributes
+        reference.layoutIfNeeded()
+        guard let modern = reference.textLayoutManager, let content = modern.textContentManager else { return nil }
         modern.ensureLayout(for: content.documentRange)
         var native: [NSRange: Line] = [:]
         modern.enumerateTextLayoutFragments(from: nil, options: [.ensuresLayout, .ensuresExtraLineFragment]) { fragment in
@@ -46,6 +63,7 @@ final class TWUIKitParagraphLineGeometry: NSObject, NSLayoutManagerDelegate {
             }
             return true
         }
+        withExtendedLifetime(reference) {}
         // Authored native paragraph styles retain the original legacy geometry.
         let storage = NSTextStorage(attributedString: source)
         let legacy = NSLayoutManager()
@@ -88,6 +106,28 @@ final class TWUIKitParagraphLineGeometry: NSObject, NSLayoutManagerDelegate {
     }
 }
 
+/// Apply the native trailing row after the legacy engine creates its extra fragment.
+final class TWUIKitParagraphLayoutManager: NSLayoutManager {
+    var nativeLineGeometry: TWUIKitParagraphLineGeometry?
+
+    override func setExtraLineFragmentRect(_ rect: CGRect, usedRect: CGRect, textContainer: NSTextContainer) {
+        guard let end = textStorage?.length,
+              let row = nativeLineGeometry?.lines.first(where: {
+                  $0.modern && $0.characters.location == end && $0.characters.length == 0
+              }) else {
+            super.setExtraLineFragmentRect(rect, usedRect: usedRect, textContainer: textContainer)
+            return
+        }
+        // The typesetter has supplied the provisional extra fragment. Its final
+        // native row may have zero height; the text container remains registered.
+        var nativeRect = rect
+        var nativeUsedRect = usedRect
+        nativeRect.size.height = row.height
+        nativeUsedRect.size.height = row.height
+        super.setExtraLineFragmentRect(nativeRect, usedRect: nativeUsedRect, textContainer: textContainer)
+    }
+}
+
 /// Keep legacy pre-fit capacity from rejecting a row before its native height is applied.
 class TWUIKitParagraphTextContainer: NSTextContainer {
     private struct Configuration: Sendable {
@@ -117,7 +157,7 @@ class TWUIKitParagraphTextContainer: NSTextContainer {
             return .zero
         }
         var native = rect
-        native.size.height = line.height
+        native.size.height = line.height == 0 ? rect.height : line.height
         return super.lineFragmentRect(forProposedRect: native, at: index, writingDirection: writingDirection, remaining: remainingRect)
     }
 }

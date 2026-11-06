@@ -60,7 +60,7 @@
     @MainActor final class TWNativeParagraphUIKitView: UIView, UITextInput {
         private(set) var originalSource: NSAttributedString
         let storage: NSTextStorage
-        let manager = NSLayoutManager()
+        let manager = TWUIKitParagraphLayoutManager()
         private var lineGeometry: TWUIKitParagraphLineGeometry?
         private(set) var containers: [NSTextContainer]
         private(set) var origins: [CGPoint]
