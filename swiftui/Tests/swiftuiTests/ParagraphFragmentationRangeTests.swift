@@ -27,6 +27,12 @@ import Testing
     #expect(emoji.attribute(.twParagraphFragmentation, at: 5, effectiveRange: nil) as? TW.ParagraphFragmentation == global)
     let empty = twParagraphFragmentationSource(original, policy: global, ranges: [.init(start: 5, end: 5, policy: keep)])
     #expect(empty.isEqual(to: twParagraphFragmentationSource(original, policy: global, ranges: [])))
+    for offset in 0..<(text as NSString).length {
+        let expected = (text as NSString).paragraphRange(for: NSRange(location: offset, length: 1))
+        let actual = twSourceParagraphRanges(text).first { NSLocationInRange(offset, $0) }
+        #expect(actual == expected)
+    }
+    #expect((text as NSString).paragraphRange(for: NSRange(location: 10, length: 0)) == NSRange(location: 10, length: 0))
 }
 
 #if canImport(AppKit)

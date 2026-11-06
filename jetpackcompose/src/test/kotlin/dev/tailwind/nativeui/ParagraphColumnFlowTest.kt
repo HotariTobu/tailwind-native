@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.createFontFamilyResolver
@@ -24,12 +25,13 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ParagraphColumnFlowTest {
     @Test fun perParagraphMinimaUseOriginalFullSourceFontAndCaretGeometry() {
-        val raw = "😀a\u2028a\u2028a\nb\u2028b\u2028b\u2028b\u2028b"
+        val raw = "abcdefghij ".repeat(3).trimEnd() + "\n" + "klmnopqrst ".repeat(5).trimEnd()
         val source = AnnotatedString(raw, listOf(AnnotatedString.Range(SpanStyle(fontWeight = FontWeight.Bold), 0, 3)))
         val measurer = TextMeasurer(createFontFamilyResolver(RuntimeEnvironment.getApplication()), Density(1f), LayoutDirection.Ltr)
-        val style = TextStyle(fontSize = 17.sp, lineHeight = 24.sp)
+        val style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 17.sp, lineHeight = 24.sp)
         val reference = measurer.measure(source, style, constraints = Constraints(minWidth = 120, maxWidth = 120))
-        val start = raw.indexOf('b')
+        assertEquals(8, reference.lineCount)
+        val start = raw.indexOf('k')
         val flow = paragraphColumnFlow(measurer, source, style, 380, count = 3, gap = 10,
             fragmentation = TWParagraphFragmentation(widows = 1, orphans = 1),
             fragmentationRanges = listOf(TWParagraphFragmentationRange(start, start + 1, TWParagraphFragmentation(widows = 3, orphans = 2))))
@@ -40,6 +42,27 @@ class ParagraphColumnFlowTest {
             assertEquals(reference.getBoundingBox(offset), flow.layout.getBoundingBox(offset))
             assertEquals(reference.getCursorRect(offset).translate(line.translation), flow.caret(offset))
         }
+    }
+    @Test fun nativeU2028ReferenceRemainsDistinctFromParagraphRangePolicy() {
+        // Preserve the original red fixture: Android's native result is two
+        // lines here, unlike AppKit. Range policy must not invent extra rows.
+        val source = AnnotatedString("😀a\u2028a\u2028a\nb\u2028b\u2028b\u2028b\u2028b")
+        val measurer = TextMeasurer(createFontFamilyResolver(RuntimeEnvironment.getApplication()), Density(1f), LayoutDirection.Ltr)
+        val style = TextStyle(fontSize = 17.sp, lineHeight = 24.sp)
+        val reference = measurer.measure(source, style, constraints = Constraints(minWidth = 120, maxWidth = 120))
+        assertEquals(2, reference.lineCount)
+        val flow = paragraphColumnFlow(measurer, source, style, 380, count = 3, gap = 10)
+        assertEquals(reference.lineCount, flow.lines.size)
+        assertEquals(source, flow.layout.layoutInput.text)
+    }
+    @Test fun crlfSourceParagraphRangesMatchNativePrecomputedText() {
+        val source = "😀a\r\nb\n\n"
+        val native = android.text.PrecomputedText.create(source,
+            android.text.PrecomputedText.Params.Builder(android.text.TextPaint()).build())
+        val ranges = (0 until native.paragraphCount).map { native.getParagraphStart(it) until native.getParagraphEnd(it) }
+        assertEquals(ranges, sourceParagraphRanges(source).filterNot { it.isEmpty() })
+        assertEquals(source, native.toString())
+        assertEquals(source.length until source.length, sourceParagraphRanges(source).last())
     }
     @Test fun widowsUseWholeSourceNativeLineRangesWithoutReshaping() {
         val source = AnnotatedString("Native attributed paragraph typography and selection retain the complete continuous source. ".repeat(5))

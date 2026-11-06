@@ -16,6 +16,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -35,11 +36,11 @@ import org.robolectric.annotation.GraphicsMode
 class ParagraphColumnFactoryTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     @Test fun rangedKeepReflowsTheSameNativeSourceAndSelection() {
-        val source = AnnotatedString("😀a\u2028a\u2028a\u2028a\u2028a\nb\u2028b\u2028b\u2028b\u2028b")
+        val source = AnnotatedString("😀abcdefgh " + "abcdefghij ".repeat(4).trimEnd() + "\n" + "klmnopqrst ".repeat(5).trimEnd())
         val ranges = mutableStateOf(emptyList<TWParagraphFragmentationRange>())
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f)) {
-                TW.Columns(source, Modifier.width(380.dp), TextStyle(fontSize = 17.sp, lineHeight = 24.sp),
+                TW.Columns(source, Modifier.width(380.dp), TextStyle(fontFamily = FontFamily.Monospace, fontSize = 17.sp, lineHeight = 24.sp),
                     count = 3, columnGap = 10.dp, fragmentation = TWParagraphFragmentation(widows = 1, orphans = 1),
                     fragmentationRanges = ranges.value)
             }
@@ -49,6 +50,7 @@ class ParagraphColumnFactoryTest {
         val original = compose.runOnIdle { locate(compose.activity.window.decorView)!! }
         compose.runOnIdle {
             assertEquals(3, original.flow.run.columns)
+            assertEquals(10, original.flow.layout.lineCount)
             original.selection = TextRange(1, source.length - 1)
             ranges.value = listOf(TWParagraphFragmentationRange(1, 2, TWParagraphFragmentation(avoidInside = true)))
         }
