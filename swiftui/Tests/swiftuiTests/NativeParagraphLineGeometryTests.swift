@@ -47,6 +47,7 @@ import Testing
         #expect(expected.count > 2)
         let storage = NSTextStorage(attributedString: source), linked = NSLayoutManager()
         let geometry = TWNativeParagraphLineGeometry()
+        geometry.prepare(source: source, storage: storage, width: 180, padding: 0)
         storage.addLayoutManager(linked)
         linked.typesetter = TWNativeParagraphTypesetter(geometry: geometry)
         linked.delegate = geometry

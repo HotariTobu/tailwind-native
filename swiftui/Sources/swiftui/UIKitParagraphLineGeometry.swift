@@ -99,7 +99,9 @@ class TWUIKitParagraphTextContainer: NSTextContainer {
 
     func configure(width: CGFloat, height: CGFloat, geometry: TWUIKitParagraphLineGeometry?) {
         configuration.withLock { $0 = Configuration(height: height, lines: geometry?.lines ?? []) }
-        size = CGSize(width: width, height: geometry == nil ? height : .greatestFiniteMagnitude)
+        // The legacy engine needs a nonempty provisional container. Keep this
+        // separate from the actual logical capacity, which may be zero.
+        size = CGSize(width: width, height: geometry == nil ? max(1, height) : .greatestFiniteMagnitude)
     }
 
     override func lineFragmentRect(forProposedRect rect: CGRect, at index: Int,

@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import Synchronization
 
 extension NSAttributedString.Key {
     static let twNativeModernLineHeight = NSAttributedString.Key("TailwindNativeModernLineHeight")
@@ -16,7 +17,7 @@ final class TWNativeParagraphLineGeometry: NSObject, NSLayoutManagerDelegate {
                                                 character: character, effectiveRange: effectiveRange, selection: linkSelection)
     }
 
-    struct Line {
+    struct Line: Sendable {
         let characters: NSRange
         let height: CGFloat
         let baseline: CGFloat
@@ -25,13 +26,11 @@ final class TWNativeParagraphLineGeometry: NSObject, NSLayoutManagerDelegate {
         let linked: NSRange
         let modern: NSRange?
     }
-    private var source: NSAttributedString?
-    private var width: CGFloat = -1
-    private struct PathElement: Equatable {
+    private struct PathElement: Equatable, Sendable {
         let kind: UInt
         let points: [CGPoint]
     }
-    private struct Exclusion: Equatable {
+    private struct Exclusion: Equatable, Sendable {
         let winding: Int
         let elements: [PathElement]
         init(_ path: NSBezierPath) {
@@ -51,44 +50,106 @@ final class TWNativeParagraphLineGeometry: NSObject, NSLayoutManagerDelegate {
             }
         }
     }
-    private var exclusions: [Exclusion] = []
-    private(set) var lines: [Int: Line] = [:]
+    private struct Snapshot: @unchecked Sendable {
+        let source: NSAttributedString
+        let storageID: ObjectIdentifier
+        let styleEpoch: UInt64
+        let width: CGFloat
+        let padding: CGFloat
+        let lines: [Int: Line]
+        let exclusions: [Exclusion]
+    }
+    private let snapshots = Mutex<[Snapshot]>([])
+
+    @MainActor private final class MetricsView: NSTextView {
+        override var acceptsFirstResponder: Bool { false }
+    }
+    var lines: [Int: Line] { snapshots.withLock { $0.first?.lines ?? [:] } }
     private(set) var unmatchedLineStarts: [Int] = []
     private(set) var unmatchedLines: [Mismatch] = []
 
-    func line(at character: Int, manager: NSLayoutManager, container: NSTextContainer) -> Line? {
-        guard let storage = manager.textStorage, container.size.width > 0, character < storage.length,
-              storage.attribute(.twNativeModernLineHeight, at: character, effectiveRange: nil) as? Bool == true else { return nil }
-        let shapes = container.exclusionPaths.map(Exclusion.init)
-        let logicalWidth = (container as? TWParagraphWhitespaceContainer)?.logicalWidth ?? container.size.width
-        if width != logicalWidth || source?.isEqual(to: storage) != true || exclusions != shapes {
-            source = NSAttributedString(attributedString: storage)
-            width = logicalWidth
-            exclusions = shapes
-            lines = [:]
-            unmatchedLineStarts = []
-            unmatchedLines = []
-            let content = NSTextContentStorage()
-            let modern = NSTextLayoutManager()
-            content.addTextLayoutManager(modern)
-            let box = NSTextContainer(size: CGSize(width: width, height: .greatestFiniteMagnitude))
-            box.lineFragmentPadding = container.lineFragmentPadding
-            box.exclusionPaths = container.exclusionPaths.map { $0.copy() as! NSBezierPath }
-            modern.textContainer = box
-            content.textStorage?.setAttributedString(storage)
+    /// Prepare on the owning view's actor; native layout callbacks only read these metrics.
+    @MainActor func prepare(source: NSAttributedString, storage: NSTextStorage, width: CGFloat, padding: CGFloat,
+        exclusionPaths: [[NSBezierPath]] = [[]]) {
+        let cached = snapshots.withLock { $0 }
+        let storageID = ObjectIdentifier(storage)
+        var complete: [Snapshot] = []
+        unmatchedLineStarts = []
+        unmatchedLines = []
+        for paths in exclusionPaths {
+            let shapes = paths.map(Exclusion.init)
+            if complete.contains(where: { $0.exclusions == shapes }) { continue }
+            if let existing = cached.first(where: { $0.width == width && $0.padding == padding &&
+                $0.exclusions == shapes && $0.source.isEqual(to: source) }) {
+                complete.append(Snapshot(source: existing.source, storageID: storageID, styleEpoch: existing.styleEpoch,
+                    width: width, padding: padding, lines: existing.lines, exclusions: shapes))
+            } else {
+                complete.append(measure(source: source, storageID: storageID, width: width, padding: padding,
+                    paths: paths, shapes: shapes, epoch: (cached.first?.styleEpoch ?? 0) &+ 1))
+            }
+        }
+        snapshots.withLock { $0 = complete }
+    }
+
+    @MainActor private func measure(source: NSAttributedString, storageID: ObjectIdentifier, width: CGFloat,
+        padding: CGFloat, paths: [NSBezierPath], shapes: [Exclusion], epoch: UInt64) -> Snapshot {
+        var lines: [Int: Line] = [:]
+        func result() -> Snapshot {
+            Snapshot(source: NSAttributedString(attributedString: source), storageID: storageID,
+                styleEpoch: epoch, width: width, padding: padding, lines: lines, exclusions: shapes)
+        }
+        var inherited = false
+        source.enumerateAttribute(.twNativeModernLineHeight, in: NSRange(location: 0, length: source.length)) { value, _, _ in
+            if value as? Bool == true { inherited = true }
+        }
+        guard inherited, source.length > 0, width > 0 else { return result() }
+        let attributes = source.attributes(at: source.length - 1, effectiveRange: nil)
+        let reference = MetricsView(usingTextLayoutManager: true)
+        reference.frame = CGRect(x: 0, y: 0, width: 1, height: 1)
+        reference.isRichText = true
+        reference.isHorizontallyResizable = false
+        reference.isVerticallyResizable = false
+        reference.textContainerInset = .zero
+        guard let box = reference.textContainer else { return result() }
+        box.widthTracksTextView = false
+        box.heightTracksTextView = false
+        box.lineFragmentPadding = padding
+        box.exclusionPaths = paths.map { $0.copy() as! NSBezierPath }
+        box.size = CGSize(width: width, height: .greatestFiniteMagnitude)
+        reference.font = attributes[.font] as? NSFont
+        reference.defaultParagraphStyle = attributes[.paragraphStyle] as? NSParagraphStyle
+        reference.textStorage?.setAttributedString(source)
+        reference.typingAttributes = attributes
+        guard let modern = reference.textLayoutManager, let content = modern.textContentManager else { return result() }
+        withExtendedLifetime(reference) {
             modern.ensureLayout(for: content.documentRange)
-            modern.enumerateTextLayoutFragments(from: nil, options: [.ensuresLayout]) { fragment in
-                guard let element = fragment.textElement, let range = element.elementRange else { return false }
+            modern.enumerateTextLayoutFragments(from: nil, options: [.ensuresLayout, .ensuresExtraLineFragment]) { fragment in
+                guard let range = fragment.textElement?.elementRange else { return false }
                 let start = content.offset(from: content.documentRange.location, to: range.location)
-                for line in fragment.textLineFragments where line.characterRange.length > 0 {
+                for line in fragment.textLineFragments {
                     let characters = NSRange(location: start + line.characterRange.location, length: line.characterRange.length)
-                    self.lines[characters.location] = Line(characters: characters,
+                    lines[characters.location] = Line(characters: characters,
                         height: line.typographicBounds.height, baseline: line.glyphOrigin.y)
                 }
                 return true
             }
         }
-        return lines[character]
+        return result()
+    }
+
+    func line(at character: Int, manager: NSLayoutManager, container: NSTextContainer) -> Line? {
+        guard let storage = manager.textStorage, storage.length > 0,
+              character >= 0, character <= storage.length,
+              storage.attribute(.twNativeModernLineHeight, at: min(character, storage.length - 1), effectiveRange: nil) as? Bool == true else { return nil }
+        let logicalWidth = (container as? TWParagraphWhitespaceContainer)?.logicalWidth ?? container.size.width
+        let shapes = container.exclusionPaths.map(Exclusion.init)
+        let cached = snapshots.withLock { entries in
+            entries.first { $0.storageID == ObjectIdentifier(storage) && $0.width == logicalWidth &&
+                $0.padding == container.lineFragmentPadding && $0.exclusions == shapes }
+        }
+        guard cached?.storageID == ObjectIdentifier(storage), cached?.source.string == storage.string,
+              cached?.width == logicalWidth, cached?.padding == container.lineFragmentPadding else { return nil }
+        return cached?.lines[character]
     }
 
     func layoutManager(_ manager: NSLayoutManager, shouldSetLineFragmentRect rect: UnsafeMutablePointer<NSRect>,
@@ -109,6 +170,83 @@ final class TWNativeParagraphLineGeometry: NSObject, NSLayoutManagerDelegate {
         return true
     }
 }
+/// Keep the native trailing row when the legacy engine registers its extra fragment.
+class TWNativeParagraphLayoutManager: NSLayoutManager {
+    var nativeLineGeometry: TWNativeParagraphLineGeometry?
+
+    final class DrawCoverage {
+        struct Paint {
+            let glyphs: NSRange
+            let clip: CGRect
+        }
+        let container: NSTextContainer
+        let transform: CGAffineTransform?
+        var glyphs: [Paint] = []
+        var backgrounds: [Paint] = []
+        init(container: NSTextContainer) {
+            self.container = container
+            transform = NSGraphicsContext.current?.cgContext.ctm
+        }
+        func segments(in range: NSRange, covered: [Paint]) -> [(NSRange, [CGRect])] {
+            var boundaries: Set<Int> = [range.location, NSMaxRange(range)]
+            for paint in covered {
+                let intersection = NSIntersectionRange(range, paint.glyphs)
+                if intersection.length > 0 { boundaries.insert(intersection.location); boundaries.insert(NSMaxRange(intersection)) }
+            }
+            let sorted = boundaries.sorted()
+            return zip(sorted, sorted.dropFirst()).map { start, end in
+                let clips = covered.filter { NSLocationInRange(start, $0.glyphs) }.map(\.clip)
+                return (NSRange(location: start, length: end - start), clips)
+            }
+        }
+        func paint(for glyphs: NSRange) -> Paint? {
+            guard let context = NSGraphicsContext.current?.cgContext, let transform else { return nil }
+            let clip = context.boundingBoxOfClipPath.applying(context.ctm).applying(transform.inverted())
+            guard !clip.isNull, !clip.isEmpty else { return nil }
+            return Paint(glyphs: glyphs, clip: clip)
+        }
+    }
+    private var drawingPasses: [DrawCoverage] = []
+
+    func recordingDraw(in container: NSTextContainer, _ draw: () -> Void) -> DrawCoverage {
+        let coverage = DrawCoverage(container: container)
+        drawingPasses.append(coverage)
+        defer { drawingPasses.removeLast() }
+        draw()
+        return coverage
+    }
+
+    override func drawGlyphs(forGlyphRange glyphs: NSRange, at origin: NSPoint) {
+        for pass in drawingPasses {
+            let intersection = NSIntersectionRange(glyphs, glyphRange(for: pass.container))
+            if intersection.length > 0, let paint = pass.paint(for: intersection) { pass.glyphs.append(paint) }
+        }
+        super.drawGlyphs(forGlyphRange: glyphs, at: origin)
+    }
+
+    override func drawBackground(forGlyphRange glyphs: NSRange, at origin: NSPoint) {
+        for pass in drawingPasses {
+            let intersection = NSIntersectionRange(glyphs, glyphRange(for: pass.container))
+            if intersection.length > 0, let paint = pass.paint(for: intersection) { pass.backgrounds.append(paint) }
+        }
+        super.drawBackground(forGlyphRange: glyphs, at: origin)
+    }
+
+    override func setExtraLineFragmentRect(_ rect: NSRect, usedRect: NSRect, textContainer: NSTextContainer) {
+        guard let end = textStorage?.length,
+              let line = nativeLineGeometry?.line(at: end, manager: self, container: textContainer),
+              line.characters == NSRange(location: end, length: 0) else {
+            super.setExtraLineFragmentRect(rect, usedRect: usedRect, textContainer: textContainer)
+            return
+        }
+        var nativeRect = rect
+        var nativeUsedRect = usedRect
+        nativeRect.size.height = line.height
+        nativeUsedRect.size.height = line.height
+        super.setExtraLineFragmentRect(nativeRect, usedRect: nativeUsedRect, textContainer: textContainer)
+    }
+}
+
 /// Supply modern row height before the native typesetter decides whether a row
 /// fits the remaining column; the final delegate then sets its exact baseline.
 final class TWNativeParagraphTypesetter: NSATSTypesetter {
@@ -124,7 +262,9 @@ final class TWNativeParagraphTypesetter: NSATSTypesetter {
         var spacing = lineSpacing
         if let manager = layoutManager, let container = currentTextContainer,
            let line = geometry.line(at: manager.characterIndexForGlyph(at: glyph), manager: manager, container: container) {
-            proposed.size.height = line.height
+            // A zero provisional rectangle means no room to the native typesetter.
+            // Keep its incoming proposal until the final delegate applies zero.
+            if line.height != 0 { proposed.size.height = line.height }
             spacing = 0
         }
         super.getLineFragmentRect(rect, usedRect: usedRect, remaining: remaining,

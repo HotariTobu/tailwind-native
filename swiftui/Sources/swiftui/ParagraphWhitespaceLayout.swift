@@ -51,6 +51,14 @@ final class TWParagraphWhitespaceLayout: NSObject, NSLayoutManagerDelegate {
         lineGeometry?.layoutManager(manager, shouldSetLineFragmentRect: rect, lineFragmentUsedRect: used,
             baselineOffset: baselineOffset, in: container, forGlyphRange: glyphs) ?? false
     }
+    #elseif os(iOS) || os(visionOS)
+    var lineGeometry: TWUIKitParagraphLineGeometry?
+    func layoutManager(_ manager: NSLayoutManager, shouldSetLineFragmentRect rect: UnsafeMutablePointer<CGRect>,
+        lineFragmentUsedRect used: UnsafeMutablePointer<CGRect>, baselineOffset: UnsafeMutablePointer<CGFloat>,
+        in container: NSTextContainer, forGlyphRange glyphs: NSRange) -> Bool {
+        lineGeometry?.layoutManager(manager, shouldSetLineFragmentRect: rect, lineFragmentUsedRect: used,
+            baselineOffset: baselineOffset, in: container, forGlyphRange: glyphs) ?? false
+    }
     #endif
     private var tabWidths: [Int: CGFloat]?
 
@@ -138,6 +146,9 @@ final class TWParagraphWhitespaceBounds {
     private let lineGeometry = TWNativeParagraphLineGeometry()
     #endif
 
+    #if os(macOS)
+    @MainActor
+    #endif
     init(source: NSAttributedString, mode: TW.ParagraphWhitespace) {
         let copy = NSMutableAttributedString(attributedString: source)
         copy.enumerateAttribute(.paragraphStyle, in: NSRange(location: 0, length: copy.length)) { value, range, _ in
@@ -153,6 +164,7 @@ final class TWParagraphWhitespaceBounds {
         storage.addLayoutManager(manager); container.lineFragmentPadding = 0
         manager.addTextContainer(container)
         #if os(macOS)
+        lineGeometry.prepare(source: storage, storage: storage, width: container.size.width, padding: container.lineFragmentPadding)
         manager.typesetter = TWNativeParagraphTypesetter(geometry: lineGeometry)
         glyphLayout?.lineGeometry = lineGeometry
         manager.delegate = glyphLayout ?? lineGeometry

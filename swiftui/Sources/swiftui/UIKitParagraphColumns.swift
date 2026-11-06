@@ -77,6 +77,7 @@
         var markedTextRange: UITextRange? { nil }
         private var selection: TWParagraphRange?
         private var nativeNavigation: TWParagraphNavigationMeasurer?
+        private lazy var nativeCaretGeometry = TWUIKitParagraphCaretGeometry()
         private var navigationSource: NSAttributedString?
         private var navigationWidth: CGFloat?
         var selectedTextRange: UITextRange? {
@@ -122,7 +123,9 @@
             if lineGeometry?.matches(source, width: width) != true {
                 lineGeometry = TWUIKitParagraphLineGeometry(source: source, width: width)
             }
-            manager.delegate = lineGeometry
+            manager.nativeLineGeometry = lineGeometry
+            whitespaceLayout?.lineGeometry = lineGeometry
+            manager.delegate = whitespaceLayout ?? lineGeometry
             if sourceChanged {
                 originalSource = NSAttributedString(attributedString: source)
                 storage.beginEditing()
@@ -137,9 +140,10 @@
             }
             if (sourceChanged || mapping?.mode != whitespaceMapping?.mode) && (mapping?.mode == .pre || whitespaceLayout != nil) {
                 whitespaceLayout = mapping?.mode == .pre ? TWParagraphWhitespaceLayout(source: source) : nil
-                manager.delegate = whitespaceLayout
                 manager.invalidateGlyphs(forCharacterRange: NSRange(location: 0, length: storage.length), changeInLength: 0, actualCharacterRange: nil)
             }
+            whitespaceLayout?.lineGeometry = lineGeometry
+            manager.delegate = whitespaceLayout ?? lineGeometry
             whitespaceMapping = mapping
             while containers.count > newPlan.columnCount {
                 manager.removeTextContainer(at: containers.count - 1)
@@ -167,6 +171,7 @@
             manager.invalidateLayout(
                 forCharacterRange: NSRange(location: 0, length: storage.length), actualCharacterRange: nil)
             for container in containers { manager.ensureLayout(for: container) }
+            for container in containers { _ = twNativeParagraphInkBounds(manager: manager, container: container) }
             refreshNativeNavigation()
             if sourceChanged { inputDelegate?.textDidChange(self) }
             inputDelegate?.selectionDidChange(self)
@@ -228,7 +233,7 @@
                 }
             }
             if let container = manager.extraLineFragmentTextContainer,
-                let index = containers.firstIndex(where: { $0 === container }), !manager.extraLineFragmentRect.isEmpty
+                let index = containers.firstIndex(where: { $0 === container })
             {
                 let origin = origins[index]
                 result.append(
@@ -270,12 +275,27 @@
             return level.isMultiple(of: 2) ? .leftToRight : .rightToLeft
         }
         func caretRect(for position: UITextPosition) -> CGRect {
-            guard let i = index(position), let line = line(for: i),
-                let point = insertionPoints(line).first(where: { $0.0 == i })
-            else { return .zero }
-            return CGRect(
-                x: point.1, y: line.rect.minY, width: 1 / max(1, traitCollection.displayScale), height: line.rect.height
-            )
+            guard let i = index(position), let line = line(for: i) else { return .zero }
+            if lineGeometry?.lines.first(where: { $0.characters == line.range })?.modern == true {
+                return nativeCaretGeometry.rect(at: i, source: originalSource, width: max(1, plan.columnWidth),
+                    row: line.range, columnOrigin: line.origin, rowY: line.rect.minY) ?? .zero
+            }
+            let native = nativeNavigationView()
+            guard let position = native.position(from: native.beginningOfDocument, offset: i) else { return .zero }
+            let manager = native.layoutManager
+            var rowY: CGFloat?
+            if line.range.length == 0, manager.extraLineFragmentTextContainer != nil {
+                rowY = manager.extraLineFragmentRect.minY
+            } else {
+                manager.enumerateLineFragments(forGlyphRange: manager.glyphRange(for: native.textContainer)) { rect, _, _, glyphs, stop in
+                    if manager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil) == line.range {
+                        rowY = rect.minY
+                        stop.pointee = true
+                    }
+                }
+            }
+            guard let rowY else { return .zero }
+            return native.caretRect(for: position).offsetBy(dx: line.origin.x, dy: line.rect.minY - rowY)
         }
         func firstRect(for range: UITextRange) -> CGRect {
             let result = selectionRects(for: range).first?.rect ?? caretRect(for: range.start)
@@ -350,12 +370,7 @@
             navigationSource = source
             navigationWidth = width
         }
-        func position(from position: UITextPosition, in direction: UITextLayoutDirection, offset: Int)
-            -> UITextPosition?
-        {
-            guard let i = index(position) else { return nil }
-            guard offset > 0, storage.length > 0 else { return TWParagraphPosition(i) }
-            guard !containers.isEmpty else { return nil }
+        private func nativeNavigationView() -> TWParagraphNavigationMeasurer {
             if nativeNavigation == nil {
                 let view = TWParagraphNavigationMeasurer(usingTextLayoutManager: false)
                 view.textContainerInset = .zero
@@ -368,6 +383,15 @@
                 nativeNavigation = view
             }
             refreshNativeNavigation()
+            return nativeNavigation!
+        }
+        func position(from position: UITextPosition, in direction: UITextLayoutDirection, offset: Int)
+            -> UITextPosition?
+        {
+            guard let i = index(position) else { return nil }
+            guard offset > 0, storage.length > 0 else { return TWParagraphPosition(i) }
+            guard !containers.isEmpty else { return nil }
+            _ = nativeNavigationView()
             guard let nativeNavigation, navigationSource === originalSource,
                 navigationWidth == max(1, plan.columnWidth),
                 let start = nativeNavigation.position(from: nativeNavigation.beginningOfDocument, offset: i),

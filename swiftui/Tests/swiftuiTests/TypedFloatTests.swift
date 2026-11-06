@@ -106,6 +106,8 @@ struct TypedFloatTests {
         var initialCharacters: [NSRange] = []
         for (step, rects) in [[], [CGRect(x: 0, y: 0, width: 80, height: 160)], []].enumerated() {
             column.exclusionPaths = rects.map { NSBezierPath(rect: $0) }
+            geometry.prepare(source: source, storage: linkedSource, width: column.size.width, padding: 0,
+                exclusionPaths: [column.exclusionPaths])
             linked.invalidateLayout(forCharacterRange: NSRange(location: 0, length: source.length), actualCharacterRange: nil)
             let content = NSTextContentStorage(), modern = NSTextLayoutManager()
             content.addTextLayoutManager(modern)

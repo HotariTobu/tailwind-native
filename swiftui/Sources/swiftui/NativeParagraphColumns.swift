@@ -2,7 +2,7 @@
 import AppKit
 import SwiftUI
 
-final class TWParagraphWhitespaceLayoutManager: NSLayoutManager {
+final class TWParagraphWhitespaceLayoutManager: TWNativeParagraphLayoutManager {
     var whitespaceBounds: TWParagraphWhitespaceBounds?
     override func characterIndex(for point: NSPoint, in container: NSTextContainer,
         fractionOfDistanceBetweenInsertionPoints fraction: UnsafeMutablePointer<CGFloat>?) -> Int {
@@ -92,9 +92,122 @@ final class TWNativeParagraphTextView: NSTextView {
         super.mouseDown(with: event)
     }
     var whitespaceBounds: TWParagraphWhitespaceBounds?
+    var nativeInkBounds: CGRect = .null
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        if let native = super.hitTest(point) { return native }
+        guard (isSelectable || isEditable), !isHiddenOrHasHiddenAncestor,
+              let container = textContainer, !nativeInkBounds.isNull else { return nil }
+        let local = convert(point, from: superview)
+        let inContainer = CGPoint(x: local.x - textContainerOrigin.x, y: local.y - textContainerOrigin.y)
+        guard bounds.contains(local), nativeInkBounds.contains(inContainer),
+              !CGRect(origin: .zero, size: container.size).contains(inContainer) else { return nil }
+        return self
+    }
+
+    private func drawNative(_ dirtyRect: NSRect) { super.draw(dirtyRect) }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let manager = layoutManager as? TWNativeParagraphLayoutManager,
+              let container = textContainer, let storage = manager.textStorage else {
+            super.draw(dirtyRect)
+            return
+        }
+        guard let context = NSGraphicsContext.current?.cgContext else { super.draw(dirtyRect); return }
+        context.saveGState()
+        let coverage = manager.recordingDraw(in: container) { drawNative(dirtyRect) }
+        context.restoreGState()
+        let glyphs = manager.glyphRange(for: container)
+        var modernRows: [NSRange] = []
+        manager.enumerateLineFragments(forGlyphRange: glyphs) { _, _, _, row, _ in
+            let characters = manager.characterRange(forGlyphRange: row, actualGlyphRange: nil)
+            storage.enumerateAttribute(.twNativeModernLineHeight, in: characters) { marker, range, _ in
+                guard marker as? Bool == true else { return }
+                let marked = NSIntersectionRange(row, manager.glyphRange(forCharacterRange: range, actualCharacterRange: nil))
+                if marked.length > 0 { modernRows.append(marked) }
+            }
+        }
+        // Native NSTextView clips to its logical container even when a modern
+        // paragraph draws beyond it. Preserve its native pass and paint only
+        // the missing portions under the caller's original clipping path.
+        func drawUncovered(_ range: NSRange, clips: [CGRect], background: Bool) {
+            context.saveGState()
+            defer { context.restoreGState() }
+            // Preserve the caller's actual clipping path, including holes. Native
+            // text-view paint adds its rectangular container clip inside that path.
+            for clip in clips {
+                let incoming = context.boundingBoxOfClipPath
+                if clip.contains(incoming) { return }
+                context.beginPath()
+                context.addRect(incoming)
+                context.addRect(clip)
+                context.clip(using: .evenOdd)
+            }
+            if background { manager.drawBackground(forGlyphRange: range, at: textContainerOrigin) }
+            else { manager.drawGlyphs(forGlyphRange: range, at: textContainerOrigin) }
+        }
+        for row in modernRows {
+            for (range, clips) in coverage.segments(in: row, covered: coverage.backgrounds) {
+                drawUncovered(range, clips: clips, background: true)
+            }
+            for (range, clips) in coverage.segments(in: row, covered: coverage.glyphs) {
+                drawUncovered(range, clips: clips, background: false)
+            }
+        }
+    }
     override func accessibilityFrame(for range: NSRange) -> NSRect {
-        guard let whitespaceBounds, let manager = layoutManager, let container = textContainer, let window,
-              let rect = whitespaceBounds.rangeBounds(range, in: manager, container: container) else {
+        guard let manager = layoutManager, let container = textContainer, let window else {
+            return super.accessibilityFrame(for: range)
+        }
+        let rect: CGRect
+        if let projected = whitespaceBounds?.rangeBounds(range, in: manager, container: container) {
+            rect = projected
+        } else if let source = manager.textStorage, range.location != NSNotFound,
+                  range.length > 0, range.location <= source.length,
+                  range.length <= source.length - range.location {
+            var modern = false
+            source.enumerateAttribute(.twNativeModernLineHeight, in: range) { value, _, _ in
+                if value as? Bool == true { modern = true }
+            }
+            guard modern else { return super.accessibilityFrame(for: range) }
+            let requested = manager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            let glyphs = NSIntersectionRange(requested, manager.glyphRange(for: container))
+            guard glyphs.length > 0 else { return super.accessibilityFrame(for: range) }
+            // Selection geometry belongs to the native line boxes. Glyph drawing
+            // bounds also include shadows and cannot describe an AX text range.
+            var selection = CGRect.null
+            func include(_ box: CGRect) {
+                // Keep the native terminal caret rectangle when every line has
+                // zero area; an empty union must not erase its text position.
+                selection = selection.isEmpty ? box : selection.union(box)
+            }
+            manager.enumerateLineFragments(forGlyphRange: glyphs) { line, _, _, row, _ in
+                var selected = NSIntersectionRange(row, glyphs)
+                guard selected.length > 0 else { return }
+                let start = selected.location
+                // A zero-height native line has no newline selection fill.
+                // Its range ends at the native insertion position instead.
+                while line.height == 0 && selected.length > 0 {
+                    let glyph = NSMaxRange(selected) - 1
+                    let character = manager.characterIndexForGlyph(at: glyph)
+                    let unit = (source.string as NSString).character(at: character)
+                    guard manager.propertyForGlyph(at: glyph).contains(.controlCharacter),
+                          [UInt16(10), 13, 0x2028, 0x2029].contains(unit) else { break }
+                    selected.length -= 1
+                }
+                if selected.length == 0 {
+                    let position = manager.location(forGlyphAt: start)
+                    include(CGRect(x: line.minX + position.x, y: line.minY, width: 0, height: line.height))
+                } else {
+                    manager.enumerateEnclosingRects(forGlyphRange: selected,
+                        withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: container) { box, _ in
+                        include(box)
+                    }
+                }
+            }
+            guard !selection.isNull else { return super.accessibilityFrame(for: range) }
+            rect = selection
+        } else {
             return super.accessibilityFrame(for: range)
         }
         return window.convertToScreen(convert(rect.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y), to: nil))
@@ -320,6 +433,7 @@ final class TWNativeParagraphColumnsView: NSView {
         storage.addLayoutManager(manager)
         manager.typesetter = TWNativeParagraphTypesetter(geometry: lineGeometry)
         lineGeometry.linkSelection = TWNativeParagraphLinkSelection(manager)
+        manager.nativeLineGeometry = lineGeometry
         manager.delegate = lineGeometry
     }
     required init?(coder: NSCoder) { return nil }
@@ -348,6 +462,7 @@ final class TWNativeParagraphColumnsView: NSView {
         owner.setSelectedRanges(ranges.map { NSValue(range: $0) }, affinity: selection.affinity, stillSelecting: false)
     }
 
+    private var declaredSource: NSAttributedString?
     private var whitespaceMapping: TWParagraphWhitespaceMapping?
     private var whitespaceLayout: TWParagraphWhitespaceLayout?
     private var whitespaceBounds: TWParagraphWhitespaceBounds?
@@ -361,13 +476,19 @@ final class TWNativeParagraphColumnsView: NSView {
             originalLinkSource = NSAttributedString(attributedString: raw)
         }
         let attributed = twNativeParagraphSource(source, font: font, foreground: foreground)
-        let changed = !storage.isEqual(to: attributed)
+        let changed = declaredSource?.isEqual(to: attributed) != true
+        if let container = manager.textContainers.first {
+            let width = (container as? TWParagraphWhitespaceContainer)?.logicalWidth ?? container.size.width
+            lineGeometry.prepare(source: attributed, storage: storage, width: width, padding: container.lineFragmentPadding,
+                exclusionPaths: containers.map(\.exclusionPaths))
+        }
         let formattingChanged = changed || mapping?.mode != whitespaceMapping?.mode
         if formattingChanged {
             manager.whitespaceBounds = nil
             for view in textViews { view.whitespaceBounds = nil }
         }
         if changed {
+            declaredSource = NSAttributedString(attributedString: attributed)
             pendingSelection = (pendingSelection ?? selectionState()).map { state in
                 SelectionState(owner: state.owner, ranges: state.ranges.map { value in
                     NSValue(range: whitespaceMapping.flatMap { old in mapping.flatMap { old.remap(value.rangeValue, to: $0) } } ?? value.rangeValue)
@@ -396,6 +517,8 @@ final class TWNativeParagraphColumnsView: NSView {
     override func layout() {
         super.layout()
         let result = committedPlan ?? plan(ProposedViewSize(width: bounds.width, height: bounds.height))
+        lineGeometry.prepare(source: declaredSource ?? storage, storage: storage, width: max(1, result.columnWidth), padding: 0,
+            exclusionPaths: containers.isEmpty ? [[]] : containers.map(\.exclusionPaths))
         let physical = committedPlan.map { $0.physicalBounds(gap: gap, rightToLeft: rightToLeft, displayScale: displayScale) } ?? .zero
         let selection = pendingSelection ?? selectionState()
         while textViews.count > result.columnCount {
@@ -471,7 +594,12 @@ final class TWNativeParagraphColumnsView: NSView {
             if textViews[index].textContainerInset != inset { textViews[index].textContainerInset = inset }
             textViews[index].columnOrigin = NSPoint(x: inset.width, y: inset.height)
         }
+        lineGeometry.prepare(source: declaredSource ?? storage, storage: storage, width: max(1, result.columnWidth),
+            padding: 0, exclusionPaths: containers.map(\.exclusionPaths))
         if let last = containers.last { manager.ensureLayout(for: last) }
+        for (index, container) in containers.enumerated() {
+            textViews[index].nativeInkBounds = twNativeParagraphInkBounds(manager: manager, container: container)
+        }
         // Place after native layout, which can initialize a newly linked text
         // view's fitting size. Insets retain the unrounded glyph origin.
         for index in textViews.indices {
