@@ -69,7 +69,8 @@ struct TWCornerProjection<Content: View>: View, TWCornerDeclarationSource {
         self.content = content; self.declaration = declaration; self.declarations = declarations; self.ownsHitShape = ownsHitShape
     }
     var twCornerDeclarations: [TWCornerDeclaration] {
-        twMergingCornerDeclarations((content as? any TWCornerDeclarationSource)?.twCornerDeclarations ?? [], [declaration])
+        let own = declarations.first { $0.id == declaration.id } ?? declaration
+        return twMergingCornerDeclarations((content as? any TWCornerDeclarationSource)?.twCornerDeclarations ?? [], [own])
     }
     var twHasCornerOwner: Bool { ownsHitShape || (content as? any TWCornerDeclarationSource)?.twHasCornerOwner == true }
     func twApplyingCornerDeclarations(_ declarations: [TWCornerDeclaration]) -> Self {
@@ -95,7 +96,13 @@ struct TWCornerProjection<Content: View>: View, TWCornerDeclarationSource {
     var body: some View {
         // Each retained wrapper reads its own installed native environment. Native
         // environment modifiers and descendant bodies are never flattened/evaluated.
-        AnyView(twResolvedNativeSource(direction)).modifier(twNativeCornerModifier(twResolvedCornerDeclarations(direction)))
+        let records = twResolvedCornerDeclarations(direction)
+        let own = records.first { $0.id == declaration.id }
+        let reports = Dictionary(uniqueKeysWithValues: (own?.reportingScopes ?? []).map { ($0, [declaration.id: direction]) })
+        AnyView(twResolvedNativeSource(direction)).modifier(twNativeCornerModifier(records))
+            .transformPreference(TWCornerDirectionPreference.self) { values in
+                for (scope, directions) in reports { values[scope, default: [:]].merge(directions) { _, next in next } }
+            }
     }
 }
 extension TWCornerProjection: TWNativeCornerProjectionSource where Content: TWNativeCornerProjectionSource {
@@ -118,7 +125,13 @@ private struct TWCornerSizingProjection<Content: TWSizingSource>: View {
         guard let native = projected as? any TWSizingSource else {
             preconditionFailure("A corner paint projection must retain its native sizing source")
         }
-        return rendered(native).modifier(source.twNativeCornerModifier(source.twResolvedCornerDeclarations(direction)))
+        let records = source.twResolvedCornerDeclarations(direction)
+        let own = records.first { $0.id == source.declaration.id }
+        let reports = Dictionary(uniqueKeysWithValues: (own?.reportingScopes ?? []).map { ($0, [source.declaration.id: direction]) })
+        return rendered(native).modifier(source.twNativeCornerModifier(records))
+            .transformPreference(TWCornerDirectionPreference.self) { values in
+                for (scope, directions) in reports { values[scope, default: [:]].merge(directions) { _, next in next } }
+            }
     }
     private func rendered(_ native: any TWSizingSource) -> AnyView {
         switch request {

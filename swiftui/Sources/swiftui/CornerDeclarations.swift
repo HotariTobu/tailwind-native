@@ -6,6 +6,7 @@ struct TWCornerDeclaration: Equatable {
     let radius: TW.Radius
     let id = UUID()
     var direction: LayoutDirection? = nil
+    var reportingScopes: Set<UUID> = []
     func indices(_ direction: LayoutDirection) -> [Int] {
         let start = direction == .leftToRight ? [0, 3] : [1, 2]
         let end = direction == .leftToRight ? [1, 2] : [0, 3]
@@ -26,6 +27,20 @@ struct TWCornerDeclaration: Equatable {
         case .es: return [start[1]]
         case .ee: return [end[1]]
         }
+    }
+}
+struct TWCornerDirectionPreference: PreferenceKey {
+    static var defaultValue: [UUID: [UUID: LayoutDirection]] { [:] }
+    static func reduce(value: inout [UUID: [UUID: LayoutDirection]], nextValue: () -> [UUID: [UUID: LayoutDirection]]) {
+        for (scope, records) in nextValue() { value[scope, default: [:]].merge(records) { _, next in next } }
+    }
+}
+func twReportedCornerDeclarations(_ declarations: [TWCornerDeclaration], scope: UUID,
+    values: [UUID: [UUID: LayoutDirection]]) -> [TWCornerDeclaration] {
+    declarations.map { original in
+        var copy = original
+        if let direction = values[scope]?[original.id] { copy.direction = direction }
+        return copy
     }
 }
 func twMergingCornerDeclarations(_ earlier: [TWCornerDeclaration], _ later: [TWCornerDeclaration]) -> [TWCornerDeclaration] {
@@ -146,10 +161,26 @@ struct TWCornerBackgroundModifier: TWCornerConsumerModifier {
     @Environment(\.layoutDirection) private var direction
     @Environment(\.twTheme) private var theme
     let paint: TWCornerPaint
+    let scope = UUID()
     var declarations: [TWCornerDeclaration]
     init(paint: TWCornerPaint, declarations: [TWCornerDeclaration]) { self.paint = paint; self.declarations = declarations }
     func twApplyingCornerDeclarations(_ declarations: [TWCornerDeclaration]) -> Self { var copy = self; copy.declarations = declarations; return copy }
-    func body(content: Content) -> some View { content.background { TWCornerShape(declarations, direction: direction).fill(paint.resolve(theme)).allowsHitTesting(false) } }
+    func body(content: Content) -> some View {
+        content.backgroundPreferenceValue(TWCornerDirectionPreference.self) { values in
+            TWCornerShape(twReportedCornerDeclarations(declarations, scope: scope, values: values), direction: direction)
+                .fill(paint.resolve(theme)).allowsHitTesting(false)
+        }.transformPreference(TWCornerDirectionPreference.self) { $0.removeValue(forKey: scope) }
+    }
+}
+extension View {
+    func twCornerBackground(_ paint: TWCornerPaint) -> some View {
+        let modifier = TWCornerBackgroundModifier(paint: paint, declarations: twOwnCornerDeclarations)
+        let records = twOwnCornerDeclarations.map { original in
+            var copy = original; copy.reportingScopes.insert(modifier.scope); return copy
+        }
+        let source = (self as? any TWCornerDeclarationSource)?.twApplyingCornerDeclarations(records) as? Self ?? self
+        return source.modifier(modifier)
+    }
 }
 struct TWCornerOverflowModifier: TWCornerConsumerModifier {
     @Environment(\.layoutDirection) private var direction

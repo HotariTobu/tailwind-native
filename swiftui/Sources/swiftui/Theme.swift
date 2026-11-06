@@ -89,7 +89,7 @@ public extension View {
     func theme(colors: [String: Color] = [:], breakpoints: [String: Double] = [:], containers: [String: Double] = [:], lengths: [String: Double] = [:], replace: Bool = false) -> some View {
         modifier(TWThemeModifier(colors: colors, replace: replace, breakpoints: breakpoints, containers: containers, lengths: lengths))
     }
-    func bg(_ token: TW.ThemeColor) -> some View { modifier(TWCornerBackgroundModifier(paint: .token(token), declarations: twOwnCornerDeclarations)) }
+    func bg(_ token: TW.ThemeColor) -> some View { twCornerBackground(.token(token)) }
     func text(_ token: TW.ThemeColor) -> some View { modifier(TWThemedColor(token: token, foreground: true)) }
 }
 

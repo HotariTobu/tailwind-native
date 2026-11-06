@@ -7,7 +7,7 @@ import AppKit
 import ApplicationServices
 import Combine
 
-private struct CornerAXSnapshot: Sendable {
+struct CornerAXSnapshot: Sendable {
     let status: Int32
     let count: Int
     let role: String?
@@ -15,7 +15,7 @@ private struct CornerAXSnapshot: Sendable {
     let frame: CGRect
     let sameElement: Bool
 }
-private actor CornerAXReader {
+actor CornerAXReader {
     private var original: AXUIElement?
     func snapshot(pid: Int32) -> CornerAXSnapshot {
         let application = AXUIElementCreateApplication(pid)
@@ -54,6 +54,7 @@ private actor CornerAXReader {
 
 @MainActor private final class CornerInputState: ObservableObject {
     @Published var radius = 0.0
+    @Published var direction = LayoutDirection.leftToRight
     @Published var text = "Kept"
     var producers = 0
     var appearances = 0
@@ -72,6 +73,7 @@ private actor CornerAXReader {
         let _ = producer
         TextField("Overlay", text: $state.text).textFieldStyle(.plain)
             .frame(width: 160, height: 28).accessibilityIdentifier("rounded-overlay-field")
+            .environment(\.layoutDirection, .leftToRight)
             .onAppear { state.appearances += 1 }
     }
 }
@@ -83,10 +85,12 @@ private actor CornerAXReader {
             if utility {
                 Color.black.frame(width: 80, height: 60).padding(4)
                     .overlay { CornerOverlayField(state: state) }.w(30).h(20).rounded(state.radius)
+                    .transformEnvironment(\.layoutDirection) { $0 = state.direction }.bg(Color.clear)
             } else {
                 Color.black.clipShape(RoundedRectangle(cornerRadius: state.radius, style: .circular))
                     .frame(width: 80, height: 60).padding(4)
                     .overlay { CornerOverlayField(state: state) }.w(30).h(20)
+                    .transformEnvironment(\.layoutDirection) { $0 = state.direction }.background(Color.clear)
             }
         }.frame(width: 280, height: 140)
     }
@@ -139,6 +143,7 @@ private func roundedFields(_ view: NSView) -> [NSTextField] {
                 if let expected = nativeMarkedValue { try #require(markedAX.value == expected) } else { nativeMarkedValue = markedAX.value }
                 for radius in [0.0, 30.0, 8.0, 0.0, 20.0] {
                     state.radius = radius
+                    state.direction = state.direction == .leftToRight ? .rightToLeft : .leftToRight
                     host.layoutSubtreeIfNeeded()
                     try await Task.sleep(for: .milliseconds(20))
                     host.layoutSubtreeIfNeeded()

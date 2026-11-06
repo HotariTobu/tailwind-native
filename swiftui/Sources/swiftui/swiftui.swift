@@ -38,7 +38,7 @@ public extension View {
     func maxH(_ value: Double) -> some View {
         TWPreferredSize(content: self, maxHeight: TW.spacing(value))
     }
-    func bg(_ color: Color) -> some View { modifier(TWCornerBackgroundModifier(paint: .color(color), declarations: twOwnCornerDeclarations)) }
+    func bg(_ color: Color) -> some View { twCornerBackground(.color(color)) }
     func text(_ color: Color) -> some View {
         foregroundStyle(color).environment(\.twTextColor, color)
     }
