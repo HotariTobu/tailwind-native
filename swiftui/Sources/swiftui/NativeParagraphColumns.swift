@@ -17,6 +17,42 @@ final class TWNativeParagraphTextView: NSTextView {
     var linkPointerLocationChanged: ((NSPoint?) -> Void)?
     var linkHoverChanged: ((TWNativeParagraphLinkKey?) -> Void)?
     var linkPressChanged: ((TWNativeParagraphLinkKey?) -> Void)?
+    var linkFocusMove: ((Bool) -> Bool)?
+    var linkFocusActivate: (() -> Bool)?
+    var linkKeyboardFocusPresent: (() -> Bool)?
+    var linkFocusResigned: (() -> Void)?
+    var linkKeyboardPressChanged: ((Bool) -> Void)?
+    private var linkEnterDown = false
+    override var accessibilityFocusedUIElement: Any? {
+        twNativeParagraphFocusedElement(self) ?? super.accessibilityFocusedUIElement
+    }
+    override func keyDown(with event: NSEvent) {
+        if event.modifierFlags.intersection([.command, .control, .option]).isEmpty {
+            if event.keyCode == 48, linkFocusMove?(event.modifierFlags.contains(.shift)) == true { return }
+            if (event.keyCode == 36 || event.keyCode == 76), linkKeyboardFocusPresent?() == true {
+                if linkEnterDown || event.isARepeat { return }
+                linkKeyboardPressChanged?(true)
+                if linkFocusActivate?() == true { linkEnterDown = true; return }
+                linkKeyboardPressChanged?(false)
+            }
+        }
+        super.keyDown(with: event)
+    }
+    override func keyUp(with event: NSEvent) {
+        if (event.keyCode == 36 || event.keyCode == 76), linkEnterDown {
+            linkEnterDown = false; linkKeyboardPressChanged?(false); return
+        }
+        super.keyUp(with: event)
+    }
+    override func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        if resigned {
+            linkEnterDown = false
+            twNativeParagraphPublishFocusedElement(self, nil)
+            linkFocusResigned?()
+        }
+        return resigned
+    }
     private var linkTrackingArea: NSTrackingArea?
     private var linkTrackingGeneration = 0
     override func updateTrackingAreas() {
@@ -84,6 +120,116 @@ final class TWNativeParagraphColumnsView: NSView {
     var linkBindings: [(key: TWNativeParagraphLinkKey, range: NSRange)] = []
     var linkHoverChanged: ((TWNativeParagraphLinkKey?) -> Void)?
     var linkPressChanged: ((TWNativeParagraphLinkKey?) -> Void)?
+    var linkFocusChanged: ((TWNativeParagraphLinkKey?) -> Void)?
+    private var focusedLinkKey: TWNativeParagraphLinkKey?
+    private var reportedFocusKey: TWNativeParagraphLinkKey?
+    private var pointerPressedKey: TWNativeParagraphLinkKey?
+    private var keyboardPressedKey: TWNativeParagraphLinkKey?
+    private var reportedPressedKey: TWNativeParagraphLinkKey?
+    private var focusTransferInProgress = false
+    private var focusPublicationScheduled = false
+    private var originalLinkSource: NSAttributedString?
+
+    private var eligibleLinkBindings: [(key: TWNativeParagraphLinkKey, range: NSRange)] {
+        linkBindings.filter { $0.range.length > 0 && $0.range.location < storage.length
+            && NSMaxRange($0.range) <= storage.length
+            && storage.attribute(.link, at: $0.range.location, effectiveRange: nil) != nil }
+    }
+    private func publishLinkFocusAndPress() {
+        if reportedFocusKey != focusedLinkKey {
+            reportedFocusKey = focusedLinkKey; linkFocusChanged?(focusedLinkKey)
+        }
+        let pressed = pointerPressedKey ?? keyboardPressedKey
+        if reportedPressedKey != pressed { reportedPressedKey = pressed; linkPressChanged?(pressed) }
+    }
+    private func publishLinkFocusAfterUpdate() {
+        guard !focusPublicationScheduled else { return }
+        focusPublicationScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.focusPublicationScheduled = false
+            self.publishLinkFocusAndPress()
+        }
+    }
+    private func clearLinkFocus(deferred: Bool) {
+        focusedLinkKey = nil; keyboardPressedKey = nil
+        for view in textViews { twNativeParagraphPublishFocusedElement(view, nil) }
+        if deferred { publishLinkFocusAfterUpdate() } else { publishLinkFocusAndPress() }
+    }
+    private func viewForLink(_ range: NSRange) -> TWNativeParagraphTextView? {
+        guard range.length > 0, range.location < storage.length else { return nil }
+        if let last = containers.last { manager.ensureLayout(for: last) }
+        let glyph = manager.glyphIndexForCharacter(at: range.location)
+        guard glyph < manager.numberOfGlyphs else { return nil }
+        return manager.textContainer(forGlyphAt: glyph, effectiveRange: nil)?.textView as? TWNativeParagraphTextView
+    }
+    private func refreshFocusedLinkElement() {
+        guard let key = focusedLinkKey else { return }
+        guard let binding = eligibleLinkBindings.first(where: { $0.key == key }),
+              let responder = window?.firstResponder as? TWNativeParagraphTextView,
+              textViews.contains(where: { $0 === responder }), let originalView = viewForLink(binding.range)
+        else { clearLinkFocus(deferred: true); return }
+        guard let original = twNativeParagraphOriginalAXLink(originalView, range: binding.range)
+        else { clearLinkFocus(deferred: true); return }
+        var changed = false
+        for view in textViews {
+            changed = twNativeParagraphPublishFocusedElement(view, view === responder ? original : nil) || changed
+        }
+        if changed { NSAccessibility.post(element: responder, notification: .focusedUIElementChanged) }
+    }
+    private func leaveLinkKeyScope(from view: TWNativeParagraphTextView, reverse: Bool) -> Bool {
+        clearLinkFocus(deferred: false)
+        guard let window else { return false }
+        var current: NSView = view
+        var visited = Set<ObjectIdentifier>()
+        while visited.insert(ObjectIdentifier(current)).inserted {
+            guard let next = reverse ? current.previousValidKeyView : current.nextValidKeyView else { return false }
+            if textViews.contains(where: { $0 === next }) { current = next; continue }
+            if reverse { window.selectKeyView(preceding: current) }
+            else { window.selectKeyView(following: current) }
+            return true
+        }
+        return false
+    }
+    private func moveLinkFocus(from view: TWNativeParagraphTextView, reverse: Bool) -> Bool {
+        let bindings = eligibleLinkBindings
+        guard !bindings.isEmpty else { return false }
+        let index = focusedLinkKey.flatMap { key in bindings.firstIndex(where: { $0.key == key }) }
+        let next = index.map { $0 + (reverse ? -1 : 1) } ?? (reverse ? bindings.count - 1 : 0)
+        guard bindings.indices.contains(next) else { return leaveLinkKeyScope(from: view, reverse: reverse) }
+        let binding = bindings[next]
+        guard let target = viewForLink(binding.range), let window,
+              twNativeParagraphOriginalAXLink(target, range: binding.range) != nil else { return false }
+        let selection = selectionState()
+        focusTransferInProgress = true
+        let accepted = window.makeFirstResponder(target)
+        focusTransferInProgress = false
+        guard accepted else { return false }
+        if let selection {
+            restoreSelection(SelectionState(owner: target, ranges: selection.ranges, affinity: selection.affinity))
+        }
+        focusedLinkKey = binding.key; keyboardPressedKey = nil
+        publishLinkFocusAndPress()
+        refreshFocusedLinkElement()
+        return true
+    }
+    private func activateFocusedLink(from view: TWNativeParagraphTextView) -> Bool {
+        guard let key = focusedLinkKey, let binding = eligibleLinkBindings.first(where: { $0.key == key }),
+              let link = storage.attribute(.link, at: binding.range.location, effectiveRange: nil) else { return false }
+        // This is the same documented NSTextView action used by native mouse tracking.
+        view.clicked(onLink: link, at: binding.range.location)
+        return true
+    }
+
+    func clearLinkInteractionForRemoval() {
+        linkFocusChanged = nil; linkPressChanged = nil; linkHoverChanged = nil
+        pointerPressedKey = nil; linkPointerLocation = nil
+        clearLinkFocus(deferred: false)
+        linkBindings = []; originalLinkSource = nil
+        if let responder = window?.firstResponder as? TWNativeParagraphTextView,
+           textViews.contains(where: { $0 === responder }) { window?.makeFirstResponder(nil) }
+    }
+
     private var linkPointerLocation: NSPoint?
     private var reportedHoverKey: TWNativeParagraphLinkKey?
     private var hoverRehitScheduled = false
@@ -112,9 +258,33 @@ final class TWNativeParagraphColumnsView: NSView {
         }
     }
     private func configureLinkEvents(_ view: TWNativeParagraphTextView) {
+        view.linkFocusMove = { [weak self, weak view] reverse in
+            guard let self, let view else { return false }
+            return self.moveLinkFocus(from: view, reverse: reverse)
+        }
+        view.linkKeyboardFocusPresent = { [weak self] in
+            guard let self, let key = self.focusedLinkKey else { return false }
+            return self.eligibleLinkBindings.contains(where: { $0.key == key })
+        }
+        view.linkFocusActivate = { [weak self, weak view] in
+            guard let self, let view else { return false }
+            return self.activateFocusedLink(from: view)
+        }
+        view.linkFocusResigned = { [weak self] in
+            guard let self, !self.focusTransferInProgress else { return }
+            self.clearLinkFocus(deferred: true)
+        }
+        view.linkKeyboardPressChanged = { [weak self] pressed in
+            guard let self else { return }
+            self.keyboardPressedKey = pressed ? self.focusedLinkKey : nil
+            self.publishLinkFocusAndPress()
+        }
         view.linkPointerLocationChanged = { [weak self] point in self?.linkPointerLocation = point }
         view.linkHoverChanged = { [weak self] key in self?.publishLinkHover(key) }
-        view.linkPressChanged = { [weak self] key in self?.linkPressChanged?(key) }
+        view.linkPressChanged = { [weak self] key in
+            guard let self else { return }
+            self.pointerPressedKey = key; self.publishLinkFocusAndPress()
+        }
         view.linkAtPoint = { [weak self, weak view] point in
             guard let self, let view, let container = view.textContainer, self.storage.length > 0 else { return nil }
             let origin = view.textContainerOrigin
@@ -183,7 +353,13 @@ final class TWNativeParagraphColumnsView: NSView {
     private var whitespaceBounds: TWParagraphWhitespaceBounds?
 
     func update(source: NSAttributedString, font: NSFont, foreground: NSColor = .labelColor,
-                whitespaceMapping mapping: TWParagraphWhitespaceMapping? = nil) {
+                whitespaceMapping mapping: TWParagraphWhitespaceMapping? = nil,
+                originalLinkSource rawSource: NSAttributedString? = nil) {
+        let raw = rawSource ?? source
+        if originalLinkSource?.isEqual(to: raw) != true {
+            for view in textViews { twNativeParagraphPublishFocusedElement(view, nil) }
+            originalLinkSource = NSAttributedString(attributedString: raw)
+        }
         let attributed = twNativeParagraphSource(source, font: font, foreground: foreground)
         let changed = !storage.isEqual(to: attributed)
         let formattingChanged = changed || mapping?.mode != whitespaceMapping?.mode
@@ -305,6 +481,7 @@ final class TWNativeParagraphColumnsView: NSView {
         restoreSelection(selection)
         pendingSelection = nil
         rehitLinkHoverAfterLayout()
+        refreshFocusedLinkElement()
     }
 }
 
@@ -312,6 +489,8 @@ private struct TWNativeParagraphAdapter: NSViewRepresentable {
     let source: NSAttributedString
     let whitespaceMapping: TWParagraphWhitespaceMapping
     let linkBindings: [(key: TWNativeParagraphLinkKey, range: NSRange)]
+    let originalLinkSource: NSAttributedString
+    let linkFocusChanged: (TWNativeParagraphLinkKey?) -> Void
     let linkHoverChanged: (TWNativeParagraphLinkKey?) -> Void
     let linkPressChanged: (TWNativeParagraphLinkKey?) -> Void
     let font: NSFont
@@ -336,15 +515,19 @@ private struct TWNativeParagraphAdapter: NSViewRepresentable {
     }
     func makeCoordinator() -> Coordinator { Coordinator(openURL: openURL) }
     func makeNSView(context: Context) -> TWNativeParagraphColumnsView { .init(frame: .zero) }
+    static func dismantleNSView(_ view: TWNativeParagraphColumnsView, coordinator: Coordinator) {
+        view.clearLinkInteractionForRemoval()
+    }
     func updateNSView(_ view: TWNativeParagraphColumnsView, context: Context) {
         context.coordinator.openURL = openURL
         view.textDelegate = context.coordinator
         view.linkBindings = linkBindings
+        view.linkFocusChanged = linkFocusChanged
         view.linkHoverChanged = linkHoverChanged
         view.linkPressChanged = linkPressChanged
         view.count = count; view.preferredWidth = preferredWidth; view.gap = gap
         view.fill = fill; view.rightToLeft = rightToLeft; view.committedPlan = plan; view.displayScale = displayScale
-        view.update(source: source, font: font, foreground: foreground, whitespaceMapping: whitespaceMapping)
+        view.update(source: source, font: font, foreground: foreground, whitespaceMapping: whitespaceMapping, originalLinkSource: originalLinkSource)
     }
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: TWNativeParagraphColumnsView, context: Context) -> CGSize? {
         CGSize(width: proposal.width ?? 0, height: proposal.height ?? 0)
@@ -387,6 +570,7 @@ struct TWNativeParagraphContent: View {
     @Environment(\.twTextColor) private var textColor
     @Environment(\.displayScale) private var displayScale
     @State private var logicalSize: CGSize?
+    @State private var focusedLink: TWNativeParagraphLinkKey?
     @State private var hoveredLink: TWNativeParagraphLinkKey?
     @State private var pressedLink: TWNativeParagraphLinkKey?
     let source: NSAttributedString
@@ -403,7 +587,7 @@ struct TWNativeParagraphContent: View {
         let paragraph = defaults.resolve(font: nativeFont, height: lineHeight, alignment: alignment, direction: direction)
         let declarations = twNativeParagraphLinkDeclarations(source)
         let styled = twNativeParagraphStyledLinks(source, declarations: declarations,
-                                                 focused: nil, hovered: hoveredLink, pressed: pressedLink)
+                                                 focused: focusedLink, hovered: hoveredLink, pressed: pressedLink)
         let mapping = TWParagraphWhitespaceMapping(source: source, mode: whitespace)
         let bindings = declarations.map { declaration in
             let start = mapping.boundaries[declaration.key.location]
@@ -423,7 +607,7 @@ struct TWNativeParagraphContent: View {
             .allowsHitTesting(false)
             .overlay(alignment: rightToLeft ? .topTrailing : .topLeading) {
                 TWNativeParagraphAdapter(source: attributed, whitespaceMapping: mapping,
-                    linkBindings: bindings, linkHoverChanged: { hoveredLink = $0 }, linkPressChanged: { pressedLink = $0 }, font: nativeFont, foreground: foreground,
+                    linkBindings: bindings, originalLinkSource: source, linkFocusChanged: { focusedLink = $0 }, linkHoverChanged: { hoveredLink = $0 }, linkPressChanged: { pressedLink = $0 }, font: nativeFont, foreground: foreground,
                     openURL: openURL, count: count, preferredWidth: preferredWidth, gap: columnGap,
                     fill: fill, rightToLeft: rightToLeft, plan: plan, displayScale: displayScale)
                     .frame(width: physical.width, height: physical.height)
