@@ -49,7 +49,7 @@ fun TW.Columns(text: AnnotatedString, modifier: Modifier = Modifier, textStyle: 
         val measured = run {
             val natural = if (constraints.hasBoundedWidth) constraints.maxWidth else {
                 val single = preferred ?: measurer.measure(displayText, textStyle, layoutDirection = direction,
-                    softWrap = whitespace == null,
+                    softWrap = whitespace == null || whitespace.wraps,
                     overflow = if (whitespace == null) androidx.compose.ui.text.style.TextOverflow.Clip else androidx.compose.ui.text.style.TextOverflow.Visible).size.width
                 (single.toLong() * (count ?: 1) + gap.toLong() * ((count ?: 1) - 1)).coerceAtMost((Constraints.Infinity - 1).toLong()).toInt()
             }

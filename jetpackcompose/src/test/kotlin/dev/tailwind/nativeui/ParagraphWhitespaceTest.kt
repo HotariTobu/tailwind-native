@@ -55,6 +55,35 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ParagraphWhitespaceTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+    @Test fun normalAndPreLineKeepOriginalRichRangesAndUseNativeWrapping() {
+        val raw = "  A \t \r\n  B   C \r D  "
+        val b = raw.indexOf('B')
+        val source = AnnotatedString.Builder(raw).apply {
+            addStyle(SpanStyle(color = Color.Red, fontSize = 24.sp), b, b + 1)
+            addLink(LinkAnnotation.Url("https://example.invalid/b"), b, b + 1)
+        }.toAnnotatedString()
+        val rawMapping = TWParagraphWhitespaceMapping(source, TWParagraphWhitespace.Pre)
+        val context = RuntimeEnvironment.getApplication()
+        val measurer = TextMeasurer(createFontFamilyResolver(context), Density(1f), LayoutDirection.Ltr)
+        for ((mode, expected) in listOf(TWParagraphWhitespace.Normal to "A B C D", TWParagraphWhitespace.PreLine to "A\nB C\nD")) {
+            val display = paragraphWhitespaceText(source, mode)
+            assertEquals(expected, display.text)
+            val mapping = TWParagraphWhitespaceMapping(source, mode)
+            val mapped = rawMapping.remap(TextRange(b + 1, b), mapping)!!
+            assertTrue(mapped.reversed)
+            assertEquals("B", display.text.substring(mapped.min, mapped.max))
+            assertEquals(TextRange(b + 1, b), mapping.remap(mapped, rawMapping))
+            assertEquals(Color.Red, display.spanStyles.single().item.color)
+            assertEquals(mapped.min, display.getLinkAnnotations(0, display.length).single().start)
+            val flow = paragraphColumnFlow(measurer, source, TextStyle(fontSize = 20.sp), 35, count = 1, whitespace = mode)
+            assertEquals(display, flow.layout.layoutInput.text)
+            assertTrue(flow.layout.layoutInput.softWrap)
+            assertTrue(flow.layout.lineCount > 1)
+            assertEquals(raw, source.text)
+            assertEquals(b, source.getLinkAnnotations(0, source.length).single().start)
+        }
+    }
+
     @Test fun modesReachTheNativeNoWrapLayoutAndRetainWhitespaceAndRichSourceRanges() {
         val context = RuntimeEnvironment.getApplication()
         for (direction in LayoutDirection.entries) for (scale in listOf(1f, 1.5f)) {
@@ -64,7 +93,7 @@ class ParagraphWhitespaceTest {
             for ((raw, collapsed) in listOf("ab     cd" to "ab cd", "ab     " to "ab", "abcdefghijk" to "abcdefghijk",
                 "ab\ncd" to "ab cd", " A\t B  " to "A B", "漢字 👩‍💻   B" to "漢字 👩‍💻 B")) {
                 val source = AnnotatedString(raw)
-                for (mode in TWParagraphWhitespace.entries) {
+                for (mode in listOf(TWParagraphWhitespace.Pre, TWParagraphWhitespace.Nowrap)) {
                     val flow = paragraphColumnFlow(measurer, source, style, 50, count = 1, direction = direction, whitespace = mode)
                     val control = AnnotatedString(if (mode == TWParagraphWhitespace.Pre) raw else collapsed)
                     val native = reference.measure(control, style, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Visible, constraints = Constraints(minWidth = 50, maxWidth = 50), layoutDirection = direction)

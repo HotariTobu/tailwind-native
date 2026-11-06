@@ -59,7 +59,7 @@ internal fun paragraphColumnFlow(
     val geometry = columnGeometry(width, count, preferredWidth, gap)
     val display = paragraphWhitespaceText(text, whitespace)
     val mapping = TWParagraphWhitespaceMapping(text, whitespace)
-    val layout = measurer.measure(display, style, softWrap = whitespace == null,
+    val layout = measurer.measure(display, style, softWrap = whitespace == null || whitespace.wraps,
         overflow = if (whitespace == null) androidx.compose.ui.text.style.TextOverflow.Clip else androidx.compose.ui.text.style.TextOverflow.Visible,
         constraints = Constraints(minWidth = geometry.width, maxWidth = geometry.width), layoutDirection = direction)
     val blocks = (0 until layout.lineCount).map { line ->

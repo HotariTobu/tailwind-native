@@ -72,7 +72,7 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
     count: Int?, preferredWidth: CGFloat?, gap: CGFloat, fill: TW.ColumnFill,
     whitespace: TW.ParagraphWhitespace? = nil, exclusionRects: [CGRect] = []) -> TWNativeParagraphPlan {
     let whitespaceLayout = whitespace == .pre ? TWParagraphWhitespaceLayout(source: source) : nil
-    let whitespaceBounds = whitespace.map { TWParagraphWhitespaceBounds(source: source, mode: $0) }
+    let whitespaceBounds = whitespace.flatMap { $0.wraps ? nil : TWParagraphWhitespaceBounds(source: source, mode: $0) }
     defer { withExtendedLifetime(whitespaceLayout) {} }
     var requiresExtraLine = false
     var intrinsicLineHeights: [NSRange: CGFloat] = [:]

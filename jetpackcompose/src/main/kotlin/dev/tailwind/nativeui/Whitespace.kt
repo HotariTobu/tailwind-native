@@ -20,7 +20,8 @@ fun TW.whitespaceCollapse(preserveLineBreaks: Boolean = false, active: Boolean =
     }
 }
 
-internal fun whitespacePlan(source: String, preserveBreaks: Boolean): IntArray {
+internal fun whitespacePlan(original: String, preserveBreaks: Boolean, normalizeSegmentBreaks: Boolean = false): IntArray {
+    val source = if (normalizeSegmentBreaks) original.replace('\r', '\n') else original
     val plan = IntArray(source.length) { 1 }
     fun bidi(char: Char) = char == '\u061c' || char == '\u200e' || char == '\u200f' ||
         char in '\u202a'..'\u202e' || char in '\u2066'..'\u2069'
@@ -46,6 +47,11 @@ internal fun whitespacePlan(source: String, preserveBreaks: Boolean): IntArray {
         }
         index = end
     }
+    if (normalizeSegmentBreaks && preserveBreaks) {
+        for (offset in original.indices) if (original[offset] == '\r') {
+            plan[offset] = if (offset + 1 < original.length && original[offset + 1] == '\n') 0 else 3
+        }
+    }
     return plan
 }
 
@@ -65,12 +71,12 @@ private fun TextFieldBuffer.collapseWhitespace(preserveBreaks: Boolean) {
 fun AnnotatedString.whitespaceCollapse(preserveLineBreaks: Boolean = false, active: Boolean = true): AnnotatedString =
     if (active) whitespaceDisplay(preserveLineBreaks) else this
 
-private fun AnnotatedString.whitespaceDisplay(preserveBreaks: Boolean): AnnotatedString {
-    val plan = whitespacePlan(text, preserveBreaks)
+internal fun AnnotatedString.whitespaceDisplay(preserveBreaks: Boolean, normalizeSegmentBreaks: Boolean = false): AnnotatedString {
+    val plan = whitespacePlan(text, preserveBreaks, normalizeSegmentBreaks)
     val boundaries = IntArray(length + 1)
     val output = StringBuilder()
     for (index in text.indices) {
-        if (plan[index] != 0) output.append(if (plan[index] == 2) ' ' else text[index])
+        if (plan[index] != 0) output.append(when (plan[index]) { 2 -> ' '; 3 -> '\n'; else -> text[index] })
         boundaries[index + 1] = output.length
     }
     if (output.toString() == text) return this

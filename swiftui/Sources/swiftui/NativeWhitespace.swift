@@ -1,7 +1,8 @@
 import Foundation
 
-func twWhitespaceDisplayPlan(_ source: NSAttributedString, preserveBreaks: Bool) -> [UInt8] {
-    let units = Array(source.string.utf16)
+func twWhitespaceDisplayPlan(_ source: NSAttributedString, preserveBreaks: Bool, normalizeSegmentBreaks: Bool = false) -> [UInt8] {
+    let originalUnits = Array(source.string.utf16)
+    let units = normalizeSegmentBreaks ? originalUnits.map { $0 == 13 ? UInt16(10) : $0 } : originalUnits
     var plan = Array(repeating: UInt8(0), count: units.count)
     func bidi(_ value: UInt16) -> Bool {
         value == 0x061c || value == 0x200e || value == 0x200f ||
@@ -27,21 +28,26 @@ func twWhitespaceDisplayPlan(_ source: NSAttributedString, preserveBreaks: Bool)
         if !boundaryBefore && !boundaryAfter && !adjacentZeroWidthSpace { plan[segment ?? start] = 1 }
         index = end
     }
+    if normalizeSegmentBreaks && preserveBreaks {
+        for offset in originalUnits.indices where originalUnits[offset] == 13 {
+            plan[offset] = offset + 1 < originalUnits.count && originalUnits[offset + 1] == 10 ? 2 : 3
+        }
+    }
     return plan
 }
 
-private func twWhitespaceDisplay(_ source: NSAttributedString, preserveBreaks: Bool) -> NSAttributedString {
+func twWhitespaceDisplay(_ source: NSAttributedString, preserveBreaks: Bool, normalizeSegmentBreaks: Bool = false) -> NSAttributedString {
     let units = Array(source.string.utf16)
-    let plan = twWhitespaceDisplayPlan(source, preserveBreaks: preserveBreaks)
+    let plan = twWhitespaceDisplayPlan(source, preserveBreaks: preserveBreaks, normalizeSegmentBreaks: normalizeSegmentBreaks)
     let output = NSMutableAttributedString(string: "")
     var unchangedStart = 0
     for index in units.indices {
-        guard plan[index] == 2 || (plan[index] == 1 && units[index] != 32) else { continue }
+        guard plan[index] == 2 || plan[index] == 3 || (plan[index] == 1 && units[index] != 32) else { continue }
         if unchangedStart < index {
             output.append(source.attributedSubstring(from: NSRange(location: unchangedStart, length: index - unchangedStart)))
         }
-        if plan[index] == 1 {
-            output.append(NSAttributedString(string: " ", attributes: source.attributes(at: index, effectiveRange: nil)))
+        if plan[index] == 1 || plan[index] == 3 {
+            output.append(NSAttributedString(string: plan[index] == 3 ? "\n" : " ", attributes: source.attributes(at: index, effectiveRange: nil)))
         }
         unchangedStart = index + 1
     }

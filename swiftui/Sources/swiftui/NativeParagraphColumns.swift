@@ -507,7 +507,7 @@ final class TWNativeParagraphColumnsView: NSView {
             manager.invalidateGlyphs(forCharacterRange: NSRange(location: 0, length: storage.length), changeInLength: 0, actualCharacterRange: nil)
         }
         if formattingChanged {
-            whitespaceBounds = (mapping?.mode).map { TWParagraphWhitespaceBounds(source: attributed, mode: $0) }
+            whitespaceBounds = (mapping?.mode).flatMap { $0.wraps ? nil : TWParagraphWhitespaceBounds(source: attributed, mode: $0) }
             manager.whitespaceBounds = whitespaceBounds
             for view in textViews { view.whitespaceBounds = whitespaceBounds }
         }

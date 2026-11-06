@@ -4,13 +4,17 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.AnnotatedString
 
 /** Whitespace modes supported by the explicit read-only native paragraph factory. */
-enum class TWParagraphWhitespace { Pre, Nowrap }
+enum class TWParagraphWhitespace { Normal, PreLine, Pre, Nowrap;
+    internal val collapsesSpaces: Boolean get() = this != Pre
+    internal val preservesBreaks: Boolean get() = this == PreLine
+    internal val wraps: Boolean get() = this == Normal || this == PreLine
+}
 
 internal class TWParagraphWhitespaceMapping(source: AnnotatedString, val mode: TWParagraphWhitespace?) {
     val original: String = source.text
     private val originalLinks = paragraphLinkBindings(source)
     private val boundaries: IntArray = IntArray(original.length + 1).also { values ->
-        val plan = if (mode == TWParagraphWhitespace.Nowrap) whitespacePlan(original, false) else null
+        val plan = if (mode?.collapsesSpaces == true) whitespacePlan(original, mode.preservesBreaks, normalizeSegmentBreaks = mode.wraps) else null
         for (index in original.indices) values[index + 1] = values[index] + if (plan?.get(index) == 0) 0 else 1
     }
     fun linkBindings(): List<Pair<TWParagraphLinkKey, AnnotatedString.Range<androidx.compose.ui.text.LinkAnnotation>>> =
@@ -33,4 +37,4 @@ internal class TWParagraphWhitespaceMapping(source: AnnotatedString, val mode: T
 }
 
 internal fun paragraphWhitespaceText(text: AnnotatedString, mode: TWParagraphWhitespace?): AnnotatedString =
-    if (mode == TWParagraphWhitespace.Nowrap) text.whitespaceCollapse() else text
+    if (mode?.collapsesSpaces == true) text.whitespaceDisplay(mode.preservesBreaks, normalizeSegmentBreaks = mode.wraps) else text
