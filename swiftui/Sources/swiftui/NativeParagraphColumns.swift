@@ -13,6 +13,40 @@ final class TWParagraphWhitespaceLayoutManager: NSLayoutManager {
 
 @MainActor
 final class TWNativeParagraphTextView: NSTextView {
+    var linkAtPoint: ((NSPoint) -> TWNativeParagraphLinkKey?)?
+    var linkHoverChanged: ((TWNativeParagraphLinkKey?) -> Void)?
+    var linkPressChanged: ((TWNativeParagraphLinkKey?) -> Void)?
+    private var linkTrackingArea: NSTrackingArea?
+    private var linkTrackingGeneration = 0
+    override func updateTrackingAreas() {
+        if let linkTrackingArea { removeTrackingArea(linkTrackingArea) }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        addTrackingArea(area); linkTrackingArea = area
+        super.updateTrackingAreas()
+    }
+    override func mouseMoved(with event: NSEvent) {
+        linkHoverChanged?(linkAtPoint?(convert(event.locationInWindow, from: nil)))
+        super.mouseMoved(with: event)
+    }
+    override func mouseExited(with event: NSEvent) {
+        linkHoverChanged?(nil)
+        super.mouseExited(with: event)
+    }
+    override func mouseDown(with event: NSEvent) {
+        let key = linkAtPoint?(convert(event.locationInWindow, from: nil))
+        // Preserve NSTextView's own tracking, selection and URL activation.
+        // Apply font-changing state inside the native tracking run loop.
+        linkTrackingGeneration += 1
+        let generation = linkTrackingGeneration
+        RunLoop.main.perform(inModes: [.eventTracking]) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.linkTrackingGeneration == generation else { return }
+                self.linkPressChanged?(key)
+            }
+        }
+        defer { linkTrackingGeneration += 1; linkPressChanged?(nil) }
+        super.mouseDown(with: event)
+    }
     var whitespaceBounds: TWParagraphWhitespaceBounds?
     override func accessibilityFrame(for range: NSRange) -> NSRect {
         guard let whitespaceBounds, let manager = layoutManager, let container = textContainer, let window,
@@ -39,6 +73,26 @@ final class TWNativeParagraphColumnsView: NSView {
     private let lineGeometry = TWNativeParagraphLineGeometry()
     private(set) var textViews: [TWNativeParagraphTextView] = []
     private var containers: [NSTextContainer] = []
+    var linkBindings: [(key: TWNativeParagraphLinkKey, range: NSRange)] = []
+    var linkHoverChanged: ((TWNativeParagraphLinkKey?) -> Void)?
+    var linkPressChanged: ((TWNativeParagraphLinkKey?) -> Void)?
+    private func configureLinkEvents(_ view: TWNativeParagraphTextView) {
+        view.linkHoverChanged = { [weak self] key in self?.linkHoverChanged?(key) }
+        view.linkPressChanged = { [weak self] key in self?.linkPressChanged?(key) }
+        view.linkAtPoint = { [weak self, weak view] point in
+            guard let self, let view, let container = view.textContainer, self.storage.length > 0 else { return nil }
+            let origin = view.textContainerOrigin
+            let local = NSPoint(x: point.x - origin.x, y: point.y - origin.y)
+            self.manager.ensureLayout(for: container)
+            let glyph = self.manager.glyphIndex(for: local, in: container)
+            guard glyph < self.manager.numberOfGlyphs,
+                  self.manager.textContainer(forGlyphAt: glyph, effectiveRange: nil) === container,
+                  self.manager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container).contains(local)
+            else { return nil }
+            let character = self.manager.characterIndexForGlyph(at: glyph)
+            return self.linkBindings.first { NSLocationInRange(character, $0.range) }?.key
+        }
+    }
     var count: Int?
     var preferredWidth: CGFloat?
     var gap: CGFloat = 0
@@ -177,6 +231,7 @@ final class TWNativeParagraphColumnsView: NSView {
             container.heightTracksTextView = false
             container.size = size
             addSubview(view)
+            configureLinkEvents(view)
             textViews.append(view)
             containers.append(container)
         }
@@ -218,6 +273,9 @@ final class TWNativeParagraphColumnsView: NSView {
 private struct TWNativeParagraphAdapter: NSViewRepresentable {
     let source: NSAttributedString
     let whitespaceMapping: TWParagraphWhitespaceMapping
+    let linkBindings: [(key: TWNativeParagraphLinkKey, range: NSRange)]
+    let linkHoverChanged: (TWNativeParagraphLinkKey?) -> Void
+    let linkPressChanged: (TWNativeParagraphLinkKey?) -> Void
     let font: NSFont
     let foreground: NSColor
     let openURL: OpenURLAction
@@ -243,6 +301,9 @@ private struct TWNativeParagraphAdapter: NSViewRepresentable {
     func updateNSView(_ view: TWNativeParagraphColumnsView, context: Context) {
         context.coordinator.openURL = openURL
         view.textDelegate = context.coordinator
+        view.linkBindings = linkBindings
+        view.linkHoverChanged = linkHoverChanged
+        view.linkPressChanged = linkPressChanged
         view.count = count; view.preferredWidth = preferredWidth; view.gap = gap
         view.fill = fill; view.rightToLeft = rightToLeft; view.committedPlan = plan; view.displayScale = displayScale
         view.update(source: source, font: font, foreground: foreground, whitespaceMapping: whitespaceMapping)
@@ -288,6 +349,8 @@ struct TWNativeParagraphContent: View {
     @Environment(\.twTextColor) private var textColor
     @Environment(\.displayScale) private var displayScale
     @State private var logicalSize: CGSize?
+    @State private var hoveredLink: TWNativeParagraphLinkKey?
+    @State private var pressedLink: TWNativeParagraphLinkKey?
     let source: NSAttributedString
     let count: Int?
     let preferredWidth: CGFloat?
@@ -300,7 +363,16 @@ struct TWNativeParagraphContent: View {
         let nativeFont = resolved.ctFont as NSFont
         let foreground = NSColor(cgColor: (textColor ?? Color.primary).resolve(in: environment).cgColor)!
         let paragraph = defaults.resolve(font: nativeFont, height: lineHeight, alignment: alignment, direction: direction)
-        let attributed = twParagraphWhitespace(twNativeParagraphSource(source, font: nativeFont, foreground: foreground,
+        let declarations = twNativeParagraphLinkDeclarations(source)
+        let styled = twNativeParagraphStyledLinks(source, declarations: declarations,
+                                                 focused: nil, hovered: hoveredLink, pressed: pressedLink)
+        let mapping = TWParagraphWhitespaceMapping(source: source, mode: whitespace)
+        let bindings = declarations.map { declaration in
+            let start = mapping.boundaries[declaration.key.location]
+            let end = mapping.boundaries[declaration.key.location + declaration.key.length]
+            return (key: declaration.key, range: NSRange(location: start, length: end - start))
+        }
+        let attributed = twParagraphWhitespace(twNativeParagraphSource(styled, font: nativeFont, foreground: foreground,
             paragraph: paragraph, modernLineHeight: lineHeight != nil), mode: whitespace)
         let columnGap = gap ?? resolved.pointSize
         let rightToLeft = direction == .rightToLeft
@@ -312,7 +384,8 @@ struct TWNativeParagraphContent: View {
         TWNativeParagraphMeasurer(source: attributed, count: count, preferredWidth: preferredWidth, gap: columnGap, fill: fill, whitespace: whitespace)
             .allowsHitTesting(false)
             .overlay(alignment: rightToLeft ? .topTrailing : .topLeading) {
-                TWNativeParagraphAdapter(source: attributed, whitespaceMapping: TWParagraphWhitespaceMapping(source: source, mode: whitespace), font: nativeFont, foreground: foreground,
+                TWNativeParagraphAdapter(source: attributed, whitespaceMapping: mapping,
+                    linkBindings: bindings, linkHoverChanged: { hoveredLink = $0 }, linkPressChanged: { pressedLink = $0 }, font: nativeFont, foreground: foreground,
                     openURL: openURL, count: count, preferredWidth: preferredWidth, gap: columnGap,
                     fill: fill, rightToLeft: rightToLeft, plan: plan, displayScale: displayScale)
                     .frame(width: physical.width, height: physical.height)
