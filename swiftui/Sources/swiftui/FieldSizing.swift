@@ -170,7 +170,7 @@ private extension EnvironmentValues {
 }
 
 private struct TWFieldSizingView<Content: View>: View, TWSizingSource, TWTextIntrinsicSource {
-    let content: Content
+    var content: Content
     let mode: TW.FieldSizing
     let active: Bool
     var declared: TWResolvedSizeOptions? = nil
@@ -350,4 +350,23 @@ public extension View {
     }
     func fieldSizingContent(_ active: Bool = true) -> some View { fieldSizing(.content, active) }
     func fieldSizingFixed(_ active: Bool = true) -> some View { fieldSizing(.fixed, active) }
+}
+
+// Forward declarations only through the original foreground value. Native
+// ownership, projection tokens and state wrappers remain in this same value.
+extension TWFieldSizingView: TWPaddingSource where Content: TWPaddingSource {
+    var twHasPadding: Bool { content.twHasPadding }
+    func twAppendingPadding(_ values: [TWResolvedPadding]) -> Self {
+        var copy = self; copy.content = content.twAppendingPadding(values); return copy
+    }
+}
+extension TWFieldSizingView: TWOpacityDeclarationSource where Content: TWOpacityDeclarationSource {
+    func twNeutralizingOpacityDeclaration() -> Self {
+        var copy = self; copy.content = content.twNeutralizingOpacityDeclaration(); return copy
+    }
+}
+extension TWFieldSizingView: TWVisibilityDeclarationSource where Content: TWVisibilityDeclarationSource {
+    func twNeutralizingVisibilityDeclaration() -> Self {
+        var copy = self; copy.content = content.twNeutralizingVisibilityDeclaration(); return copy
+    }
 }

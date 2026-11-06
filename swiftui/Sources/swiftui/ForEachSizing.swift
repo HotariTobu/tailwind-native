@@ -166,7 +166,7 @@ private struct TWForEachSizingLeaf: View {
 /// Retain an admitted native sizing receiver before a metadata modifier is
 /// erased. Opaque native containers keep their original rendering path.
 struct TWLayoutSourceRoot<Content: View>: View, TWForEachSizingRoot {
-    let content: Content
+    var content: Content
     private var token: UUID? = nil
     init(content: Content) { self.content = content }
     static var twCanProjectForEachSizing: Bool { Content.self is any TWSizingSource.Type }
@@ -201,3 +201,22 @@ extension TWLayoutSourceRoot: TWSizingSource where Content: TWSizingSource {
     }
 }
 extension TWLayoutSourceRoot: TWTextIntrinsicSource where Content: TWTextIntrinsicSource {}
+
+// Forward declarations only through the original foreground value. Native
+// ownership, projection tokens and state wrappers remain in this same value.
+extension TWLayoutSourceRoot: TWPaddingSource where Content: TWPaddingSource {
+    var twHasPadding: Bool { content.twHasPadding }
+    func twAppendingPadding(_ values: [TWResolvedPadding]) -> Self {
+        var copy = self; copy.content = content.twAppendingPadding(values); return copy
+    }
+}
+extension TWLayoutSourceRoot: TWOpacityDeclarationSource where Content: TWOpacityDeclarationSource {
+    func twNeutralizingOpacityDeclaration() -> Self {
+        var copy = self; copy.content = content.twNeutralizingOpacityDeclaration(); return copy
+    }
+}
+extension TWLayoutSourceRoot: TWVisibilityDeclarationSource where Content: TWVisibilityDeclarationSource {
+    func twNeutralizingVisibilityDeclaration() -> Self {
+        var copy = self; copy.content = content.twNeutralizingVisibilityDeclaration(); return copy
+    }
+}

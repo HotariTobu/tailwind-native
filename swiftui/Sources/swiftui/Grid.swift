@@ -98,7 +98,7 @@ public extension Text {
 /// Retain sizing declarations until the native grid frame has been placed at
 /// their leaf. Utility bounds then wrap that frame instead of being hidden by it.
 private struct TWGridItemSizingSource<Content: View>: View, TWForEachSizingRoot {
-    let content: Content
+    var content: Content
     let cell: TWGridCell
     private var projectionToken: UUID? = nil
     init(content: Content, cell: TWGridCell) { self.content = content; self.cell = cell }
@@ -1050,4 +1050,23 @@ func twGridGrowFlexibleMinimums(bases: inout [CGFloat], eligible: [Bool], factor
         }
     }
     for index in bases.indices { bases[index] += increases[index] }
+}
+
+// Forward declarations only through the original foreground value. Native
+// ownership, projection tokens and state wrappers remain in this same value.
+extension TWGridItemSizingSource: TWPaddingSource where Content: TWPaddingSource {
+    var twHasPadding: Bool { content.twHasPadding }
+    func twAppendingPadding(_ values: [TWResolvedPadding]) -> Self {
+        var copy = self; copy.content = content.twAppendingPadding(values); return copy
+    }
+}
+extension TWGridItemSizingSource: TWOpacityDeclarationSource where Content: TWOpacityDeclarationSource {
+    func twNeutralizingOpacityDeclaration() -> Self {
+        var copy = self; copy.content = content.twNeutralizingOpacityDeclaration(); return copy
+    }
+}
+extension TWGridItemSizingSource: TWVisibilityDeclarationSource where Content: TWVisibilityDeclarationSource {
+    func twNeutralizingVisibilityDeclaration() -> Self {
+        var copy = self; copy.content = content.twNeutralizingVisibilityDeclaration(); return copy
+    }
 }
