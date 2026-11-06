@@ -17,11 +17,24 @@ public extension TW {
                     focused: [NSAttributedString.Key: Any] = [:],
                     hovered: [NSAttributedString.Key: Any] = [:],
                     pressed: [NSAttributedString.Key: Any] = [:]) {
-            self.style = style
-            self.focused = focused
-            self.hovered = hovered
-            self.pressed = pressed
+            self.style = twNativeParagraphLinkAttributeSnapshot(style)
+            self.focused = twNativeParagraphLinkAttributeSnapshot(focused)
+            self.hovered = twNativeParagraphLinkAttributeSnapshot(hovered)
+            self.pressed = twNativeParagraphLinkAttributeSnapshot(pressed)
         }
+    }
+}
+
+// Snapshot the mutable standard native attribute types. Unknown caller-defined
+// values retain NSAttributedString's normal requirement that attributes remain
+// immutable after attachment; invoking arbitrary user NSCopying is inappropriate.
+private func twNativeParagraphLinkAttributeSnapshot(_ attributes: [NSAttributedString.Key: Any]) -> [NSAttributedString.Key: Any] {
+    attributes.mapValues { value in
+        if let paragraph = value as? NSParagraphStyle { return paragraph.copy() }
+        if let shadow = value as? NSShadow { return shadow.copy() }
+        if let string = value as? NSMutableString { return string.copy() }
+        if let data = value as? NSMutableData { return data.copy() }
+        return value
     }
 }
 
@@ -29,7 +42,10 @@ public extension TW {
 // to the original source's link bindings, including after whitespace mapping.
 final class TWNativeParagraphLinkStylesValue: NSObject, NSCopying {
     let styles: TW.LinkStyles
-    init(_ styles: TW.LinkStyles) { self.styles = styles }
+    init(_ styles: TW.LinkStyles) {
+        self.styles = TW.LinkStyles(style: styles.style, focused: styles.focused,
+                                   hovered: styles.hovered, pressed: styles.pressed)
+    }
     func copy(with zone: NSZone? = nil) -> Any { self }
 
     override func isEqual(_ object: Any?) -> Bool {

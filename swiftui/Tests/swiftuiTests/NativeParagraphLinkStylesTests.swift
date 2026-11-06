@@ -61,3 +61,22 @@ import Testing
     #expect(normal.attribute(key, at: 0, effectiveRange: nil) as? String == "normal")
     #expect(styled.attribute(key, at: 0, effectiveRange: nil) == nil)
 }
+
+@Test func paragraphLinkStylesSnapshotMutableNativeParagraphAttributes() throws {
+    let paragraph = NSMutableParagraphStyle()
+    paragraph.firstLineHeadIndent = 7
+    let styles = TW.LinkStyles(hovered: [.paragraphStyle: paragraph])
+    let source = NSMutableAttributedString(string: "link")
+    source.addAttribute(.link, value: "destination", range: NSRange(location: 0, length: 4))
+    let attached = source.linkStyles(styles)
+    paragraph.firstLineHeadIndent = 90
+    let value = try #require(attached.attribute(twNativeParagraphLinkStylesKey, at: 0, effectiveRange: nil) as? TWNativeParagraphLinkStylesValue)
+    let snapshot = try #require(value.styles.hovered[.paragraphStyle] as? NSParagraphStyle)
+    #expect(snapshot.firstLineHeadIndent == 7)
+    #expect(!(snapshot is NSMutableParagraphStyle))
+    let declarations = twNativeParagraphLinkDeclarations(attached)
+    let key = try #require(declarations.first?.key)
+    let active = twNativeParagraphStyledLinks(attached, declarations: declarations,
+                                             focused: nil, hovered: key, pressed: nil)
+    #expect((active.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)?.firstLineHeadIndent == 7)
+}
