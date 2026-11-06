@@ -1,5 +1,64 @@
 import SwiftUI
 
+struct TWPaddingInsetFields: OptionSet, Sendable {
+    let rawValue: UInt8
+    static let width = Self(rawValue: 1), height = Self(rawValue: 2)
+    static let minWidth = Self(rawValue: 4), maxWidth = Self(rawValue: 8)
+    static let minHeight = Self(rawValue: 16), maxHeight = Self(rawValue: 32)
+    static let all: Self = [.width, .height, .minWidth, .maxWidth, .minHeight, .maxHeight]
+    static func declared(_ options: TWSizeOptions) -> Self {
+        var fields: Self = []
+        if options.width != nil || options.widthFraction != nil { fields.insert(.width) }
+        if options.height != nil || options.heightFraction != nil { fields.insert(.height) }
+        if options.minWidth != nil { fields.insert(.minWidth) }
+        if options.maxWidth != nil { fields.insert(.maxWidth) }
+        if options.minHeight != nil { fields.insert(.minHeight) }
+        if options.maxHeight != nil { fields.insert(.maxHeight) }
+        return fields
+    }
+}
+struct TWDeferredPaddingInset: Sendable {
+    let id: UUID
+    var fields: TWPaddingInsetFields
+}
+func twMergingPaddingInsets(_ first: [TWDeferredPaddingInset], _ second: [TWDeferredPaddingInset]) -> [TWDeferredPaddingInset] {
+    var result = first
+    for entry in second where !entry.fields.isEmpty {
+        if let index = result.firstIndex(where: { $0.id == entry.id }) { result[index].fields.formUnion(entry.fields) }
+        else { result.append(entry) }
+    }
+    return result
+}
+func twClearingPaddingInsets(_ entries: [TWDeferredPaddingInset], fields: TWPaddingInsetFields) -> [TWDeferredPaddingInset] {
+    entries.compactMap { entry in
+        let remaining = entry.fields.subtracting(fields)
+        return remaining.isEmpty ? nil : TWDeferredPaddingInset(id: entry.id, fields: remaining)
+    }
+}
+extension TWResolvedSizeOptions {
+    var pendingPaddingFields: TWPaddingInsetFields { deferredPadding.reduce([]) { $0.union($1.fields) } }
+    func resolvingPadding(_ id: UUID, insets: EdgeInsets) -> Self {
+        guard let pending = deferredPadding.first(where: { $0.id == id }) else { return self }
+        let horizontal = insets.leading + insets.trailing, vertical = insets.top + insets.bottom
+        var value = self
+        value.deferredPadding.removeAll { $0.id == id }
+        if pending.fields.contains(.width) {
+            value.width = width.map { $0 + horizontal }
+            value.widthMinContentMinimum = widthMinContentMinimum.map { $0 + horizontal }
+            if widthFraction != nil { value.widthFractionInset += horizontal; value.widthInset -= horizontal }
+        }
+        if pending.fields.contains(.height) {
+            value.height = height.map { $0 + vertical }
+            if heightFraction != nil { value.heightFractionInset += vertical; value.heightInset -= vertical }
+        }
+        if pending.fields.contains(.minWidth) { value.minWidth = minWidth.map { $0 + horizontal } }
+        if pending.fields.contains(.maxWidth) { value.maxWidth = maxWidth.map { $0 + horizontal } }
+        if pending.fields.contains(.minHeight) { value.minHeight = minHeight.map { $0 + vertical } }
+        if pending.fields.contains(.maxHeight) { value.maxHeight = maxHeight.map { $0 + vertical } }
+        return value
+    }
+}
+
 enum TWPaddingSide { case top, bottom, left, right }
 struct TWResolvedPadding {
     let side: TWPaddingSide
@@ -60,6 +119,7 @@ extension TWPreferredSize: TWPaddingSource {
 
 struct TWPadding<Content: View>: View, TWPaddingSource, TWSizingSource {
     var content: Content
+    var paddingID = UUID()
     let edges: TWPaddingEdges
     let length: TWPaddingLength
     var later: [TWResolvedPadding] = []
@@ -78,23 +138,31 @@ struct TWPadding<Content: View>: View, TWPaddingSource, TWSizingSource {
         copy.later = values + later
         return copy
     }
-    var body: some View { TWPaddingRender(content: content, edges: edges, length: length, first: first, later: later) }
+    var body: some View { TWPaddingRender(content: content, edges: edges, length: length, first: first, paddingID: paddingID, later: later) }
     var twNativeSizingInsets: TWNativeSizingInsets {
-        (content as? any TWSizingSource)?.twNativeSizingInsets ?? TWNativeSizingInsets()
+        var value = (content as? any TWSizingSource)?.twNativeSizingInsets ?? TWNativeSizingInsets()
+        if first { value.deferredPadding = twMergingPaddingInsets(value.deferredPadding, [.init(id: paddingID, fields: .all)]) }
+        return value
     }
-    var twSizeOptions: TWSizeOptions { (content as? any TWSizingSource)?.twSizeOptions ?? TWSizeOptions() }
+    var twSizeOptions: TWSizeOptions {
+        let inherited = (content as? any TWSizingSource)?.twSizeOptions ?? TWSizeOptions()
+        guard first else { return inherited }
+        var insets = TWNativeSizingInsets()
+        insets.deferredPadding = [.init(id: paddingID, fields: .all)]
+        return inherited.offsetting(insets)
+    }
     func twNativeIntrinsicContent(_ source: TWResolvedTextIntrinsicSource?) -> AnyView {
-        AnyView(TWPaddingRender(content: content, edges: edges, length: length, first: first, later: later,
+        AnyView(TWPaddingRender(content: content, edges: edges, length: length, first: first, paddingID: paddingID, later: later,
             intrinsic: TWPaddingIntrinsic(source: source)))
     }
     func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
         context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
-        AnyView(TWPaddingRender(content: content, edges: edges, length: length, first: first, later: later,
+        AnyView(TWPaddingRender(content: content, edges: edges, length: length, first: first, paddingID: paddingID, later: later,
             sizing: TWPaddingSizing(options: options, metadata: metadata, context: context, theme: theme)))
     }
     func twSizedGridContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
         context: TWPreferredSizeContext, theme: TW.Theme, cell: TWGridCell) -> AnyView {
-        AnyView(TWPaddingRender(content: content, edges: edges, length: length, first: first, later: later,
+        AnyView(TWPaddingRender(content: content, edges: edges, length: length, first: first, paddingID: paddingID, later: later,
             sizing: TWPaddingSizing(options: options, metadata: metadata, context: context, theme: theme, cell: cell)))
     }
 }
@@ -140,6 +208,7 @@ private struct TWPaddingRender<Content: View>: View {
     let edges: TWPaddingEdges
     let length: TWPaddingLength
     let first: Bool
+    let paddingID: UUID
     let later: [TWResolvedPadding]
     var intrinsic: TWPaddingIntrinsic? = nil
     var sizing: TWPaddingSizing? = nil
@@ -159,12 +228,14 @@ private struct TWPaddingRender<Content: View>: View {
         } else if let sizing {
             if first {
                 let native = forwarded.padding(insets)
+                let options = sizing.options.resolvingPadding(paddingID, insets: insets)
+                let metadata = sizing.metadata.resolvingPadding(paddingID, insets: insets)
                 if let cell = sizing.cell {
-                    TWPreferredSize(content: native, options: TWSizeOptions()).twSizedGridContent(sizing.options,
-                        metadata: sizing.metadata, context: sizing.context, theme: sizing.theme, cell: cell)
+                    TWPreferredSize(content: native, options: TWSizeOptions()).twSizedGridContent(options,
+                        metadata: metadata, context: sizing.context, theme: sizing.theme, cell: cell)
                 } else {
-                    TWPreferredSize(content: native, options: TWSizeOptions()).twSizedContent(sizing.options,
-                        metadata: sizing.metadata, context: sizing.context, theme: sizing.theme)
+                    TWPreferredSize(content: native, options: TWSizeOptions()).twSizedContent(options,
+                        metadata: metadata, context: sizing.context, theme: sizing.theme)
                 }
             } else {
                 let source = TWPreferredSize(content: forwarded, options: TWSizeOptions())

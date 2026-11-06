@@ -117,6 +117,7 @@ extension TWPadding: TWResizeSource where Content: TWResizeSource {
         context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
         var stripped = TWPadding<TWResizeStripped<Content>>(content: TWResizeStripped(source: content), edges: edges, length: length)
         stripped.later = later
+        stripped.paddingID = paddingID
         return stripped.twSizedContent(options, metadata: metadata, context: context, theme: theme)
     }
 }
@@ -134,19 +135,24 @@ private struct TWResizeRenderer<Base: View>: View {
     @GestureState private var dragging = false
 
     private var low: CGSize {
-        CGSize(width: max(minimum.width, options.minWidth ?? 0), height: max(minimum.height, options.minHeight ?? 0))
+        let traits = context.traits
+        return CGSize(width: max(minimum.width, options.pendingPaddingFields.contains(.minWidth) ? traits.minWidth ?? options.minWidth ?? 0 : options.minWidth ?? 0),
+            height: max(minimum.height, options.pendingPaddingFields.contains(.minHeight) ? traits.minHeight ?? options.minHeight ?? 0 : options.minHeight ?? 0))
     }
     private var high: CGSize {
-        CGSize(width: max(low.width, min(maximum.width, options.maxWidth ?? .infinity)),
-            height: max(low.height, min(maximum.height, options.maxHeight ?? .infinity)))
+        let traits = context.traits
+        return CGSize(width: max(low.width, min(maximum.width, options.pendingPaddingFields.contains(.maxWidth) ? traits.maxWidth ?? options.maxWidth ?? .infinity : options.maxWidth ?? .infinity)),
+            height: max(low.height, min(maximum.height, options.pendingPaddingFields.contains(.maxHeight) ? traits.maxHeight ?? options.maxHeight ?? .infinity : options.maxHeight ?? .infinity)))
     }
     private var resolved: TWResolvedSizeOptions {
         var value = options
         if let width = state.width {
+            value.deferredPadding = twClearingPaddingInsets(value.deferredPadding, fields: .width)
             value.width = min(high.width, max(low.width, width)); value.widthFraction = nil; value.widthMaxContent = false
             value.widthInset += value.widthFractionInset; value.widthFractionInset = 0
         }
         if let height = state.height {
+            value.deferredPadding = twClearingPaddingInsets(value.deferredPadding, fields: .height)
             value.height = min(high.height, max(low.height, height)); value.heightFraction = nil; value.heightMaxContent = false
             value.heightInset += value.heightFractionInset; value.heightFractionInset = 0
         }
@@ -154,8 +160,8 @@ private struct TWResizeRenderer<Base: View>: View {
     }
     private var resolvedMetadata: TWResolvedSizeOptions {
         var value = metadata
-        if state.width != nil { value.width = resolved.width.map { $0 + resolved.widthInset }; value.widthFraction = nil; value.widthMaxContent = false }
-        if state.height != nil { value.height = resolved.height.map { $0 + resolved.heightInset }; value.heightFraction = nil; value.heightMaxContent = false }
+        if state.width != nil { value.deferredPadding = twClearingPaddingInsets(value.deferredPadding, fields: .width); value.width = resolved.width.map { $0 + resolved.widthInset }; value.widthFraction = nil; value.widthMaxContent = false }
+        if state.height != nil { value.deferredPadding = twClearingPaddingInsets(value.deferredPadding, fields: .height); value.height = resolved.height.map { $0 + resolved.heightInset }; value.heightFraction = nil; value.heightMaxContent = false }
         return value
     }
     var body: some View {
