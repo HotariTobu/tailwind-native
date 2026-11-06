@@ -147,8 +147,8 @@ internal class TWTouch2DNode(
     }
 
     private fun pointer(action: TouchAction): PointerInputModifierNode = when (action) {
-        TouchAction.PanX -> nativeX
-        TouchAction.PanY -> nativeY
+        TouchAction.PanX, TouchAction.PanLeft, TouchAction.PanRight -> nativeX
+        TouchAction.PanY, TouchAction.PanUp, TouchAction.PanDown -> nativeY
         else -> native2D
     } as PointerInputModifierNode
 

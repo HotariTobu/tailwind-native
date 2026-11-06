@@ -26,10 +26,13 @@ import androidx.compose.ui.unit.IntSize
 
 /** Default direct-touch panning of an explicitly supplied native single-axis viewport.
  * Custom child gestures, text selection, mouse/trackpad input, keyboard and accessibility
- * retain their native handlers. These viewports do not provide default pinch or double-tap zoom.
+ * retain their native handlers. Directional values constrain only the initial physical
+ * scroll direction, independently of layout direction; an admitted gesture may reverse.
+ * These viewports do not provide default pinch or double-tap zoom.
  */
 enum class TouchAction(internal val horizontal: Boolean, internal val vertical: Boolean) {
     Auto(true, true), None(false, false), PanX(true, false), PanY(false, true),
+    PanLeft(true, false), PanRight(true, false), PanUp(false, true), PanDown(false, true),
     PanXY(true, true), PinchZoom(false, false), Manipulation(true, true)
 }
 

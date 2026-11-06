@@ -35,8 +35,8 @@ internal class TWTouchGesture {
             null -> action.horizontal || action.vertical
         }
         initialAxis = when (action) {
-            TouchAction.PanX -> Orientation.Horizontal
-            TouchAction.PanY -> Orientation.Vertical
+            TouchAction.PanX, TouchAction.PanLeft, TouchAction.PanRight -> Orientation.Horizontal
+            TouchAction.PanY, TouchAction.PanUp, TouchAction.PanDown -> Orientation.Vertical
             else -> null
         }
         primary = event.changes.first { it.pressed }.id
@@ -57,7 +57,15 @@ internal class TWTouchGesture {
         val distance = movement.getDistance()
         if (distance <= 0f || distance < slop) return false
         val horizontal = abs(movement.x) > abs(movement.y)
-        if (horizontal == (initialAxis == Orientation.Horizontal)) {
+        // CSS pan directions name scrolling; physical contact motion has the opposite sign.
+        val directionAllowed = when (action) {
+            TouchAction.PanLeft -> movement.x > 0f
+            TouchAction.PanRight -> movement.x < 0f
+            TouchAction.PanUp -> movement.y > 0f
+            TouchAction.PanDown -> movement.y < 0f
+            else -> true
+        }
+        if (horizontal == (initialAxis == Orientation.Horizontal) && directionAllowed) {
             initialAxis = null
             return false
         }
