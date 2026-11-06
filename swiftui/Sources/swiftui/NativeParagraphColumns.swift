@@ -14,6 +14,7 @@ final class TWParagraphWhitespaceLayoutManager: NSLayoutManager {
 @MainActor
 final class TWNativeParagraphTextView: NSTextView {
     var linkAtPoint: ((NSPoint) -> TWNativeParagraphLinkKey?)?
+    var linkPointerLocationChanged: ((NSPoint?) -> Void)?
     var linkHoverChanged: ((TWNativeParagraphLinkKey?) -> Void)?
     var linkPressChanged: ((TWNativeParagraphLinkKey?) -> Void)?
     private var linkTrackingArea: NSTrackingArea?
@@ -25,10 +26,17 @@ final class TWNativeParagraphTextView: NSTextView {
         super.updateTrackingAreas()
     }
     override func mouseMoved(with event: NSEvent) {
+        linkPointerLocationChanged?(event.locationInWindow)
         linkHoverChanged?(linkAtPoint?(convert(event.locationInWindow, from: nil)))
         super.mouseMoved(with: event)
     }
+    override func mouseEntered(with event: NSEvent) {
+        linkPointerLocationChanged?(event.locationInWindow)
+        linkHoverChanged?(linkAtPoint?(convert(event.locationInWindow, from: nil)))
+        super.mouseEntered(with: event)
+    }
     override func mouseExited(with event: NSEvent) {
+        linkPointerLocationChanged?(nil)
         linkHoverChanged?(nil)
         super.mouseExited(with: event)
     }
@@ -76,8 +84,36 @@ final class TWNativeParagraphColumnsView: NSView {
     var linkBindings: [(key: TWNativeParagraphLinkKey, range: NSRange)] = []
     var linkHoverChanged: ((TWNativeParagraphLinkKey?) -> Void)?
     var linkPressChanged: ((TWNativeParagraphLinkKey?) -> Void)?
+    private var linkPointerLocation: NSPoint?
+    private var reportedHoverKey: TWNativeParagraphLinkKey?
+    private var hoverRehitScheduled = false
+    private func publishLinkHover(_ key: TWNativeParagraphLinkKey?) {
+        guard reportedHoverKey != key else { return }
+        reportedHoverKey = key
+        linkHoverChanged?(key)
+    }
+    private func currentLinkHover() -> TWNativeParagraphLinkKey? {
+        guard let point = linkPointerLocation else { return nil }
+        for view in textViews {
+            let local = view.convert(point, from: nil)
+            if view.bounds.contains(local), let key = view.linkAtPoint?(local) { return key }
+        }
+        return nil
+    }
+    private func rehitLinkHoverAfterLayout() {
+        guard !hoverRehitScheduled, currentLinkHover() != reportedHoverKey else { return }
+        hoverRehitScheduled = true
+        // SwiftUI state publication must happen after this native layout pass.
+        // Re-read the latest pointer and glyphs rather than capturing old keys.
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.hoverRehitScheduled = false
+            self.publishLinkHover(self.currentLinkHover())
+        }
+    }
     private func configureLinkEvents(_ view: TWNativeParagraphTextView) {
-        view.linkHoverChanged = { [weak self] key in self?.linkHoverChanged?(key) }
+        view.linkPointerLocationChanged = { [weak self] point in self?.linkPointerLocation = point }
+        view.linkHoverChanged = { [weak self] key in self?.publishLinkHover(key) }
         view.linkPressChanged = { [weak self] key in self?.linkPressChanged?(key) }
         view.linkAtPoint = { [weak self, weak view] point in
             guard let self, let view, let container = view.textContainer, self.storage.length > 0 else { return nil }
@@ -268,6 +304,7 @@ final class TWNativeParagraphColumnsView: NSView {
         }
         restoreSelection(selection)
         pendingSelection = nil
+        rehitLinkHoverAfterLayout()
     }
 }
 
