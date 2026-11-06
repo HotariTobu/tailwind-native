@@ -27,6 +27,30 @@ import SwiftUI
         }
     }
 
+    @Test func normalAndPreLineKeepRichSourceMappingsAndNativeWordWrapping() throws {
+        let raw = "  A \t \r\n  B   C \r D  "
+        let original = NSMutableAttributedString(string: raw, attributes: [.font: NSFont.systemFont(ofSize: 20)])
+        let b = (raw as NSString).range(of: "B")
+        original.addAttributes([.foregroundColor: NSColor.red, .link: URL(string: "https://example.invalid/b")!], range: b)
+        let snapshot = NSAttributedString(attributedString: original)
+        let rawMapping = TWParagraphWhitespaceMapping(source: original, mode: .pre)
+        for (mode, expected) in [(TW.ParagraphWhitespace.normal, "A B C D"), (.preLine, "A\nB C\nD")] {
+            let display = twParagraphWhitespace(original, mode: mode)
+            #expect(display.string == expected)
+            let mapped = try #require(rawMapping.remap(b, to: TWParagraphWhitespaceMapping(source: original, mode: mode)))
+            #expect((display.string as NSString).substring(with: mapped) == "B")
+            #expect(display.attribute(.foregroundColor, at: mapped.location, effectiveRange: nil) as? NSColor == .red)
+            #expect(display.attribute(.link, at: mapped.location, effectiveRange: nil) as? URL == URL(string: "https://example.invalid/b"))
+            #expect((display.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)?.lineBreakMode == .byWordWrapping)
+            let (storage, manager, box) = layout(display, width: 35)
+            var rowCount = 0
+            manager.enumerateLineFragments(forGlyphRange: manager.glyphRange(for: box)) { _, _, _, _, _ in rowCount += 1 }
+            #expect(rowCount > 1 && storage.string == expected)
+            #expect(TWParagraphWhitespaceMapping(source: original, mode: mode).remap(mapped, to: rawMapping) == b)
+            #expect(original.isEqual(to: snapshot))
+        }
+    }
+
     @Test func physicalWhitespaceContainersKeepNativeAlignmentTabsAndColumnFlow() throws {
         for name in ["Menlo-Regular", "Menlo-Italic"] { for size: CGFloat in [20, 30] { for tabs in 0...2 {
             let font = try #require(NSFont(name: name, size: size))
@@ -193,7 +217,7 @@ import SwiftUI
         let native = TWNativeParagraphColumnsView(frame: CGRect(x: 0, y: 0, width: 50, height: 1000))
         native.count = 1; native.gap = 0; native.fill = .auto
         var first: TWNativeParagraphTextView?
-        for mode: TW.ParagraphWhitespace? in [.pre, .nowrap, nil, .pre] {
+        for mode: TW.ParagraphWhitespace? in [.pre, .normal, .preLine, .nowrap, nil, .pre] {
             let prepared = twParagraphWhitespace(source, mode: mode)
             let plan = twNativeParagraphPlan(prepared, proposal: ProposedViewSize(width: 50, height: 1000),
                 count: 1, preferredWidth: nil, gap: 0, fill: .auto, whitespace: mode)

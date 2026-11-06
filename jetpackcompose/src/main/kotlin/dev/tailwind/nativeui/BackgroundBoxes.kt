@@ -37,11 +37,12 @@ internal fun Density.backgroundRect(size: Size, box: BackgroundBox, border: Padd
 
 /** Clips background paint only. Insets describe the native layout's border and padding. */
 fun Modifier.bg(color: Color, clip: BackgroundBox, border: PaddingValues = PaddingValues(0.dp),
-                padding: PaddingValues = PaddingValues(0.dp), clipShape: Shape = RectangleShape): Modifier = drawWithCache {
+                padding: PaddingValues = PaddingValues(0.dp), clipShape: Shape = RectangleShape): Modifier = radiusAwareBackground { radius -> Modifier.drawWithCache {
     val rect = backgroundRect(size, clip, border, padding, layoutDirection)
     val path = backgroundClipPath(clipShape, rect, layoutDirection)
-    onDrawBehind { clipPath(path) { drawRect(color, rect.topLeft, rect.size) } }
-}
+    val radiusPath = backgroundRadiusClipPath(radius, size, rect, layoutDirection)
+    onDrawBehind { withBackgroundRadius(radiusPath) { clipPath(path) { drawRect(color, rect.topLeft, rect.size) } } }
+} }
 
 internal fun Density.backgroundClipPath(shape: Shape, rect: Rect, direction: LayoutDirection): Path {
     val path = Path()
@@ -55,4 +56,28 @@ internal fun Density.backgroundClipPath(shape: Shape, rect: Rect, direction: Lay
     }
     path.translate(rect.topLeft)
     return path
+}
+
+/** Radius constrains owned paint only; original content is never drawn in this scope. */
+internal fun Density.backgroundRadiusClipPath(shape: Shape, outerSize: Size, rect: Rect, direction: LayoutDirection): Path? {
+    if (shape === RectangleShape) return null
+    val path = Path()
+    when (val outline = shape.createOutline(outerSize, direction, this)) {
+        is Outline.Rectangle -> return null
+        is Outline.Rounded -> {
+            val outer = outline.roundRect
+            val left = rect.left; val top = rect.top
+            val right = outerSize.width - rect.right; val bottom = outerSize.height - rect.bottom
+            fun corner(value: androidx.compose.ui.geometry.CornerRadius, x: Float, y: Float) =
+                androidx.compose.ui.geometry.CornerRadius((value.x - x).coerceAtLeast(0f), (value.y - y).coerceAtLeast(0f))
+            path.addRoundRect(androidx.compose.ui.geometry.RoundRect(rect.left, rect.top, rect.right, rect.bottom,
+                corner(outer.topLeftCornerRadius, left, top), corner(outer.topRightCornerRadius, right, top),
+                corner(outer.bottomRightCornerRadius, right, bottom), corner(outer.bottomLeftCornerRadius, left, bottom)))
+        }
+        is Outline.Generic -> error("Owned radius must remain a native rounded rectangle")
+    }
+    return path
+}
+internal inline fun androidx.compose.ui.graphics.drawscope.DrawScope.withBackgroundRadius(path: Path?, draw: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit) {
+    if (path == null) draw() else clipPath(path) { draw() }
 }

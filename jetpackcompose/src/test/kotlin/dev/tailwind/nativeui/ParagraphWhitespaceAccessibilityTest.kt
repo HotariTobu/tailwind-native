@@ -67,10 +67,10 @@ class ParagraphWhitespaceAccessibilityTest {
             assertTrue(owner.isAttachedToWindow)
             owner.selection = TextRange(original.text.indexOf('B'), original.text.indexOf('B') + 1)
             var previous = original.text
-            for (mode in listOf(TWParagraphWhitespace.Nowrap, TWParagraphWhitespace.Pre, null, TWParagraphWhitespace.Nowrap)) {
+            for (mode in listOf(TWParagraphWhitespace.Normal, TWParagraphWhitespace.PreLine, TWParagraphWhitespace.Nowrap, TWParagraphWhitespace.Pre, null, TWParagraphWhitespace.Nowrap)) {
                 events.clear()
                 owner.updateFlow(flow(mode))
-                val display = if (mode == TWParagraphWhitespace.Nowrap) "A B" else original.text
+                val display = if (mode?.collapsesSpaces == true) "A B" else original.text
                 assertEquals(display, owner.flow.layout.layoutInput.text.text)
                 assertEquals(if (display == previous) 0 else 1, textEvents())
                 assertEquals("B", display.substring(owner.selection.min, owner.selection.max))

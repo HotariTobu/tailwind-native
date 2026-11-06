@@ -135,14 +135,23 @@ private struct TWResizeRenderer<Base: View>: View {
     @GestureState private var dragging = false
 
     private var low: CGSize {
-        let traits = context.traits
-        return CGSize(width: max(minimum.width, options.pendingPaddingFields.contains(.minWidth) ? traits.minWidth ?? options.minWidth ?? 0 : options.minWidth ?? 0),
-            height: max(minimum.height, options.pendingPaddingFields.contains(.minHeight) ? traits.minHeight ?? options.minHeight ?? 0 : options.minHeight ?? 0))
+        let pending = options.pendingPaddingFields
+        guard !pending.intersection([.minWidth, .minHeight]).isEmpty else {
+            return CGSize(width: max(minimum.width, options.minWidth ?? 0), height: max(minimum.height, options.minHeight ?? 0))
+        }
+        let traits = context.bounds
+        return CGSize(width: max(minimum.width, pending.contains(.minWidth) ? traits.minWidth ?? options.minWidth ?? 0 : options.minWidth ?? 0),
+            height: max(minimum.height, pending.contains(.minHeight) ? traits.minHeight ?? options.minHeight ?? 0 : options.minHeight ?? 0))
     }
     private var high: CGSize {
-        let traits = context.traits
-        return CGSize(width: max(low.width, min(maximum.width, options.pendingPaddingFields.contains(.maxWidth) ? traits.maxWidth ?? options.maxWidth ?? .infinity : options.maxWidth ?? .infinity)),
-            height: max(low.height, min(maximum.height, options.pendingPaddingFields.contains(.maxHeight) ? traits.maxHeight ?? options.maxHeight ?? .infinity : options.maxHeight ?? .infinity)))
+        let pending = options.pendingPaddingFields
+        guard !pending.intersection([.maxWidth, .maxHeight]).isEmpty else {
+            return CGSize(width: max(low.width, min(maximum.width, options.maxWidth ?? .infinity)),
+                height: max(low.height, min(maximum.height, options.maxHeight ?? .infinity)))
+        }
+        let traits = context.bounds
+        return CGSize(width: max(low.width, min(maximum.width, pending.contains(.maxWidth) ? traits.maxWidth ?? options.maxWidth ?? .infinity : options.maxWidth ?? .infinity)),
+            height: max(low.height, min(maximum.height, pending.contains(.maxHeight) ? traits.maxHeight ?? options.maxHeight ?? .infinity : options.maxHeight ?? .infinity)))
     }
     private var resolved: TWResolvedSizeOptions {
         var value = options
