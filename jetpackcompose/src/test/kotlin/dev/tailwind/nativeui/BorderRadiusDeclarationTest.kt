@@ -134,18 +134,18 @@ class BorderRadiusDeclarationTest {
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f)) {
                 val decoration = when (mode.value) {
-                    0 -> Modifier.nativeBorder(4.dp, Color.Red)
-                    1 -> Modifier
-                    2 -> Modifier.nativeClip(CircleShape)
-                    3 -> Modifier.nativeClip(RectangleShape)
+                    0 -> Modifier.nativeBorder(4.dp, Color.Red).background(Color.Green)
+                    1 -> Modifier.background(Color.Green)
+                    2 -> Modifier.background(Color.Green, CircleShape)
+                    3 -> Modifier.background(Color.Green, RectangleShape)
                     else -> if (round.value) Modifier.rounded(TW.Radius.Full).composed {
                         if (active.value) Modifier.rounded(TW.Radius.None) else Modifier
-                    } else Modifier.border(Color.Red, 4f).composed {
+                    }.bg(Color.Green) else Modifier.border(Color.Red, 4f).composed {
                         if (active.value) Modifier.border(Color.Blue, 0f) else Modifier
-                    }
+                    }.bg(Color.Green)
                 }
                 Box(Modifier.size(40.dp).background(Color.White).testTag("canvas")) {
-                    Box(Modifier.size(40.dp).then(decoration).background(Color.Green))
+                    Box(Modifier.size(40.dp).then(decoration))
                 }
             }
         }

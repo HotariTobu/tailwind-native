@@ -12,7 +12,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalDensity
@@ -22,6 +27,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+import android.os.Build
+import java.io.File
+import org.json.JSONObject
+import org.json.JSONArray
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -87,4 +96,60 @@ class RadiusPaintScopeTest {
     @Test fun callerNativeRectangleClipDoesNotBecomeARadiusClip() = compare(2)
     @Test fun callerNativeSmallRadiusClipKeepsItsOwnCurve() = compare(3)
     @Test fun noneResetRestoresSquareDecorationWithoutClippingVisibleChildren() = compare(4)
+    private fun compareOwnedPainter(kind: Int) {
+        val actual = mutableStateOf(false)
+        val pathReference = mutableStateOf(false)
+        val image = Bitmap.createBitmap(40, 40, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.GREEN) }.asImageBitmap()
+        val stops = listOf(0f to Color.Green, 1f to Color.Green)
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                val paint = when (kind) {
+                    0 -> Modifier.bgLinear(stops, interpolation = TW.GradientInterpolation.Srgb)
+                    1 -> Modifier.bgRadial(stops, interpolation = TW.GradientInterpolation.Srgb)
+                    2 -> Modifier.bgConic(stops, interpolation = TW.GradientInterpolation.Srgb)
+                    3 -> Modifier.bgImage(image)
+                    else -> Modifier.bg(Color.Green, clip = BackgroundBox.Border)
+                }
+                Box(Modifier.size(80.dp).background(Color.White).testTag("scope")) {
+                    Box(Modifier.offset(20.dp, 20.dp).size(40.dp).then(
+                        if (actual.value) Modifier.rounded(TW.Radius.Full).then(paint)
+                        else if (pathReference.value) Modifier.drawWithCache {
+                            val nativeOutline = CircleShape.createOutline(size, layoutDirection, this)
+                            val nativePath = Path().apply {
+                                when (nativeOutline) {
+                                    is Outline.Rectangle -> addRect(nativeOutline.rect)
+                                    is Outline.Rounded -> addRoundRect(nativeOutline.roundRect)
+                                    is Outline.Generic -> addPath(nativeOutline.path)
+                                }
+                            }
+                            onDrawBehind { clipPath(nativePath) { drawRect(Color.Green) } }
+                        } else Modifier.background(Color.Green, CircleShape)))
+                }
+            }
+        }
+        val fillReference = pixels()
+        assertEquals(android.graphics.Color.WHITE, fillReference[20 * 80 + 20])
+        assertEquals(android.graphics.Color.GREEN, fillReference[40 * 80 + 40])
+        compose.runOnIdle { pathReference.value = true }
+        val pathMaskReference = pixels()
+        assertEquals(android.graphics.Color.WHITE, pathMaskReference[20 * 80 + 20])
+        assertEquals(android.graphics.Color.GREEN, pathMaskReference[40 * 80 + 40])
+        compose.runOnIdle { actual.value = true }
+        val product = pixels()
+        fun differences(reference: IntArray): JSONArray = JSONArray().apply {
+            for (i in reference.indices) if (reference[i] != product[i]) put(JSONObject(mapOf(
+                "x" to (i % 80 - 20), "y" to (i / 80 - 20),
+                "reference" to (reference[i].toLong() and 0xffffffffL), "product" to (product[i].toLong() and 0xffffffffL))))
+        }
+        val report = JSONObject(mapOf("sdk" to Build.VERSION.SDK_INT, "painter" to kind,
+            "directNativeFillDifferences" to differences(fillReference), "nativePathMaskDifferences" to differences(pathMaskReference)))
+        File("/tmp/tw-radius-owned-painter-${Build.VERSION.SDK_INT}-$kind.json").writeText(report.toString(2))
+        assertArrayEquals("Owned painter kind=$kind equals the independent native path-mask primitive", pathMaskReference, product)
+    }
+    @Test fun linearPaintUsesItsOwnRadiusCurve() = compareOwnedPainter(0)
+    @Test fun radialPaintUsesItsOwnRadiusCurve() = compareOwnedPainter(1)
+    @Test fun conicPaintUsesItsOwnRadiusCurve() = compareOwnedPainter(2)
+    @Test fun imagePaintUsesItsOwnRadiusCurve() = compareOwnedPainter(3)
+    @Test fun explicitBackgroundBoxPaintUsesItsOwnRadiusCurve() = compareOwnedPainter(4)
+
 }
