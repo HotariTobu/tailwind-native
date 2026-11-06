@@ -216,7 +216,7 @@ extension TWNativeCaretMarker: UIViewRepresentable {
 #endif
 
 struct TWNativeCaretScope<Content: View>: View {
-    let content: Content
+    var content: Content
     let color: Color
     let active: Bool
     @Environment(\.self) private var environment
@@ -245,6 +245,25 @@ public extension View {
     /// Colors original native input carets; nested declarations override inherited colors.
     func caret(_ color: Color, _ active: Bool = true) -> some View {
         TWNativeCaretScope(content: self, color: color, active: active)
+    }
+}
+
+// Forward declarations only through the original foreground value. Native
+// ownership, projection tokens and state wrappers remain in this same value.
+extension TWNativeCaretScope: TWPaddingSource where Content: TWPaddingSource {
+    var twHasPadding: Bool { content.twHasPadding }
+    func twAppendingPadding(_ values: [TWResolvedPadding]) -> Self {
+        var copy = self; copy.content = content.twAppendingPadding(values); return copy
+    }
+}
+extension TWNativeCaretScope: TWOpacityDeclarationSource where Content: TWOpacityDeclarationSource {
+    func twNeutralizingOpacityDeclaration() -> Self {
+        var copy = self; copy.content = content.twNeutralizingOpacityDeclaration(); return copy
+    }
+}
+extension TWNativeCaretScope: TWVisibilityDeclarationSource where Content: TWVisibilityDeclarationSource {
+    func twNeutralizingVisibilityDeclaration() -> Self {
+        var copy = self; copy.content = content.twNeutralizingVisibilityDeclaration(); return copy
     }
 }
 #endif
