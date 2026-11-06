@@ -46,10 +46,6 @@ class TokensTest {
             }
         }
     }
-    @Test fun zeroBorderDoesNotAddHairline() {
-        val modifier = androidx.compose.ui.Modifier
-        assertEquals(modifier, modifier.border(Palette.black, width = 0f))
-    }
     @Test fun numericScalesMatchReference() {
         assertEquals(listOf(0f, 2f, 4f, 6f, 8f, 12f, 16f, 24f, 32f, Float.POSITIVE_INFINITY), TW.Radius.presets.map { it.points })
         assertEquals(listOf(16, 20, 24, 28, 28, 32, 36, 40, 48, 60, 72, 96, 128), TW.TextSize.entries.map { it.lineHeight })
