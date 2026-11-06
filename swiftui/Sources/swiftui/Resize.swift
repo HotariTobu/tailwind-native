@@ -139,7 +139,7 @@ private struct TWResizeRenderer<Base: View>: View {
         guard !pending.intersection([.minWidth, .minHeight]).isEmpty else {
             return CGSize(width: max(minimum.width, options.minWidth ?? 0), height: max(minimum.height, options.minHeight ?? 0))
         }
-        let traits = context.traits
+        let traits = context.bounds
         return CGSize(width: max(minimum.width, pending.contains(.minWidth) ? traits.minWidth ?? options.minWidth ?? 0 : options.minWidth ?? 0),
             height: max(minimum.height, pending.contains(.minHeight) ? traits.minHeight ?? options.minHeight ?? 0 : options.minHeight ?? 0))
     }
@@ -149,7 +149,7 @@ private struct TWResizeRenderer<Base: View>: View {
             return CGSize(width: max(low.width, min(maximum.width, options.maxWidth ?? .infinity)),
                 height: max(low.height, min(maximum.height, options.maxHeight ?? .infinity)))
         }
-        let traits = context.traits
+        let traits = context.bounds
         return CGSize(width: max(low.width, min(maximum.width, pending.contains(.maxWidth) ? traits.maxWidth ?? options.maxWidth ?? .infinity : options.maxWidth ?? .infinity)),
             height: max(low.height, min(maximum.height, pending.contains(.maxHeight) ? traits.maxHeight ?? options.maxHeight ?? .infinity : options.maxHeight ?? .infinity)))
     }

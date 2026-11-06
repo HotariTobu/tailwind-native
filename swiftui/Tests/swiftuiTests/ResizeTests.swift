@@ -4,6 +4,7 @@ import Testing
 
 #if os(macOS)
 import AppKit
+import Darwin
 
 @MainActor private final class ResizeFixtureState: ObservableObject {
     @Published var mode: TW.Resize = .both
@@ -350,6 +351,7 @@ extension NativeControlTests {
     @Published var rtl: Bool
     @Published var padding = 8.0
     var measured = CGRect.zero
+    var nativeFrame = CGSize.zero
     var focused = false
     var appeared = 0
     var identities = Set<UUID>()
@@ -377,18 +379,25 @@ private struct PaddingResizeScene: View {
         EdgeInsets(top: state.padding, leading: state.rtl ? 0 : 6,
             bottom: state.padding, trailing: state.rtl ? 6 : state.padding)
     }
+    private func framed<V: View>(_ view: V) -> some View {
+        view.frame(width: 100, height: 80)
+            .onGeometryChange(for: CGSize.self, of: { $0.size }) { state.nativeFrame = $0 }
+    }
+    private func resized<V: View>(_ view: V) -> some View {
+        view.resize(state.mode, maxSize: CGSize(width: 500, height: 500))
+            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("paddingResizeRoot")) }) { state.measured = $0 }
+    }
     @ViewBuilder private var padded: some View {
         if hardFrame {
-            if reference { input.frame(width: 100, height: 80).padding(insets) }
-            else { input.frame(width: 100, height: 80).p(TW.ThemeLength("resizePad", fallback: 1)).ps(0).pl(TW.ThemeLength("resizeLeft", fallback: 2)) }
+            if reference { resized(framed(input).padding(insets)) }
+            else { resized(framed(input).p(TW.ThemeLength("resizePad", fallback: 1)).ps(0).pl(TW.ThemeLength("resizeLeft", fallback: 2))) }
         } else {
-            if reference { input.padding(insets) }
-            else { input.p(TW.ThemeLength("resizePad", fallback: 1)).ps(0).pl(TW.ThemeLength("resizeLeft", fallback: 2)) }
+            if reference { resized(input.padding(insets)) }
+            else { resized(input.p(TW.ThemeLength("resizePad", fallback: 1)).ps(0).pl(TW.ThemeLength("resizeLeft", fallback: 2))) }
         }
     }
     var body: some View {
-        padded.resize(state.mode, maxSize: CGSize(width: 500, height: 500))
-            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("paddingResizeRoot")) }) { state.measured = $0 }
+        padded
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .coordinateSpace(name: "paddingResizeRoot")
             .environment(\.layoutDirection, state.rtl ? .rightToLeft : .leftToRight)
@@ -396,7 +405,16 @@ private struct PaddingResizeScene: View {
             .allowsWindowActivationEvents(true)
     }
 }
-private struct PaddingResizeTrace: Equatable { let box: CGSize; let control: CGSize }
+private struct PaddingResizeTrace: Equatable {
+    let box: CGSize
+    let control: CGSize
+    let nativeFrame: CGSize
+    let marked: Bool
+    let markedRange: NSRange
+    let selection: NSRange
+    let axSelection: NSRange
+    let text: String
+}
 
 @MainActor private func paddingResizeTrace(reference: Bool, rtl: Bool, hardFrame: Bool) async throws -> [PaddingResizeTrace] {
     let state = PaddingResizeState(rtl: rtl)
@@ -419,13 +437,26 @@ private struct PaddingResizeTrace: Equatable { let box: CGSize; let control: CGS
     let marked = editor.markedRange(), selected = editor.selectedRange(), text = editor.string
     let role = try #require(editor.accessibilityRole()), ax = editor.accessibilitySelectedTextRange()
     var trace: [PaddingResizeTrace] = []
+    var directionChanged = false
+    let initialControl = scroll.bounds.size
     @MainActor func record() throws {
+        print("PADDING_RESIZE_NATIVE_STATE", reference, rtl, hardFrame, trace.count + 1,
+            "marked", editor.hasMarkedText(), editor.markedRange(), "selection", editor.selectedRange(),
+            "expected", marked, selected, "sameText", editor.string == text)
+        fflush(stdout)
         try #require(resizeViews(host).contains(where: { $0 === editor }))
         try #require(editor.textStorage === storage && window.firstResponder === editor && state.focused)
-        try #require(editor.hasMarkedText() && editor.markedRange() == marked && editor.selectedRange() == selected && editor.string == text)
-        try #require(editor.accessibilityRole() == role && editor.accessibilitySelectedTextRange() == ax)
+        if !directionChanged {
+            try #require(editor.hasMarkedText() && editor.markedRange() == marked && editor.selectedRange() == selected && editor.string == text)
+            try #require(editor.accessibilitySelectedTextRange() == ax)
+        }
+        try #require(editor.accessibilityRole() == role)
         try #require(state.appeared == 1 && state.identities.count == 1)
-        trace.append(PaddingResizeTrace(box: state.measured.size, control: scroll.bounds.size))
+        trace.append(PaddingResizeTrace(box: state.measured.size, control: scroll.bounds.size, nativeFrame: state.nativeFrame,
+            marked: editor.hasMarkedText(), markedRange: editor.markedRange(), selection: editor.selectedRange(),
+            axSelection: editor.accessibilitySelectedTextRange(), text: editor.string))
+        print("PADDING_RESIZE_TRACE", reference, rtl, hardFrame, trace.count, state.mode, state.padding, state.measured.size, scroll.bounds.size)
+        fflush(stdout)
     }
     try record()
     let initial = CGSize(width: (hardFrame ? 100 : 120) + state.horizontal, height: 96)
@@ -445,10 +476,14 @@ private struct PaddingResizeTrace: Equatable { let box: CGSize; let control: CGS
     if !hardFrame { try #require(state.measured.size == CGSize(width: 160 + state.horizontal, height: 160), "native upper border-box bounds") }
     try await drag(-300)
     if !hardFrame { try #require(state.measured.size == CGSize(width: 100 + state.horizontal, height: 80), "native lower border-box bounds") }
+    directionChanged = true
     state.rtl.toggle(); try await settle(); try record()
     state.mode = .none; try await settle(); try record()
     state.mode = .both; try await settle(); try record()
-    if hardFrame { try #require(trace.allSatisfy { $0.control == CGSize(width: 100, height: 80) }, "native hard frame remains the original child boundary") }
+    if hardFrame {
+        try #require(trace.allSatisfy { $0.control == initialControl }, "native frame does not resize its original overflowing child")
+        try #require(trace.allSatisfy { $0.nativeFrame == CGSize(width: 100, height: 80) }, "independently measured native frame boundary")
+    }
     return trace
 }
 

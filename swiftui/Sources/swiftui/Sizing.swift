@@ -76,6 +76,14 @@ struct TWSizingConfiguration: Equatable, Sendable {
     var height: CGFloat? = nil
 }
 
+struct TWNativeSizingBounds: Equatable, Sendable {
+    let minWidth: CGFloat?, maxWidth: CGFloat?, minHeight: CGFloat?, maxHeight: CGFloat?
+    init(_ traits: TWSizingTraits) {
+        minWidth = traits.minWidth; maxWidth = traits.maxWidth
+        minHeight = traits.minHeight; maxHeight = traits.maxHeight
+    }
+}
+
 /// Shared native layout inputs invalidate measurements without replacing the content.
 final class TWPreferredSizeContext: Observable, Sendable, Equatable {
     static func == (lhs: TWPreferredSizeContext, rhs: TWPreferredSizeContext) -> Bool { lhs === rhs }
@@ -94,6 +102,10 @@ final class TWPreferredSizeContext: Observable, Sendable, Equatable {
         observation.access(self, keyPath: \.traits)
         return storage.withLock { $0.traits }
     }
+    var bounds: TWNativeSizingBounds {
+        observation.access(self, keyPath: \.bounds)
+        return storage.withLock { TWNativeSizingBounds($0.traits) }
+    }
     func configure(_ axes: Axis.Set, width: CGFloat?, height: CGFloat?) {
         let value = TWSizingConfiguration(axes: axes, width: width, height: height)
         guard storage.withLock({ $0.configuration != value }) else { return }
@@ -102,7 +114,13 @@ final class TWPreferredSizeContext: Observable, Sendable, Equatable {
         }
     }
     func inherit(_ traits: TWSizingTraits) {
-        guard storage.withLock({ $0.traits != traits }) else { return }
+        let previous = storage.withLock { $0.traits }
+        guard previous != traits else { return }
+        if TWNativeSizingBounds(previous) != TWNativeSizingBounds(traits) {
+            observation.withMutation(of: self, keyPath: \.bounds) { updateTraits(traits) }
+        } else { updateTraits(traits) }
+    }
+    private func updateTraits(_ traits: TWSizingTraits) {
         observation.withMutation(of: self, keyPath: \.traits) {
             storage.withLock { $0.traits = traits }
         }
