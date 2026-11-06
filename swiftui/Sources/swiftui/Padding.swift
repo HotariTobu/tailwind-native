@@ -148,7 +148,12 @@ struct TWPadding<Content: View>: View, TWPaddingSource, TWSizingSource {
         let inherited = (content as? any TWSizingSource)?.twSizeOptions ?? TWSizeOptions()
         guard first else { return inherited }
         var insets = TWNativeSizingInsets()
-        insets.deferredPadding = [.init(id: paddingID, fields: .all)]
+        // A normal percentage declaration already includes padding in its box.
+        // Only an explicit native sizing root offsets that natural exterior.
+        var fields = TWPaddingInsetFields.all
+        if inherited.widthFraction != nil { fields.remove(.width) }
+        if inherited.heightFraction != nil { fields.remove(.height) }
+        insets.deferredPadding = [.init(id: paddingID, fields: fields)]
         return inherited.offsetting(insets)
     }
     func twNativeIntrinsicContent(_ source: TWResolvedTextIntrinsicSource?) -> AnyView {

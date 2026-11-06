@@ -194,5 +194,31 @@ import AppKit
         #expect(paddingSize(base.w(20).p(4).ps(0).w(30).resize(.none))
             == paddingSize(base.w(20).padding(insets).w(30).resize(.none)))
     }
+    @Test func percentagePaddingDistinguishesNativeCaptureFromResizeExteriorInsets() throws {
+        let red = Color(.sRGB, red: 1, green: 0, blue: 0), blue = Color(.sRGB, red: 0, green: 0, blue: 1)
+        func edges(_ image: CGImage) throws -> [Int] {
+            let bytes = try #require(image.dataProvider?.data) as Data
+            var redLast = -1, blueLast = -1
+            for x in 0..<image.width {
+                let i = 10 * image.bytesPerRow + x * 4
+                if bytes[i] == 255 && bytes[i + 1] == 0 && bytes[i + 2] == 0 { redLast = x }
+                if bytes[i] == 0 && bytes[i + 1] == 0 && bytes[i + 2] == 255 { blueLast = x }
+            }
+            try #require(redLast >= 0 && blueLast >= 0, "actual native red/blue positives")
+            return [redLast, blueLast]
+        }
+        let ordinary = red.wFraction(0.5).p(2).background(blue).h(6)
+        let ordinaryNative = red.wFraction(0.5).padding(8).background(blue).h(6)
+        let a = try renderedImage(ordinary.frame(width: 200, height: 40, alignment: .topLeading).background(.white))
+        let b = try renderedImage(ordinaryNative.frame(width: 200, height: 40, alignment: .topLeading).background(.white))
+        print("PADDING_FRACTION_ORDINARY", try edges(a), "native", try edges(b))
+        #expect(try #require(a.dataProvider?.data) as Data == #require(b.dataProvider?.data) as Data)
+        let resized = red.wFraction(0.5).p(2).background(blue).resize(.none)
+        let resizedNative = red.wFraction(0.5).padding(8).background(blue).resize(.none)
+        let c = try renderedImage(resized.frame(width: 200, height: 40, alignment: .topLeading).background(.white))
+        let d = try renderedImage(resizedNative.frame(width: 200, height: 40, alignment: .topLeading).background(.white))
+        print("PADDING_FRACTION_RESIZE", try edges(c), "native", try edges(d))
+        #expect(try #require(c.dataProvider?.data) as Data == #require(d.dataProvider?.data) as Data)
+    }
 }
 #endif
