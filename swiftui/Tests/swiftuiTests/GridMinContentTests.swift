@@ -26,8 +26,6 @@ private struct NativeGridTrackProbe: Layout {
     }.frame(width: 40, height: 80)
     _ = try #require(ImageRenderer(content: grid).cgImage)
     #expect(word.width > 40)
-    withKnownIssue("SwiftUI's zero-width proposal reports zero instead of the longest unbreakable word; auto-track minimum sizing is incomplete") {
-        #expect(trackWidth >= CGFloat(word.width) - 1)
-    }
+    #expect(trackWidth >= CGFloat(word.width) - 1)
 }
 #endif
