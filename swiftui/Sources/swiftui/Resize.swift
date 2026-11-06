@@ -77,7 +77,7 @@ extension TWPreferredSize: TWResizeSource where Content: TWResizeSource {
 }
 
 private struct TWResizeDeclaration<Base: View>: View, TWSizingSource, TWResizeSource {
-    let base: Base
+    var base: Base
     let mode: TW.Resize
     let minimum: CGSize, maximum: CGSize
     var twSizeOptions: TWSizeOptions { (base as? any TWSizingSource)?.twSizeOptions ?? TWSizeOptions() }
@@ -188,5 +188,50 @@ public extension View {
         precondition(minSize.width.isFinite && minSize.height.isFinite && minSize.width >= 0 && minSize.height >= 0 &&
             maxSize.width >= 0 && maxSize.height >= 0, "Resize limits must be nonnegative; minimum dimensions must be finite")
         return TWResizeDeclaration(base: self, mode: mode, minimum: minSize, maximum: maxSize)
+    }
+}
+
+
+extension TWResizeDeclaration: TWCornerDeclarationSource {
+    var twCornerDeclarations: [TWCornerDeclaration] { (base as? any TWCornerDeclarationSource)?.twCornerDeclarations ?? [] }
+    var twHasCornerOwner: Bool { (base as? any TWCornerDeclarationSource)?.twHasCornerOwner == true }
+    func twApplyingCornerDeclarations(_ declarations: [TWCornerDeclaration]) -> Self {
+        var copy = self
+        if let source = base as? any TWCornerDeclarationSource,
+           let original = source.twApplyingCornerDeclarations(declarations) as? Base { copy.base = original }
+        return copy
+    }
+}
+extension TWResizeDeclaration: TWNativeCornerProjectionSource where Base: TWNativeCornerProjectionSource {
+    func twProjectNativeCorners(_ declarations: [TWCornerDeclaration]) -> TWResizeDeclaration<Base.ProjectedCornerContent> {
+        TWResizeDeclaration<Base.ProjectedCornerContent>(base: base.twProjectNativeCorners(declarations), mode: mode,
+            minimum: minimum, maximum: maximum)
+    }
+}
+private struct TWCornerUnresizedProjection<Content: TWResizeSource>: View {
+    @Environment(\.layoutDirection) private var direction
+    let source: TWCornerProjection<Content>
+    let options: TWResolvedSizeOptions
+    let metadata: TWResolvedSizeOptions
+    let context: TWPreferredSizeContext
+    let theme: TW.Theme
+    init(source: TWCornerProjection<Content>, options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+        context: TWPreferredSizeContext, theme: TW.Theme) {
+        self.source = source; self.options = options; self.metadata = metadata; self.context = context; self.theme = theme
+    }
+    var body: some View {
+        let projected = source.twResolvedNativeSource(direction)
+        guard let native = projected as? any TWResizeSource else {
+            preconditionFailure("A corner projection must retain its native resize source")
+        }
+        return native.twUnresizedContent(options, metadata: metadata, context: context, theme: theme)
+            .modifier(source.twNativeCornerModifier(source.twResolvedCornerDeclarations(direction)))
+    }
+
+}
+extension TWCornerProjection: TWResizeSource where Content: TWResizeSource {
+    fileprivate func twUnresizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+        context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
+        AnyView(TWCornerUnresizedProjection(source: self, options: options, metadata: metadata, context: context, theme: theme))
     }
 }

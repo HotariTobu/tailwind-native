@@ -4,6 +4,8 @@ struct TWCornerDeclaration: Equatable {
     enum Target: Sendable { case all, t, b, l, r, s, e, tl, tr, bl, br, ss, se, es, ee }
     let target: Target
     let radius: TW.Radius
+    var sourceIndex: Int? = nil
+    var direction: LayoutDirection? = nil
     func indices(_ direction: LayoutDirection) -> [Int] {
         let start = direction == .leftToRight ? [0, 3] : [1, 2]
         let end = direction == .leftToRight ? [1, 2] : [0, 3]
@@ -28,14 +30,13 @@ struct TWCornerDeclaration: Equatable {
 }
 func twResolvedCorners(_ declarations: [TWCornerDeclaration], direction: LayoutDirection) -> [TW.Radius] {
     var result = Array(repeating: TW.Radius.none, count: 4)
-    for declaration in declarations { for index in declaration.indices(direction) { result[index] = declaration.radius } }
+    for declaration in declarations { for index in declaration.indices(declaration.direction ?? direction) { result[index] = declaration.radius } }
     return result
 }
 
 protocol TWCornerDeclarationSource: View {
     var twCornerDeclarations: [TWCornerDeclaration] { get }
     var twHasCornerOwner: Bool { get }
-    var twHasReplacedCornerOwner: Bool { get }
     func twApplyingCornerDeclarations(_ declarations: [TWCornerDeclaration]) -> Self
 }
 protocol TWCornerConsumerModifier: ViewModifier {
@@ -44,27 +45,7 @@ protocol TWCornerConsumerModifier: ViewModifier {
 private protocol TWCornerRecordModifier: TWCornerConsumerModifier {
     var declaration: TWCornerDeclaration { get }
     var ownsHitShape: Bool { get }
-    var ownsReplacedClip: Bool { get }
 }
-protocol TWNativeReplacedCornerSource: View { var twReplacedCornerEligible: Bool { get } }
-extension TWNativeReplacedCornerSource { var twReplacedCornerEligible: Bool { true } }
-private protocol TWCornerAdditionalContentModifier {}
-extension _OverlayModifier: TWCornerAdditionalContentModifier {}
-extension _OverlayStyleModifier: TWCornerAdditionalContentModifier {}
-extension _OverlayShapeModifier: TWCornerAdditionalContentModifier {}
-extension _BackgroundModifier: TWCornerAdditionalContentModifier {}
-extension _BackgroundStyleModifier: TWCornerAdditionalContentModifier {}
-extension _BackgroundShapeModifier: TWCornerAdditionalContentModifier {}
-extension Image: TWNativeReplacedCornerSource {}
-#if os(macOS) || os(iOS) || os(visionOS)
-extension TextField: TWNativeReplacedCornerSource {}
-extension SecureField: TWNativeReplacedCornerSource {}
-extension TextEditor: TWNativeReplacedCornerSource {}
-#endif
-extension ModifiedContent: TWNativeReplacedCornerSource where Content: TWNativeReplacedCornerSource, Modifier: ViewModifier {
-    var twReplacedCornerEligible: Bool { content.twReplacedCornerEligible && !(modifier is any TWCornerAdditionalContentModifier) }
-}
-
 extension ModifiedContent: TWCornerDeclarationSource where Content: View, Modifier: ViewModifier {
     var twCornerDeclarations: [TWCornerDeclaration] {
         var result = (content as? any TWCornerDeclarationSource)?.twCornerDeclarations ?? []
@@ -73,9 +54,6 @@ extension ModifiedContent: TWCornerDeclarationSource where Content: View, Modifi
     }
     var twHasCornerOwner: Bool {
         (content as? any TWCornerDeclarationSource)?.twHasCornerOwner == true || (modifier as? any TWCornerRecordModifier)?.ownsHitShape == true
-    }
-    var twHasReplacedCornerOwner: Bool {
-        (content as? any TWCornerDeclarationSource)?.twHasReplacedCornerOwner == true || (modifier as? any TWCornerRecordModifier)?.ownsReplacedClip == true
     }
     func twApplyingCornerDeclarations(_ declarations: [TWCornerDeclaration]) -> Self {
         var copy = self
@@ -89,16 +67,12 @@ extension ModifiedContent: TWCornerDeclarationSource where Content: View, Modifi
 extension TWPreferredSize: TWCornerDeclarationSource {
     var twCornerDeclarations: [TWCornerDeclaration] { (content as? any TWCornerDeclarationSource)?.twCornerDeclarations ?? [] }
     var twHasCornerOwner: Bool { (content as? any TWCornerDeclarationSource)?.twHasCornerOwner == true }
-    var twHasReplacedCornerOwner: Bool { (content as? any TWCornerDeclarationSource)?.twHasReplacedCornerOwner == true }
     func twApplyingCornerDeclarations(_ declarations: [TWCornerDeclaration]) -> Self {
         var copy = self
         if let source = content as? any TWCornerDeclarationSource,
            let resolved = source.twApplyingCornerDeclarations(declarations) as? Content { copy.content = resolved }
         return copy
     }
-}
-extension TWPreferredSize: TWNativeReplacedCornerSource where Content: TWNativeReplacedCornerSource {
-    var twReplacedCornerEligible: Bool { content.twReplacedCornerEligible }
 }
 
 struct TWCornerShape: InsettableShape {
@@ -130,29 +104,30 @@ struct TWCornerShape: InsettableShape {
     func inset(by amount: CGFloat) -> Self { var copy = self; copy.insetAmount += amount; return copy }
 }
 
-private struct TWRoundedDeclarationModifier: TWCornerRecordModifier {
+struct TWRoundedDeclarationModifier: TWCornerRecordModifier {
     @Environment(\.layoutDirection) private var direction
     let declaration: TWCornerDeclaration
     var declarations: [TWCornerDeclaration]
     let ownsHitShape: Bool
-    let ownsReplacedClip: Bool
+    init(declaration: TWCornerDeclaration, declarations: [TWCornerDeclaration], ownsHitShape: Bool) {
+        self.declaration = declaration; self.declarations = declarations
+        self.ownsHitShape = ownsHitShape
+    }
     func twApplyingCornerDeclarations(_ declarations: [TWCornerDeclaration]) -> Self { var copy = self; copy.declarations = declarations; return copy }
     @ViewBuilder func body(content: Content) -> some View {
         let shape = TWCornerShape(declarations, direction: direction)
-        if ownsReplacedClip { content.clipShape(shape).contentShape(.interaction, shape) }
-        else if ownsHitShape { content.contentShape(.interaction, shape) }
+        if ownsHitShape { content.contentShape(.interaction, shape) }
         else { content }
     }
 }
 extension View {
     func twRounded(_ target: TWCornerDeclaration.Target, _ radius: TW.Radius) -> some View {
         let source = self as? any TWCornerDeclarationSource
-        let declaration = TWCornerDeclaration(target: target, radius: radius)
+        let declaration = TWCornerDeclaration(target: target, radius: radius, sourceIndex: source?.twCornerDeclarations.count ?? 0)
         let declarations = (source?.twCornerDeclarations ?? []) + [declaration]
         let original = source?.twApplyingCornerDeclarations(declarations) as? Self ?? self
-        return original.modifier(TWRoundedDeclarationModifier(declaration: declaration, declarations: declarations,
-            ownsHitShape: source?.twHasCornerOwner != true,
-            ownsReplacedClip: (self as? any TWNativeReplacedCornerSource)?.twReplacedCornerEligible == true && source?.twHasReplacedCornerOwner != true))
+        return TWCornerProjection(content: original, declaration: declaration, declarations: declarations,
+            ownsHitShape: source?.twHasCornerOwner != true && !(self is any TWNativeCornerProjectionSource))
     }
     var twOwnCornerDeclarations: [TWCornerDeclaration] { (self as? any TWCornerDeclarationSource)?.twCornerDeclarations ?? [] }
 }
