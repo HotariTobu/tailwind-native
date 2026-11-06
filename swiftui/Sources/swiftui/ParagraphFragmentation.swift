@@ -20,15 +20,16 @@ extension NSAttributedString.Key {
 /// Select a native line boundary, relaxing constraints only when an empty
 /// fragment cannot otherwise make progress. Indices always refer to full-source lines.
 func twParagraphFragmentEnd(start: Int, end: Int, paragraphs: [Int], heights: [CGFloat],
-    limit: CGFloat, policy: TW.ParagraphFragmentation) -> Int {
+    limit: CGFloat, policy: TW.ParagraphFragmentation, strict: Bool = false) -> Int {
     guard end < paragraphs.count, end > start, paragraphs[end - 1] == paragraphs[end] else { return end }
     let paragraph = paragraphs[end]
     var first = end - 1
     while first > start && paragraphs[first - 1] == paragraph { first -= 1 }
     var last = end
     while last < paragraphs.count && paragraphs[last] == paragraph { last += 1 }
+    if strict && policy.avoidInside { return first }
     if policy.avoidInside && first > start && heights[first..<last].reduce(0, +) <= limit { return first }
     let candidate = min(end, last - policy.widows)
     if candidate - first >= policy.orphans { return candidate }
-    return first > start ? first : end
+    return first > start || strict ? first : end
 }

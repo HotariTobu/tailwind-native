@@ -54,5 +54,48 @@ import SwiftUI
     #expect(ranges.first?.length == NSMaxRange(nativeLines[1].0))
     #expect(ranges.reduce(0) { $0 + $1.length } == source.length)
     #expect(linkedStorage.string == source.string)
+    let single = NSMutableAttributedString(string: "one\u{2028}two\u{2028}three\u{2028}four\u{2028}five",
+        attributes: [.font: NSFont.monospacedSystemFont(ofSize: 16, weight: .regular),
+                     .twParagraphFragmentation: TW.ParagraphFragmentation(avoidInside: true)])
+    let kept = twNativeParagraphPlan(single, proposal: ProposedViewSize(width: 380, height: nil),
+        count: 3, preferredWidth: nil, gap: 10, fill: .balance)
+    #expect(kept.columnCount == 1)
+    single.addAttribute(.twParagraphFragmentation, value: TW.ParagraphFragmentation(), range: NSRange(location: 0, length: single.length))
+    let minimum = twNativeParagraphPlan(single, proposal: ProposedViewSize(width: 380, height: nil),
+        count: 3, preferredWidth: nil, gap: 10, fill: .balance)
+    #expect(minimum.columnCount == 2)
+}
+
+@MainActor @Test func paragraphPublicFactoryHonorsBalancedFragmentation() async throws {
+    _ = NSApplication.shared
+    let source = NSAttributedString(string: "one\u{2028}two\u{2028}three\u{2028}four\u{2028}five",
+        attributes: [.font: NSFont.monospacedSystemFont(ofSize: 16, weight: .regular)])
+    func paragraphView(_ view: NSView) -> TWNativeParagraphColumnsView? {
+        if let paragraph = view as? TWNativeParagraphColumnsView { return paragraph }
+        return view.subviews.lazy.compactMap { paragraphView($0) }.first
+    }
+    for keep in [true, false] {
+        let content = TW.columns(source, count: 3, columnGap: 10, fill: .balance,
+            fragmentation: .init(avoidInside: keep)).fixedSize(horizontal: false, vertical: true).frame(width: 380)
+        let host = NSHostingView(rootView: content)
+        host.frame = CGRect(x: 0, y: 0, width: 380, height: 200)
+        for _ in 0..<3 {
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        host.layoutSubtreeIfNeeded()
+        let native = try #require(paragraphView(host))
+        #expect(native.textViews.count == (keep ? 1 : 2))
+        #expect(native.manager.textStorage?.string == source.string)
+        let ranges = native.manager.textContainers.map {
+            native.manager.characterRange(forGlyphRange: native.manager.glyphRange(for: $0), actualGlyphRange: nil)
+        }
+        var end = 0
+        for range in ranges {
+            #expect(range.location == end)
+            end = NSMaxRange(range)
+        }
+        #expect(end == source.length)
+    }
 }
 #endif

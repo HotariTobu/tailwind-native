@@ -88,7 +88,7 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
     var cachedLineGeometry: TWUIKitParagraphLineGeometry?
     var cachedLineWidth: CGFloat?
     #endif
-    func layout(width: CGFloat, height: CGFloat, limit: Int) -> (fits: Bool, heights: [CGFloat], height: CGFloat, lineHeight: CGFloat, extraLine: Bool, usedRects: [CGRect], lineHeights: [NSRange: CGFloat], extraLineHeight: CGFloat, inkRects: [CGRect]) {
+    func layout(width: CGFloat, height: CGFloat, limit: Int, strict: Bool = false) -> (fits: Bool, heights: [CGFloat], height: CGFloat, lineHeight: CGFloat, extraLine: Bool, usedRects: [CGRect], lineHeights: [NSRange: CGFloat], extraLineHeight: CGFloat, inkRects: [CGRect]) {
         let storage = NSTextStorage(attributedString: source)
         #if os(macOS)
         let manager = TWNativeParagraphLayoutManager()
@@ -122,6 +122,7 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
         var lineHeight: CGFloat = 0
         var lineHeights: [NSRange: CGFloat] = [:]
         var preservesLineHeights = true
+        var respectsFragmentation = true
         var end = 0
         for _ in 0..<max(1, min(limit, source.length + 1)) {
             #if os(macOS)
@@ -168,7 +169,8 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
                     let end = min(intrinsicLines.count, start + fragments.count)
                     let paragraphs = intrinsicLines.map { nativeString.paragraphRange(for: $0.range).location }
                     let boundary = twParagraphFragmentEnd(start: start, end: end, paragraphs: paragraphs,
-                        heights: intrinsicLines.map(\.height), limit: height, policy: fragmentation)
+                        heights: intrinsicLines.map(\.height), limit: height, policy: fragmentation, strict: strict)
+                    if boundary == start { respectsFragmentation = false }
                     if boundary > start && boundary < end {
                         let capacity = fragments[boundary - start - 1].1.maxY
                         #if os(macOS)
@@ -224,7 +226,7 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
         }
         let extra = manager.extraLineFragmentTextContainer != nil
         let extraLineHeight = extra ? manager.extraLineFragmentRect.height : 0
-        return (end == source.length && preservesLineHeights
+        return (end == source.length && preservesLineHeights && respectsFragmentation
                     && (!requiresExtraLine || (extra && extraLineHeight >= intrinsicExtraLineHeight))
                     && usedHeight <= height,
                 heights, usedHeight, lineHeight, extra, usedRects, lineHeights, extraLineHeight, inkRects)
@@ -255,7 +257,9 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
         var high = max(height, low)
         for _ in 0..<24 {
             let middle = (low + high) / 2
-            if layout(width: geometry.width, height: middle, limit: geometry.count).fits { high = middle }
+            // A trial balance height cannot itself justify relaxing paragraph
+            // constraints. Only the final externally constrained flow may do so.
+            if layout(width: geometry.width, height: middle, limit: geometry.count, strict: true).fits { high = middle }
             else { low = middle }
         }
         height = ceil(high)
