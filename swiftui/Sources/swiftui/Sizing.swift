@@ -380,7 +380,7 @@ extension Text: TWSizingSource, TWTextIntrinsicSource {
 }
 
 struct TWPreferredSize<Content: View>: View, TWSizingSource, TWForEachSizingRoot {
-    let content: Content
+    var content: Content
     private let own: TWSizeOptions
     private var forEachProjectionToken: UUID? = nil
     private var intrinsicSourceOverride: TWResolvedTextIntrinsicSource? = nil

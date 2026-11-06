@@ -89,7 +89,7 @@ public extension View {
     func theme(colors: [String: Color] = [:], breakpoints: [String: Double] = [:], containers: [String: Double] = [:], lengths: [String: Double] = [:], replace: Bool = false) -> some View {
         modifier(TWThemeModifier(colors: colors, replace: replace, breakpoints: breakpoints, containers: containers, lengths: lengths))
     }
-    func bg(_ token: TW.ThemeColor) -> some View { modifier(TWThemedColor(token: token, foreground: false)) }
+    func bg(_ token: TW.ThemeColor) -> some View { modifier(TWCornerBackgroundModifier(paint: .token(token), declarations: twOwnCornerDeclarations)) }
     func text(_ token: TW.ThemeColor) -> some View { modifier(TWThemedColor(token: token, foreground: true)) }
 }
 
@@ -113,8 +113,12 @@ private struct TWThemedBorder: ViewModifier {
     }
 }
 public extension View {
-    func border(_ token: TW.ThemeColor, width: CGFloat = 1, radius: TW.Radius = .none, style: TW.LineStyle = .solid) -> some View {
+    func border(_ token: TW.ThemeColor, width: CGFloat = 1, radius: TW.Radius, style: TW.LineStyle = .solid) -> some View {
         outline(token, width: width, offset: -width, radius: radius, style: style)
+    }
+    func border(_ token: TW.ThemeColor, width: CGFloat = 1, style: TW.LineStyle = .solid) -> some View {
+        precondition(width.isFinite && width >= 0, "Border width must be finite and nonnegative")
+        return modifier(TWCornerBorderModifier(paint: .token(token), width: width, style: style, declarations: twOwnCornerDeclarations))
     }
     func borderEdges(_ edges: Set<TW.Edge>, _ token: TW.ThemeColor, width: CGFloat = 1, style: TW.LineStyle = .solid) -> some View {
         modifier(TWThemedBorder(token: token, width: width, style: style, operation: .edges(edges)))

@@ -18,6 +18,8 @@ struct TWRoundedShape: InsettableShape {
         self.insetAmount = insetAmount
     }
 
+    var twCornerComponents: (points: CGFloat, fraction: CGFloat) { (points, fraction) }
+
     var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, CGFloat> {
         get { AnimatablePair(AnimatablePair(points, fraction), insetAmount) }
         set { points = newValue.first.first; fraction = newValue.first.second; insetAmount = newValue.second }
