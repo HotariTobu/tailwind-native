@@ -21,6 +21,8 @@ internal class TWTouchGesture {
         private set
     var allowed = false
         private set
+    private var policiesOpen = false
+    private var viewportAxis: Orientation? = null
     private var initialAxis: Orientation? = null
     private var primary: PointerId? = null
     private var movement = Offset.Zero
@@ -29,6 +31,15 @@ internal class TWTouchGesture {
     fun prepare(event: PointerEvent, pass: PointerEventPass, action: TouchAction, viewportAxis: Orientation?, slop: Float) {
         if (pass != PointerEventPass.Initial || this.action != null || event.changes.none { it.pressed }) return
         this.action = action
+        this.viewportAxis = viewportAxis
+        policiesOpen = true
+        configure(action)
+        primary = event.changes.first { it.pressed }.id
+        movement = Offset.Zero
+        this.slop = slop
+    }
+
+    private fun configure(action: TouchAction) {
         allowed = when (viewportAxis) {
             Orientation.Horizontal -> action.horizontal
             Orientation.Vertical -> action.vertical
@@ -39,9 +50,16 @@ internal class TWTouchGesture {
             TouchAction.PanY, TouchAction.PanUp, TouchAction.PanDown -> Orientation.Vertical
             else -> null
         }
-        primary = event.changes.first { it.pressed }.id
-        movement = Offset.Zero
-        this.slop = slop
+    }
+
+    fun restrict(action: TouchAction) {
+        if (!policiesOpen) return
+        val effective = this.action?.intersectPan(action) ?: return
+        this.action = effective
+        configure(effective)
+    }
+    fun sealPolicies(pass: PointerEventPass) {
+        if (pass == PointerEventPass.Main) policiesOpen = false
     }
 
     /** Returns true only when the owning native handler's pending recognition must be cancelled. */
@@ -78,6 +96,8 @@ internal class TWTouchGesture {
     }
     fun reset() {
         action = null
+        policiesOpen = false
+        viewportAxis = null
         allowed = false
         initialAxis = null
         primary = null

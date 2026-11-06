@@ -89,7 +89,7 @@ private data class TWTouchScrollElement(
 }
 
 private class TWTouchScrollNode(element: ModifierNodeElement<*>, private var action: TouchAction,
-    private var orientation: Orientation) : DelegatingNode(), PointerInputModifierNode, CompositionLocalConsumerModifierNode {
+    private var orientation: Orientation) : DelegatingNode(), PointerInputModifierNode, CompositionLocalConsumerModifierNode, TWTouchOwner {
     private val native = delegate(element.create())
     private val pointer = native as PointerInputModifierNode
     private val gesture = TWTouchGesture()
@@ -102,12 +102,15 @@ private class TWTouchScrollNode(element: ModifierNodeElement<*>, private var act
         this.orientation = orientation
     }
 
+    override fun restrictTouchStart(action: TouchAction) { gesture.restrict(action) }
+
     override fun onPointerEvent(pointerEvent: PointerEvent, pass: PointerEventPass, bounds: IntSize) {
         if (!pointerEvent.twIsDirectTouch()) {
             pointer.onPointerEvent(pointerEvent, pass, bounds)
             return
         }
         gesture.prepare(pointerEvent, pass, action, orientation, currentValueOf(LocalViewConfiguration).touchSlop)
+        gesture.sealPolicies(pass)
         if (gesture.rejectsInitialDirection(pointerEvent, pass)) pointer.onCancelPointerInput()
         if (gesture.allowed) pointer.onPointerEvent(pointerEvent, pass, bounds)
         gesture.finish(pointerEvent, pass)

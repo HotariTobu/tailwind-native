@@ -103,7 +103,7 @@ internal class TWTouch2DNode(
     interactions: MutableInteractionSource?,
 ) : DelegatingNode(), PointerInputModifierNode, CompositionLocalConsumerModifierNode,
     SemanticsModifierNode, KeyInputModifierNode, BringIntoViewModifierNode,
-    MeasuredSizeAwareModifierNode, IndirectPointerInputModifierNode {
+    MeasuredSizeAwareModifierNode, IndirectPointerInputModifierNode, TWTouchOwner {
     private var xState = TWAxisScrollState(state, true)
     private var yState = TWAxisScrollState(state, false)
     private var axisFling = fling?.let(::TWAxis2DFling)
@@ -152,12 +152,15 @@ internal class TWTouch2DNode(
         else -> native2D
     } as PointerInputModifierNode
 
+    override fun restrictTouchStart(action: TouchAction) { gesture.restrict(action) }
+
     override fun onPointerEvent(pointerEvent: PointerEvent, pass: PointerEventPass, bounds: IntSize) {
         if (!pointerEvent.twIsDirectTouch()) {
             (native2D as PointerInputModifierNode).onPointerEvent(pointerEvent, pass, bounds)
             return
         }
         gesture.prepare(pointerEvent, pass, action, null, currentValueOf(LocalViewConfiguration).touchSlop)
+        gesture.sealPolicies(pass)
         val handler = pointer(gesture.action ?: action)
         if (gesture.rejectsInitialDirection(pointerEvent, pass)) handler.onCancelPointerInput()
         if (gesture.allowed) handler.onPointerEvent(pointerEvent, pass, bounds)
