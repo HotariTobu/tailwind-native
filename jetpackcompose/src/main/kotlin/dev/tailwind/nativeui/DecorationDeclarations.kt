@@ -32,6 +32,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
+// This reads an existing element; it is not a Modifier factory.
+@Suppress("ModifierFactoryExtensionFunction", "ModifierFactoryReturnType")
 private fun nativeElement(modifier: Modifier): ModifierNodeElement<*> =
     requireNotNull(modifier.foldIn<ModifierNodeElement<*>?>(null) { previous, item ->
         check(previous == null && item is ModifierNodeElement<*>)
@@ -135,27 +137,33 @@ private class RadiusNode(var declaration: CornerDeclaration) : DecorationNode() 
 internal fun Modifier.roundedDeclaration(radius: TW.Radius, targets: Set<TWCorner> = physicalCorners): Modifier =
     then(RadiusElement(CornerDeclaration(targets, radius))).then(OverflowBoundaryElement)
 
-private data class BorderFields(val color: Color, val width: Float, val style: TW.LineStyle, val corners: CornerFields?)
+private data class BorderFields(val color: Color, val width: Float, val style: TW.LineStyle, val corners: CornerFields?, val edges: Set<TW.Edge>? = null)
 private data class BorderElement(val fields: BorderFields) : ModifierNodeElement<BorderNode>() {
     override fun create() = BorderNode(fields)
     override fun update(node: BorderNode) { node.fields = fields; node.changed() }
     override fun InspectorInfo.inspectableProperties() { name = "borderDeclaration"; properties["border"] = fields }
 }
 private class BorderNode(var fields: BorderFields) : DecorationNode() {
-    private fun renderer(active: Boolean, selected: BorderFields, corners: CornerShape): Pair<Modifier, Boolean> {
-        val visible = active && selected.width > 0f && selected.style != TW.LineStyle.None
-        return if (!visible || selected.style == TW.LineStyle.Solid) {
-            Modifier.nativeBorder(if (visible) selected.width.dp else 0.dp,
-                if (visible) selected.color else Color.Transparent, corners) to false
-        } else Modifier.borderShapeStroke(selected.color, selected.width, corners, selected.style) to true
+    private fun renderer(active: Boolean, declarations: List<BorderFields>, corners: CornerShape): Pair<Modifier, Boolean> {
+        val uniform = declarations.lastOrNull()?.takeIf { it.edges == null }
+        if (uniform != null || !active) {
+            val selected = uniform ?: fields
+            val visible = active && selected.width > 0f && selected.style != TW.LineStyle.None
+            return if (!visible || selected.style == TW.LineStyle.Solid) {
+                Modifier.nativeBorder(if (visible) selected.width.dp else 0.dp,
+                    if (visible) selected.color else Color.Transparent, corners) to false
+            } else Modifier.borderShapeStroke(selected.color, selected.width, corners, selected.style) to true
+        }
+        val records = declarations.map { TWBorderSideDeclaration(it.edges, TWBorderSide(it.color, it.width, it.style)) }
+        return Modifier.borderSideStroke(records, corners) to true
     }
-    private val native = renderer(false, fields, CornerShape(emptyList())).let { NativeDecoration(this, it.first, it.second) }
-    private var lastFields: BorderFields? = null
+    private val native = renderer(false, listOf(fields), CornerShape(emptyList())).let { NativeDecoration(this, it.first, it.second) }
+    private var lastFields: List<BorderFields>? = null
     private var lastCorners: CornerShape? = null
     private var lastActive: Boolean? = null
     override fun resolve(nodes: List<DecorationNode>) {
         val declarations = nodes.filterIsInstance<BorderNode>()
-        val selected = declarations.last().fields
+        val selected = declarations.map { it.fields }
         val active = declarations.first() === this
         val corners = corners(nodes)
         if (lastFields != selected || lastCorners != corners || lastActive != active) {
@@ -165,8 +173,9 @@ private class BorderNode(var fields: BorderFields) : DecorationNode() {
         }
     }
 }
-internal fun Modifier.borderDeclaration(color: Color, width: Float, radius: TW.Radius?, style: TW.LineStyle): Modifier =
-    then(BorderElement(BorderFields(color, width, style, radius?.let(::CornerFields)))).then(OverflowBoundaryElement)
+internal fun Modifier.borderDeclaration(color: Color, width: Float, radius: TW.Radius?, style: TW.LineStyle,
+    edges: Set<TW.Edge>? = null): Modifier =
+    then(BorderElement(BorderFields(color, width, style, radius?.let(::CornerFields), edges))).then(OverflowBoundaryElement)
 
 private data class BackgroundElement(val cached: Boolean, val factory: (Shape) -> Modifier) : ModifierNodeElement<BackgroundNode>() {
     override fun create() = BackgroundNode(cached, factory)
@@ -207,14 +216,15 @@ private data object OverflowBoundaryElement : ModifierNodeElement<OverflowBounda
     override fun InspectorInfo.inspectableProperties() { name = "decorationContentBoundary" }
 }
 private class OverflowBoundaryNode : DecorationNode() {
-    private fun layer(active: Boolean, shape: Shape) = Modifier.graphicsLayer { clip = active; this.shape = shape }
-    private val native = NativeDecoration(this, layer(false, RectangleShape), false)
+    private fun Modifier.overflowLayer(active: Boolean, shape: Shape): Modifier = graphicsLayer { clip = active; this.shape = shape }
+    private val native = NativeDecoration(this, Modifier.overflowLayer(false, RectangleShape), false)
     override fun resolve(nodes: List<DecorationNode>) {
         val active = nodes.filterIsInstance<OverflowBoundaryNode>().lastOrNull() === this && nodes.filterIsInstance<OverflowNode>().lastOrNull()?.hidden == true
-        val border = nodes.filterIsInstance<BorderNode>().lastOrNull()?.fields
-        val width = border?.takeUnless { it.style == TW.LineStyle.None }?.width ?: 0f
+        val declarations = nodes.filterIsInstance<BorderNode>().map { it.fields }.map {
+            TWBorderSideDeclaration(it.edges, TWBorderSide(it.color, it.width, it.style))
+        }
         val shape = corners(nodes)
-        native.update(layer(active, if (width > 0) PaddingCurve(shape, width) else shape), false)
+        native.update(Modifier.overflowLayer(active, TWBorderPaddingShape(shape, declarations)), false)
     }
 }
 private data class PaddingCurve(val outer: Shape, val border: Float) : Shape {

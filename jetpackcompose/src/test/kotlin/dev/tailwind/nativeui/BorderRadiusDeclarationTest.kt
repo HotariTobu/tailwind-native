@@ -219,7 +219,8 @@ class BorderRadiusDeclarationTest {
                 remembered = remember { Any() }
                 InterceptPlatformTextInput(interceptor) {
                     BasicTextField(state, Modifier.testTag("input").size(160.dp, 80.dp)
-                        .border(Color.Red, 4f, style = line.value).rounded(TW.Radius.Full).composed {
+                        .border(Color.Red, 4f, style = line.value).rounded(TW.Radius.Full)
+                        .then(if (partial.value) Modifier.borderS(Color.Magenta, 6f, line.value).borderL(Color.Yellow, 2f, line.value) else Modifier).composed {
                             if (active.value) {
                                 if (partial.value) Modifier.border(Color.Blue, 0f).roundedSS(TW.Radius.None).roundedEE(2)
                                 else Modifier.border(Color.Blue, 0f).rounded(TW.Radius.None)

@@ -96,7 +96,7 @@ class RoundedRadiusTest {
                     val shape = if (current.token == TW.Radius.Full) RoundedCornerShape(percent = 50)
                         else RoundedCornerShape(current.points.toFloat().dp)
                     Modifier.clip(shape)
-                } else current.token?.let { Modifier.rounded(it) } ?: Modifier.rounded(current.points)
+                } else (current.token?.let { Modifier.rounded(it) } ?: Modifier.rounded(current.points)).overflowHidden()
                 Box(Modifier.size(current.width.dp, current.height.dp).background(Color.White).testTag("canvas")) {
                     Box(Modifier.fillMaxSize().then(clipping).background(Color.Black))
                 }
