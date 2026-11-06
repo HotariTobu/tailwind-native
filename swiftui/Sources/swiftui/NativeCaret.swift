@@ -110,7 +110,7 @@ public extension NSTextField {
     init(_ owner: TWViewCaretOwner) { self.owner = owner }
 }
 
-@MainActor private final class TWViewCaretOwner: ObservableObject {
+@MainActor final class TWViewCaretOwner: ObservableObject {
     private var fieldCaret: TWFieldCaret?
     private weak var editor: NSTextView?
     private var original: NSColor?
@@ -135,7 +135,7 @@ public extension NSTextField {
             } else if let installed, target.insertionPointColor != installed {
                 original = target.insertionPointColor
             }
-            target.insertionPointColor = color
+            if target.insertionPointColor != color { target.insertionPointColor = color }
             installed = color
         } else { restore() }
     }
@@ -151,30 +151,10 @@ public extension NSTextField {
     isolated deinit { restore() }
 }
 
-private struct TWViewCaretConsumer<Content: View>: View {
-    let content: Content
-    let color: Color
-    let active: Bool
-    @Environment(\.twNativeTextEditorContext) private var context
-    @Environment(\.self) private var environment
-    @StateObject private var owner = TWViewCaretOwner()
-    private var nativeColor: NSColor { NSColor(cgColor: color.resolve(in: environment).cgColor)! }
-    private func update() {
-        owner.update(editor: context?.editor, field: context?.field, color: nativeColor, active: active)
-    }
-    var body: some View {
-        content.onReceive(context?.$revision.eraseToAnyPublisher() ?? Just(0).eraseToAnyPublisher()) { _ in update() }
-            .onAppear { update() }
-            .onChange(of: nativeColor) { _, _ in update() }
-            .onChange(of: active) { _, _ in update() }
-            .onDisappear { owner.restore() }
-    }
-}
-
 public extension View {
-    /// Colors the original native input's caret without changing selection accents.
+    /// Colors original native input carets; nested declarations override inherited colors.
     func caret(_ color: Color, _ active: Bool = true) -> some View {
-        TWNativeTextEditorContextScope { TWViewCaretConsumer(content: self, color: color, active: active) }
+        TWNativeCaretScope(content: self, color: color, active: active)
     }
 }
 #endif

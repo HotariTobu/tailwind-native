@@ -27,7 +27,7 @@ final class TWNativeTextEditorMarkerView: UIView {
 #endif
 
 #if os(macOS) || os(iOS) || os(visionOS)
-@MainActor private func twScopedTextInputViews(between start: TWNativeTextEditorPlatformView?, and end: TWNativeTextEditorPlatformView?) -> [TWNativeTextEditorPlatformView]? {
+@MainActor func twScopedTextEditor(between start: TWNativeTextEditorPlatformView?, and end: TWNativeTextEditorPlatformView?) -> TWNativeTextEditorPlatformTextView? {
     guard let start, let end, start.window != nil, start.window === end.window else { return nil }
     var common: TWNativeTextEditorPlatformView? = start
     while let current = common, !end.isDescendant(of: current) { common = current.superview }
@@ -43,11 +43,6 @@ final class TWNativeTextEditorMarkerView: UIView {
     func descendants(_ view: TWNativeTextEditorPlatformView) -> [TWNativeTextEditorPlatformView] { [view] + view.subviews.flatMap(descendants) }
     let scope = common.subviews[(lower + 1)..<upper].flatMap(descendants)
     guard !scope.contains(where: { $0 is TWNativeTextEditorMarkerView }) else { return nil }
-    return scope
-}
-
-@MainActor func twScopedTextEditor(between start: TWNativeTextEditorPlatformView?, and end: TWNativeTextEditorPlatformView?) -> TWNativeTextEditorPlatformTextView? {
-    guard let scope = twScopedTextInputViews(between: start, and: end) else { return nil }
     let editors = scope.compactMap { $0 as? TWNativeTextEditorPlatformTextView }
     guard editors.count == 1 else { return nil }
     #if os(macOS)
@@ -55,12 +50,4 @@ final class TWNativeTextEditorMarkerView: UIView {
     #endif
     return editors.first
 }
-#if os(macOS)
-@MainActor func twScopedTextField(between start: NSView?, and end: NSView?) -> NSTextField? {
-    guard let scope = twScopedTextInputViews(between: start, and: end) else { return nil }
-    let fields = scope.compactMap { $0 as? NSTextField }
-    guard fields.count == 1, !scope.contains(where: { $0 is NSTextView }) else { return nil }
-    return fields.first
-}
-#endif
 #endif
