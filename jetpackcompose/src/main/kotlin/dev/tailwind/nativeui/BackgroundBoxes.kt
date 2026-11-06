@@ -63,7 +63,7 @@ internal fun Density.backgroundRadiusClipPath(shape: Shape, outerSize: Size, rec
     if (shape === RectangleShape) return null
     val path = Path()
     when (val outline = shape.createOutline(outerSize, direction, this)) {
-        is Outline.Rectangle -> path.addRect(rect)
+        is Outline.Rectangle -> return null
         is Outline.Rounded -> {
             val outer = outline.roundRect
             val left = rect.left; val top = rect.top

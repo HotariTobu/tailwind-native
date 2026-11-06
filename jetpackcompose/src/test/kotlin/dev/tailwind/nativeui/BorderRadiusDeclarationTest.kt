@@ -38,6 +38,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip as nativeClip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -202,20 +204,26 @@ class BorderRadiusDeclarationTest {
 
     @Test fun resetDeclarationsKeepNativeInputSelectionCompositionAndAccessibility() {
         val active = mutableStateOf(false)
+        val partial = mutableStateOf(false)
+        val line = mutableStateOf(TW.LineStyle.Solid)
         lateinit var state: TextFieldState
         var remembered: Any? = null
         var request: PlatformTextInputMethodRequest? = null
         var platform: android.view.View? = null
         val interceptor = PlatformTextInputInterceptor { value, _ -> request = value; awaitCancellation() }
         compose.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+            CompositionLocalProvider(LocalDensity provides Density(1f),
+                LocalLayoutDirection provides if (partial.value) LayoutDirection.Rtl else LayoutDirection.Ltr) {
                 platform = LocalView.current
                 state = rememberTextFieldState("Keep")
                 remembered = remember { Any() }
                 InterceptPlatformTextInput(interceptor) {
                     BasicTextField(state, Modifier.testTag("input").size(160.dp, 80.dp)
-                        .border(Color.Red, 4f).rounded(TW.Radius.Full).composed {
-                            if (active.value) Modifier.border(Color.Blue, 0f).rounded(TW.Radius.None) else Modifier
+                        .border(Color.Red, 4f, style = line.value).rounded(TW.Radius.Full).composed {
+                            if (active.value) {
+                                if (partial.value) Modifier.border(Color.Blue, 0f).roundedSS(TW.Radius.None).roundedEE(2)
+                                else Modifier.border(Color.Blue, 0f).rounded(TW.Radius.None)
+                            } else Modifier
                         })
                 }
             }
@@ -235,8 +243,8 @@ class BorderRadiusDeclarationTest {
             assertEquals("K仮p", node.text.toString())
             node.className.toString()
         }
-        for (reset in listOf(true, false, true, false)) {
-            compose.runOnIdle { active.value = reset }
+        for (usePartial in listOf(false, true, false)) for (style in TW.LineStyle.entries) for (reset in listOf(true, false)) {
+            compose.runOnIdle { active.value = reset; partial.value = usePartial; line.value = style }
             compose.waitForIdle()
             compose.onNodeWithTag("input").assertIsFocused().assertTextEquals("K仮p")
             assertEquals(originalId, compose.onNodeWithTag("input").fetchSemanticsNode().id)

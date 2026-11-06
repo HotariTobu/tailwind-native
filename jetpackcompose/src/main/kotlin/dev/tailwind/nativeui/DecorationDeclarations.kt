@@ -11,6 +11,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.node.DelegatingNode
@@ -18,7 +25,6 @@ import androidx.compose.ui.node.LayoutAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.TraversableNode
 import androidx.compose.ui.node.TraversableNode.Companion.TraverseDescendantsAction
-import androidx.compose.ui.node.requireLayoutCoordinates
 import androidx.compose.ui.node.traverseAncestors
 import androidx.compose.ui.node.traverseDescendants
 import androidx.compose.ui.platform.InspectorInfo
@@ -48,20 +54,28 @@ private class NativeDecoration(private val owner: DecorationNode, modifier: Modi
 private object DecorationKey
 private abstract class DecorationNode : DelegatingNode(), TraversableNode, LayoutAwareModifierNode {
     override val traverseKey: Any get() = DecorationKey
+    private var placedCoordinates: LayoutCoordinates? = null
+    private var participating = false
+    private fun coordinates(): LayoutCoordinates? = placedCoordinates?.takeIf { it.isAttached }
     fun addNative(node: Modifier.Node): Modifier.Node = delegate(node)
     fun removeNative(node: Modifier.Node) = undelegate(node)
     private fun owned(exclude: DecorationNode? = null): List<DecorationNode> {
-        val parent = requireLayoutCoordinates().parentLayoutCoordinates
+        val own = coordinates() ?: return emptyList()
+        val parent = own.parentLayoutCoordinates
         val before = mutableListOf<DecorationNode>()
         val after = mutableListOf<DecorationNode>()
         traverseAncestors(traverseKey) { candidate ->
-            if (!candidate.node.isAttached || candidate.requireLayoutCoordinates().parentLayoutCoordinates !== parent) false
-            else { before.add(candidate as DecorationNode); true }
+            val decoration = candidate as DecorationNode
+            val coordinates = decoration.coordinates()
+            if (coordinates != null && coordinates.parentLayoutCoordinates !== parent) false
+            else { if (decoration.participating && coordinates != null) before.add(decoration); true }
         }
         traverseDescendants(traverseKey) { candidate ->
-            if (!candidate.node.isAttached || candidate.requireLayoutCoordinates().parentLayoutCoordinates !== parent)
+            val decoration = candidate as DecorationNode
+            val coordinates = decoration.coordinates()
+            if (coordinates != null && coordinates.parentLayoutCoordinates !== parent)
                 TraverseDescendantsAction.SkipSubtreeAndContinueTraversal
-            else { after.add(candidate as DecorationNode); TraverseDescendantsAction.ContinueTraversal }
+            else { if (decoration.participating && coordinates != null) after.add(decoration); TraverseDescendantsAction.ContinueTraversal }
         }
         return (before.asReversed() + this + after).filter { it !== exclude }
     }
@@ -70,10 +84,10 @@ private abstract class DecorationNode : DelegatingNode(), TraversableNode, Layou
         val nodes = owned(exclude)
         nodes.forEach { it.resolve(nodes) }
     }
-    override fun onAttach() = refresh()
-    override fun onPlaced(coordinates: LayoutCoordinates) = refresh()
-    override fun onDetach() = refresh(this)
-    fun changed() { if (isAttached) refresh() }
+    override fun onAttach() { participating = true }
+    override fun onPlaced(coordinates: LayoutCoordinates) { placedCoordinates = coordinates; refresh() }
+    override fun onDetach() { participating = false; refresh(this); placedCoordinates = null }
+    fun changed() { if (isAttached && participating) refresh() }
 }
 
 private data class CornerFields(val topLeft: TW.Radius, val topRight: TW.Radius,
@@ -82,23 +96,44 @@ private data class CornerFields(val topLeft: TW.Radius, val topRight: TW.Radius,
         else TW.roundedShape(topLeft, topRight, bottomRight, bottomLeft)
     constructor(radius: TW.Radius) : this(radius, radius, radius, radius)
 }
-private fun corners(nodes: List<DecorationNode>): CornerFields = nodes.fold(CornerFields(TW.Radius.None)) { value, node ->
-    when (node) {
-        is RadiusNode -> node.corners
-        is BorderNode -> node.fields.corners ?: value
-        else -> value
+internal enum class TWCorner { TL, TR, BR, BL, SS, SE, EE, ES }
+private val physicalCorners = setOf(TWCorner.TL, TWCorner.TR, TWCorner.BR, TWCorner.BL)
+private data class CornerDeclaration(val targets: Set<TWCorner>, val radius: TW.Radius)
+private data class CornerShape(val declarations: List<CornerDeclaration>) : Shape {
+    fun fields(direction: LayoutDirection): CornerFields {
+        val values = MutableList(4) { TW.Radius.None }
+        for (declaration in declarations) for (target in declaration.targets) {
+            val index = when (target) {
+                TWCorner.TL -> 0; TWCorner.TR -> 1; TWCorner.BR -> 2; TWCorner.BL -> 3
+                TWCorner.SS -> if (direction == LayoutDirection.Ltr) 0 else 1
+                TWCorner.SE -> if (direction == LayoutDirection.Ltr) 1 else 0
+                TWCorner.EE -> if (direction == LayoutDirection.Ltr) 2 else 3
+                TWCorner.ES -> if (direction == LayoutDirection.Ltr) 3 else 2
+            }
+            values[index] = declaration.radius
+        }
+        return CornerFields(values[0], values[1], values[2], values[3])
     }
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
+        fields(layoutDirection).shape().createOutline(size, layoutDirection, density)
 }
-private data class RadiusElement(val corners: CornerFields) : ModifierNodeElement<RadiusNode>() {
-    override fun create() = RadiusNode(corners)
-    override fun update(node: RadiusNode) { node.corners = corners; node.changed() }
-    override fun InspectorInfo.inspectableProperties() { name = "roundedDeclaration"; properties["corners"] = corners }
+private fun corners(nodes: List<DecorationNode>): CornerShape = CornerShape(nodes.mapNotNull { node ->
+    when (node) {
+        is RadiusNode -> node.declaration
+        is BorderNode -> node.fields.corners?.let { CornerDeclaration(physicalCorners, it.topLeft) }
+        else -> null
+    }
+})
+private data class RadiusElement(val declaration: CornerDeclaration) : ModifierNodeElement<RadiusNode>() {
+    override fun create() = RadiusNode(declaration)
+    override fun update(node: RadiusNode) { node.declaration = declaration; node.changed() }
+    override fun InspectorInfo.inspectableProperties() { name = "roundedDeclaration"; properties["corners"] = declaration }
 }
-private class RadiusNode(var corners: CornerFields) : DecorationNode() {
+private class RadiusNode(var declaration: CornerDeclaration) : DecorationNode() {
     override fun resolve(nodes: List<DecorationNode>) = Unit
 }
-internal fun Modifier.roundedDeclaration(radius: TW.Radius): Modifier =
-    then(RadiusElement(CornerFields(radius))).then(OverflowBoundaryElement)
+internal fun Modifier.roundedDeclaration(radius: TW.Radius, targets: Set<TWCorner> = physicalCorners): Modifier =
+    then(RadiusElement(CornerDeclaration(targets, radius))).then(OverflowBoundaryElement)
 
 private data class BorderFields(val color: Color, val width: Float, val style: TW.LineStyle, val corners: CornerFields?)
 private data class BorderElement(val fields: BorderFields) : ModifierNodeElement<BorderNode>() {
@@ -107,20 +142,27 @@ private data class BorderElement(val fields: BorderFields) : ModifierNodeElement
     override fun InspectorInfo.inspectableProperties() { name = "borderDeclaration"; properties["border"] = fields }
 }
 private class BorderNode(var fields: BorderFields) : DecorationNode() {
-    private fun renderer(active: Boolean, selected: BorderFields, corners: CornerFields): Pair<Modifier, Boolean> {
+    private fun renderer(active: Boolean, selected: BorderFields, corners: CornerShape): Pair<Modifier, Boolean> {
         val visible = active && selected.width > 0f && selected.style != TW.LineStyle.None
         return if (!visible || selected.style == TW.LineStyle.Solid) {
             Modifier.nativeBorder(if (visible) selected.width.dp else 0.dp,
-                if (visible) selected.color else Color.Transparent, corners.shape()) to false
-        } else Modifier.outline(selected.color, selected.width, offset = -selected.width,
-            radius = corners.topLeft, style = selected.style) to true
+                if (visible) selected.color else Color.Transparent, corners) to false
+        } else Modifier.borderShapeStroke(selected.color, selected.width, corners, selected.style) to true
     }
-    private val native = renderer(false, fields, CornerFields(TW.Radius.None)).let { NativeDecoration(this, it.first, it.second) }
+    private val native = renderer(false, fields, CornerShape(emptyList())).let { NativeDecoration(this, it.first, it.second) }
+    private var lastFields: BorderFields? = null
+    private var lastCorners: CornerShape? = null
+    private var lastActive: Boolean? = null
     override fun resolve(nodes: List<DecorationNode>) {
         val declarations = nodes.filterIsInstance<BorderNode>()
         val selected = declarations.last().fields
-        val renderer = renderer(declarations.first() === this, selected, corners(nodes))
-        native.update(renderer.first, renderer.second)
+        val active = declarations.first() === this
+        val corners = corners(nodes)
+        if (lastFields != selected || lastCorners != corners || lastActive != active) {
+            val renderer = renderer(active, selected, corners)
+            native.update(renderer.first, renderer.second)
+            lastFields = selected; lastCorners = corners; lastActive = active
+        }
     }
 }
 internal fun Modifier.borderDeclaration(color: Color, width: Float, radius: TW.Radius?, style: TW.LineStyle): Modifier =
@@ -133,7 +175,16 @@ private data class BackgroundElement(val cached: Boolean, val factory: (Shape) -
 }
 private class BackgroundNode(var cached: Boolean, var factory: (Shape) -> Modifier) : DecorationNode() {
     private val native = NativeDecoration(this, factory(RectangleShape), cached)
-    override fun resolve(nodes: List<DecorationNode>) { native.update(factory(corners(nodes).shape()), cached) }
+    private var lastFactory: ((Shape) -> Modifier)? = null
+    private var lastCorners: CornerShape? = null
+    private var lastCached: Boolean? = null
+    override fun resolve(nodes: List<DecorationNode>) {
+        val corners = corners(nodes)
+        if (lastFactory !== factory || lastCorners != corners || lastCached != cached) {
+            native.update(factory(corners), cached)
+            lastFactory = factory; lastCorners = corners; lastCached = cached
+        }
+    }
 }
 internal fun Modifier.radiusAwareBackground(cached: Boolean = true, factory: (Shape) -> Modifier): Modifier =
     then(BackgroundElement(cached, factory)).then(OverflowBoundaryElement)
@@ -162,7 +213,7 @@ private class OverflowBoundaryNode : DecorationNode() {
         val active = nodes.filterIsInstance<OverflowBoundaryNode>().lastOrNull() === this && nodes.filterIsInstance<OverflowNode>().lastOrNull()?.hidden == true
         val border = nodes.filterIsInstance<BorderNode>().lastOrNull()?.fields
         val width = border?.takeUnless { it.style == TW.LineStyle.None }?.width ?: 0f
-        val shape = corners(nodes).shape()
+        val shape = corners(nodes)
         native.update(layer(active, if (width > 0) PaddingCurve(shape, width) else shape), false)
     }
 }
@@ -179,5 +230,34 @@ private data class PaddingCurve(val outer: Shape, val border: Float) : Shape {
             }
             is Outline.Generic -> error("Owned corner geometry must remain a native rounded rectangle")
         }
+    }
+}
+
+/** Non-solid borders use native outline strokes, clipped only in their own paint pass. */
+private fun Modifier.borderShapeStroke(color: Color, width: Float, shape: Shape, style: TW.LineStyle): Modifier = drawWithCache {
+    val outer = shape.createOutline(size, layoutDirection, this)
+    val clip = Path().apply {
+        when (outer) {
+            is Outline.Rectangle -> addRect(outer.rect)
+            is Outline.Rounded -> addRoundRect(outer.roundRect)
+            is Outline.Generic -> addPath(outer.path)
+        }
+    }
+    val stroke = width * density
+    val effect = when (style) {
+        TW.LineStyle.Dashed -> PathEffect.dashPathEffect(floatArrayOf(stroke * 3, stroke * 3))
+        TW.LineStyle.Dotted -> PathEffect.dashPathEffect(floatArrayOf(0f, stroke * 2))
+        else -> null
+    }
+    val cap = if (style == TW.LineStyle.Dotted) StrokeCap.Round else StrokeCap.Butt
+    val bands = if (style == TW.LineStyle.Double) listOf(width / 6 to stroke / 3, width * 5 / 6 to stroke / 3)
+        else listOf(width / 2 to stroke)
+    val outlines = bands.mapNotNull { (inset, thickness) ->
+        if (size.width <= inset * density * 2 || size.height <= inset * density * 2) null
+        else PaddingCurve(shape, inset).createOutline(size, layoutDirection, this) to thickness
+    }
+    onDrawWithContent {
+        drawContent()
+        clipPath(clip) { for ((outline, thickness) in outlines) drawOutline(outline, color, style = Stroke(thickness, cap = cap, pathEffect = effect)) }
     }
 }
