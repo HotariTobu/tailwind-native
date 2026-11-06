@@ -151,10 +151,4 @@ public extension NSTextField {
     isolated deinit { restore() }
 }
 
-public extension View {
-    /// Colors original native input carets; nested declarations override inherited colors.
-    func caret(_ color: Color, _ active: Bool = true) -> some View {
-        TWNativeCaretScope(content: self, color: color, active: active)
-    }
-}
 #endif

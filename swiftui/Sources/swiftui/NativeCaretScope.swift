@@ -1,6 +1,18 @@
+#if os(macOS) || os(iOS) || os(tvOS) || os(visionOS)
+import SwiftUI
 #if os(macOS)
 import AppKit
-import SwiftUI
+private typealias TWNativeCaretPlatformView = NSView
+private typealias TWNativeCaretPlatformField = NSTextField
+private typealias TWNativeCaretPlatformEditor = NSTextView
+private typealias TWNativeCaretPlatformColor = NSColor
+#else
+import UIKit
+private typealias TWNativeCaretPlatformView = UIView
+private typealias TWNativeCaretPlatformField = UITextField
+private typealias TWNativeCaretPlatformEditor = UITextView
+private typealias TWNativeCaretPlatformColor = UIColor
+#endif
 
 private struct TWNativeCaretRegistryKey: EnvironmentKey {
     static let defaultValue: TWNativeCaretRegistry? = nil
@@ -22,10 +34,10 @@ private extension EnvironmentValues {
     weak var start: TWNativeCaretMarkerView?
     weak var end: TWNativeCaretMarkerView?
     weak var registry: TWNativeCaretRegistry?
-    var color = NSColor.textInsertionPointColor
+    var color = TWNativeCaretPlatformColor.clear
     var active = false
     var depth = 0
-    func configure(registry: TWNativeCaretRegistry, root: Bool, color: NSColor, active: Bool, depth: Int) {
+    func configure(registry: TWNativeCaretRegistry, root: Bool, color: TWNativeCaretPlatformColor, active: Bool, depth: Int) {
         if self.registry !== registry { self.registry?.remove(id) }
         self.registry = registry
         self.color = color; self.active = active; self.depth = depth
@@ -78,17 +90,29 @@ private final class TWNativeCaretWeakDeclaration {
             return
         }
         let controls = rootViews.filter {
-            if let field = $0 as? NSTextField { return field.isEditable }
-            if let text = $0 as? NSTextView { return text.isEditable && !text.isFieldEditor }
+            #if os(macOS)
+            if let field = $0 as? TWNativeCaretPlatformField { return field.isEditable }
+            if let text = $0 as? TWNativeCaretPlatformEditor { return text.isEditable && !text.isFieldEditor }
+            #else
+            if $0 is TWNativeCaretPlatformField { return true }
+            if let text = $0 as? TWNativeCaretPlatformEditor {
+                var parent = text.superview
+                while let view = parent {
+                    if view is TWNativeCaretPlatformField { return false }
+                    parent = view.superview
+                }
+                return text.isEditable
+            }
+            #endif
             return false
         }
         let rootIDs = Set(rootViews.map(ObjectIdentifier.init))
         let entries = declarations.values.compactMap { entry -> (TWNativeCaretDeclaration, Int)? in
             entry.value.map { ($0, entry.order) }
         }.sorted { lhs, rhs in lhs.0.depth == rhs.0.depth ? lhs.1 < rhs.1 : lhs.0.depth < rhs.0.depth }
-        var colors: [ObjectIdentifier: NSColor] = [:]
+        var colors: [ObjectIdentifier: TWNativeCaretPlatformColor] = [:]
         for (entry, _) in entries where entry.active {
-            let views: [NSView]
+            let views: [TWNativeCaretPlatformView]
             if entry.id == root { views = rootViews }
             else {
                 guard let start = entry.start, let end = entry.end,
@@ -105,18 +129,18 @@ private final class TWNativeCaretWeakDeclaration {
             guard let color = colors[id] else { continue }
             let owner = owners[id] ?? TWViewCaretOwner()
             owners[id] = owner
-            owner.update(editor: control as? NSTextView, field: control as? NSTextField, color: color, active: true)
+            owner.update(editor: control as? TWNativeCaretPlatformEditor, field: control as? TWNativeCaretPlatformField, color: color, active: true)
         }
     }
     isolated deinit { owners.values.forEach { $0.restore() } }
 }
 
-@MainActor private func twCaretViews(between start: NSView?, and end: NSView?) -> [NSView]? {
+@MainActor private func twCaretViews(between start: TWNativeCaretPlatformView?, and end: TWNativeCaretPlatformView?) -> [TWNativeCaretPlatformView]? {
     guard let start, let end, start.window != nil, start.window === end.window else { return nil }
-    var common: NSView? = start
+    var common: TWNativeCaretPlatformView? = start
     while let current = common, !end.isDescendant(of: current) { common = current.superview }
     guard let common else { return nil }
-    func branch(_ view: NSView) -> NSView? {
+    func branch(_ view: TWNativeCaretPlatformView) -> TWNativeCaretPlatformView? {
         var node = view
         while let parent = node.superview, parent !== common { node = parent }
         return node.superview === common ? node : nil
@@ -124,43 +148,72 @@ private final class TWNativeCaretWeakDeclaration {
     guard let first = branch(start), let last = branch(end), first !== last,
           let lower = common.subviews.firstIndex(where: { $0 === first }),
           let upper = common.subviews.firstIndex(where: { $0 === last }), lower < upper else { return nil }
-    func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
+    func descendants(_ view: TWNativeCaretPlatformView) -> [TWNativeCaretPlatformView] { [view] + view.subviews.flatMap(descendants) }
     return common.subviews[(lower + 1)..<upper].flatMap(descendants)
 }
 
-private final class TWNativeCaretMarkerView: NSView {
+private final class TWNativeCaretMarkerView: TWNativeCaretPlatformView {
     weak var declaration: TWNativeCaretDeclaration?
+    #if os(macOS)
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
     override func isAccessibilityElement() -> Bool { false }
     override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); declaration?.registry?.schedule() }
     override func viewDidMoveToSuperview() { super.viewDidMoveToSuperview(); declaration?.registry?.schedule() }
     override func layout() { super.layout(); declaration?.registry?.schedule() }
     override func viewWillDraw() { super.viewWillDraw(); declaration?.registry?.schedule() }
+    #else
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        isAccessibilityElement = false
+    }
+    required init?(coder: NSCoder) { nil }
+    override func didMoveToWindow() { super.didMoveToWindow(); declaration?.registry?.schedule() }
+    override func didMoveToSuperview() { super.didMoveToSuperview(); declaration?.registry?.schedule() }
+    override func layoutSubviews() { super.layoutSubviews(); declaration?.registry?.schedule() }
+    #endif
 }
-private struct TWNativeCaretMarker: NSViewRepresentable {
+@MainActor private struct TWNativeCaretMarker {
     let declaration: TWNativeCaretDeclaration
     let registry: TWNativeCaretRegistry
     let root: Bool
-    let color: NSColor
+    let color: TWNativeCaretPlatformColor
     let active: Bool
     let depth: Int
     let start: Bool
     func makeCoordinator() -> TWNativeCaretDeclaration { declaration }
-    func makeNSView(context: Context) -> TWNativeCaretMarkerView {
-        let view = TWNativeCaretMarkerView()
+    func makeMarker() -> TWNativeCaretMarkerView {
+        let view = TWNativeCaretMarkerView(frame: .zero)
         view.declaration = declaration
-        updateNSView(view, context: context)
+        updateMarker(view)
         return view
     }
-    func updateNSView(_ view: TWNativeCaretMarkerView, context: Context) {
+    func updateMarker(_ view: TWNativeCaretMarkerView) {
         if start { declaration.start = view } else { declaration.end = view }
         declaration.configure(registry: registry, root: root, color: color, active: active, depth: depth)
     }
-    static func dismantleNSView(_ view: TWNativeCaretMarkerView, coordinator: TWNativeCaretDeclaration) {
+    static func dismantleMarker(_ view: TWNativeCaretMarkerView, coordinator: TWNativeCaretDeclaration) {
         view.declaration = nil
         coordinator.detach(view)
     }
 }
+#if os(macOS)
+extension TWNativeCaretMarker: NSViewRepresentable {
+    func makeNSView(context: Context) -> TWNativeCaretMarkerView { makeMarker() }
+    func updateNSView(_ view: TWNativeCaretMarkerView, context: Context) { updateMarker(view) }
+    static func dismantleNSView(_ view: TWNativeCaretMarkerView, coordinator: TWNativeCaretDeclaration) {
+        dismantleMarker(view, coordinator: coordinator)
+    }
+}
+#else
+extension TWNativeCaretMarker: UIViewRepresentable {
+    func makeUIView(context: Context) -> TWNativeCaretMarkerView { makeMarker() }
+    func updateUIView(_ view: TWNativeCaretMarkerView, context: Context) { updateMarker(view) }
+    static func dismantleUIView(_ view: TWNativeCaretMarkerView, coordinator: TWNativeCaretDeclaration) {
+        dismantleMarker(view, coordinator: coordinator)
+    }
+}
+#endif
 
 struct TWNativeCaretScope<Content: View>: View {
     let content: Content
@@ -173,7 +226,11 @@ struct TWNativeCaretScope<Content: View>: View {
     @StateObject private var declaration = TWNativeCaretDeclaration()
     var body: some View {
         let registry = inherited ?? own
+        #if os(macOS)
         let native = NSColor(cgColor: color.resolve(in: environment).cgColor)!
+        #else
+        let native = UIColor(cgColor: color.resolve(in: environment).cgColor)
+        #endif
         content
             .background(TWNativeCaretMarker(declaration: declaration, registry: registry, root: inherited == nil,
                 color: native, active: active, depth: depth, start: true))
@@ -181,6 +238,13 @@ struct TWNativeCaretScope<Content: View>: View {
                 color: native, active: active, depth: depth, start: false).allowsHitTesting(false))
             .environment(\.twNativeCaretRegistry, registry)
             .environment(\.twNativeCaretDepth, depth + 1)
+    }
+}
+
+public extension View {
+    /// Colors original native input carets; nested declarations override inherited colors.
+    func caret(_ color: Color, _ active: Bool = true) -> some View {
+        TWNativeCaretScope(content: self, color: color, active: active)
     }
 }
 #endif
