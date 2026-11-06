@@ -1,12 +1,12 @@
-// Standalone native fixture. Run with no arguments, --overlap, and --positive.
-// Requires the application to be active and its own window to be key.
+// Standalone native fixture. Modes: default, --overlap, --positive, --left-shadow, --no-hit.
+// Requires its own active/key window. Drag events go through that native window.
 import AppKit
 import SwiftUI
 @testable import swiftui
 @MainActor struct AdapterRoot:View {
  let source:NSAttributedString
  let height:CGFloat
- var body:some View {ZStack(alignment:.topLeading) {Color.white;TW.columns(source,count:1,columnGap:0,fill:.auto).font(.system(size:24)).lineHeight(.exact(points:height)).frame(width:240,alignment:.topLeading).fixedSize(horizontal:false,vertical:true).offset(x:100,y:100)}.frame(width:760,height:480)}
+ var body:some View {ZStack(alignment:.topLeading) {Color.white;TW.columns(source,count:1,columnGap:0,fill:.auto).font(.system(size:24)).lineHeight(.exact(points:height)).allowsHitTesting(!CommandLine.arguments.contains("--no-hit")).frame(width:240,alignment:.topLeading).fixedSize(horizontal:false,vertical:true).offset(x:100,y:100)}.frame(width:760,height:480)}
 }
 @MainActor final class Root:NSView {override var isFlipped:Bool {true};override func draw(_ dirty:NSRect) {NSColor.white.setFill();bounds.fill()}}
 @MainActor func descendants(_ view:NSView)->[NSView] {[view]+view.subviews.flatMap(descendants)}
@@ -26,7 +26,7 @@ func require(_ condition:Bool,_ message:String) {if !condition {print("FAIL",mes
  let marked=editor.markedRange(),selected=editor.selectedRange()
  print("ACTIVATION_NATIVE_BASELINE",app.isRunning,app.isActive,"policy",app.activationPolicy().rawValue,"visible",window.isVisible,"key",window.isKeyWindow,"canKey",window.canBecomeKey,"marked",editor.hasMarkedText(),"firstResponder",window.firstResponder===editor)
  require(app.isRunning && app.isActive && window.isKeyWindow && editor.hasMarkedText() && window.firstResponder === editor,"original active/key/marked editor positive")
- let shadow=NSShadow();shadow.shadowOffset=CGSize(width:12,height:8);shadow.shadowBlurRadius=7;shadow.shadowColor=NSColor.red
+ let shadow=NSShadow();shadow.shadowOffset=CGSize(width:CommandLine.arguments.contains("--left-shadow") ? -40:12,height:8);shadow.shadowBlurRadius=7;shadow.shadowColor=NSColor.red
  let source=NSAttributedString(string:"one\ntwo\ngyp",attributes:[.font:NSFont.systemFont(ofSize:24),.foregroundColor:NSColor.black,.shadow:shadow])
  let host=NSHostingView(rootView:AdapterRoot(source:source,height:lineHeight));host.frame=CGRect(x:0,y:0,width:760,height:480);root.addSubview(host,positioned:.below,relativeTo:field)
  for _ in 0..<4 {host.layoutSubtreeIfNeeded();window.displayIfNeeded();try? await Task.sleep(for:.milliseconds(80))}
@@ -46,7 +46,7 @@ func require(_ condition:Bool,_ message:String) {if !condition {print("FAIL",mes
  guard let pixel=firstInk else {fatalError("actual visible glyph")}
  let local=actual.convert(pixel,from:root),hit=root.hitTest(root.convert(pixel,to:root.superview)),nativeHit=actual.hitTest(actual.convert(local,to:actual.superview))
  print("ACTUAL_ADAPTER_INK",foreground,"shadow",red,"logical",plan.size,"physical",plan.physicalBounds(gap:0,rightToLeft:false),"frame",owner.frame,"origin",origin,"glyphPixel",pixel,"nativeLocal",local,"rootHitActual",hit===actual || hit?.isDescendant(of:actual)==true,"nativeHitActual",nativeHit===actual)
- let reference=NSTextView(usingTextLayoutManager:true);reference.frame=CGRect(x:400,y:100,width:240,height:360);reference.isEditable=false;reference.isSelectable=true;reference.drawsBackground=false;reference.textContainerInset = .zero;reference.textContainer?.widthTracksTextView=false;reference.textContainer?.heightTracksTextView=false;reference.textContainer?.lineFragmentPadding=0;reference.textContainer?.size=CGSize(width:240,height:CGFloat.greatestFiniteMagnitude)
+ let reference=NSTextView(usingTextLayoutManager:true);reference.frame=CGRect(x:400,y:100,width:240,height:360);reference.isEditable=false;reference.isSelectable=true;reference.isVerticallyResizable=false;reference.isHorizontallyResizable=false;reference.drawsBackground=false;reference.textContainerInset = .zero;reference.textContainer?.widthTracksTextView=false;reference.textContainer?.heightTracksTextView=false;reference.textContainer?.lineFragmentPadding=0;reference.textContainer?.size=CGSize(width:240,height:CGFloat.greatestFiniteMagnitude)
  let referenceSource=NSAttributedString(attributedString:owner.storage);reference.font=referenceSource.attribute(.font,at:referenceSource.length-1,effectiveRange:nil) as? NSFont;reference.defaultParagraphStyle=referenceSource.attribute(.paragraphStyle,at:referenceSource.length-1,effectiveRange:nil) as? NSParagraphStyle;reference.textStorage?.setAttributedString(referenceSource);reference.typingAttributes=referenceSource.attributes(at:referenceSource.length-1,effectiveRange:nil);root.addSubview(reference)
  guard let modern=reference.textLayoutManager,let content=modern.textContentManager else {fatalError("native TK2 reference")};modern.ensureLayout(for:content.documentRange)
  let sourcePoint=CGPoint(x:local.x-actual.textContainerOrigin.x,y:local.y-actual.textContainerOrigin.y),refPoint=CGPoint(x:sourcePoint.x+reference.textContainerOrigin.x,y:sourcePoint.y+reference.textContainerOrigin.y)
@@ -79,6 +79,50 @@ func require(_ condition:Bool,_ message:String) {if !condition {print("FAIL",mes
  require(allRangesMatch,"native modern range geometry across all tested ranges")
  require(reference.textLayoutManager===modern,"reference TK2 manager replaced")
  require(field.currentEditor()===editor && window.firstResponder===editor && editor.hasMarkedText() && editor.markedRange()==marked,"native paragraph interaction changed original editor")
+ if CommandLine.arguments.contains("--no-hit") {
+  require(hit !== actual && hit?.isDescendant(of:actual) != true,"caller disabled hit testing")
+  editor.unmarkText();window.orderOut(nil);window.close()
+  print("ACTUAL_SWIFTUI_NO_HIT_PASS",lineHeight);exit(0)
+ }
+ var shadowHits=0,shadowPixels=0
+ for y in max(0,Int(origin.y))..<min(480,Int(origin.y)+100) {
+  for x in max(0,Int(origin.x)-24)..<min(760,Int(origin.x)+120) {
+   let p=bitmap.bitmapData!+y*bitmap.bytesPerRow+x*4
+   if Int(p[0])-Int(p[1])>30 {
+    let rootPoint=CGPoint(x:CGFloat(x)+0.5,y:CGFloat(y)+0.5)
+    let containerPoint=CGPoint(x:rootPoint.x-origin.x,y:rootPoint.y-origin.y)
+    if containerPoint.x < 0 || containerPoint.x >= 240 {
+     shadowPixels += 1
+     let hit=root.hitTest(root.convert(rootPoint,to:root.superview))
+     if hit===actual || hit?.isDescendant(of:actual)==true {shadowHits += 1}
+    }
+   }
+  }
+ }
+ print("SHADOW_OUTSIDE_LOGICAL_WIDTH",shadowPixels,"hits",shadowHits)
+ if CommandLine.arguments.contains("--left-shadow") {require(shadowPixels>0,"shadow-only negative has visible native shadow pixels");require(shadowHits==0,"shadow-only paint became an input target")}
+ editor.unmarkText()
+ let originalCommit=editor.string
+ func drag(_ target:NSTextView, from start:CGPoint, to end:CGPoint) -> NSRange {
+  target.setSelectedRange(NSRange(location:0,length:0))
+  let time=ProcessInfo.processInfo.systemUptime
+  func event(_ type:NSEvent.EventType,_ point:CGPoint,_ number:Int)->NSEvent {
+   NSEvent.mouseEvent(with:type,location:target.convert(point,to:nil),modifierFlags:[],timestamp:time+Double(number)*0.02,windowNumber:window.windowNumber,context:nil,eventNumber:number,clickCount:1,pressure:type == .leftMouseUp ? 0:1)!
+  }
+  app.postEvent(event(.leftMouseDragged,end,2),atStart:false)
+  app.postEvent(event(.leftMouseUp,end,3),atStart:false)
+  require(root.hitTest(root.convert(target.convert(start,to:root),to:root.superview))===target,"native drag target is actually hit by its own window")
+  print("BEFORE_NATIVE_DRAG",target===reference ? "reference":"actual","firstResponder",window.firstResponder===target,"hit",root.hitTest(root.convert(target.convert(start,to:root),to:root.superview))===target,"accepts",target.acceptsFirstResponder,"selection",target.selectedRange(),"insertion",target.characterIndexForInsertion(at:start))
+  window.sendEvent(event(.leftMouseDown,start,1))
+  print("AFTER_NATIVE_DRAG",target===reference ? "reference":"actual","firstResponder",window.firstResponder===target,"selection",target.selectedRange())
+  return target.selectedRange()
+ }
+ let dragStart=CGPoint(x:2.5,y:8.5),dragEnd=CGPoint(x:30.5,y:8.5)
+ let nativeSelection=drag(reference,from:CGPoint(x:dragStart.x+reference.textContainerOrigin.x,y:dragStart.y+reference.textContainerOrigin.y),to:CGPoint(x:dragEnd.x+reference.textContainerOrigin.x,y:dragEnd.y+reference.textContainerOrigin.y))
+ let actualSelection=drag(actual,from:CGPoint(x:dragStart.x+actual.textContainerOrigin.x,y:dragStart.y+actual.textContainerOrigin.y),to:CGPoint(x:dragEnd.x+actual.textContainerOrigin.x,y:dragEnd.y+actual.textContainerOrigin.y))
+ print("NATIVE_DRAG_SELECTION",actualSelection,nativeSelection,"commit",field.stringValue,originalCommit,"firstResponder",window.firstResponder===actual)
+ require(actualSelection==nativeSelection,"native drag selection parity")
+ require(field.stringValue==originalCommit && actual.layoutManager===owner.manager && reference.textLayoutManager===modern,"drag preserved original input commit and native engines")
  let hitSuccess=hit===actual || hit?.isDescendant(of:actual)==true
  editor.unmarkText();window.orderOut(nil);window.close()
  require(hitSuccess,"visible adapter glyph outside logical0 is not hittable")

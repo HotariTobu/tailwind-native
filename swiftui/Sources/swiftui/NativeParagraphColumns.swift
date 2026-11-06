@@ -95,11 +95,15 @@ final class TWNativeParagraphTextView: NSTextView {
     var nativeInkBounds: CGRect = .null
 
     override func hitTest(_ point: NSPoint) -> NSView? {
+        let local = convert(point, from: superview)
+        let inContainer = CGPoint(x: local.x - textContainerOrigin.x, y: local.y - textContainerOrigin.y)
+        // The physical view includes shadow paint. Keep the native paragraph's
+        // horizontal input region at its logical container width.
+        if !nativeInkBounds.isNull, let container = textContainer,
+           inContainer.x < 0 || inContainer.x >= container.size.width { return nil }
         if let native = super.hitTest(point) { return native }
         guard (isSelectable || isEditable), !isHiddenOrHasHiddenAncestor,
               let container = textContainer, !nativeInkBounds.isNull else { return nil }
-        let local = convert(point, from: superview)
-        let inContainer = CGPoint(x: local.x - textContainerOrigin.x, y: local.y - textContainerOrigin.y)
         guard bounds.contains(local), nativeInkBounds.contains(inContainer),
               !CGRect(origin: .zero, size: container.size).contains(inContainer) else { return nil }
         return self
