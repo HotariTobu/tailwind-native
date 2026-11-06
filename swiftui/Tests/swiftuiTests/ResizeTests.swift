@@ -343,4 +343,143 @@ extension NativeControlTests {
         #expect(fixed.twNativeSizingInsets.width == 0 && fixed.twNativeSizingInsets.height == 0)
     }
 }
+
+@MainActor private final class PaddingResizeState: ObservableObject {
+    @Published var text = "Original resize composition"
+    @Published var mode: TW.Resize = .x
+    @Published var rtl: Bool
+    @Published var padding = 8.0
+    var measured = CGRect.zero
+    var focused = false
+    var appeared = 0
+    var identities = Set<UUID>()
+    init(rtl: Bool) { self.rtl = rtl }
+    var horizontal: CGFloat { rtl ? 6 : 6 + padding }
+}
+private struct PaddingResizeOriginalInput: View {
+    @ObservedObject var state: PaddingResizeState
+    @State private var identity = UUID()
+    @FocusState private var focused: Bool
+    var body: some View {
+        TextEditor(text: $state.text).focused($focused)
+            .onChange(of: focused, initial: true) { _, value in state.focused = value }
+            .onAppear { state.appeared += 1; state.identities.insert(identity) }
+    }
+}
+private struct PaddingResizeScene: View {
+    @ObservedObject var state: PaddingResizeState
+    let reference: Bool
+    let hardFrame: Bool
+    private var input: some View {
+        PaddingResizeOriginalInput(state: state).w(30).h(20).minW(25).maxW(40).minH(10).maxH(30)
+    }
+    private var insets: EdgeInsets {
+        EdgeInsets(top: state.padding, leading: state.rtl ? 0 : 6,
+            bottom: state.padding, trailing: state.rtl ? 6 : state.padding)
+    }
+    @ViewBuilder private var padded: some View {
+        if hardFrame {
+            if reference { input.frame(width: 100, height: 80).padding(insets) }
+            else { input.frame(width: 100, height: 80).p(TW.ThemeLength("resizePad", fallback: 1)).ps(0).pl(TW.ThemeLength("resizeLeft", fallback: 2)) }
+        } else {
+            if reference { input.padding(insets) }
+            else { input.p(TW.ThemeLength("resizePad", fallback: 1)).ps(0).pl(TW.ThemeLength("resizeLeft", fallback: 2)) }
+        }
+    }
+    var body: some View {
+        padded.resize(state.mode, maxSize: CGSize(width: 500, height: 500))
+            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("paddingResizeRoot")) }) { state.measured = $0 }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .coordinateSpace(name: "paddingResizeRoot")
+            .environment(\.layoutDirection, state.rtl ? .rightToLeft : .leftToRight)
+            .theme(lengths: ["resizePad": state.padding, "resizeLeft": 6])
+            .allowsWindowActivationEvents(true)
+    }
+}
+private struct PaddingResizeTrace: Equatable { let box: CGSize; let control: CGSize }
+
+@MainActor private func paddingResizeTrace(reference: Bool, rtl: Bool, hardFrame: Bool) async throws -> [PaddingResizeTrace] {
+    let state = PaddingResizeState(rtl: rtl)
+    let host = NSHostingView(rootView: PaddingResizeScene(state: state, reference: reference, hardFrame: hardFrame))
+    let window = NSWindow(contentRect: CGRect(x: 80, y: 80, width: 600, height: 540), styleMask: [.titled], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false; window.contentView = host; window.makeKeyAndOrderFront(nil)
+    defer { window.close() }
+    @MainActor func settle() async throws {
+        host.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(80))
+        host.layoutSubtreeIfNeeded(); window.update()
+    }
+    try await settle()
+    let editor = try #require(resizeViews(host).compactMap { $0 as? NSTextView }.first(where: { !$0.isFieldEditor }))
+    let scroll = try #require(editor.enclosingScrollView), storage = try #require(editor.textStorage)
+    try #require(window.makeFirstResponder(editor)); try await settle()
+    try #require(state.focused)
+    editor.setSelectedRange(NSRange(location: 2, length: 3))
+    editor.setMarkedText("日本語", selectedRange: NSRange(location: 1, length: 1), replacementRange: editor.selectedRange())
+    try #require(editor.hasMarkedText())
+    let marked = editor.markedRange(), selected = editor.selectedRange(), text = editor.string
+    let role = try #require(editor.accessibilityRole()), ax = editor.accessibilitySelectedTextRange()
+    var trace: [PaddingResizeTrace] = []
+    @MainActor func record() throws {
+        try #require(resizeViews(host).contains(where: { $0 === editor }))
+        try #require(editor.textStorage === storage && window.firstResponder === editor && state.focused)
+        try #require(editor.hasMarkedText() && editor.markedRange() == marked && editor.selectedRange() == selected && editor.string == text)
+        try #require(editor.accessibilityRole() == role && editor.accessibilitySelectedTextRange() == ax)
+        try #require(state.appeared == 1 && state.identities.count == 1)
+        trace.append(PaddingResizeTrace(box: state.measured.size, control: scroll.bounds.size))
+    }
+    try record()
+    let initial = CGSize(width: (hardFrame ? 100 : 120) + state.horizontal, height: 96)
+    try #require(state.measured.size == initial, "independent initial native size reference=\(reference) rtl=\(rtl) hard=\(hardFrame)")
+    @MainActor func drag(_ amount: CGFloat) async throws {
+        try await resizeDrag(window: window, host: host, rect: state.measured, rtl: state.rtl,
+            delta: CGSize(width: amount * (state.rtl ? -1 : 1), height: amount))
+        try await settle(); try record()
+    }
+    try await drag(20)
+    try #require(abs(state.measured.width - (initial.width + 20)) < 0.001 && abs(state.measured.height - initial.height) < 0.001,
+        "first x-only drag must retain unresolved native y padding")
+    state.padding = 20; try await settle(); try record()
+    try #require(abs(state.measured.height - 120) < 0.001, "untouched height follows actual mounted theme padding")
+    state.mode = .y; try await settle(); try await drag(20)
+    state.mode = .both; try await settle(); try await drag(300)
+    if !hardFrame { try #require(state.measured.size == CGSize(width: 160 + state.horizontal, height: 160), "native upper border-box bounds") }
+    try await drag(-300)
+    if !hardFrame { try #require(state.measured.size == CGSize(width: 100 + state.horizontal, height: 80), "native lower border-box bounds") }
+    state.rtl.toggle(); try await settle(); try record()
+    state.mode = .none; try await settle(); try record()
+    state.mode = .both; try await settle(); try record()
+    if hardFrame { try #require(trace.allSatisfy { $0.control == CGSize(width: 100, height: 80) }, "native hard frame remains the original child boundary") }
+    return trace
+}
+
+extension NativeControlTests {
+    @Test func mountedPaddingResizeLTRKeepsFirstDragAxesBoundsAndOriginalEditor() async throws {
+        try await withNativeApplication(testName: "mountedPaddingResizeLTRKeepsFirstDragAxesBoundsAndOriginalEditor") {
+            let native = try await paddingResizeTrace(reference: true, rtl: false, hardFrame: false)
+            let actual = try await paddingResizeTrace(reference: false, rtl: false, hardFrame: false)
+            try #require(actual == native, "native drag/theme/RTL/bounds trace rtl=false hard=false")
+        }
+    }
+    @Test func mountedPaddingResizeRTLKeepsFirstDragAxesBoundsAndOriginalEditor() async throws {
+        try await withNativeApplication(testName: "mountedPaddingResizeRTLKeepsFirstDragAxesBoundsAndOriginalEditor") {
+            let native = try await paddingResizeTrace(reference: true, rtl: true, hardFrame: false)
+            let actual = try await paddingResizeTrace(reference: false, rtl: true, hardFrame: false)
+            try #require(actual == native, "native drag/theme/RTL/bounds trace rtl=true hard=false")
+        }
+    }
+    @Test func mountedPaddingResizeLTRKeepsNativeFrameAndOriginalEditor() async throws {
+        try await withNativeApplication(testName: "mountedPaddingResizeLTRKeepsNativeFrameAndOriginalEditor") {
+            let native = try await paddingResizeTrace(reference: true, rtl: false, hardFrame: true)
+            let actual = try await paddingResizeTrace(reference: false, rtl: false, hardFrame: true)
+            try #require(actual == native, "native drag/theme/RTL/bounds trace rtl=false hard=true")
+        }
+    }
+    @Test func mountedPaddingResizeRTLKeepsNativeFrameAndOriginalEditor() async throws {
+        try await withNativeApplication(testName: "mountedPaddingResizeRTLKeepsNativeFrameAndOriginalEditor") {
+            let native = try await paddingResizeTrace(reference: true, rtl: true, hardFrame: true)
+            let actual = try await paddingResizeTrace(reference: false, rtl: true, hardFrame: true)
+            try #require(actual == native, "native drag/theme/RTL/bounds trace rtl=true hard=true")
+        }
+    }
+}
 #endif
