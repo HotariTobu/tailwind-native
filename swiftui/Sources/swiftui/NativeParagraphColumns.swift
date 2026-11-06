@@ -113,6 +113,7 @@ final class TWNativeParagraphColumnsView: NSView {
         super.init(frame: frame)
         storage.addLayoutManager(manager)
         manager.typesetter = TWNativeParagraphTypesetter(geometry: lineGeometry)
+        lineGeometry.linkSelection = TWNativeParagraphLinkSelection(manager)
         manager.delegate = lineGeometry
     }
     required init?(coder: NSCoder) { return nil }

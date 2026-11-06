@@ -39,6 +39,12 @@ final class TWParagraphWhitespaceContainer: NSTextContainer {
 final class TWParagraphWhitespaceLayout: NSObject, NSLayoutManagerDelegate {
     #if os(macOS)
     var lineGeometry: TWNativeParagraphLineGeometry?
+    func layoutManager(_ manager: NSLayoutManager, shouldUseTemporaryAttributes attributes: [NSAttributedString.Key: Any],
+        forDrawingToScreen screen: Bool, atCharacterIndex character: Int,
+        effectiveRange: NSRangePointer?) -> [NSAttributedString.Key: Any]? {
+        lineGeometry?.layoutManager(manager, shouldUseTemporaryAttributes: attributes, forDrawingToScreen: screen,
+            atCharacterIndex: character, effectiveRange: effectiveRange) ?? (screen ? attributes : nil)
+    }
     func layoutManager(_ manager: NSLayoutManager, shouldSetLineFragmentRect rect: UnsafeMutablePointer<NSRect>,
         lineFragmentUsedRect used: UnsafeMutablePointer<NSRect>, baselineOffset: UnsafeMutablePointer<CGFloat>,
         in container: NSTextContainer, forGlyphRange glyphs: NSRange) -> Bool {

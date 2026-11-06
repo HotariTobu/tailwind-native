@@ -8,6 +8,14 @@ extension NSAttributedString.Key {
 /// Read actual attributed-source metrics with the modern native engine while
 /// retaining the linked TextKit 1 views used for native selection across columns.
 final class TWNativeParagraphLineGeometry: NSObject, NSLayoutManagerDelegate {
+    var linkSelection: TWNativeParagraphLinkSelection?
+    func layoutManager(_ manager: NSLayoutManager, shouldUseTemporaryAttributes attributes: [NSAttributedString.Key: Any],
+        forDrawingToScreen screen: Bool, atCharacterIndex character: Int,
+        effectiveRange: NSRangePointer?) -> [NSAttributedString.Key: Any]? {
+        twNativeParagraphLinkTemporaryAttributes(manager, attributes: attributes, drawingToScreen: screen,
+                                                character: character, effectiveRange: effectiveRange, selection: linkSelection)
+    }
+
     struct Line {
         let characters: NSRange
         let height: CGFloat

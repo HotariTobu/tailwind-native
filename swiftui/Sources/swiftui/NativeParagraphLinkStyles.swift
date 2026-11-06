@@ -58,6 +58,26 @@ final class TWNativeParagraphLinkStylesValue: NSObject, NSCopying {
     override var hash: Int { 0 }
 }
 
+let twNativeParagraphLinkPaintKey = NSAttributedString.Key("TailwindNative.resolvedLinkPaint")
+
+final class TWNativeParagraphLinkPaintValue: NSObject, NSCopying {
+    let attributes: [NSAttributedString.Key: Any]
+    init(_ attributes: [NSAttributedString.Key: Any]) {
+        self.attributes = twNativeParagraphLinkAttributeSnapshot(attributes)
+    }
+    func copy(with zone: NSZone? = nil) -> Any { self }
+    override func isEqual(_ object: Any?) -> Bool {
+        guard let other = object as? TWNativeParagraphLinkPaintValue else { return false }
+        return NSDictionary(dictionary: attributes).isEqual(to: other.attributes)
+    }
+    override var hash: Int { 0 }
+}
+
+private let twNativeParagraphLinkPaintKeys: Set<NSAttributedString.Key> = [
+    .foregroundColor, .backgroundColor, .strokeColor, .strokeWidth, .shadow,
+    .underlineStyle, .underlineColor, .strikethroughStyle, .strikethroughColor
+]
+
 let twNativeParagraphLinkStylesKey = NSAttributedString.Key("TailwindNative.linkStyles")
 
 public extension NSAttributedString {
@@ -108,6 +128,7 @@ func twNativeParagraphStyledLinks(_ source: NSAttributedString,
                                   hovered: TWNativeParagraphLinkKey?,
                                   pressed: TWNativeParagraphLinkKey?) -> NSAttributedString {
     let result = NSMutableAttributedString(attributedString: source)
+    result.removeAttribute(twNativeParagraphLinkPaintKey, range: NSRange(location: 0, length: result.length))
     for declaration in declarations {
         let range = NSRange(location: declaration.key.location, length: declaration.key.length)
         source.enumerateAttribute(twNativeParagraphLinkStylesKey, in: range) { value, styledRange, _ in
@@ -121,6 +142,11 @@ func twNativeParagraphStyledLinks(_ source: NSAttributedString,
             attributes.removeValue(forKey: .link)
             attributes.removeValue(forKey: twNativeParagraphLinkStylesKey)
             result.addAttributes(attributes, range: styledRange)
+            let paint = attributes.filter { twNativeParagraphLinkPaintKeys.contains($0.key) }
+            if !paint.isEmpty {
+                result.addAttribute(twNativeParagraphLinkPaintKey,
+                                    value: TWNativeParagraphLinkPaintValue(paint), range: styledRange)
+            }
         }
     }
     return NSAttributedString(attributedString: result)

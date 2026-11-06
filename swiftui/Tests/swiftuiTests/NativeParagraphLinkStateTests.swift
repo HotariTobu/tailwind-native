@@ -37,6 +37,7 @@ extension NativeControlTests {
             let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false; window.contentView = host
             defer { window.close() }
+            try #require(NSApp.setActivationPolicy(.regular))
             NSApp.activate(); window.makeKeyAndOrderFront(nil)
             for _ in 0..<20 {
                 if NSApp.isActive && window.isKeyWindow { break }

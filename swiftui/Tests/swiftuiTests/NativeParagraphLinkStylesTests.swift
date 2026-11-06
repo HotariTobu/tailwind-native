@@ -80,3 +80,43 @@ import Testing
                                              focused: nil, hovered: key, pressed: nil)
     #expect((active.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)?.firstLineHeadIndent == 7)
 }
+
+#if os(macOS)
+@MainActor @Test func paragraphLinkPaintOnlyOverridesResolvedExplicitAttributes() throws {
+    _ = NSApplication.shared
+    let range = NSRange(location: 0, length: 4)
+    let raw = NSMutableAttributedString(string: "link other", attributes: [.foregroundColor: NSColor.black])
+    raw.addAttribute(.link, value: "destination", range: range)
+    let styled = raw.linkStyles(TW.LinkStyles(style: [.foregroundColor: NSColor.red],
+                                            hovered: [.font: NSFont.systemFont(ofSize: 30)]), in: range)
+    let declarations = twNativeParagraphLinkDeclarations(styled)
+    let rendered = twNativeParagraphStyledLinks(styled, declarations: declarations,
+                                               focused: nil, hovered: declarations.first?.key, pressed: nil)
+    let storage = NSTextStorage(attributedString: rendered), manager = NSLayoutManager()
+    storage.addLayoutManager(manager)
+    let container = NSTextContainer(size: CGSize(width: 200, height: 100)); manager.addTextContainer(container)
+    let view = NSTextView(frame: .zero, textContainer: container)
+    view.setSelectedRange(NSRange(location: 0, length: 0))
+    let selection = TWNativeParagraphLinkSelection(manager)
+    let native: [NSAttributedString.Key: Any] = [.foregroundColor: NSColor.blue, .cursor: NSCursor.pointingHand]
+    var effective = NSRange(location: 0, length: raw.length)
+    let active = try #require(twNativeParagraphLinkTemporaryAttributes(manager, attributes: native,
+        drawingToScreen: true, character: 0, effectiveRange: &effective, selection: selection))
+    #expect((active[.foregroundColor] as? NSColor)?.isEqual(NSColor.red) == true)
+    #expect(active[.font] == nil)
+    #expect(active[.cursor] as? NSCursor === NSCursor.pointingHand)
+    #expect(effective == range)
+    view.selectedTextAttributes = [.foregroundColor: NSColor.green]
+    view.setSelectedRange(range)
+    let selected = try #require(twNativeParagraphLinkTemporaryAttributes(manager, attributes: native,
+        drawingToScreen: true, character: 0, effectiveRange: nil, selection: selection))
+    #expect((selected[.foregroundColor] as? NSColor)?.isEqual(NSColor.blue) == true)
+    #expect(twNativeParagraphLinkTemporaryAttributes(manager, attributes: native,
+        drawingToScreen: false, character: 0, effectiveRange: nil) == nil)
+    let fontOnly = raw.linkStyles(TW.LinkStyles(hovered: [.font: NSFont.systemFont(ofSize: 30)]), in: range)
+    let fontDeclarations = twNativeParagraphLinkDeclarations(fontOnly)
+    let fontRendered = twNativeParagraphStyledLinks(fontOnly, declarations: fontDeclarations,
+        focused: nil, hovered: fontDeclarations.first?.key, pressed: nil)
+    #expect(fontRendered.attribute(twNativeParagraphLinkPaintKey, at: 0, effectiveRange: nil) == nil)
+}
+#endif
