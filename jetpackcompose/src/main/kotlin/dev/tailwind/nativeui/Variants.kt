@@ -58,6 +58,30 @@ fun Modifier.disabled(enabled: Boolean, transform: @Composable Modifier.() -> Mo
     variant(!enabled) { transform() }
 
 @Composable
+fun TextStyle.enabled(enabled: Boolean, transform: @Composable TextStyle.() -> TextStyle): TextStyle =
+    variant(enabled) { transform() }
+
+@Composable
+fun TextStyle.disabled(enabled: Boolean, transform: @Composable TextStyle.() -> TextStyle): TextStyle =
+    variant(!enabled) { transform() }
+
+@Composable
+fun SpanStyle.enabled(enabled: Boolean, transform: @Composable SpanStyle.() -> SpanStyle): SpanStyle =
+    variant(enabled) { transform() }
+
+@Composable
+fun SpanStyle.disabled(enabled: Boolean, transform: @Composable SpanStyle.() -> SpanStyle): SpanStyle =
+    variant(!enabled) { transform() }
+
+@Composable
+fun ParagraphStyle.enabled(enabled: Boolean, transform: @Composable ParagraphStyle.() -> ParagraphStyle): ParagraphStyle =
+    variant(enabled) { transform() }
+
+@Composable
+fun ParagraphStyle.disabled(enabled: Boolean, transform: @Composable ParagraphStyle.() -> ParagraphStyle): ParagraphStyle =
+    variant(!enabled) { transform() }
+
+@Composable
 fun Modifier.contrastMore(transform: @Composable Modifier.() -> Modifier): Modifier =
     variant(systemContrast() > 0f) { transform() }
 
