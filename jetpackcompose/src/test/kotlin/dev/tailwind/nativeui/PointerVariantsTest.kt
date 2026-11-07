@@ -41,6 +41,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -144,18 +145,19 @@ class PointerVariantsTest {
             if (shown.value) {
                 state = rememberTextFieldState("Kept")
                 val style = TextStyle(color = Color.Blue, fontSize = 20.sp)
-                    .anyPointerNone { copy(color = Color.Yellow) }
-                    .anyPointerFine { copy(color = Color.Red) }
-                    .anyPointerCoarse { copy(color = Color.Green) }
-                val span = SpanStyle(color = Color.Blue).anyPointerNone { copy(color = Color.Yellow) }
-                    .anyPointerFine { copy(color = Color.Red) }.anyPointerCoarse { copy(color = Color.Green) }
-                val para = ParagraphStyle().anyPointerNone { indent(1) }.anyPointerFine { indent(2) }
-                    .anyPointerCoarse { indent(3) }
+                    .pointerNone { copy(color = Color.Yellow) }
+                    .pointerCoarse { copy(color = Color.Green) }
+                    .pointerFine { copy(color = Color.Red) }
+                    .anyPointerFine { copy(fontWeight = FontWeight.Bold) }
+                val span = SpanStyle(color = Color.Blue).pointerNone { copy(color = Color.Yellow) }
+                    .pointerCoarse { copy(color = Color.Green) }.pointerFine { copy(color = Color.Red) }
+                val para = ParagraphStyle().pointerNone { indent(1) }.pointerCoarse { indent(3) }
+                    .pointerFine { indent(2) }
                 Column {
                     Box(Modifier.size(20.dp).background(Color.Blue)
-                        .anyPointerNone { background(Color.Yellow) }
-                        .anyPointerFine { background(Color.Red) }
-                        .anyPointerCoarse { background(Color.Green) }.testTag("box"))
+                        .pointerNone { background(Color.Yellow) }
+                        .pointerCoarse { background(Color.Green) }
+                        .pointerFine { background(Color.Red) }.testTag("box"))
                     BasicText(buildAnnotatedString { withStyle(para) { withStyle(span) { append("HH") } } },
                         Modifier.width(160.dp).height(50.dp).testTag("text"),
                         TextStyle(fontSize = 20.sp), onTextLayout = { paragraph = it })
@@ -166,7 +168,7 @@ class PointerVariantsTest {
         }
         compose.onNodeWithTag("input").performClick().performTextInputSelection(TextRange(1, 3))
         val original = state
-        fun check(expected: Color, indent: Int) {
+        fun check(expected: Color, indent: Int, anyFine: Boolean) {
             compose.waitForIdle()
             compose.onNodeWithTag("input").assertIsFocused().assertTextEquals("Kept")
             val box = compose.onNodeWithTag("box").fetchSemanticsNode().boundsInWindow
@@ -174,7 +176,9 @@ class PointerVariantsTest {
             compose.runOnIdle {
                 assertSame(original, state)
                 assertEquals(TextRange(1, 3), state.selection)
-                assertEquals(expected, requireNotNull(input?.invoke()).layoutInput.style.color)
+                val style = requireNotNull(input?.invoke()).layoutInput.style
+                assertEquals(expected, style.color)
+                assertEquals(anyFine, style.fontWeight == FontWeight.Bold)
                 val layout = requireNotNull(paragraph)
                 assertEquals(with(layout.layoutInput.density) { indent.sp.toPx() }, layout.getBoundingBox(0).left, 1f)
                 assertTrue(shadow.listenerCount > 0)
@@ -191,19 +195,19 @@ class PointerVariantsTest {
                 } finally { bitmap.recycle() }
             }
         }
-        check(Color.Yellow, 4)
+        check(Color.Yellow, 4, anyFine = false)
         compose.runOnIdle { shadow.addInputDevice(device(100, InputDevice.SOURCE_MOUSE)); shadow.added(100) }
-        check(Color.Red, 8)
+        check(Color.Red, 8, anyFine = true)
         compose.runOnIdle { shadow.addInputDevice(device(101, InputDevice.SOURCE_TOUCHSCREEN)); shadow.added(101) }
-        check(Color.Green, 12)
+        check(Color.Green, 12, anyFine = true)
         compose.runOnIdle { shadow.removeInputDevice(101); shadow.removed(101) }
-        check(Color.Red, 8)
+        check(Color.Red, 8, anyFine = true)
         compose.runOnIdle {
             shadow.removeInputDevice(100)
             shadow.addInputDevice(device(100, InputDevice.SOURCE_KEYBOARD))
             shadow.changed(100)
         }
-        check(Color.Yellow, 4)
+        check(Color.Yellow, 4, anyFine = false)
         compose.onNodeWithTag("input").performTextInput("XX")
         compose.onNodeWithTag("input").assertTextEquals("KXXt")
         compose.runOnIdle { shown.value = false }
@@ -225,9 +229,9 @@ class PointerVariantsTest {
                     .anyPointerCoarse { background(Color.Green) }
                     .anyPointerNone { background(Color.Yellow) },
                     textStyle = TextStyle(color = Color.Blue)
-                        .anyPointerFine { copy(color = Color.Red) }
-                        .anyPointerCoarse { copy(color = Color.Green) }
-                        .anyPointerNone { copy(color = Color.Yellow) })
+                        .pointerCoarse { copy(color = Color.Green) }
+                        .pointerFine { copy(color = Color.Red) }
+                        .pointerNone { copy(color = Color.Yellow) })
             }
         }
         compose.onNodeWithTag("input").performClick().performTextInputSelection(TextRange(1, 3))

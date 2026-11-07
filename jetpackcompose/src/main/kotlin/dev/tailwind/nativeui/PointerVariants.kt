@@ -16,6 +16,8 @@ import androidx.compose.ui.text.TextStyle
 
 internal data class TWPointerCapabilities(val fine: Boolean, val coarse: Boolean) {
     val none: Boolean get() = !fine && !coarse
+    // Android browsers prefer touch for the primary pointer on hybrid devices.
+    val primaryFine: Boolean get() = fine && !coarse
 }
 
 internal fun pointerCapabilities(manager: InputManager): TWPointerCapabilities {
@@ -50,6 +52,55 @@ private fun systemPointerCapabilities(): TWPointerCapabilities {
     }
     return capabilities
 }
+
+/** Matches a fine primary pointer. A touchscreen takes precedence when both are available. */
+@Composable
+fun Modifier.pointerFine(transform: @Composable Modifier.() -> Modifier): Modifier =
+    variant(systemPointerCapabilities().primaryFine) { transform() }
+
+@Composable
+fun Modifier.pointerCoarse(transform: @Composable Modifier.() -> Modifier): Modifier =
+    variant(systemPointerCapabilities().coarse) { transform() }
+
+@Composable
+fun Modifier.pointerNone(transform: @Composable Modifier.() -> Modifier): Modifier =
+    variant(systemPointerCapabilities().none) { transform() }
+
+@Composable
+fun TextStyle.pointerFine(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
+    variant(systemPointerCapabilities().primaryFine) { transform() }
+
+@Composable
+fun TextStyle.pointerCoarse(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
+    variant(systemPointerCapabilities().coarse) { transform() }
+
+@Composable
+fun TextStyle.pointerNone(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
+    variant(systemPointerCapabilities().none) { transform() }
+
+@Composable
+fun SpanStyle.pointerFine(transform: @Composable SpanStyle.() -> SpanStyle): SpanStyle =
+    variant(systemPointerCapabilities().primaryFine) { transform() }
+
+@Composable
+fun SpanStyle.pointerCoarse(transform: @Composable SpanStyle.() -> SpanStyle): SpanStyle =
+    variant(systemPointerCapabilities().coarse) { transform() }
+
+@Composable
+fun SpanStyle.pointerNone(transform: @Composable SpanStyle.() -> SpanStyle): SpanStyle =
+    variant(systemPointerCapabilities().none) { transform() }
+
+@Composable
+fun ParagraphStyle.pointerFine(transform: @Composable ParagraphStyle.() -> ParagraphStyle): ParagraphStyle =
+    variant(systemPointerCapabilities().primaryFine) { transform() }
+
+@Composable
+fun ParagraphStyle.pointerCoarse(transform: @Composable ParagraphStyle.() -> ParagraphStyle): ParagraphStyle =
+    variant(systemPointerCapabilities().coarse) { transform() }
+
+@Composable
+fun ParagraphStyle.pointerNone(transform: @Composable ParagraphStyle.() -> ParagraphStyle): ParagraphStyle =
+    variant(systemPointerCapabilities().none) { transform() }
 
 /** Matches any available accurate pointing device, independently of keyboard input mode. */
 @Composable
