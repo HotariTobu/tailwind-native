@@ -113,8 +113,29 @@ private let percentMinmaxCases: [(TW.GridTrack, CGFloat, CGFloat, CGFloat, CGFlo
             PercentMinmaxProbe(name: "track", samples: samples) { Color.red }.gridItem(row: 1, column: 2, stretchHeight: true)
         }.frame(height: height)
         let image = try #require(ImageRenderer(content: grid).cgImage)
-        #expect(abs((samples.bounds("track")?.height ?? -1) - (height == nil ? cyclic : definite)) < 0.0001)
-        #expect(image.height == Int(height ?? (track == .minmax(minimum: .percent(25), maximum: .points(20)) ? 68 : 128)))
+        let rowHeight = height == nil ? cyclic : definite
+        let containerHeight = height ?? (track == .minmax(minimum: .percent(25), maximum: .points(20)) ? 68 : 128)
+        let measured = samples.bounds("track")
+        let label = Comment(rawValue: "track=\(track), offer=\(height as Any), expected row=\(rowHeight), callback=\(measured as Any)")
+        #expect(abs((measured?.height ?? -1) - rowHeight) < 0.0001, label)
+        #expect(image.height == Int(containerHeight), label)
+
+        // The render target crops overflow. The callback above still checks
+        // the full placed height, even when it exceeds the target's bounds.
+        let native = HStack(alignment: .top, spacing: 0) {
+            Color.clear.frame(width: 120, height: containerHeight)
+            Color.red.frame(width: 1, height: min(rowHeight, containerHeight))
+        }
+        let reference = try #require(ImageRenderer(content: native).cgImage)
+        let actualPixels = try #require(image.dataProvider?.data) as Data
+        let nativePixels = try #require(reference.dataProvider?.data) as Data
+        #expect(image.width == reference.width && image.height == reference.height, label)
+        #expect(actualPixels == nativePixels, label)
+        if image.width > 120, actualPixels != nativePixels || abs((measured?.height ?? -1) - rowHeight) >= 0.0001 {
+            let paintedRows = try (0..<image.height).filter { try pixel(image: image, x: 120, y: $0)[3] > 0 }
+            print("GRID_PERCENT_MINMAX_ROW_PAINTED", label.rawValue,
+                "visible y", paintedRows.first as Any, paintedRows.last as Any, "count", paintedRows.count)
+        }
     }}
 }
 
