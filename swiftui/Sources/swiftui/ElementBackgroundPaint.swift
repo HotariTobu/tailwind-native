@@ -142,7 +142,7 @@ func twDrawElementBackgroundImage(_ paint: TWElementBackgroundPaint, geometry: T
     let boxes = twElementBackgroundBoxes(geometry, configuration: paint.geometry)
     let painting = boxes.rect(paint.geometry.clip)
     let reference = paint.attachment == .fixed ? viewport ?? boxes.rect(paint.geometry.origin) : boxes.rect(paint.geometry.origin)
-    guard reference.width > 0 && reference.height > 0 else { return }
+    // A raster image can retain its intrinsic size even when its positioning box is empty.
     let natural: CGSize
     switch paint.source {
     case .none: return
