@@ -86,9 +86,9 @@ private struct TWOverscrollSetting {
         Self.apply(\UIScrollView.transfersVerticalScrollingToParent, on: scroll,
             setting: &verticalTransfer, desired: vertical.map { $0 == .auto })
         Self.apply(\UIScrollView.bouncesHorizontally, on: scroll,
-            setting: &horizontalBounce, desired: horizontal == .none ? false : nil)
+            setting: &horizontalBounce, desired: horizontal == TWOverscrollBehavior.none ? false : nil)
         Self.apply(\UIScrollView.bouncesVertically, on: scroll,
-            setting: &verticalBounce, desired: vertical == .none ? false : nil)
+            setting: &verticalBounce, desired: vertical == TWOverscrollBehavior.none ? false : nil)
         if entries.isEmpty, objc_getAssociatedObject(scroll, &twOverscrollCoordinatorKey) as? TWOverscrollCoordinator === self {
             objc_setAssociatedObject(scroll, &twOverscrollCoordinatorKey, nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         }
