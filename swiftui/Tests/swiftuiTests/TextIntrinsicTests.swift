@@ -237,6 +237,19 @@ import Observation
     print("INTRINSIC_GRID inactive different RGBA bytes: \(zip(inactive.rgba, raw.rgba).filter { $0.0 != $0.1 }.count)")
     #expect(inactiveRasterMatches)
 
+    let bareRawState = SourceIntrinsicState()
+    let bareRaw = try capture(Text(source).gridItem(stretchWidth: true)
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { bareRawState.width = $0 },
+        state: bareRawState)
+    let bareInactiveState = SourceIntrinsicState()
+    let bareInactive = try capture(Text(source).textIntrinsic(source, false).gridItem(stretchWidth: true)
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { bareInactiveState.width = $0 },
+        state: bareInactiveState)
+    report("bare raw", bareRaw)
+    report("bare inactive", bareInactive)
+    let bareMatches = bareInactive == bareRaw
+    #expect(bareMatches)
+
     let rawSource = AttributedString("Alpha beta")
     let font = Font.system(size: 30, design: .monospaced)
     let large = try snapshot(active: true, source: rawSource, font: font)

@@ -226,13 +226,16 @@ extension ModifiedContent: TWNativeFrameAroundOwnedText where Content: TWKnownIm
 
 protocol TWNativeTextIntrinsicDeclaration: View {
     var twHasAuthoredTextIntrinsic: Bool { get }
+    var twIsDirectNativeText: Bool { get }
 }
 
 private protocol TWAdmittedAuthoredTextIntrinsic: View {
     var twHasAuthoredTextIntrinsic: Bool { get }
 }
 extension TWElementDeclaration: TWAdmittedAuthoredTextIntrinsic where Content: TWNativeTextIntrinsicDeclaration {
-    fileprivate var twHasAuthoredTextIntrinsic: Bool { own.isEmpty && content.twHasAuthoredTextIntrinsic }
+    fileprivate var twHasAuthoredTextIntrinsic: Bool {
+        own.isEmpty && content.twIsDirectNativeText && content.twHasAuthoredTextIntrinsic
+    }
 }
 
 private protocol TWGridAuthoredTextFrame: View {
@@ -269,8 +272,9 @@ private struct TWTextIntrinsicView<Content: View>: View, TWTextIntrinsicSource {
         }
     }
 }
-extension TWTextIntrinsicView: TWNativeTextIntrinsicDeclaration where Content == Text {
+extension TWTextIntrinsicView: TWNativeTextIntrinsicDeclaration {
     var twHasAuthoredTextIntrinsic: Bool { intrinsic.active }
+    var twIsDirectNativeText: Bool { Content.self == Text.self }
 }
 extension TWTextIntrinsicView: TWKnownImmutableTextCarrier where Content:TWKnownImmutableTextCarrier {
     fileprivate var twHasKnownImmutableText: Bool { usesOwnedSource }
@@ -284,11 +288,7 @@ extension TWTextIntrinsicView: TWPaddingSource {
 extension TWTextIntrinsicView: TWSizingSource where Content: TWSizingSource {
     var twSizeOptions: TWSizeOptions { content.twSizeOptions }
     func twNativeIntrinsicContent(_ source: TWResolvedTextIntrinsicSource?) -> AnyView {
-        if !intrinsic.active {
-            // An absent override opts into automatic Text measurement.
-            // Preserve the native source path while explicitly disabling it.
-            return content.twNativeIntrinsicContent(source ?? TWResolvedTextIntrinsicSource(packet: nil))
-        }
+        if !intrinsic.active { return content.twNativeIntrinsicContent(source) }
         return twNativeTextIntrinsicContent(self, source: source)
     }
     func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,

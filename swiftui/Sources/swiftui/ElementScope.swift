@@ -191,14 +191,23 @@ struct TWElementScope<Content: View>: View, TWElementDeclarationSource {
         // A Text-specific gridItem captures its immutable native source before
         // later sizing erases the wrapper type. Recover from that original
         // typed leaf, not from a descendant or its rendered body.
+        let intrinsicDeclaration = content as? any TWNativeTextIntrinsicDeclaration
+        let directText = intrinsicDeclaration?.twIsDirectNativeText == true
         let state = TWElementState(records, originalGridText: content is any TWTextIntrinsicSource,
-            originalNativeTextDeclaration: content is any TWNativeTextIntrinsicDeclaration)
+            originalNativeTextDeclaration: directText)
+        // Only Grid's direct Text entry point independently captures an
+        // automatic source. A disabled declaration on a wrapped Grid child
+        // must not introduce that capture across the native modifier.
+        let wrappedInactiveGridText = state.parentLayoutTraits.gridCell != nil && !directText
+            && intrinsicDeclaration?.twHasAuthoredTextIntrinsic == false
+        let intrinsic = state.sizing.intrinsicSourceOverride
+            ?? (wrappedInactiveGridText ? TWResolvedTextIntrinsicSource(packet: nil) : nil)
         let nativeSpacer = content is any TWNativeSpacerSource
         let sharesLeafRoles = content is any TWElementTransparentCollectionLeaves
         // A transparent Group gives each original native leaf a separate element.
         // Containers remain one leaf; their descendants are never inspected.
         twElementOriginalLeaves(content:twElementOriginalForeground(content, decoration:state.decoration,
-            intrinsic:state.sizing.intrinsicSourceOverride)) { child, nativeZ, count in
+            intrinsic:intrinsic)) { child, nativeZ, count in
             // Read the library's layout value while the original mounted
             // Grid modifier is still this leaf, before inserting our Layout.
             let mountedRoles = sharesLeafRoles ? child[_LayoutTrait<TWElementParentLayoutTraitsKey>.self] : nil
