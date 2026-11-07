@@ -177,6 +177,9 @@ extension TWGridItemSizingSource: TWNativeSpacerSource where Content: TWNativeSp
     if let source = cell.intrinsicSource {
         return AnyView(TWResolvedTextIntrinsicView(content: content, source: source).modifier(TWGridItem(sourceAware: true, cell: cell)))
     }
+    if let frame = twGridAuthoredTextFrameEnvelope(content) {
+        return AnyView(frame.modifier(TWGridItem(sourceAware: true, cell: cell)))
+    }
     return AnyView(content.modifier(TWGridItem(sourceAware: sourceAware ?? (content is any TWTextIntrinsicSource), cell: cell)))
 }
 

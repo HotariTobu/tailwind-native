@@ -224,7 +224,31 @@ extension ModifiedContent: TWNativeFrameAroundOwnedText where Content: TWKnownIm
     (content as? any TWNativeFrameAroundOwnedText)?.twSeparatesAuthoredTextMinimum == true
 }
 
-protocol TWNativeTextIntrinsicDeclaration: View {}
+protocol TWNativeTextIntrinsicDeclaration: View {
+    var twHasAuthoredTextIntrinsic: Bool { get }
+}
+
+private protocol TWAdmittedAuthoredTextIntrinsic: View {
+    var twHasAuthoredTextIntrinsic: Bool { get }
+}
+extension TWElementDeclaration: TWAdmittedAuthoredTextIntrinsic where Content: TWNativeTextIntrinsicDeclaration {
+    fileprivate var twHasAuthoredTextIntrinsic: Bool { own.isEmpty && content.twHasAuthoredTextIntrinsic }
+}
+
+private protocol TWGridAuthoredTextFrame: View {
+    func twGridAuthoredTextFrameEnvelope() -> AnyView?
+}
+extension ModifiedContent: TWGridAuthoredTextFrame where Content: View, Modifier: ViewModifier {
+    fileprivate func twGridAuthoredTextFrameEnvelope() -> AnyView? {
+        guard Modifier.self == _FrameLayout.self || Modifier.self == _FlexFrameLayout.self,
+              (content as? any TWAdmittedAuthoredTextIntrinsic)?.twHasAuthoredTextIntrinsic == true else { return nil }
+        return AnyView(TWNativeFrameIntrinsicEnvelope(content: content, modifier: modifier))
+    }
+}
+
+@MainActor func twGridAuthoredTextFrameEnvelope<V: View>(_ view: V) -> AnyView? {
+    (view as? any TWGridAuthoredTextFrame)?.twGridAuthoredTextFrameEnvelope()
+}
 
 private struct TWTextIntrinsicView<Content: View>: View, TWTextIntrinsicSource {
     var content: Content
@@ -244,7 +268,9 @@ private struct TWTextIntrinsicView<Content: View>: View, TWTextIntrinsicSource {
         }
     }
 }
-extension TWTextIntrinsicView: TWNativeTextIntrinsicDeclaration where Content == Text {}
+extension TWTextIntrinsicView: TWNativeTextIntrinsicDeclaration where Content == Text {
+    var twHasAuthoredTextIntrinsic: Bool { intrinsic.active }
+}
 extension TWTextIntrinsicView: TWKnownImmutableTextCarrier where Content:TWKnownImmutableTextCarrier {
     fileprivate var twHasKnownImmutableText: Bool { usesOwnedSource }
 }
