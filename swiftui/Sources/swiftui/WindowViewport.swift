@@ -98,7 +98,10 @@ final class TWViewportUIKitView: UIView {
     override func didMoveToWindow() {
         super.didMoveToWindow()
         detach()
-        guard let window else { return }
+        guard let window else {
+            publishSize()
+            return
+        }
         let observer = TWViewportUIKitRegion(frame: window.bounds)
         observer.translatesAutoresizingMaskIntoConstraints = false
         observer.onLayout = { [weak self, weak window] in
@@ -119,15 +122,14 @@ final class TWViewportUIKitView: UIView {
         region?.onLayout = nil
         region?.removeFromSuperview()
         region = nil
-        lastSize = nil
     }
     func publishSize() {
-        guard let source = window else { return }
-        let size = source.bounds.size
+        let source = window
+        let size = source?.bounds.size
         guard size != lastSize else { return }
         lastSize = size
         Task { @MainActor [weak self, weak source] in
-            guard let self, let source, self.window === source else { return }
+            guard let self, self.window === source, self.lastSize == size else { return }
             self.onChange(size)
         }
     }
@@ -144,7 +146,10 @@ struct TWWindowViewportReader: UIViewRepresentable {
         uiView.onChange = onChange
         uiView.publishSize()
     }
-    static func dismantleUIView(_ uiView: TWViewportUIKitView, coordinator: ()) { uiView.detach() }
+    static func dismantleUIView(_ uiView: TWViewportUIKitView, coordinator: ()) {
+        uiView.onChange = { _ in }
+        uiView.detach()
+    }
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: TWViewportUIKitView, context: Context) -> CGSize? { .zero }
 }
 #endif
