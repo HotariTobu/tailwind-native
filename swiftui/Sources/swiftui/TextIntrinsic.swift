@@ -227,6 +227,7 @@ extension ModifiedContent: TWNativeFrameAroundOwnedText where Content: TWKnownIm
 protocol TWNativeTextIntrinsicDeclaration: View {
     var twHasAuthoredTextIntrinsic: Bool { get }
     var twIsDirectNativeText: Bool { get }
+    var twCanMeasureNativeText: Bool { get }
 }
 
 private protocol TWAdmittedAuthoredTextIntrinsic: View {
@@ -275,6 +276,7 @@ private struct TWTextIntrinsicView<Content: View>: View, TWTextIntrinsicSource {
 extension TWTextIntrinsicView: TWNativeTextIntrinsicDeclaration {
     var twHasAuthoredTextIntrinsic: Bool { intrinsic.active }
     var twIsDirectNativeText: Bool { Content.self == Text.self }
+    var twCanMeasureNativeText: Bool { content is any TWTextIntrinsicSource && content is any TWSizingSource }
 }
 extension TWTextIntrinsicView: TWKnownImmutableTextCarrier where Content:TWKnownImmutableTextCarrier {
     fileprivate var twHasKnownImmutableText: Bool { usesOwnedSource }

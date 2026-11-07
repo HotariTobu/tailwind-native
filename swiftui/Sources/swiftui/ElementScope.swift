@@ -197,8 +197,10 @@ struct TWElementScope<Content: View>: View, TWElementDeclarationSource {
             originalNativeTextDeclaration: directText)
         // Only Grid's direct Text entry point independently captures an
         // automatic source. A disabled declaration on a wrapped Grid child
-        // must not introduce that capture across the native modifier.
+        // suppresses that capture only on the typed native Text path. An
+        // opaque foreground keeps its existing mounted view in either state.
         let wrappedInactiveGridText = state.parentLayoutTraits.gridCell != nil && !directText
+            && intrinsicDeclaration?.twCanMeasureNativeText == true
             && intrinsicDeclaration?.twHasAuthoredTextIntrinsic == false
         let intrinsic = state.sizing.intrinsicSourceOverride
             ?? (wrappedInactiveGridText ? TWResolvedTextIntrinsicSource(packet: nil) : nil)
