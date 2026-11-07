@@ -61,6 +61,7 @@ struct TWSizingTraits: Equatable, Sendable {
         subgridRows = child[TWSubgridRowsKey.self] ?? inherited.subgridRows
         subgridColumns = child[TWSubgridColumnsKey.self] ?? inherited.subgridColumns
         if let authored = child[TWElementSizingMetadataKey.self] { self = authored.applying(to: self) }
+        if let authored = child[TWElementParentLayoutTraitsKey.self] { self = authored.applying(to: self) }
     }
 }
 

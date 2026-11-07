@@ -65,6 +65,7 @@ enum TWResolvedElementRecord {
     case borderInsets(TWBoxInsets)
     case background(Color)
     case decoration(TWElementDecorationOperation)
+    case layoutTrait(TWElementLayoutTraitOperation)
     case z(Int)
 }
 
@@ -80,6 +81,7 @@ struct TWElementState {
     var boxSizing = TW.BoxSizing.border
     var background: Color?
     var decoration = TWElementDecorationState()
+    var parentLayoutTraits = TWElementParentLayoutTraits()
     var ownZ: Int?
 
     init(_ records: [TWResolvedElementRecord]) {
@@ -108,6 +110,7 @@ struct TWElementState {
             case let .borderInsets(value): border = value
             case let .background(value): background = value
             case let .z(value): ownZ = value
+            case let .layoutTrait(operation): parentLayoutTraits.apply(operation)
             case let .decoration(operation):
                 decoration.apply(operation)
                 if case .border = operation { border = decoration.effectiveBorderWidths }
@@ -157,7 +160,11 @@ struct TWElementScope<Content: View>: View, TWElementDeclarationSource {
         // Containers remain one leaf; their descendants are never inspected.
         twElementOriginalLeaves(content:twElementOriginalForeground(content, decoration:state.decoration,
             intrinsic:state.sizing.intrinsicSourceOverride)) { child, nativeZ, count in
+            // Read the library's layout value while the original mounted
+            // Grid modifier is still this leaf, before inserting our Layout.
+            let grid = state.parentLayoutTraits.gridCell != nil ? child[_LayoutTrait<TWGridCellKey>.self] : nil
             TWElementNativeBox(content:child,state:state,capturedNativeZ:nativeZ,nativeSpacer:nativeSpacer,
+                mountedGridCell:grid,
                 initialPreferredContext:count == 1 ? state.sizingTransport?.context : nil)
         }
     }
@@ -168,14 +175,16 @@ private struct TWElementNativeBox<Content: View>: View {
     let state: TWElementState
     let capturedNativeZ: Double
     let nativeSpacer: Bool
+    let mountedGridCell: TWGridCell?
     @State private var context = TWElementGeometryContext()
     @State private var preferredContext: TWPreferredSizeContext
     @State private var nativeBoundaryContext = TWPreferredSizeContext()
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.twElementSizingReceiver) private var sizingReceiver
     init(content: Content, state: TWElementState, capturedNativeZ:Double, nativeSpacer:Bool,
-         initialPreferredContext: TWPreferredSizeContext?) {
+         mountedGridCell: TWGridCell?, initialPreferredContext: TWPreferredSizeContext?) {
         self.content = content; self.state = state; self.capturedNativeZ = capturedNativeZ; self.nativeSpacer = nativeSpacer
+        self.mountedGridCell = mountedGridCell
         // A declaration's stored view value can be reused at two mounts. Only
         // a mounted native consumer's explicit transport can supply this owner;
         // otherwise create a fresh owner at this original leaf's first mount.
@@ -198,6 +207,8 @@ private struct TWElementNativeBox<Content: View>: View {
         let sized = twElementPreferredSizeValues(painted,options:layoutState.borderSizing,context:preferred,
             intrinsicText:state.intrinsicText,projectionToken:state.projectionToken,
             publishSizing:!crossesBoundary)
+            .layoutValue(key:TWElementParentLayoutTraitsKey.self,
+                value:state.parentLayoutTraits.publication(mounted:mountedGridCell))
             // Keep one native modifier in a fixed position for record insertion
             // and removal. Absence restores the original leaf's native trait;
             // explicit own auto is the separate numeric zero declaration.

@@ -31,26 +31,25 @@ struct TWElementParentLayoutTraits: Sendable {
         return cell
     }
 
+    func publication(mounted: TWGridCell?) -> Self? {
+        guard hasAbsolute || gridCell != nil else { return nil }
+        var result = self
+        result.gridCell = resolvedGridCell(mounted:mounted)
+        return result
+    }
+
     func applying(to original: TWSizingTraits) -> TWSizingTraits {
         var result = original
         if hasAbsolute { result.absolutePosition = absolutePosition }
-        if let cell = resolvedGridCell(mounted: original.gridCell) { result.gridCell = cell }
+        // A Grid modifier outside the owner still exposes its live cell
+        // directly. Otherwise use the one captured from the original leaf
+        // before the owner inserted its Layout.
+        let mounted = original.gridCell?.stretchContext != nil ? original.gridCell : nil
+        if let cell = resolvedGridCell(mounted: mounted) { result.gridCell = cell }
         return result
     }
 }
 
 struct TWElementParentLayoutTraitsKey: LayoutValueKey {
     static let defaultValue: TWElementParentLayoutTraits? = nil
-}
-
-private struct TWElementMountedGridCellKey: ContainerValueKey {
-    static let defaultValue: TWGridCell? = nil
-}
-
-extension ContainerValues {
-    /// The existing Grid modifier publishes its own mounted context at the leaf.
-    var twElementMountedGridCell: TWGridCell? {
-        get { self[TWElementMountedGridCellKey.self] }
-        set { self[TWElementMountedGridCellKey.self] = newValue }
-    }
 }

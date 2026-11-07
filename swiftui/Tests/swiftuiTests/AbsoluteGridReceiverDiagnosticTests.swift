@@ -10,6 +10,7 @@ private struct AbsoluteGridReceiverSample: Sendable {
     let directGridColumn: Int?
     let effectiveGridColumn: Int?
     let hasSizingContext: Bool
+    let gridStretchContext: TWPreferredSizeContext?
 
     init(_ child: LayoutSubview) {
         let traits = TWSizingTraits(child)
@@ -17,6 +18,7 @@ private struct AbsoluteGridReceiverSample: Sendable {
         effectiveAbsolute = traits.absolutePosition != nil
         directGridColumn = child[TWGridCellKey.self]?.column
         effectiveGridColumn = traits.gridCell?.column
+        gridStretchContext = traits.gridCell?.stretchContext
         hasSizingContext = child[TWFractionContextKey.self] != nil
     }
 }
@@ -69,6 +71,24 @@ private struct AbsoluteGridReceiverProbe: Layout {
         #expect(absolute.cold.effectiveAbsolute)
         #expect(absolute.warm.effectiveGridColumn == 2)
         #expect(absolute.cold.effectiveGridColumn == 2 || absolute.cold.hasSizingContext)
+    }
+
+    @Test func firstMeasurementSeesGridCellAndOriginalStretchContextInEitherOrder() throws {
+        let source = Color.red
+        let before = try sample(source.gridItem(column:2,stretchWidth:true).h(5))
+        let after = try sample(source.h(5).gridItem(column:2,stretchWidth:true))
+        for result in [before,after] {
+            #expect(result.cold.effectiveGridColumn == 2)
+            let mounted = try #require(result.cold.gridStretchContext)
+            #expect(result.warm.gridStretchContext === mounted)
+        }
+    }
+
+    @Test func laterAbsoluteResetDoesNotReviveAnInheritedPosition() throws {
+        let result = try sample(TWLayoutSizingContent(content:
+            Color.red.absolute(right:0).w(5).absolute(enabled:false)))
+        #expect(!result.cold.effectiveAbsolute)
+        #expect(!result.warm.effectiveAbsolute)
     }
 }
 #endif
