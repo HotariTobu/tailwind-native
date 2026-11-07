@@ -1021,7 +1021,7 @@ class LayoutTest {
         compose.setContent {
             Column {
                 Box(Modifier.size(20.dp).bg(Palette.green500).testTag("floatSolid"))
-                Box(Modifier.size(20.dp).border(Palette.blue500, width = 4f).testTag("floatBorder"))
+                Box(Modifier.size(20.dp).testTag("floatBorder").border(Palette.blue500, width = 4f))
                 Box(Modifier.size(20.dp).bgLinear(stops).testTag("floatLinear"))
                 Box(Modifier.size(20.dp).bgRadial(stops).testTag("floatRadial"))
                 Box(Modifier.size(20.dp).bgConic(stops).testTag("floatConic"))
@@ -1078,8 +1078,8 @@ class LayoutTest {
             input = rememberTextFieldState()
             TWTheme(colors = mapOf("brand" to if (changed.value) Palette.olive500 else Palette.mauve500, "edge" to Palette.olive500)) {
                 Column {
-                    Box(Modifier.size(24.dp).bg(TW.ThemeColor("brand", Color.Transparent))
-                        .border(TW.ThemeColor("edge", Color.Transparent), width = 4f).testTag("paletteBox"))
+                    Box(Modifier.size(24.dp).testTag("paletteBox").bg(TW.ThemeColor("brand", Color.Transparent))
+                        .border(TW.ThemeColor("edge", Color.Transparent), width = 4f))
                     BasicTextField(input, Modifier.width(200.dp).bg(TW.ThemeColor("brand", Color.Transparent))
                         .borderBS(Palette.blue500, 2f).testTag("paletteInput"))
                 }
@@ -1780,18 +1780,18 @@ class LayoutTest {
                     Column {
                         Row {
                             repeat(3) { index ->
-                                Box(Modifier.width(20.dp).height(20.dp).bg(Color.White)
-                                    .divideX(token, index, 3, width = 4f, reverse = reverse.value, style = style.value).testTag("divideX$index"))
+                                Box(Modifier.width(20.dp).height(20.dp).testTag("divideX$index").bg(Color.White)
+                                    .divideX(token, index, 3, width = 4f, reverse = reverse.value, style = style.value))
                             }
                         }
                         Column {
                             repeat(3) { index ->
-                                Box(Modifier.width(20.dp).height(20.dp).bg(Color.White)
-                                    .divideY(token, index, 3, width = 4f, reverse = reverse.value, style = style.value).testTag("divideY$index"))
+                                Box(Modifier.width(20.dp).height(20.dp).testTag("divideY$index").bg(Color.White)
+                                    .divideY(token, index, 3, width = 4f, reverse = reverse.value, style = style.value))
                             }
                         }
-                        Box(Modifier.width(20.dp).height(20.dp).bg(Color.White)
-                            .divideX(token, 0, 1, width = 4f).testTag("divideOnly"))
+                        Box(Modifier.width(20.dp).height(20.dp).testTag("divideOnly").bg(Color.White)
+                            .divideX(token, 0, 1, width = 4f))
                     }
                 }
             }
@@ -5311,7 +5311,7 @@ class LayoutTest {
         compose.setContent {
             Column {
                 Box(Modifier.size(10).ring(Color.Red, 4f, inset = true).bg(Color.White).testTag("ring"))
-                Box(Modifier.size(10).border(Color.Red, 6f, style = TW.LineStyle.Double).bg(Color.White).testTag("double"))
+                Box(Modifier.testTag("double").size(10).border(Color.Red, 6f, style = TW.LineStyle.Double).bg(Color.White))
             }
         }
         val density = compose.activity.resources.displayMetrics.density
@@ -5389,10 +5389,10 @@ class LayoutTest {
     @Test fun dashedAndDottedBordersContainGaps() {
         compose.setContent {
             Column {
-                Box(Modifier.w(20).h(10).border(Color.Red, 2f, style = TW.LineStyle.Dashed)
-                    .bg(Color.White).testTag("dashed"))
-                Box(Modifier.w(20).h(10).border(Color.Red, 2f, style = TW.LineStyle.Dotted)
-                    .bg(Color.White).testTag("dotted"))
+                Box(Modifier.testTag("dashed").w(20).h(10).border(Color.Red, 2f, style = TW.LineStyle.Dashed)
+                    .bg(Color.White))
+                Box(Modifier.testTag("dotted").w(20).h(10).border(Color.Red, 2f, style = TW.LineStyle.Dotted)
+                    .bg(Color.White))
             }
         }
         val density = compose.activity.resources.displayMetrics.density
