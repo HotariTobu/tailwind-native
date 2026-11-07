@@ -1,5 +1,16 @@
 import SwiftUI
 
+private struct TWPrintModeKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+private extension EnvironmentValues {
+    var twPrintMode: Bool {
+        get { self[TWPrintModeKey.self] }
+        set { self[TWPrintModeKey.self] = newValue }
+    }
+}
+
 private struct DarkVariant<Base: View, Content: View>: View, TWVariantDeclarationSource {
     @Environment(\.colorScheme) private var scheme
     let base: Base
@@ -57,6 +68,14 @@ public extension View {
     }
     func motionSafe<Content: View>(_ transform: @escaping (Self, Bool) -> Content) -> some View {
         EnvironmentVariant(base: self, matches: { !$0.accessibilityReduceMotion }, transform: transform)
+    }
+    /// Marks the view tree rendered by the app's print host.
+    func printMode(_ enabled: Bool = true) -> some View {
+        environment(\.twPrintMode, enabled)
+    }
+    /// Supplies the print condition to a utility applied to the original view.
+    func print<Content: View>(_ transform: @escaping (Self, Bool) -> Content) -> some View {
+        EnvironmentVariant(base: self, matches: { $0.twPrintMode }, transform: transform)
     }
     /// Receives the current dark-mode state; vary utility values without replacing the view.
     func dark<Content: View>(_ transform: @escaping (Self, Bool) -> Content) -> some View {

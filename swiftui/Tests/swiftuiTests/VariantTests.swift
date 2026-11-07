@@ -1183,6 +1183,19 @@ private struct ModifierVariantScene: View {
         #expect(ltrPixel[3] == (direction == .leftToRight ? 255 : 0), "RGBA: \(ltrPixel)")
     }
 }
+
+@MainActor @Test func printVariantFollowsTheNearestPrintMode() throws {
+    let content = Color.red.size(5).print { view, printing in
+        view.opacityPercent(printing ? 100 : 0)
+    }
+    let screen = try pixel(content, x: 10, y: 10)
+    let printed = try pixel(content.printMode(), x: 10, y: 10)
+    let nestedScreen = try pixel(content.printMode(false).printMode(), x: 10, y: 10)
+    let native = try pixel(Color.red.frame(width: 20, height: 20), x: 10, y: 10)
+    #expect(screen[3] == 0)
+    #expect(printed == native)
+    #expect(nestedScreen == screen)
+}
 #endif
 
 @Test func widthRangesIncludeMinimumAndExcludeMaximum() {

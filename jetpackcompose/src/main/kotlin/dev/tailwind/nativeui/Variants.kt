@@ -8,16 +8,34 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.LayoutDirection
+
+private val LocalTWPrintMode = staticCompositionLocalOf { false }
+
+/** Marks the content rendered by the app's print host. */
+@Composable
+fun TWPrintMode(enabled: Boolean = true, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalTWPrintMode provides enabled, content = content)
+}
+
+@Composable
+fun Modifier.print(transform: @Composable Modifier.() -> Modifier): Modifier =
+    variant(LocalTWPrintMode.current) { transform() }
+
+@Composable
+fun TextStyle.print(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
+    variant(LocalTWPrintMode.current) { transform() }
 
 /** Supply the same enabled state as the native control; this variant does not disable it. */
 @Composable
