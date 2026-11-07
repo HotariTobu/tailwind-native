@@ -78,11 +78,18 @@ private struct TWScopedTransitionAnimation: CustomAnimation {
     let gate = TWTransitionGate()
 }
 
-private struct TWScopedTransition<Base: View, AnimatedContent: View>: View {
+private struct TWScopedTransition<Base: View, AnimatedContent: View>: View, TWElementDeclarationSource {
     let base: Base
     let animation: Animation
     let enabled: Bool
     let content: (PlaceholderContentView<Base>) -> AnimatedContent
+    var laterElementRecords: [TWResolvedElementRecord] = []
+    var twHasElementScope: Bool { true }
+    func twAppendingElementRecords(_ records: [TWResolvedElementRecord]) -> Self {
+        var copy = self
+        copy.laterElementRecords += records
+        return copy
+    }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var gateOwner = TWTransitionGateOwner()
 
@@ -91,7 +98,12 @@ private struct TWScopedTransition<Base: View, AnimatedContent: View>: View {
         let gate = gateOwner.gate
         let generation = gate.generation
         let timing = Animation(TWScopedTransitionAnimation(base: animation, gate: gate, generation: generation))
-        base.animation(active ? timing : nil, body: content)
+        base.animation(active ? timing : nil) { placeholder in
+            // Apply later declarations to the callback's actual output, inside
+            // the original native animation body and without replaying it.
+            let generated = content(placeholder)
+            TWElementDeclaration(content: generated, own: laterElementRecords)
+        }
             .onChange(of: active, initial: true) { _, active in
                 if !active { gate.cancel() }
             }
