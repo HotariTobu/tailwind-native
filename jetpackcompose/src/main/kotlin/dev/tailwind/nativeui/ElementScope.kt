@@ -433,7 +433,7 @@ private class TWElementNode(initial: TWResolvedElementRecord) : DelegatingNode()
                 drawContent()
                 shapePainter?.let { translate(shapeOffset.x, shapeOffset.y) { it.stroke(this) } }
             }
-            val source = {
+            val source: () -> Unit = {
                 painter?.let { translate(-origin.x, -origin.y) { it.before(this) } }
                 if (clip == null) foreground() else clipPath(clip) { foreground() }
                 painter?.let { translate(-origin.x, -origin.y) { it.after(this) } }
