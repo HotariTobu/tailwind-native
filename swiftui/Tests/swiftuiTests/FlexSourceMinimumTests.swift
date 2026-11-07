@@ -108,6 +108,17 @@ private struct FlexSourceTraceLayout: Layout {
     #expect(before == expected)
     #expect(after == expected)
 }
+
+@MainActor @Test func nativeTextPaddingContributesOnceWithoutChangingTheAuthoredScope() throws {
+    let source = flexSource()
+    let expected = try flexSourceWordMinimum() + 14
+    let outside = try flexSourceTrace(Text(source).textIntrinsic(source).padding(.horizontal,7).w(25))
+    let inside = try flexSourceTrace(Text(source).padding(.horizontal,7).textIntrinsic(source).w(25))
+    #expect(outside.preferred == 114)
+    #expect(inside.preferred == 100)
+    #expect(outside.helper == expected)
+    #expect(inside.helper == expected)
+}
 @MainActor @Test func flexDeclaredMinContentSizeResolvesPercentageAfterItsIntrinsicContribution() throws {
     let source = flexSource()
     let font = Font.system(size: 24).resolve(in: EnvironmentValues().fontResolutionContext).ctFont

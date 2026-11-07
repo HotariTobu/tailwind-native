@@ -83,6 +83,10 @@ struct TWElementState {
     var decoration = TWElementDecorationState()
     var parentLayoutTraits = TWElementParentLayoutTraits()
     var ownZ: Int?
+    var outerNativePadding: CGSize {
+        guard let sizingTransport, !sizingTransport.crossesNativeSizeBoundary else { return .zero }
+        return sizingTransport.outerNativePadding
+    }
 
     init(_ records: [TWResolvedElementRecord]) {
         for record in records {
@@ -134,9 +138,15 @@ extension ModifiedContent: TWElementDeclarationSource where Content: View, Modif
     var twHasElementScope: Bool { (content as? any TWElementDeclarationSource)?.twHasElementScope == true }
     func twAppendingElementRecords(_ records: [TWResolvedElementRecord]) -> Self {
         var copy = self
-        let passed = twIsNativeSizeBoundary(modifier) ? records.map { record in
+        let boundary = twIsNativeSizeBoundary(modifier)
+        let padding = twExplicitNativePaddingInsets(modifier)
+        let passed = boundary || padding != nil ? records.map { record in
             if case var .sizingTransport(value) = record {
-                value.crossesNativeSizeBoundary = true
+                if boundary { value.crossesNativeSizeBoundary = true }
+                else if let padding, !value.crossesNativeSizeBoundary {
+                    value.outerNativePadding.width += padding.width
+                    value.outerNativePadding.height += padding.height
+                }
                 return TWResolvedElementRecord.sizingTransport(value)
             }
             return record
@@ -208,7 +218,7 @@ private struct TWElementNativeBox<Content: View>: View {
             .containerValue(\.twElementGeometryContext, context)
         let painted = twElementPaint(content: original, state: state, geometryContext: context,
             fallbackBackground: state.background)
-        let sized = twElementPreferredSizeValues(painted,options:layoutState.borderSizing,context:preferred,
+        let sized = twElementPreferredSizeValues(painted,options:layoutState.parentSizing,context:preferred,
             intrinsicText:state.intrinsicText,projectionToken:state.projectionToken,
             publishSizing:!crossesBoundary)
             .layoutValue(key:TWElementParentLayoutTraitsKey.self,value:parentRoles)
@@ -241,7 +251,7 @@ private struct TWElementNativeBox<Content: View>: View {
             let options = layoutState.borderSizing.insetting(width:left + right,
                 height:padding.vertical + border.vertical)
             let geometryContext = context
-            let _ = preferred.inherit(layoutState.borderSizing.traits())
+            let _ = layoutState.publish(layoutState.borderSizing.traits(),to:preferred)
             twNativeScalarSpacerFrame(foreground,options:options,configuration:preferred.configuration)
                 .padding(insets)
                 .onGeometryChange(for:CGSize.self,of:{$0.size}) { size in
@@ -283,6 +293,8 @@ private struct TWElementLayoutState: Sendable {
     let padding, border: TWBoxInsets
     let boxSizing: TW.BoxSizing
     let intrinsicText: Bool
+    let outerNativePadding: CGSize
+    var parentSizing: TWResolvedSizeOptions { borderSizing.enclosingNativePadding(outerNativePadding) }
     #if DEBUG
     let declarationContextID: ObjectIdentifier?
     #endif
@@ -290,9 +302,20 @@ private struct TWElementLayoutState: Sendable {
     init(_ state: TWElementState) {
         sizing = state.sizing; borderSizing = state.borderSizing; sizingFields = state.sizingFields
         padding = state.padding; border = state.border; boxSizing = state.boxSizing; intrinsicText = state.intrinsicText
+        outerNativePadding = state.outerNativePadding
         #if DEBUG
         declarationContextID = state.preferredContext.map(ObjectIdentifier.init)
         #endif
+    }
+
+    func publish(_ local:TWSizingTraits,to context:TWPreferredSizeContext) {
+        guard outerNativePadding != .zero else { context.inherit(local); return }
+        var outer = TWElementSizingMetadata(parentSizing).applying(to:local)
+        func enclose(_ value:CGFloat?) -> CGFloat? { value.map { max(0,$0 + outerNativePadding.width) } }
+        outer.intrinsicMinimum = enclose(local.intrinsicMinimum)
+        outer.intrinsicEnvelopeMinimum = enclose(local.intrinsicEnvelopeMinimum)
+        outer.intrinsicContentMinimum = enclose(local.intrinsicContentMinimum)
+        context.inherit(outer,localTraits:local)
     }
 
     func geometry(size: CGSize) -> TWElementGeometry {
@@ -413,7 +436,7 @@ private struct TWElementLayout: Layout {
         // A caller-native observer can erase LayoutValue visibility while
         // preserving this mounted controller. The measured result carries
         // the same owned roles as the direct first-measurement snapshot.
-        preferredContext.inherit(parentRoles?.applying(to:inherited) ?? inherited)
+        state.publish(parentRoles?.applying(to:inherited) ?? inherited,to:preferredContext)
     }
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard let child = subviews.first else { return .zero }
@@ -448,10 +471,10 @@ private struct TWElementLayout: Layout {
         subviews: Subviews, cache: inout ()) -> CGFloat? {
         guard let child = subviews.first else { return nil }
         let plan = measured(proposal, child: child)
-        if twIsTextContentGuide(guide), let minimum = preferredContext.traits.intrinsicContentMinimum {
+        if twIsTextContentGuide(guide), let minimum = preferredContext.localTraits.intrinsicContentMinimum {
             return guide == twTextContentStart ? 0 : minimum
         }
-        if state.sizing.widthFraction != nil, let minimum = preferredContext.traits.intrinsicMinimum {
+        if state.sizing.widthFraction != nil, let minimum = preferredContext.localTraits.intrinsicMinimum {
             if guide == twProjectedTextStart { return 0 }
             if guide == twProjectedTextAvailable { return proposal.width }
             if guide == twProjectedTextMinimum { return minimum }

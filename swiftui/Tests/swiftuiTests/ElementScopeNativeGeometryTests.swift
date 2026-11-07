@@ -223,6 +223,37 @@ private func elementPixelRow(_ image: CGImage) throws -> [[UInt8]] {
         }
     }
 
+    @Test func parentFlowKeepsNativePaddingOnItsAuthoredSideOfTheScope() throws {
+        let red = Color(.sRGB,red:1,green:0,blue:0)
+        let blue = Color(.sRGB,red:0,green:0,blue:1)
+        for direction in [LayoutDirection.leftToRight,.rightToLeft] {
+            func row<V:View>(_ view:V) throws -> [[UInt8]] {
+                let image = try renderedImage(view.frame(width:140,height:20,alignment:.leading)
+                    .environment(\.layoutDirection,direction))
+                return try (0..<140).map { try pixel(image:image,x:$0,y:10) }
+            }
+            let outside = try row(HStack(spacing:0) {
+                red.frame(width:80,height:20).padding(.leading,6)
+                blue.frame(width:20,height:20)
+            })
+            let inside = try row(HStack(spacing:0) {
+                red.padding(.leading,6).frame(width:80,height:20)
+                blue.frame(width:20,height:20)
+            })
+            let candidateOutside = try row(TWFlex(items:.start) {
+                red.w(20).h(5).padding(.leading,6).flexNone()
+                blue.w(5).h(5).flexNone()
+            })
+            let candidateInside = try row(TWFlex(items:.start) {
+                red.padding(.leading,6).w(20).h(5).flexNone()
+                blue.w(5).h(5).flexNone()
+            })
+            #expect(outside != inside)
+            #expect(candidateOutside == outside)
+            #expect(candidateInside == inside)
+        }
+    }
+
     @Test func nativeBoundariesKeepTheirOwnProposalAndUnwrappedFlexStillShrinks() throws {
         let red = Color(.sRGB, red: 1, green: 0, blue: 0, opacity: 1)
         let blue = Color(.sRGB, red: 0, green: 0, blue: 1, opacity: 1)

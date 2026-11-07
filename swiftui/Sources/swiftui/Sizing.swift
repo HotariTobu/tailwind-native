@@ -97,6 +97,7 @@ final class TWPreferredSizeContext: Observable, Sendable, Equatable {
     private struct State: Sendable {
         var configuration = TWSizingConfiguration()
         var traits = TWSizingTraits()
+        var localTraits: TWSizingTraits?
     }
     private let storage = Mutex(State())
     private let observation = ObservationRegistrar()
@@ -108,6 +109,10 @@ final class TWPreferredSizeContext: Observable, Sendable, Equatable {
     var traits: TWSizingTraits {
         observation.access(self, keyPath: \.traits)
         return storage.withLock { $0.traits }
+    }
+    var localTraits: TWSizingTraits {
+        observation.access(self,keyPath:\.traits)
+        return storage.withLock { $0.localTraits ?? $0.traits }
     }
     var bounds: TWNativeSizingBounds {
         observation.access(self, keyPath: \.bounds)
@@ -122,16 +127,16 @@ final class TWPreferredSizeContext: Observable, Sendable, Equatable {
             storage.withLock { $0.configuration = value }
         }
     }
-    func inherit(_ traits: TWSizingTraits) {
-        let previous = storage.withLock { $0.traits }
-        guard previous != traits else { return }
-        if TWNativeSizingBounds(previous) != TWNativeSizingBounds(traits) {
-            observation.withMutation(of: self, keyPath: \.bounds) { updateTraits(traits) }
-        } else { updateTraits(traits) }
+    func inherit(_ traits: TWSizingTraits, localTraits: TWSizingTraits? = nil) {
+        let previous = storage.withLock { ($0.traits,$0.localTraits) }
+        guard previous.0 != traits || previous.1 != localTraits else { return }
+        if TWNativeSizingBounds(previous.0) != TWNativeSizingBounds(traits) {
+            observation.withMutation(of: self, keyPath: \.bounds) { updateTraits(traits,localTraits:localTraits) }
+        } else { updateTraits(traits,localTraits:localTraits) }
     }
-    private func updateTraits(_ traits: TWSizingTraits) {
+    private func updateTraits(_ traits:TWSizingTraits, localTraits:TWSizingTraits?) {
         observation.withMutation(of: self, keyPath: \.traits) {
-            storage.withLock { $0.traits = traits }
+            storage.withLock { $0.traits=traits; $0.localTraits=localTraits }
         }
     }
 }
@@ -334,14 +339,18 @@ func twIsNativeSizeBoundary<Modifier:ViewModifier>(_ modifier: Modifier) -> Bool
     modifier is any TWSizeBoundaryModifier || (modifier as? _PaddingLayout).map { $0.insets == nil } == true
 }
 
+func twExplicitNativePaddingInsets<Modifier:ViewModifier>(_ modifier:Modifier) -> CGSize? {
+    guard let padding = modifier as? _PaddingLayout, let insets = padding.insets else { return nil }
+    return CGSize(width:(padding.edges.contains(.leading) ? insets.leading : 0) + (padding.edges.contains(.trailing) ? insets.trailing : 0),
+        height:(padding.edges.contains(.top) ? insets.top : 0) + (padding.edges.contains(.bottom) ? insets.bottom : 0))
+}
+
 extension ModifiedContent: TWSizingSource where Content: TWSizingSource, Modifier: ViewModifier {
     private var sizeBoundary: Bool {
         twIsNativeSizeBoundary(modifier)
     }
     private var nativePaddingInsets: CGSize? {
-        guard let padding = modifier as? _PaddingLayout, let insets = padding.insets else { return nil }
-        return CGSize(width: (padding.edges.contains(.leading) ? insets.leading : 0) + (padding.edges.contains(.trailing) ? insets.trailing : 0),
-            height: (padding.edges.contains(.top) ? insets.top : 0) + (padding.edges.contains(.bottom) ? insets.bottom : 0))
+        twExplicitNativePaddingInsets(modifier)
     }
     var twNativeSizingInsets: TWNativeSizingInsets {
         guard !sizeBoundary else { return TWNativeSizingInsets() }
@@ -483,7 +492,8 @@ struct TWPreferredSize<Content: View>: View, TWSizingSource, TWForEachSizingRoot
         context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
         if ownsElementDeclaration {
             return AnyView(twElementAppending(self, [.sizingTransport(TWElementSizingTransport(context: context,
-                capturesIntrinsicText: options.capturesIntrinsicText, intrinsicSource: options.intrinsicSourceOverride))]))
+                capturesIntrinsicText:options.capturesIntrinsicText,intrinsicSource:options.intrinsicSourceOverride,
+                outerNativePadding:options.outerNativePadding(relativeTo:metadata)))]))
         }
         if let inner = content as? any TWSizingSource {
             return inner.twSizedContent(options, metadata: metadata, context: context, theme: theme)
@@ -493,7 +503,7 @@ struct TWPreferredSize<Content: View>: View, TWSizingSource, TWForEachSizingRoot
             // Export this mounted receiver without inventing any cold styles.
             return AnyView(twElementAppending(content,[.sizingTransport(TWElementSizingTransport(
                 context:context,capturesIntrinsicText:true,intrinsicSource:options.intrinsicSourceOverride,
-                projectionToken:forEachProjectionToken))]))
+                projectionToken:forEachProjectionToken,outerNativePadding:options.outerNativePadding(relativeTo:metadata)))]))
         }
         return AnyView(TWNativeSize(content: content, options: options, metadata: metadata, context: context,
             spacer: content is any TWNativeSpacerSource, resetInheritedSizing: false))
@@ -503,7 +513,8 @@ struct TWPreferredSize<Content: View>: View, TWSizingSource, TWForEachSizingRoot
         if ownsElementDeclaration {
             return twGridItemNativeContent(twElementAppending(self,
                 [.sizingTransport(TWElementSizingTransport(context: context,
-                    capturesIntrinsicText: options.capturesIntrinsicText, intrinsicSource: cell.intrinsicSource ?? options.intrinsicSourceOverride))]),cell:cell)
+                    capturesIntrinsicText:options.capturesIntrinsicText,intrinsicSource:cell.intrinsicSource ?? options.intrinsicSourceOverride,
+                    outerNativePadding:options.outerNativePadding(relativeTo:metadata)))]),cell:cell)
         }
         if let inner = content as? any TWSizingSource {
             return inner.twSizedGridContent(options, metadata: metadata, context: context, theme: theme, cell: cell)

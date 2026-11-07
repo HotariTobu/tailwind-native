@@ -67,6 +67,26 @@ struct TWElementSizingTransport: Sendable {
     var intrinsicSource: TWResolvedTextIntrinsicSource? = nil
     var projectionToken: UUID? = nil
     var crossesNativeSizeBoundary = false
+    var outerNativePadding = CGSize.zero
+}
+
+extension TWResolvedSizeOptions {
+    /// The legacy typed native sizing route accumulates only actual wrapper
+    /// insets between the parent metadata and the selected original leaf.
+    func outerNativePadding(relativeTo metadata: Self) -> CGSize {
+        CGSize(width:widthInset - metadata.widthInset,height:heightInset - metadata.heightInset)
+    }
+
+    /// Parent-facing fixed lengths include a caller's original outer padding.
+    /// The selected box itself still uses its authored length.
+    func enclosingNativePadding(_ padding: CGSize) -> Self {
+        func expand(_ value:CGFloat?, by inset:CGFloat) -> CGFloat? { value.map { max(0,$0 + inset) } }
+        var result = self
+        result.width = expand(width,by:padding.width); result.height = expand(height,by:padding.height)
+        result.minWidth = expand(minWidth,by:padding.width); result.maxWidth = expand(maxWidth,by:padding.width)
+        result.minHeight = expand(minHeight,by:padding.height); result.maxHeight = expand(maxHeight,by:padding.height)
+        return result
+    }
 }
 
 struct TWElementSizingMetadata: Sendable {
