@@ -283,4 +283,77 @@ class NativeProgressBarAccentProbeTest {
             assertArrayEquals(originalPixels, target.initialFrame())
         }
     }
+
+    @Test fun explicitVectorAccentRespectsModeOwnerAndExternalFilters() {
+        lateinit var target: ProgressBar
+        lateinit var other: ProgressBar
+        compose.setContent {
+            Column {
+                AndroidView(factory = { horizontal(it, false).also { bar -> target = bar } }, modifier = Modifier.size(224.dp, 48.dp))
+                AndroidView(factory = { horizontal(it, false).also { bar -> other = bar } }, modifier = Modifier.size(224.dp, 48.dp))
+            }
+        }
+        compose.runOnIdle {
+            val vector = target.indeterminateDrawable as AnimatedVectorDrawable
+            val foreign = other.indeterminateDrawable as AnimatedVectorDrawable
+            val determinate = target.progressDrawable
+            val primary = target.track(android.R.id.progress)
+            val secondary = target.track(android.R.id.secondaryProgress)
+            val original = BlendModeColorFilter(Color.CYAN, BlendMode.SRC_IN)
+            val external = BlendModeColorFilter(Color.MAGENTA, BlendMode.SRC_IN)
+            val accentColor = ComposeColor(accent)
+            vector.colorFilter = original
+            val lease = target.accent(accentColor, vector)
+            val installed = vector.colorFilter as BlendModeColorFilter
+            assertNotSame(original, installed)
+            assertEquals(accent, installed.color)
+            assertSame(installed, primary.colorFilter)
+            assertSame(installed, secondary.colorFilter)
+            assertSame(determinate, target.currentDrawable)
+            target.assertRange(true, 47)
+
+            target.isIndeterminate = true
+            assertSame(vector, target.currentDrawable)
+            assertSame(target, vector.callback)
+            assertSame(installed, vector.colorFilter)
+            lease.accent(ComposeColor.Green, active = false).accentAuto(active = false)
+            assertSame(installed, vector.colorFilter)
+            lease.accentAuto()
+            assertSame(original, vector.colorFilter)
+            assertNull(primary.colorFilter)
+            assertNull(secondary.colorFilter)
+
+            lease.accent(accentColor)
+            vector.colorFilter = external
+            lease.accentAuto()
+            assertSame(external, vector.colorFilter)
+            lease.accent(accentColor)
+            target.accent(ComposeColor.Green)
+            assertSame(external, vector.colorFilter)
+            assertEquals(Color.GREEN, (primary.colorFilter as BlendModeColorFilter).color)
+
+            assertSame(other, foreign.callback)
+            target.accent(accentColor, foreign)
+            assertNull(foreign.colorFilter)
+            assertSame(external, vector.colorFilter)
+
+            lease.accent(accentColor)
+            val replacement = horizontal(target.context, false).indeterminateDrawable as AnimatedVectorDrawable
+            target.indeterminateDrawable = replacement
+            lease.accent(ComposeColor.Green)
+            assertSame(external, vector.colorFilter)
+            assertNull(replacement.colorFilter)
+            assertSame(replacement, target.currentDrawable)
+            val replacementLease = target.accent(accentColor, replacement)
+            assertEquals(accent, (replacement.colorFilter as BlendModeColorFilter).color)
+            target.isIndeterminate = false
+            assertSame(determinate, target.currentDrawable)
+            assertSame(replacement, target.indeterminateDrawable)
+            target.assertRange(true, 47)
+            replacementLease.accent(ComposeColor.Unspecified)
+            assertNull(replacement.colorFilter)
+            assertNull(primary.colorFilter)
+            assertNull(secondary.colorFilter)
+        }
+    }
 }

@@ -3,6 +3,8 @@ package dev.tailwind.nativeui
 import android.graphics.BlendMode
 import android.graphics.BlendModeColorFilter
 import android.graphics.ColorFilter
+import android.graphics.drawable.AnimatedVectorDrawable
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.ScaleDrawable
@@ -22,16 +24,31 @@ fun ProgressBar.accent(color: Color, active: Boolean = true): TWProgressBarAccen
         if (active) accent(color) else accentAuto()
     }
 
+/**
+ * Also colors the exact [indeterminateDrawable] supplied by the caller, while this view still owns it.
+ * Pass the original animated vector from a horizontal progress bar. Later accent declarations on the
+ * returned handle retain this selection. Replacing the drawable requires a new explicit declaration.
+ */
+fun ProgressBar.accent(color: Color, indeterminateDrawable: AnimatedVectorDrawable, active: Boolean = true): TWProgressBarAccent =
+    TWProgressBarAccent(this, indeterminateDrawable).apply {
+        if (active) accent(color) else accentAuto()
+    }
+
 /** Releases this view's accent, restoring each previous filter that is still owned. */
 fun ProgressBar.accentAuto(active: Boolean = true): TWProgressBarAccent =
     TWProgressBarAccent(this).apply { accentAuto(active) }
 
 /** Applies subsequent active declarations to the same native view. */
-class TWProgressBarAccent internal constructor(private val view: ProgressBar) {
+class TWProgressBarAccent internal constructor(
+    private val view: ProgressBar,
+    private val indeterminateDrawable: AnimatedVectorDrawable?,
+) {
+    internal constructor(view: ProgressBar) : this(view, null)
+
     fun accent(color: Color, active: Boolean = true): TWProgressBarAccent = apply {
         if (active) {
             if (color == Color.Unspecified) view.releaseProgressAccent()
-            else view.applyProgressAccent(color.toArgb())
+            else view.applyProgressAccent(color.toArgb(), indeterminateDrawable)
         }
     }
 
@@ -40,7 +57,7 @@ class TWProgressBarAccent internal constructor(private val view: ProgressBar) {
     }
 }
 
-private class ProgressTrackFilter(val track: GradientDrawable, val original: ColorFilter?)
+private class ProgressTrackFilter(val track: Drawable, val original: ColorFilter?)
 
 private class ProgressAccentLease(
     val tracks: List<ProgressTrackFilter>,
@@ -59,8 +76,10 @@ private fun ProgressBar.releaseProgressAccent() {
     lease.tracks.forEach(lease::restore)
 }
 
-private fun ProgressBar.applyProgressAccent(source: Int) {
-    val tracks = determinateAccentTracks()
+private fun ProgressBar.applyProgressAccent(source: Int, supplied: AnimatedVectorDrawable?) {
+    val determinate = determinateAccentTracks()
+    val nativeVector = supplied?.takeIf { it === indeterminateDrawable && it.callback === this }
+    val tracks: List<Drawable> = if (nativeVector == null) determinate else determinate + nativeVector
     if (tracks.isEmpty()) {
         releaseProgressAccent()
         return
