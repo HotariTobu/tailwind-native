@@ -194,9 +194,12 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
             var allowsEmptyFloatColumn = false
             #if os(macOS)
             if variableNativeMetrics && height != CGFloat.greatestFiniteMagnitude {
+                let refreshGeometry: (@MainActor () -> Bool)?
+                if modernMetrics { refreshGeometry = { prepareNativeGeometry() } }
+                else { refreshGeometry = nil }
                 let decision = twNativeFloatFragmentationDecision(source: source, manager: manager,
                     container: container, strict: strict,
-                    prepareGeometry: modernMetrics ? prepareNativeGeometry : nil)
+                    prepareGeometry: refreshGeometry)
                 if modernMetrics { preservesLineHeights = prepareNativeGeometry() && preservesLineHeights }
                 floatReferenceHeights.merge(decision.referenceHeights) { _, next in next }
                 respectsFragmentation = respectsFragmentation && decision.respectsPolicy

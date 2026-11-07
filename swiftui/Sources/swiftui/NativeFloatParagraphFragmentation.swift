@@ -15,7 +15,7 @@ import AppKit
 /// change, including temporary continuation probes and restored reservations.
 @MainActor func twNativeFloatFragmentationDecision(source: NSAttributedString,
     manager: NSLayoutManager, container: NSTextContainer, strict: Bool,
-    prepareGeometry: (() -> Bool)? = nil) -> TWNativeFloatFragmentationDecision {
+    prepareGeometry: (@MainActor () -> Bool)? = nil) -> TWNativeFloatFragmentationDecision {
     struct Row { var characters: NSRange; var rect: CGRect; var height: CGFloat }
     let originalHeight = container.size.height
     let text = source.string as NSString
