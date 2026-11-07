@@ -150,6 +150,20 @@ public extension AttributedString {
     }
 
     func alignBaseline(_ active: Bool = true) -> Self { verticalAlign(0, active: active) }
+
+    /// Uses the CSS default of lowering by one fifth of the parent's used font size in points.
+    func alignSub(parentFontSize: CGFloat, active: Bool = true) -> Self {
+        guard active else { return self }
+        precondition(parentFontSize.isFinite && parentFontSize >= 0, "Parent font size must be finite and nonnegative")
+        return verticalAlign(-parentFontSize / 5)
+    }
+
+    /// Uses the CSS default of raising by one third of the parent's used font size in points.
+    func alignSuper(parentFontSize: CGFloat, active: Bool = true) -> Self {
+        guard active else { return self }
+        precondition(parentFontSize.isFinite && parentFontSize >= 0, "Parent font size must be finite and nonnegative")
+        return verticalAlign(parentFontSize / 3)
+    }
 }
 
 /// Stores one decoration setting while rendering the original native content.
