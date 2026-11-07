@@ -12,6 +12,23 @@ struct TWUIKitFloatContinuation {
     }
 }
 
+/// A detached one-point viewport returns a provisional caret when a full
+/// exclusion moves all text below it. Materialize the actual native extent
+/// before asking UIKit for a caret, without attaching a second input owner.
+@MainActor func twUIKitFitFloatReferenceViewport(_ view: UITextView, extent: CGFloat) {
+    guard extent.isFinite, extent >= 0 else { return }
+    view.isScrollEnabled = false
+    view.contentInsetAdjustmentBehavior = .never
+    if extent > view.frame.height { view.frame.size.height = extent }
+    view.setNeedsLayout()
+    view.layoutIfNeeded()
+}
+
+@MainActor func twUIKitFloatCaretInReference(_ view: UITextView, position: UITextPosition) -> CGRect {
+    let inputView = (view as any UITextInput).textInputView ?? view
+    return inputView.convert(view.caretRect(for: position), to: view)
+}
+
 /// Use the logical caps, not UIKit's unbounded provisional container size.
 /// One full-source reference sees the exact exclusions and native row gaps of
 /// the linked chain. Only the graph's geometry is transferred to the owner.

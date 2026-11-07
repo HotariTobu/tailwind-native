@@ -230,6 +230,10 @@ private struct Row {
             varying.textContainer.exclusionPaths = [UIBezierPath(rect: CGRect(x: 60, y: 0, width: 60, height: modernExpected[1].bottom))]
             let varyingExpected = modernRows(varying)
             demand(varyingExpected.count == 4, "independent modern narrow-to-wide reference")
+            varying.isScrollEnabled = false; varying.contentInsetAdjustmentBehavior = .never
+            varying.frame.size.height = varyingExpected.last!.bottom
+            varying.setNeedsLayout(); varying.layoutIfNeeded()
+            varying.textLayoutManager?.textViewportLayoutController.layoutViewport()
             let actual = owner.containers.enumerated().flatMap { column, box in
                 legacyRows(manager, in: box).map { (column, $0) }
             }

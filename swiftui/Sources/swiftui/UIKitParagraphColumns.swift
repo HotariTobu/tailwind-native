@@ -331,7 +331,9 @@
                 }
             }
             guard let rowY else { return .zero }
-            return native.caretRect(for: position).offsetBy(dx: line.origin.x, dy: line.rect.minY - rowY)
+            let caret = navigationExclusionPaths.isEmpty ? native.caretRect(for: position)
+                : twUIKitFloatCaretInReference(native, position: position)
+            return caret.offsetBy(dx: line.origin.x, dy: line.rect.minY - rowY)
         }
         func firstRect(for range: UITextRange) -> CGRect {
             let result = selectionRects(for: range).first?.rect ?? caretRect(for: range.start)
@@ -403,6 +405,10 @@
                 box.heightTracksTextView = false
                 box.size = CGSize(width: width, height: CGFloat.greatestFiniteMagnitude)
                 box.exclusionPaths = navigationExclusionPaths
+                if navigationExclusionPaths.isEmpty {
+                    nativeNavigation.isScrollEnabled = true
+                    nativeNavigation.contentInsetAdjustmentBehavior = .automatic
+                }
             }
             nativeNavigation.attributedText = source
             nativeNavigation.typingAttributes = source.length > 0
@@ -411,6 +417,12 @@
                 forCharacterRange: NSRange(location: 0, length: source.length), actualCharacterRange: nil)
             nativeNavigation.layoutIfNeeded()
             nativeNavigation.layoutManager.ensureLayout(for: nativeNavigation.textContainer)
+            if !navigationExclusionPaths.isEmpty {
+                let manager = nativeNavigation.layoutManager
+                let box = nativeNavigation.textContainer
+                let extra = manager.extraLineFragmentTextContainer === box ? manager.extraLineFragmentRect.maxY : 0
+                twUIKitFitFloatReferenceViewport(nativeNavigation, extent: max(manager.usedRect(for: box).maxY, extra))
+            }
             navigationSource = source
             navigationWidth = width
             preparedNavigationPaths = navigationExclusionPaths
