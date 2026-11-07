@@ -130,9 +130,26 @@ private let percentMinmaxCases: [(TW.GridTrack, CGFloat, CGFloat, CGFloat, CGFlo
             } else { PercentMinmaxContract { Color.clear }.minW(0).gridItem(row: 1, column: 2) }
             PercentMinmaxProbe(name: "track", samples: samples) { Color.red }.gridItem(row: 2, column: 2, stretchWidth: true)
         }.frame(width: width)
-        let image = try #require(ImageRenderer(content: grid).cgImage)
-        #expect(abs((samples.bounds("track")?.width ?? -1) - (width == nil ? 84 : 100)) < 0.0001)
-        #expect(image.width == Int(width ?? 168))
+        let canvasWidth = width ?? 168
+        let trackWidth: CGFloat = width == nil ? 84 : 100
+        let reference = VStack(spacing: 0) {
+            Color.clear.frame(height: 20)
+            HStack(spacing: 8) {
+                Color.clear.frame(width: 40, height: 20)
+                Color.red.frame(width: trackWidth, height: 20)
+            }.frame(maxWidth: .infinity, alignment: .leading)
+        }.frame(width: canvasWidth)
+        let actual = try renderedImage(grid)
+        let native = try renderedImage(reference)
+        let label = Comment(rawValue: "nested=\(nested), width=\(width as Any), track=\(trackWidth), callback=\(samples.bounds("track") as Any)")
+        #expect(native.width == Int(canvasWidth) && native.height == 40, label)
+        #expect(actual.width == native.width && actual.height == native.height, label)
+        #expect(try pixel(image: native, x: 47, y: 20)[3] == 0, label)
+        #expect(try pixel(image: native, x: Int(trackWidth) + 47, y: 20)[3] == 255, label)
+        #expect(try pixel(image: native, x: Int(trackWidth) + 48, y: 20)[3] == 0, label)
+        let actualPixels = try #require(actual.dataProvider?.data) as Data
+        let nativePixels = try #require(native.dataProvider?.data) as Data
+        #expect(actualPixels == nativePixels, label)
     }}
 }
 #endif

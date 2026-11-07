@@ -168,8 +168,22 @@ private struct MinmaxContract: Layout {
                 }
                 MinmaxProbe(name: "track", samples: samples) { Color.red }.gridItem(row: 2, column: 1, stretchWidth: true)
             }.frame(width: 200)
-            _ = try #require(ImageRenderer(content: grid).cgImage)
-            #expect(samples.bounds("track")?.width == (minimum == 20 ? 80 : preferred ? 60 : 10))
+            let width: CGFloat = minimum == 20 ? 80 : preferred ? 60 : 10
+            let reference = VStack(spacing: 0) {
+                Color.clear.frame(height: 20)
+                Color.red.frame(width: width, height: 20)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }.frame(width: 200)
+            let actual = try renderedImage(grid)
+            let native = try renderedImage(reference)
+            let label = Comment(rawValue: "preferred=\(preferred), minimum=\(minimum as Any), track=\(width), callback=\(samples.bounds("track") as Any)")
+            #expect(native.width == 200 && native.height == 40, label)
+            #expect(actual.width == native.width && actual.height == native.height, label)
+            #expect(try pixel(image: native, x: Int(width) - 1, y: 20)[3] == 255, label)
+            #expect(try pixel(image: native, x: Int(width), y: 20)[3] == 0, label)
+            let actualPixels = try #require(actual.dataProvider?.data) as Data
+            let nativePixels = try #require(native.dataProvider?.data) as Data
+            #expect(actualPixels == nativePixels, label)
         }
     }
 }

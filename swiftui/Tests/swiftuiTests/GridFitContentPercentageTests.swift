@@ -113,8 +113,25 @@ private struct FitPercentageContract: Layout {
                 }
                 FitPercentageProbe(name: "track", samples: samples) { Color.red }.gridItem(row: 2, column: 1, stretchWidth: true)
             }.frame(width: offered)
-            _ = try #require(ImageRenderer(content: grid).cgImage)
-            #expect(samples.bounds("track")?.width == (offered == nil ? 8.4 : 10))
+            let canvasWidth = offered ?? 168
+            let trackWidth: CGFloat = offered == nil ? 8.4 : 10
+            let reference = VStack(spacing: 0) {
+                Color.clear.frame(height: 20)
+                Color.red.frame(width: trackWidth, height: 20)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }.frame(width: canvasWidth)
+            let actual = try renderedImage(grid)
+            let native = try renderedImage(reference)
+            let label = Comment(rawValue: "nested=\(nested), offered=\(offered as Any), track=\(trackWidth)")
+            #expect(native.width == Int(canvasWidth) && native.height == 40, label)
+            #expect(actual.width == native.width && actual.height == native.height, label)
+            #expect(try pixel(image: native, x: 0, y: 20)[3] == 255, label)
+            #expect(try pixel(image: native, x: Int(ceil(trackWidth)), y: 20)[3] == 0, label)
+            let actualPixels = try #require(actual.dataProvider?.data) as Data
+            let nativePixels = try #require(native.dataProvider?.data) as Data
+            #expect(actualPixels == nativePixels, label)
+            // Retain the fractional layout assertion alongside the paint.
+            #expect(samples.containsPlacement("track", in: CGRect(x: 0, y: 20, width: trackWidth, height: 20)), label)
         }
     }
 }
