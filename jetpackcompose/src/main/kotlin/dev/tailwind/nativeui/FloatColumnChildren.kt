@@ -64,7 +64,10 @@ internal fun floatColumnChildren(children: List<TWFloatColumnChild>, width: Int,
         val floated = child.data.side != TWFloatSide.None
         val left = isLeft(child.data.side)
         var y = maxOf(blockY, active.filter { clears(child.data.clear, it.left) }.maxOfOrNull { it.bottom } ?: 0)
-        if (!floated) return FloatBox(false, 0, y, child.width.toLong(), y + child.height)
+        if (!floated) {
+            val x = if (rtl) width.toLong() - child.width else 0L
+            return FloatBox(false, x, y, x + child.width, y + child.height)
+        }
         y = maxOf(y, active.lastOrNull()?.top ?: 0)
         while (true) {
             val overlapping = active.filter { it.bottom > y && it.top < y + child.height }

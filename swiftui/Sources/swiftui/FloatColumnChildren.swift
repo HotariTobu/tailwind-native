@@ -43,7 +43,8 @@ func twFloatColumnChildren(_ children: [TWFloatColumnChild], width: CGFloat,
             let y = zip(regions, floats).reduce(blockY) { y, entry in
                 clears(child.clear, left: isLeft(entry.0.side)) ? max(y, entry.1.maxY) : y
             }
-            return CGRect(origin: CGPoint(x: 0, y: y), size: child.size)
+            let x = direction == .rightToLeft ? width - child.size.width : 0
+            return CGRect(origin: CGPoint(x: x, y: y), size: child.size)
         }
         let region = TW.FloatRegion(side: child.side, size: child.size, y: blockY, clear: child.clear)
         return twNativeFloatFrames(regions + [region], width: width, direction: direction).last!!

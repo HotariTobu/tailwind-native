@@ -1146,9 +1146,9 @@ class LayoutTest {
                         }
                     }
                     Column {
-                        Box(Modifier.size(48.dp, 24.dp).bg(Color.White).then(if(reference.value) native else Modifier.borderBS(Color.Red,6f,style.value).borderBE(Color.Blue,3f,style.value)).testTag("blockBorder"))
-                        Box(Modifier.size(48.dp, 24.dp).bg(Color.White).then(if(reference.value) native else Modifier.borderT(Color.Red,6f,style.value).borderB(Color.Blue,3f,style.value)).testTag("physicalBorder"))
-                        Box(Modifier.size(48.dp, 24.dp).bg(Color.White).then(if(reference.value) native else Modifier.borderBS(start,6f,style.value).borderBE(end,3f,style.value)).testTag("themedBlockBorder"))
+                        Box(Modifier.size(48.dp, 24.dp).testTag("blockBorder").bg(Color.White).then(if(reference.value) native else Modifier.borderBS(Color.Red,6f,style.value).borderBE(Color.Blue,3f,style.value)))
+                        Box(Modifier.size(48.dp, 24.dp).testTag("physicalBorder").bg(Color.White).then(if(reference.value) native else Modifier.borderT(Color.Red,6f,style.value).borderB(Color.Blue,3f,style.value)))
+                        Box(Modifier.size(48.dp, 24.dp).testTag("themedBlockBorder").bg(Color.White).then(if(reference.value) native else Modifier.borderBS(start,6f,style.value).borderBE(end,3f,style.value)))
                         BasicTextField(input, Modifier.width(200.dp).borderBS(start, 4f, style.value).borderBE(end, 2f, style.value).testTag("blockBorderInput"))
                     }
                 }
@@ -4672,11 +4672,15 @@ class LayoutTest {
         assertEquals(32.dp, third.top - first.top)
     }
 
-    @Test fun paddingAndSizingAffectLayout() {
+    @Test fun fixedSizeIncludesPaddingByDefaultAndExcludesItWithContentBox() {
         compose.setContent {
-            Box(Modifier.testTag("box").p(2).w(10).h(5))
+            Column {
+                Box(Modifier.testTag("borderBox").p(2).w(10).h(5))
+                Box(Modifier.testTag("contentBox").p(2).w(10).h(5).boxContent())
+            }
         }
-        compose.onNodeWithTag("box").assertWidthIsEqualTo(56.dp).assertHeightIsEqualTo(36.dp)
+        compose.onNodeWithTag("borderBox").assertWidthIsEqualTo(40.dp).assertHeightIsEqualTo(20.dp)
+        compose.onNodeWithTag("contentBox").assertWidthIsEqualTo(56.dp).assertHeightIsEqualTo(36.dp)
     }
 
     @Test fun rowGapAffectsLayout() {
@@ -4959,14 +4963,16 @@ class LayoutTest {
         compose.setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 Column {
-                    Box(Modifier.size(10).borderS(Color.Red, 4f).bg(Color.White).testTag("logical"))
-                    Box(Modifier.size(10).borderL(Color.Red, 4f).bg(Color.White).testTag("physical"))
+                    Box(Modifier.testTag("logical").size(10).borderS(Color.Red, 4f).bg(Color.White))
+                    Box(Modifier.testTag("physical").size(10).borderL(Color.Red, 4f).bg(Color.White))
                 }
             }
         }
         val density = compose.activity.resources.displayMetrics.density
         fun at(tag: String, x: Int): Color {
-            val bounds = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInWindow
+            val viewport = compose.onNodeWithTag(tag)
+            viewport.assertWidthIsEqualTo(40.dp).assertHeightIsEqualTo(40.dp)
+            val bounds = viewport.fetchSemanticsNode().boundsInWindow
             return captureColorAt(Offset(bounds.left + x * density, bounds.top + 20 * density))
         }
         assertEquals(Color.Red, at("logical", 38))
@@ -5268,10 +5274,12 @@ class LayoutTest {
     @Test fun translucentBorderCornersArePaintedOnlyOnce() {
         val style = mutableStateOf(TW.LineStyle.Solid)
         compose.setContent {
-            Box(Modifier.size(10).borderEdges(setOf(TW.Edge.Top, TW.Edge.Left),
-                Color.Red.copy(alpha = .5f), 6f, style.value).bg(Color.White).testTag("border"))
+            Box(Modifier.testTag("border").size(10).borderEdges(setOf(TW.Edge.Top, TW.Edge.Left),
+                Color.Red.copy(alpha = .5f), 6f, style.value).bg(Color.White))
         }
-        val bounds = compose.onNodeWithTag("border").fetchSemanticsNode().boundsInWindow
+        val viewport = compose.onNodeWithTag("border")
+        viewport.assertWidthIsEqualTo(40.dp).assertHeightIsEqualTo(40.dp)
+        val bounds = viewport.fetchSemanticsNode().boundsInWindow
         val density = compose.activity.resources.displayMetrics.density
         for (line in TW.LineStyle.entries.filter { it != TW.LineStyle.None }) {
             compose.runOnIdle { style.value = line }
@@ -5341,14 +5349,18 @@ class LayoutTest {
         var clicks = 0
         compose.setContent {
             CompositionLocalProvider(LocalLayoutDirection provides if (rtl.value) LayoutDirection.Rtl else LayoutDirection.Ltr) {
-                Box(Modifier.w(20).h(10).borderEdges(setOf(edge.value), Color.Red, 6f, style.value)
-                    .bg(Color.White).testTag("edge").clickable { clicks++ })
+                Box(Modifier.testTag("edgeViewport")) {
+                    Box(Modifier.w(20).h(10).borderEdges(setOf(edge.value), Color.Red, 6f, style.value)
+                        .bg(Color.White).testTag("edge").clickable { clicks++ })
+                }
             }
         }
         val density = compose.activity.resources.displayMetrics.density
         for (rightToLeft in listOf(false, true)) for (selected in TW.Edge.entries) for (line in TW.LineStyle.entries) {
             compose.runOnIdle { rtl.value = rightToLeft; edge.value = selected; style.value = line }
-            val bounds = compose.onNodeWithTag("edge").fetchSemanticsNode().boundsInWindow
+            val viewport = compose.onNodeWithTag("edgeViewport")
+            viewport.assertWidthIsEqualTo(80.dp).assertHeightIsEqualTo(40.dp)
+            val bounds = viewport.fetchSemanticsNode().boundsInWindow
             fun at(x: Int, y: Int) = captureColorAt(Offset(bounds.left + x * density, bounds.top + y * density))
             val horizontal = selected == TW.Edge.Top || selected == TW.Edge.Bottom
             val left = selected == TW.Edge.Left || selected == TW.Edge.Start && !rightToLeft || selected == TW.Edge.End && rightToLeft
@@ -5357,8 +5369,8 @@ class LayoutTest {
                 if (horizontal) at(along, across) else at(across, along)
             }
             when (line) {
-                TW.LineStyle.Solid -> org.junit.Assert.assertTrue(samples.all { it == Color.Red })
-                TW.LineStyle.None, TW.LineStyle.Double -> org.junit.Assert.assertTrue(samples.all { it == Color.White })
+                TW.LineStyle.Solid -> org.junit.Assert.assertTrue("solid edge=$selected rtl=$rightToLeft bounds=$bounds samples=$samples", samples.all { it == Color.Red })
+                TW.LineStyle.None, TW.LineStyle.Double -> org.junit.Assert.assertTrue("gap edge=$selected rtl=$rightToLeft style=$line bounds=$bounds samples=$samples", samples.all { it == Color.White })
                 TW.LineStyle.Dashed, TW.LineStyle.Dotted -> {
                     org.junit.Assert.assertTrue("colored edge=$selected rtl=$rightToLeft style=$line samples=$samples", samples.any { it.red > .99f && it.green < .1f })
                     org.junit.Assert.assertTrue("gap edge=$selected rtl=$rightToLeft style=$line samples=$samples", samples.any { it == Color.White })
