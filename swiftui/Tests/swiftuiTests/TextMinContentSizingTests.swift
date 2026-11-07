@@ -88,6 +88,28 @@ private func textMinContentSource() -> AttributedString {
     #expect(textMinContentSize(text.wMin(source).maxW(10)) == textMinContentSize(text.frame(width: 40)))
 }
 
+@MainActor @Test func sourceMinContentGeometryMatchesIndependentNativeFrameRasters() throws {
+    let source = textMinContentSource()
+    let text = Text(source).foregroundColor(.black)
+    let minimum = textMinContentSize(Text("Alpha").font(.system(size: 20))).width
+    func compare<A: View, B: View>(_ actual: A, _ native: B, label: String) throws {
+        let image = try renderedImage(actual.background(.white))
+        let reference = try renderedImage(native.background(.white))
+        let pixels = try #require(image.dataProvider?.data) as Data
+        let nativePixels = try #require(reference.dataProvider?.data) as Data
+        #expect(image.width == reference.width && image.height == reference.height,
+            "\(label): actual \(image.width)×\(image.height), native \(reference.width)×\(reference.height)")
+        #expect(pixels == nativePixels, "\(label)")
+    }
+    try compare(text.wMin(source).frame(width: 120).w(40),
+        text.frame(width: minimum).frame(width: 120).frame(width: 160), label: "native frame separates width owners")
+    try compare(text.wMin(source).padding(.horizontal, 10).w(40),
+        text.padding(.horizontal, 10).frame(width: 160), label: "later width includes native padding")
+    try compare(text.wMin(source).padding(.horizontal, 10),
+        text.frame(width: minimum).padding(.horizontal, 10), label: "padding outside an earlier declaration")
+    try compare(text.wMin(source).w(40), text.frame(width: 160), label: "consecutive widths reduce at one owner")
+}
+
 @MainActor @Test func sourceMinContentWidthOrdersRemainIndependentInReusedNativeCollections() {
     let source = textMinContentSource()
     let minimum = textMinContentRawWidth(Text("Alpha").font(.system(size: 20)))
