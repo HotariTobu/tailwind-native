@@ -1,6 +1,8 @@
+#if os(macOS) || os(iOS)
+import SwiftUI
 #if os(macOS)
 import AppKit
-import SwiftUI
+#endif
 
 fileprivate enum TWSliderAccentValue {
     case color(Color)
@@ -22,7 +24,9 @@ public struct TWSliderAccent<Label: View, ValueLabel: View>: View {
     private let slider: Slider<Label, ValueLabel>
     private var value: TWSliderAccentValue
     @Environment(\.self) private var environment
+    #if os(macOS)
     @StateObject private var scope = TWSliderAccentScope()
+    #endif
 
     fileprivate init(slider: Slider<Label, ValueLabel>, value: TWSliderAccentValue) {
         self.slider = slider
@@ -47,7 +51,7 @@ public struct TWSliderAccent<Label: View, ValueLabel: View>: View {
         return result
     }
 
-    private var color: NSColor? {
+    private var resolvedColor: Color.Resolved? {
         let source: Color
         switch value {
         case let .color(color): source = color
@@ -55,7 +59,12 @@ public struct TWSliderAccent<Label: View, ValueLabel: View>: View {
         case .automatic: return nil
         }
 
-        let resolved = source.resolve(in: environment)
+        return source.resolve(in: environment)
+    }
+
+    #if os(macOS)
+    private var color: NSColor? {
+        guard let resolved = resolvedColor else { return nil }
         if resolved.opacity == 1 { return NSColor(cgColor: resolved.cgColor) }
 
         let dark = environment.colorScheme == .dark
@@ -72,24 +81,32 @@ public struct TWSliderAccent<Label: View, ValueLabel: View>: View {
                 canvas = background
             }
         }
-        let alpha = CGFloat(resolved.opacity)
-        let remaining = 1 - alpha
-        return NSColor(colorSpace: .extendedSRGB, components: [
-            CGFloat(resolved.red) * alpha + canvas.redComponent * remaining,
-            CGFloat(resolved.green) * alpha + canvas.greenComponent * remaining,
-            CGFloat(resolved.blue) * alpha + canvas.blueComponent * remaining,
-            1
-        ], count: 4)
+        let mixed = twSliderAccentRGB(resolved, canvas: (canvas.redComponent, canvas.greenComponent, canvas.blueComponent))
+        return NSColor(colorSpace: .extendedSRGB, components: [mixed.0, mixed.1, mixed.2, 1], count: 4)
     }
+    #endif
 
     public var body: some View {
+        #if os(macOS)
         let color = color
         slider
             .background(TWSliderAccentMarker(scope: scope, start: true, color: color))
             .overlay(TWSliderAccentMarker(scope: scope, start: false, color: color).allowsHitTesting(false))
+        #else
+        TWUIKitSliderAccent(content: slider, color: resolvedColor)
+        #endif
     }
 }
 
+func twSliderAccentRGB(_ color: Color.Resolved, canvas: (CGFloat, CGFloat, CGFloat)) -> (CGFloat, CGFloat, CGFloat) {
+    let alpha = CGFloat(color.opacity)
+    let remaining = 1 - alpha
+    return (CGFloat(color.red) * alpha + canvas.0 * remaining,
+            CGFloat(color.green) * alpha + canvas.1 * remaining,
+            CGFloat(color.blue) * alpha + canvas.2 * remaining)
+}
+
+#if os(macOS)
 @MainActor private final class TWSliderAccentScope: ObservableObject {
     weak var start: NSView?
     weak var end: NSView?
@@ -202,4 +219,5 @@ private final class TWSliderAccentMarkerView: NSView {
     override func viewWillDraw() { super.viewWillDraw(); scope?.schedule() }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
+#endif
 #endif

@@ -152,6 +152,12 @@ private final class TWNativeCaretWeakDeclaration {
     return common.subviews[(lower + 1)..<upper].flatMap(descendants)
 }
 
+#if os(iOS)
+@MainActor func twNativeViews(between start: UIView?, and end: UIView?) -> [UIView]? {
+    twCaretViews(between: start, and: end)
+}
+#endif
+
 private final class TWNativeCaretMarkerView: TWNativeCaretPlatformView {
     weak var declaration: TWNativeCaretDeclaration?
     #if os(macOS)
