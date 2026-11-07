@@ -89,4 +89,23 @@ private let gradientBoxBlue = Color(.sRGB, red: 0, green: 0, blue: 1, opacity: 0
         #expect(try pixel(image: image, x: 30, y: 20) == [255, 0, 0, 255])
     } }
 }
+
+@MainActor @Test func radialBackgroundSamplesAgainstThePhysicalEllipse() throws {
+    let stops: [Gradient.Stop] = [.init(color: .black, location: 0), .init(color: .white, location: 1)]
+    let center = UnitPoint(x: 0.2, y: 0.7)
+    let actual = try renderedImage(Color.clear.frame(width: 57, height: 50)
+        .bgRadial(stops, center: center, interpolation: .sRGB, origin: .border))
+    let legacy = try renderedImage(Color.clear.twBgRadial(stops, center: center, interpolation: .sRGB, maskMode: .alpha)
+        .frame(width: 57, height: 50))
+    // CSS farthest-corner ellipse at (11.4, 35), through the top-right corner.
+    for (x, y) in [(12, 2), (5, 6), (26, 2), (37, 22), (50, 40), (48, 10)] {
+        let dx = (Double(x) + 0.5 - 11.4) / 45.6
+        let dy = (Double(y) + 0.5 - 35) / 35
+        let ideal = Int((min(1, hypot(dx, dy) / sqrt(2)) * 255).rounded())
+        let measured = try pixel(image: actual, x: x, y: y)
+        let previous = try pixel(image: legacy, x: x, y: y)
+        print("radial sample \(x),\(y): CSS=\(ideal), Canvas=\(measured), View=\(previous)")
+        #expect(measured[3] == 255 && previous[3] == 255)
+    }
+}
 #endif
