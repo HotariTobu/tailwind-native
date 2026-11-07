@@ -322,9 +322,13 @@ private protocol TWSizeBoundaryModifier {}
 extension _FrameLayout: TWSizeBoundaryModifier {}
 extension _FlexFrameLayout: TWSizeBoundaryModifier {}
 
+func twIsNativeSizeBoundary<Modifier:ViewModifier>(_ modifier: Modifier) -> Bool {
+    modifier is any TWSizeBoundaryModifier || (modifier as? _PaddingLayout).map { $0.insets == nil } == true
+}
+
 extension ModifiedContent: TWSizingSource where Content: TWSizingSource, Modifier: ViewModifier {
     private var sizeBoundary: Bool {
-        modifier is any TWSizeBoundaryModifier || (modifier as? _PaddingLayout).map { $0.insets == nil } == true
+        twIsNativeSizeBoundary(modifier)
     }
     private var nativePaddingInsets: CGSize? {
         guard let padding = modifier as? _PaddingLayout, let insets = padding.insets else { return nil }
@@ -476,6 +480,13 @@ struct TWPreferredSize<Content: View>: View, TWSizingSource, TWForEachSizingRoot
         if let inner = content as? any TWSizingSource {
             return inner.twSizedContent(options, metadata: metadata, context: context, theme: theme)
         }
+        if (content as? any TWElementDeclarationSource)?.twHasElementScope == true {
+            // Neutral declaration carriers still have an actual owned element.
+            // Export this mounted receiver without inventing any cold styles.
+            return AnyView(twElementAppending(content,[.sizingTransport(TWElementSizingTransport(
+                context:context,capturesIntrinsicText:true,intrinsicSource:options.intrinsicSourceOverride,
+                projectionToken:forEachProjectionToken))]))
+        }
         return AnyView(TWNativeSize(content: content, options: options, metadata: metadata, context: context,
             spacer: content is any TWNativeSpacerSource, resetInheritedSizing: false))
     }
@@ -519,6 +530,8 @@ struct TWPreferredSize<Content: View>: View, TWSizingSource, TWForEachSizingRoot
     }
     private var nativeBody: some View {
         let declared = twSizeOptions
+        let hasElement = (content as? any TWElementDeclarationSource)?.twHasElementScope == true
+        let needsNeutralReceiver = hasElement && !(content is any TWSizingSource)
         var options = declared.resolved(theme, viewport: hasViewport ? viewport : windowSize,
             minimumContentWidth: declared.width?.minimumContentWidth(in: environment))
         if intrinsicSourceOverride != nil { options.intrinsicSourceOverride = intrinsicSourceOverride }
@@ -535,9 +548,8 @@ struct TWPreferredSize<Content: View>: View, TWSizingSource, TWForEachSizingRoot
         return Group(subviews: rendered) { subviews in
             ForEach(subviews) { subview in
                 // Keep the native projection path stable when siblings appear or disappear.
-                let mounted = subview.containerValues.twNativeSizingContext ?? context
-                let receiver = (content as? any TWElementDeclarationSource)?.twHasElementScope == true
-                    ? TWElementSizingReceiver(context:mounted) : nil
+                let mounted = needsNeutralReceiver ? context : (subview.containerValues.twNativeSizingContext ?? context)
+                let receiver = hasElement ? TWElementSizingReceiver(context:mounted) : nil
                 TWPreferredSizeValues(content: subview.environment(\.twElementSizingReceiver,receiver), options: options,
                     context: mounted,
                     intrinsicText: content is any TWTextIntrinsicSource, projectionToken: forEachProjectionToken)

@@ -265,6 +265,13 @@ private func elementPixelRow(_ image: CGImage) throws -> [[UInt8]] {
         #expect(nativeFractionRow.filter { $0 == [255,0,0,255] }.count == 100)
         #expect(fractionRow == nativeFractionRow)
 
+        let neutralFraction = try renderedImage(TWFlex(items:.start) {
+            red.wFraction(0.5).h(5).frame(width:200,height:20).shrink(0)
+            blue.w(5).h(5)
+        }.frame(width:260,height:20,alignment:.leading))
+        let neutralRow = try (0..<260).map { try pixel(image:neutralFraction,x:$0,y:10) }
+        #expect(neutralRow == nativeFractionRow)
+
         let shrunk = try renderedImage(TWFlex(items:.start) { red.w(20).h(5) }
             .frame(width:40,height:20))
         let shrinkReference = try renderedImage(red.frame(width:40,height:20))

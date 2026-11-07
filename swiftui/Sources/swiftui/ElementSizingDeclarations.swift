@@ -66,6 +66,7 @@ struct TWElementSizingTransport: Sendable {
     var capturesIntrinsicText = false
     var intrinsicSource: TWResolvedTextIntrinsicSource? = nil
     var projectionToken: UUID? = nil
+    var crossesNativeSizeBoundary = false
 }
 
 struct TWElementSizingMetadata: Sendable {

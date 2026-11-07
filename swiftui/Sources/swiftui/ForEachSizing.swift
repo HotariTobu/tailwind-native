@@ -3,14 +3,11 @@ import SwiftUI
 struct TWLayoutSizingContent<Content: View>: View {
     let content: Content
     @ViewBuilder var body: some View {
-        if content is any TWSizingSource {
+        if content is any TWSizingSource || (content as? any TWElementDeclarationSource)?.twHasElementScope == true {
             // Native observers can hide layout values. Keep their authored position
             // while publishing the mounted receiver at this child boundary. Own
             // sources forward this receiver as non-style transport to their scope.
             TWPreferredSize(content: content, options: TWSizeOptions())
-        } else if (content as? any TWElementDeclarationSource)?.twHasElementScope == true {
-            TWElementParentSizingContent(content:twElementAppending(content,
-                [.sizingTransport(TWElementSizingTransport(capturesIntrinsicText: true))]))
         } else if let collection = content as? any TWForEachSizingSource {
             collection.twProjectedForEachSizing()
         } else {
@@ -172,16 +169,18 @@ private struct TWForEachSizingLeaf: View {
 struct TWLayoutSourceRoot<Content: View>: View, TWForEachSizingRoot {
     var content: Content
     private var token: UUID? = nil
+    private var hasMountedElementReceiver = false
     init(content: Content) { self.content = content }
     static var twCanProjectForEachSizing: Bool { Content.self is any TWSizingSource.Type }
     func twProjectForEachSizing(_ token: UUID) -> Self { var copy = self; copy.token = token; return copy }
     @ViewBuilder var body: some View {
-        if let source = content as? any TWSizingSource {
+        if hasMountedElementReceiver {
+            content
+        } else if let source = content as? any TWSizingSource {
             twLayoutSourceRootContent(source, token: token)
         } else if (content as? any TWElementDeclarationSource)?.twHasElementScope == true {
-            TWElementParentSizingContent(content:twElementAppending(content,
-                [.sizingTransport(TWElementSizingTransport(
-                    capturesIntrinsicText: true, projectionToken: token))]))
+            let root = TWPreferredSize(content:content,options:TWSizeOptions())
+            token.map { root.twProjectForEachSizing($0) } ?? root
         } else if let collection = content as? any TWForEachSizingSource {
             collection.twProjectedForEachSizing()
         } else { content }
@@ -232,7 +231,13 @@ extension TWLayoutSourceRoot: TWVisibilityDeclarationSource where Content: TWVis
 extension TWLayoutSourceRoot: TWElementDeclarationSource {
     var twHasElementScope: Bool { (content as? any TWElementDeclarationSource)?.twHasElementScope == true }
     func twAppendingElementRecords(_ records:[TWResolvedElementRecord]) -> Self {
-        var copy=self;copy.content=twElementAppending(content,records);return copy
+        var copy=self
+        if records.contains(where: { record in
+            if case let .sizingTransport(value) = record { return value.context != nil }
+            return false
+        }) { copy.hasMountedElementReceiver = true }
+        copy.content=twElementAppending(content,records)
+        return copy
     }
 }
 
@@ -240,6 +245,7 @@ extension TWLayoutSourceRoot: TWElementLeafProjectionSource where Content: TWEle
     func twElementLeaf(_ corners: [TWCornerDeclaration]) -> TWLayoutSourceRoot<Content.ElementLeaf> {
         var copy = TWLayoutSourceRoot<Content.ElementLeaf>(content: content.twElementLeaf(corners))
         copy.token = token
+        copy.hasMountedElementReceiver = hasMountedElementReceiver
         return copy
     }
 }

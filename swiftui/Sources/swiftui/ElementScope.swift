@@ -131,7 +131,14 @@ extension ModifiedContent: TWElementDeclarationSource where Content: View, Modif
     var twHasElementScope: Bool { (content as? any TWElementDeclarationSource)?.twHasElementScope == true }
     func twAppendingElementRecords(_ records: [TWResolvedElementRecord]) -> Self {
         var copy = self
-        copy.content = twElementAppending(content, records)
+        let passed = twIsNativeSizeBoundary(modifier) ? records.map { record in
+            if case var .sizingTransport(value) = record {
+                value.crossesNativeSizeBoundary = true
+                return TWResolvedElementRecord.sizingTransport(value)
+            }
+            return record
+        } : records
+        copy.content = twElementAppending(content, passed)
         return copy
     }
 }
@@ -161,6 +168,7 @@ private struct TWElementNativeBox<Content: View>: View {
     let capturedNativeZ: Double
     @State private var context = TWElementGeometryContext()
     @State private var preferredContext: TWPreferredSizeContext
+    @State private var nativeBoundaryContext = TWPreferredSizeContext()
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.twElementSizingReceiver) private var sizingReceiver
     init(content: Content, state: TWElementState, capturedNativeZ:Double,
@@ -174,9 +182,10 @@ private struct TWElementNativeBox<Content: View>: View {
         _preferredContext = State(initialValue: initialPreferredContext ?? TWPreferredSizeContext())
     }
     var body: some View {
-        let preferred=preferredContext
+        let crossesBoundary = state.sizingTransport?.crossesNativeSizeBoundary == true
+        let preferred = crossesBoundary ? nativeBoundaryContext : preferredContext
         let _ = sizingReceiver.map { receiver in
-            let configuration = receiver.configuration
+            let configuration = crossesBoundary ? TWSizingConfiguration() : receiver.configuration
             preferred.configure(configuration.axes,width:configuration.width,height:configuration.height)
         }
         let layoutState = TWElementLayoutState(state)
