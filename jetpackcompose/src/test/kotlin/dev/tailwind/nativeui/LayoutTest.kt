@@ -1146,9 +1146,9 @@ class LayoutTest {
                         }
                     }
                     Column {
-                        Box(Modifier.size(48.dp, 24.dp).bg(Color.White).then(if(reference.value) native else Modifier.borderBS(Color.Red,6f,style.value).borderBE(Color.Blue,3f,style.value)).testTag("blockBorder"))
-                        Box(Modifier.size(48.dp, 24.dp).bg(Color.White).then(if(reference.value) native else Modifier.borderT(Color.Red,6f,style.value).borderB(Color.Blue,3f,style.value)).testTag("physicalBorder"))
-                        Box(Modifier.size(48.dp, 24.dp).bg(Color.White).then(if(reference.value) native else Modifier.borderBS(start,6f,style.value).borderBE(end,3f,style.value)).testTag("themedBlockBorder"))
+                        Box(Modifier.size(48.dp, 24.dp).testTag("blockBorder").bg(Color.White).then(if(reference.value) native else Modifier.borderBS(Color.Red,6f,style.value).borderBE(Color.Blue,3f,style.value)))
+                        Box(Modifier.size(48.dp, 24.dp).testTag("physicalBorder").bg(Color.White).then(if(reference.value) native else Modifier.borderT(Color.Red,6f,style.value).borderB(Color.Blue,3f,style.value)))
+                        Box(Modifier.size(48.dp, 24.dp).testTag("themedBlockBorder").bg(Color.White).then(if(reference.value) native else Modifier.borderBS(start,6f,style.value).borderBE(end,3f,style.value)))
                         BasicTextField(input, Modifier.width(200.dp).borderBS(start, 4f, style.value).borderBE(end, 2f, style.value).testTag("blockBorderInput"))
                     }
                 }
