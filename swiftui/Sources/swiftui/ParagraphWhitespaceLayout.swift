@@ -279,6 +279,37 @@ final class TWParagraphWhitespaceBounds {
         return bounds.isNull ? nil : bounds
     }
 
+    #if os(iOS) || os(visionOS)
+    func overflowSelection(for selected: NSRange, in logical: NSLayoutManager, line: CGRect,
+        logicalContainer: NSTextContainer) -> [(rect: CGRect, character: Int)]? {
+        let characters = logical.characterRange(forGlyphRange: selected, actualGlyphRange: nil)
+        var reference = manager.glyphRange(forCharacterRange: characters, actualCharacterRange: nil)
+        var text = selected
+        while reference.length > 0 && isNewline(NSMaxRange(reference) - 1, in: manager) { reference.length -= 1 }
+        while text.length > 0 && isNewline(NSMaxRange(text) - 1, in: logical) { text.length -= 1 }
+        guard reference.length > 0, text.length > 0 else { return nil }
+
+        let referenceLine = manager.lineFragmentRect(forGlyphAt: reference.location, effectiveRange: nil)
+        let dx = line.minX + logical.location(forGlyphAt: text.location).x
+            - referenceLine.minX - manager.location(forGlyphAt: reference.location).x
+        var result: [(rect: CGRect, character: Int)] = []
+        manager.enumerateEnclosingRects(forGlyphRange: reference, withinSelectedGlyphRange: reference, in: container) { rect, _ in
+            let character = self.manager.characterIndex(
+                for: CGPoint(x: rect.midX, y: rect.midY), in: self.container, fractionOfDistanceBetweenInsertionPoints: nil)
+            result.append((rect.offsetBy(dx: dx, dy: line.minY - referenceLine.minY), character))
+        }
+        guard result.contains(where: { $0.rect.minX < 0 || $0.rect.maxX > logicalContainer.size.width }) else { return nil }
+
+        let newline = NSRange(location: NSMaxRange(text), length: NSMaxRange(selected) - NSMaxRange(text))
+        if newline.length > 0 {
+            logical.enumerateEnclosingRects(forGlyphRange: newline, withinSelectedGlyphRange: selected, in: logicalContainer) { rect, _ in
+                result.append((rect, logical.characterIndexForGlyph(at: newline.location)))
+            }
+        }
+        return result
+    }
+    #endif
+
     private func isNewline(_ glyph: Int, in manager: NSLayoutManager) -> Bool {
         guard manager.propertyForGlyph(at: glyph).contains(.controlCharacter), let source = manager.textStorage else { return false }
         let scalar = (source.string as NSString).character(at: manager.characterIndexForGlyph(at: glyph))

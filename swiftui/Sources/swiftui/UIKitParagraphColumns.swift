@@ -131,6 +131,7 @@
         }
         private var whitespaceMapping: TWParagraphWhitespaceMapping?
         private var whitespaceLayout: TWParagraphWhitespaceLayout?
+        private var tabSelectionBounds: TWParagraphWhitespaceBounds?
         func update(
             source: NSAttributedString, whitespaceMapping mapping: TWParagraphWhitespaceMapping? = nil, plan newPlan: TWNativeParagraphPlan, gap: CGFloat,
             rightToLeft: Bool, displayScale: CGFloat
@@ -160,6 +161,7 @@
             }
             if (sourceChanged || mapping?.mode != whitespaceMapping?.mode) && (mapping?.mode == .pre || whitespaceLayout != nil) {
                 whitespaceLayout = mapping?.mode == .pre ? TWParagraphWhitespaceLayout(source: source) : nil
+                tabSelectionBounds = nil
                 manager.invalidateGlyphs(forCharacterRange: NSRange(location: 0, length: storage.length), changeInLength: 0, actualCharacterRange: nil)
             }
             whitespaceLayout?.lineGeometry = lineGeometry
@@ -350,23 +352,59 @@
         func selectionRects(for range: UITextRange) -> [UITextSelectionRect] {
             guard let characters = validRange(range), characters.length > 0 else { return [] }
             let glyphs = manager.glyphRange(forCharacterRange: characters, actualCharacterRange: nil)
+            let start = caretRect(for: range.start)
+            let end = caretRect(for: range.end)
+            let usesCustomTabs = whitespaceLayout?.hasCustomTabSize == true
+            if usesCustomTabs && tabSelectionBounds == nil {
+                tabSelectionBounds = TWParagraphWhitespaceBounds(source: originalSource, mode: .pre)
+            }
             var result: [UITextSelectionRect] = []
             for (container, origin) in zip(containers, origins) {
                 let part = NSIntersectionRange(glyphs, manager.glyphRange(for: container))
                 guard part.length > 0 else { continue }
-                manager.enumerateEnclosingRects(forGlyphRange: part, withinSelectedGlyphRange: glyphs, in: container) {
-                    rect, _ in
-                    let frame = rect.offsetBy(dx: origin.x, dy: origin.y)
-                    let start = self.caretRect(for: range.start)
-                    let end = self.caretRect(for: range.end)
-                    let character = self.manager.characterIndex(
-                        for: CGPoint(x: rect.midX, y: rect.midY),
-                        in: container, fractionOfDistanceBetweenInsertionPoints: nil)
-                    result.append(
-                        TWParagraphSelectionRect(
-                            frame, direction: self.glyphDirection(at: character),
-                            starts: frame.minY == start.minY && start.minX >= frame.minX && start.minX <= frame.maxX,
-                            ends: frame.minY == end.minY && end.minX >= frame.minX && end.minX <= frame.maxX))
+                func appendNative(_ selected: NSRange) {
+                    manager.enumerateEnclosingRects(forGlyphRange: selected, withinSelectedGlyphRange: glyphs, in: container) {
+                        rect, _ in
+                        let frame = rect.offsetBy(dx: origin.x, dy: origin.y)
+                        let character = self.manager.characterIndex(
+                            for: CGPoint(x: rect.midX, y: rect.midY),
+                            in: container, fractionOfDistanceBetweenInsertionPoints: nil)
+                        result.append(
+                            TWParagraphSelectionRect(
+                                frame, direction: self.glyphDirection(at: character),
+                                starts: frame.minY == start.minY && start.minX >= frame.minX && start.minX <= frame.maxX,
+                                ends: frame.minY == end.minY && end.minX >= frame.minX && end.minX <= frame.maxX))
+                    }
+                }
+                guard let tabSelectionBounds, usesCustomTabs else {
+                    appendNative(part)
+                    continue
+                }
+                var selectedRows: [(row: NSRange, selected: NSRange, projected: [(rect: CGRect, character: Int)]?)] = []
+                manager.enumerateLineFragments(forGlyphRange: part) { line, _, _, row, _ in
+                    let selected = NSIntersectionRange(part, row)
+                    let projected = tabSelectionBounds.overflowSelection(
+                        for: selected, in: self.manager, line: line, logicalContainer: container)
+                    selectedRows.append((row, selected, projected))
+                }
+                guard selectedRows.contains(where: { $0.projected != nil }) else {
+                    appendNative(part)
+                    continue
+                }
+                for (row, selected, projected) in selectedRows {
+                    guard let projected else {
+                        appendNative(selected)
+                        continue
+                    }
+                    let startsOnRow = NSLocationInRange(glyphs.location, row)
+                    let endsOnRow = NSLocationInRange(NSMaxRange(glyphs) - 1, row)
+                    for segment in projected {
+                        let frame = segment.rect.offsetBy(dx: origin.x, dy: origin.y)
+                        result.append(TWParagraphSelectionRect(
+                            frame, direction: self.glyphDirection(at: segment.character),
+                            starts: startsOnRow && start.minX >= frame.minX && start.minX <= frame.maxX,
+                            ends: endsOnRow && end.minX >= frame.minX && end.minX <= frame.maxX))
+                    }
                 }
             }
             return result
