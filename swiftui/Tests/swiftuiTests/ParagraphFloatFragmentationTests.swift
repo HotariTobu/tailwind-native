@@ -16,7 +16,8 @@ import Testing
     let boxes: [NSTextContainer]
     let rows: [Row]
 
-    init(source: NSAttributedString, heights: [CGFloat], floatWidth: CGFloat = 0, floatHeight: CGFloat = 0) {
+    init(source: NSAttributedString, heights: [CGFloat], floatWidth: CGFloat = 0, floatHeight: CGFloat = 0,
+        reserveFirstColumn: Bool = false) {
         let storage = NSTextStorage(attributedString: source)
         let manager = NSLayoutManager()
         manager.backgroundLayoutEnabled = false
@@ -26,6 +27,9 @@ import Testing
             box.lineFragmentPadding = 0
             if index == 0 && floatWidth > 0 {
                 box.flowAround([.init(side: .left, size: CGSize(width: floatWidth, height: floatHeight))])
+            }
+            if index == 0 && reserveFirstColumn {
+                box.exclusionPaths.append(NSBezierPath(rect: CGRect(x: 0, y: 0, width: 120, height: height)))
             }
             manager.addTextContainer(box)
             return box
@@ -41,6 +45,8 @@ import Testing
             }
         }
         self.storage = storage; self.manager = manager; self.boxes = boxes; self.rows = measured
+        #expect(boxes.allSatisfy { $0.layoutManager === manager })
+        #expect(manager.textStorage === storage)
     }
 }
 
@@ -78,7 +84,8 @@ import Testing
     let source = variableFloatSource(.init(avoidInside: true))
     let fullWidth = NativeFloatColumnReference(source: source, heights: [CGFloat.greatestFiniteMagnitude])
     let height = try #require(fullWidth.rows.last).rect.maxY
-    let expected = NativeFloatColumnReference(source: source, heights: [0, height], floatWidth: 60, floatHeight: height * 2)
+    let expected = NativeFloatColumnReference(source: source, heights: [height, height], floatWidth: 60,
+        floatHeight: height * 2, reserveFirstColumn: true)
     #expect(expected.rows.map(\.column) == [1, 1, 1])
     let plan = twNativeParagraphPlan(source, proposal: .init(width: 250, height: height), count: 2,
         preferredWidth: nil, gap: 10, fill: .auto, exclusionRects: [CGRect(x: 0, y: 0, width: 60, height: height * 2)])
