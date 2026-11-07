@@ -1,4 +1,4 @@
-// Run --native first, then --baseline-b-offset <reported native B offset>.
+// Run --native first, then --baseline-b-offset=<reported native B offset>.
 // --mount-held checks initial-true association, reattachment and pending focus handoff.
 // --native-autoreveal adds an original caller ScrollViewReader focus-to-view action in both modes.
 // FocusedValues inheritance is observed, never used as authority for a reveal request.
@@ -126,6 +126,12 @@ private struct MarginGateScene: View {
         }
     }
 }
+private func baselineBOffset() -> Double? {
+    let prefix = "--baseline-b-offset="
+    guard let argument = CommandLine.arguments.first(where: { $0.hasPrefix(prefix) }),
+          let offset = Double(argument.dropFirst(prefix.count)), offset.isFinite else { return nil }
+    return offset
+}
 private enum MarginGateFailure: Error { case failed(String) }
 @MainActor private func require(_ condition: Bool, _ message: String) throws {
     if !condition { throw MarginGateFailure.failed(message) }
@@ -230,10 +236,7 @@ private enum MarginGateFailure: Error { case failed(String) }
         }
         try require(source.published == source.parentID, "unstyled child inherits raw parent FocusedValue; it is not a direct-target signal")
         if !nativeOnly {
-            let args = CommandLine.arguments
-            let index = try unwrap(args.firstIndex(of: "--baseline-b-offset"), "run --native first, supply its B offset")
-            try require(index + 1 < args.count, "baseline offset argument")
-            let expected = try unwrap(Double(args[index + 1]), "numeric original native B offset")
+            let expected = try unwrap(baselineBOffset(), "run --native first, supply --baseline-b-offset=<offset>")
             try require(secondOffset == CGFloat(expected), "unstyled B must exactly match original native baseline, without parent margin")
         }
         let secondSelection = secondEditor.selectedRange(), secondText = secondEditor.string
@@ -260,7 +263,7 @@ private enum MarginGateFailure: Error { case failed(String) }
     @State private var source = MarginGateState()
     init() {
         setbuf(stdout, nil)
-        print("BOOT owned fixture init")
+        print("BOOT owned fixture init baselineB=\(String(describing: baselineBOffset()))")
         DispatchQueue.global().asyncAfter(deadline: .now() + 20) { print("FAIL watchdog"); exit(2) }
     }
     var body: some Scene {
