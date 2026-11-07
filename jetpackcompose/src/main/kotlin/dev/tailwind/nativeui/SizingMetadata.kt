@@ -21,6 +21,12 @@ internal data class TWSizingDeclaration(
     val maxHeight: Dp? = null,
     val widthKind: TWSizeKind = TWSizeKind.Unspecified,
     val heightKind: TWSizeKind = TWSizeKind.Unspecified,
+    val declared:Set<TWSizeProperty> = buildSet {
+        if(width != null || widthKind != TWSizeKind.Unspecified) add(TWSizeProperty.Width)
+        if(height != null || heightKind != TWSizeKind.Unspecified) add(TWSizeProperty.Height)
+        if(minWidth != null) add(TWSizeProperty.MinWidth); if(maxWidth != null) add(TWSizeProperty.MaxWidth)
+        if(minHeight != null) add(TWSizeProperty.MinHeight); if(maxHeight != null) add(TWSizeProperty.MaxHeight)
+    },
 ) {
     constructor(sizing: TWSizing) : this(
         sizing.width, sizing.height, sizing.minWidth, sizing.minHeight, sizing.maxWidth, sizing.maxHeight,
@@ -38,6 +44,7 @@ internal data class TWSizingDeclaration(
             sizing.heightIntrinsic?.mode == IntrinsicSize.Max -> TWSizeKind.MaxContent
             else -> TWSizeKind.Unspecified
         },
+        sizing.declared,
     )
 }
 
@@ -80,4 +87,16 @@ internal fun DelegatableNode.ownedSizingDeclarations(): TWOwnedSizingDeclaration
         }
     }
     return TWOwnedSizingDeclarations(before.asReversed().toList(), after.toList())
+}
+
+/** A distinct traversal node; delegation under another TraversableNode hides this channel. */
+internal data class TWElementSizingMetadataElement(val sizing:TWSizing) :
+    androidx.compose.ui.node.ModifierNodeElement<TWElementSizingMetadataNode>() {
+    override fun create()=TWElementSizingMetadataNode(sizing)
+    override fun update(node:TWElementSizingMetadataNode) { node.sizing=sizing }
+    override fun androidx.compose.ui.platform.InspectorInfo.inspectableProperties() { name="elementSizingMetadata" }
+}
+internal class TWElementSizingMetadataNode(var sizing:TWSizing):
+    androidx.compose.ui.Modifier.Node(),TWSizingMetadataNode {
+    override val sizingDeclaration:TWSizingDeclaration get()=TWSizingDeclaration(elementBorderSizing(sizing))
 }

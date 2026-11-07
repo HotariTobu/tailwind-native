@@ -84,8 +84,12 @@ private class ResizeMeasureNode(var element: ResizeMeasureElement) : Modifier.No
         }
         val declarations = ownedSizingDeclarations()
         geometry.authored = (declarations.before + declarations.after).fold(TWSizingDeclaration()) { result, next ->
-            result.copy(minWidth = next.minWidth ?: result.minWidth, minHeight = next.minHeight ?: result.minHeight,
-                maxWidth = next.maxWidth ?: result.maxWidth, maxHeight = next.maxHeight ?: result.maxHeight)
+            result.copy(
+                minWidth = if(TWSizeProperty.MinWidth in next.declared) next.minWidth else result.minWidth,
+                maxWidth = if(TWSizeProperty.MaxWidth in next.declared) next.maxWidth else result.maxWidth,
+                minHeight = if(TWSizeProperty.MinHeight in next.declared) next.minHeight else result.minHeight,
+                maxHeight = if(TWSizeProperty.MaxHeight in next.declared) next.maxHeight else result.maxHeight,
+                declared=result.declared+next.declared)
         }
         geometry.constraints = constraints
         element.refresh()

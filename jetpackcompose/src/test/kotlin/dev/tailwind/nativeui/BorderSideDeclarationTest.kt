@@ -30,6 +30,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -54,6 +55,8 @@ import org.robolectric.annotation.GraphicsMode
 class BorderSideDeclarationTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private fun pixels(): IntArray {
+        // Capture the same outer native viewport: a border-box declaration now
+        // insets its original content, so observing AFTER it would crop that content.
         val bounds = compose.onNodeWithTag("sides").fetchSemanticsNode().boundsInWindow
         return compose.runOnIdle {
             val view = compose.activity.window.decorView
@@ -82,7 +85,7 @@ class BorderSideDeclarationTest {
                     if (!active.value || rtl.value) drawRect(Color.Red,Offset.Zero,Size(4f,size.height))
                     if (!active.value || !rtl.value) drawRect(Color.Red,Offset(size.width-4f,0f),Size(4f,size.height))
                 }
-                Box(Modifier.size(40.dp).background(Color.Green).then(decoration).testTag("sides"))
+                Box(Modifier.size(40.dp).testTag("sides").background(Color.Green).then(decoration))
             }
         }
         for (direction in listOf(false,true,false)) for (enabled in listOf(false,true,false,true)) {
@@ -96,8 +99,8 @@ class BorderSideDeclarationTest {
         val actual=mutableStateOf(false)
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f)) {
-                Box(Modifier.size(40.dp).background(Color.Green).then(if(actual.value)
-                    Modifier.borderL(Color.Red,4f).borderT(Color.Blue,6f).border(Color.Black,0f) else Modifier).testTag("sides"))
+                Box(Modifier.size(40.dp).testTag("sides").background(Color.Green).then(if(actual.value)
+                    Modifier.borderL(Color.Red,4f).borderT(Color.Blue,6f).border(Color.Black,0f) else Modifier))
             }
         }
         val reference=pixels()
@@ -157,7 +160,7 @@ class BorderSideDeclarationTest {
                 val utility=Modifier.rounded(if(rounded.value) 12 else 0)
                     .border(Color.Red,4f,style=style).borderR(Color.Blue,6f,style)
                     .borderB(Color.Yellow,8f,style).borderL(Color.Magenta,2f,style)
-                Box(Modifier.size(40.dp).background(Color.Green).then(if(actual.value)utility else native).testTag("sides"))
+                Box(Modifier.size(40.dp).testTag("sides").background(Color.Green).then(if(actual.value)utility else native))
             }
         }
         for(curved in listOf(false,true)) for(lineStyle in listOf(TW.LineStyle.Solid,TW.LineStyle.Double,TW.LineStyle.Dashed,TW.LineStyle.Dotted)) {
@@ -199,7 +202,7 @@ class BorderSideDeclarationTest {
                     }
                 }
                 val utility=Modifier.borderEdges(setOf(TW.Edge.Top,TW.Edge.Left),Color.Red.copy(alpha=.5f),6f,selected.value)
-                Box(Modifier.size(40.dp).background(Color.White).then(if(actual.value)utility else native).testTag("sides"))
+                Box(Modifier.size(40.dp).testTag("sides").background(Color.White).then(if(actual.value)utility else native))
             }
         }
         for(style in TW.LineStyle.entries) {
@@ -215,6 +218,7 @@ class BorderSideDeclarationTest {
     @Test fun logicalAndPhysicalBorderWidthsDefineTheNativeOverflowPaddingCurve() {
         val actual=mutableStateOf(false)
         val rtl=mutableStateOf(false)
+        val borderAfterChild=mutableStateOf(false)
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f),LocalLayoutDirection provides
                 if(rtl.value)LayoutDirection.Rtl else LayoutDirection.Ltr) {
@@ -237,18 +241,28 @@ class BorderSideDeclarationTest {
                         addRoundRect((outer.createOutline(size,layoutDirection,this@drawWithCache) as Outline.Rounded).roundRect)
                         addRoundRect((inner.createOutline(size,layoutDirection,this@drawWithCache) as Outline.Rounded).roundRect)
                     }
-                    onDrawWithContent { drawContent();drawPath(ring,Color.Red) }
+                    onDrawWithContent {
+                        if(!borderAfterChild.value) drawPath(ring,Color.Red)
+                        drawContent()
+                        if(borderAfterChild.value) drawPath(ring,Color.Red)
+                    }
                 }.clip(inner)
                 val utility=Modifier.bg(Color.Green).rounded(12).roundedSS(8)
                     .border(Color.Red,4f).borderS(Color.Red,8f).borderL(Color.Red,2f).overflowHidden()
-                Box(Modifier.size(40.dp).background(Color.White).then(if(actual.value)utility else native).testTag("sides")) {
+                Box(Modifier.size(40.dp).testTag("sides").background(Color.White).then(if(actual.value)utility else native)) {
                     Box(Modifier.fillMaxSize().background(Color.Blue))
                 }
             }
         }
         for(direction in listOf(false,true,false)) {
-            compose.runOnIdle { rtl.value=direction; actual.value=false }
+            compose.runOnIdle { rtl.value=direction; actual.value=false; borderAfterChild.value=false }
             val reference=pixels()
+            // CSS2.2 AppendixE paints the box border before its in-flow child contents.
+            // Exercise both native orders independently so this is not a product mirror.
+            compose.runOnIdle { borderAfterChild.value=true }
+            val nativeAfter=pixels()
+            assertTrue("Native before/after border controls must expose their real edge-layer difference",!reference.contentEquals(nativeAfter))
+            assertTrue("Native child core is blue in both orders",reference[20*40+20]==android.graphics.Color.BLUE && nativeAfter[20*40+20]==android.graphics.Color.BLUE)
             compose.runOnIdle { actual.value=true }
             assertArrayEquals("native border padding curve rtl=$direction",reference,pixels())
         }
@@ -262,7 +276,7 @@ class BorderSideDeclarationTest {
                 val utility=Modifier.clip(CircleShape).border(Color.Red,4f)
                     .nativeBorder(2.dp,Color.Blue).rounded(TW.Radius.Full)
                     .borderS(Color.Yellow,8f).border(Color.Black,0f).rounded(TW.Radius.None).bg(Color.Green)
-                Box(Modifier.size(40.dp).background(Color.White).then(if(actual.value)utility else native).testTag("sides"))
+                Box(Modifier.size(40.dp).testTag("sides").background(Color.White).then(if(actual.value)utility else native))
             }
         }
         val reference=pixels()
@@ -270,7 +284,7 @@ class BorderSideDeclarationTest {
         assertArrayEquals("caller native border/clip survives utility reset",reference,pixels())
     }
 
-    @Test fun extremeFiniteSideWidthsRetainTheVisibleFirstDashAndDotAndDoubleOuterBand() {
+    @Test fun explicitPainterExtremeFiniteWidthsRetainTheVisibleFirstRunAndDoubleBand() {
         val mode=mutableStateOf(0)
         val full=mutableStateOf(false)
         val density=mutableStateOf(1f)
@@ -303,9 +317,12 @@ class BorderSideDeclarationTest {
                 val decoration=when(mode.value) {
                     0 -> if(style.value==TW.LineStyle.None || full.value && style.value==TW.LineStyle.Dashed)Modifier else Modifier.background(Color.Red)
                     1 -> nativeLarge
-                    else -> if(full.value)Modifier.border(Color.Red,width.value,style=style.value) else Modifier.borderT(Color.Red,width.value,style.value)
+                    // This is a deliberately fixed native40 paint box, not a CSS
+                    // layout declaration whose border floor can grow beyond the viewport.
+                    else -> Modifier.borderSideStroke(listOf(TWBorderSideDeclaration(
+                        if(full.value)null else setOf(TW.Edge.Top),TWBorderSide(Color.Red,width.value,style.value))),RectangleShape)
                 }
-                Box(Modifier.size(40.dp).background(Color.Green).then(decoration).testTag("sides"))
+                Box(Modifier.size(40.dp).testTag("sides").background(Color.Green).then(decoration))
             }
         }
         for(allSides in listOf(false,true)) for(scale in listOf(1f,2f,4f)) for(lineStyle in TW.LineStyle.entries) {
@@ -322,7 +339,7 @@ class BorderSideDeclarationTest {
         }
     }
 
-    @Test fun extremeTopWidthKeepsTheGlobalContourPhaseForDifferentNativeSideStyles() {
+    @Test fun explicitPainterExtremeTopWidthKeepsTheGlobalContourPhase() {
         val actual=mutableStateOf(false)
         val scale=mutableStateOf(1f)
         val topStyle=mutableStateOf(TW.LineStyle.Solid)
@@ -358,10 +375,12 @@ class BorderSideDeclarationTest {
                         }
                     }
                 }
-                val utility=Modifier.borderT(Color.Red,Float.MAX_VALUE,topStyle.value)
-                    .borderR(Color.Blue,6f,TW.LineStyle.Dotted).borderB(Color.Yellow,8f,TW.LineStyle.Double)
-                    .borderL(Color.Magenta,2f,TW.LineStyle.Dashed)
-                Box(Modifier.size(40.dp).background(Color.Green).then(if(actual.value)utility else reference).testTag("sides"))
+                val utility=Modifier.borderSideStroke(listOf(
+                    TWBorderSideDeclaration(setOf(TW.Edge.Top),TWBorderSide(Color.Red,Float.MAX_VALUE,topStyle.value)),
+                    TWBorderSideDeclaration(setOf(TW.Edge.Right),TWBorderSide(Color.Blue,6f,TW.LineStyle.Dotted)),
+                    TWBorderSideDeclaration(setOf(TW.Edge.Bottom),TWBorderSide(Color.Yellow,8f,TW.LineStyle.Double)),
+                    TWBorderSideDeclaration(setOf(TW.Edge.Left),TWBorderSide(Color.Magenta,2f,TW.LineStyle.Dashed))),RectangleShape)
+                Box(Modifier.size(40.dp).testTag("sides").background(Color.Green).then(if(actual.value)utility else reference))
             }
         }
         // None changes the global centerline itself, so the extreme-geometry oracle applies visible top styles.

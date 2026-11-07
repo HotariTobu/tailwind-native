@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.CompositionLocalProvider
@@ -65,9 +67,10 @@ class OwnedSizingMetadataTest {
                             val first = name == "A"
                             val width = if (first) if (changed.value) 12 else 10 else 15
                             val maximum = if (first) if (changed.value) 30 else 20 else 25
-                            Box(Modifier.weight(1f, fill = false).w(width).then(Modifier.h(10))
+                            Box(Modifier.weight(1f, fill = false).testTag("owner$name").w(width).then(Modifier.h(10))
                                 .padding(3.dp).then(reader).graphicsLayer { translationX = if (changed.value) 7f else 0f }
                                 .padding(2.dp).then(Modifier.minW(2).maxW(maximum)).then(Modifier.minH(3).maxH(25))) {
+                                Box(Modifier.fillMaxWidth().height(1.dp).testTag("allocation$name"))
                                 BasicTextField(name, {}, Modifier.w(125).testTag(name))
                             }
                         }
@@ -90,12 +93,24 @@ class OwnedSizingMetadataTest {
         verify(setOf(expected(10, 20), expected(15, 25)))
         val a = compose.onNodeWithTag("A").getUnclippedBoundsInRoot()
         val b = compose.onNodeWithTag("B").getUnclippedBoundsInRoot()
-        assertEquals(30f, a.right.value - a.left.value, 0.01f)
-        assertEquals(50f, b.right.value - b.left.value, 0.01f)
+        assertEquals(500f, a.right.value - a.left.value, 0.01f)
+        val fillA=compose.onNodeWithTag("allocationA").getUnclippedBoundsInRoot()
+        assertEquals(fillA.left.value, a.left.value, 0.01f)
+        assertTrue(a.right > fillA.right)
+        assertEquals(30f, compose.onNodeWithTag("allocationA").getUnclippedBoundsInRoot().let { (it.right-it.left).value }, 0.01f)
+        assertEquals(40f, compose.onNodeWithTag("ownerA").getUnclippedBoundsInRoot().let { (it.right-it.left).value }, 0.01f)
+        assertEquals(500f, b.right.value - b.left.value, 0.01f)
+        assertEquals(50f, compose.onNodeWithTag("allocationB").getUnclippedBoundsInRoot().let { (it.right-it.left).value }, 0.01f)
+        assertEquals(60f, compose.onNodeWithTag("ownerB").getUnclippedBoundsInRoot().let { (it.right-it.left).value }, 0.01f)
         compose.runOnIdle { trace.reads.clear(); changed.value = true; order.value = listOf("B", "A") }
         verify(setOf(expected(12, 30), expected(15, 25)))
         val updated = compose.onNodeWithTag("A").getUnclippedBoundsInRoot()
-        assertEquals(38f, updated.right.value - updated.left.value, 0.01f)
+        assertEquals(500f, updated.right.value - updated.left.value, 0.01f)
+        val updatedFill=compose.onNodeWithTag("allocationA").getUnclippedBoundsInRoot()
+        assertEquals(updatedFill.right.value, updated.right.value, 0.01f)
+        assertTrue(updated.left < updatedFill.left)
+        assertEquals(38f, compose.onNodeWithTag("allocationA").getUnclippedBoundsInRoot().let { (it.right-it.left).value }, 0.01f)
+        assertEquals(48f, compose.onNodeWithTag("ownerA").getUnclippedBoundsInRoot().let { (it.right-it.left).value }, 0.01f)
         compose.runOnIdle { trace.reads.clear(); order.value = listOf("A") }
         verify(setOf(expected(12, 30)))
         compose.runOnIdle { trace.reads.clear(); order.value = listOf("A", "B") }

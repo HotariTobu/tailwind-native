@@ -25,6 +25,7 @@ internal data class TWFlexCell(
     val maxWidth: Dp = Dp.Infinity, val maxHeight: Dp = Dp.Infinity,
     val widthFraction: TWFraction? = null, val heightFraction: TWFraction? = null,
     val widthIntrinsic: TWIntrinsic? = null, val heightIntrinsic: TWIntrinsic? = null,
+    val widthAllocation:TWFractionContext? = null, val heightAllocation:TWFractionContext? = null,
 ) : ParentDataModifier {
     override fun Density.modifyParentData(parentData: Any?): Any {
         if (parentData != null && parentData !is TWLayoutData) return parentData
@@ -145,7 +146,15 @@ fun TW.flexLayout(direction: TW.FlexDirection = TW.FlexDirection.Row, wrap: TW.F
         val crossGap = (if (horizontal) yGap else xGap).roundToPx()
         val data = measurables.map { it.parentData as? TWLayoutData ?: TWLayoutData() }
         val cells = data.map { it.flex ?: TWFlexCell() }
+        // Provisional intrinsic queries must not publish a different allocation
+        // into a context observed by the same native measure pass.
+        val allocationContexts=cells.flatMap { listOfNotNull(it.widthAllocation,it.heightAllocation) }.distinct()
+        val allocationQueries=allocationContexts.map { it.beginQuery() }
+        val finalAllocations=linkedMapOf<TWFractionContext,TWFractionResolution>()
+        return@MeasurePolicy try {
         cells.forEach {
+            it.widthAllocation?.resolve(horizontal,constraints.maxWidth.takeUnless { it == Constraints.Infinity })
+            it.heightAllocation?.resolve(!horizontal,constraints.maxHeight.takeUnless { it == Constraints.Infinity })
             it.widthIntrinsic?.context?.resolve(horizontal, constraints.maxWidth.takeUnless { it == Constraints.Infinity })
             it.heightIntrinsic?.context?.resolve(!horizontal, constraints.maxHeight.takeUnless { it == Constraints.Infinity })
             it.widthFraction?.context?.resolve(horizontal, constraints.maxWidth.takeUnless { it == Constraints.Infinity })
@@ -217,6 +226,14 @@ fun TW.flexLayout(direction: TW.FlexDirection = TW.FlexDirection.Row, wrap: TW.F
                     val crossLow = fixedCross ?: minimum.roundToInt()
                     val crossHigh = fixedCross ?: if (maximum.isFinite()) maximum.roundToInt() else Constraints.Infinity
                     val childConstraints = if (horizontal) Constraints(main, main, crossLow, crossHigh) else Constraints(crossLow, crossHigh, main, main)
+                    fun allocate(context:TWFractionContext?,axis:Boolean,reference:Int?) {
+                        if(context != null) {
+                            context.resolve(axis,reference)
+                            finalAllocations[context]=TWFractionResolution(axis,reference)
+                        }
+                    }
+                    allocate(cell.widthAllocation,horizontal || fixedCross != null,constraints.maxWidth.takeUnless { it == Constraints.Infinity })
+                    allocate(cell.heightAllocation,!horizontal || fixedCross != null,constraints.maxHeight.takeUnless { it == Constraints.Infinity })
                     placeables[i] = measurables[i].measure(childConstraints)
                 }
                 // Baseline ascent/descent can enlarge the line. Measure stretched siblings only
@@ -288,6 +305,10 @@ fun TW.flexLayout(direction: TW.FlexDirection = TW.FlexDirection.Row, wrap: TW.F
                 linePosition += line.cross + crossGap + crossDistribution.second
             }
             absolute.forEach { it.child.place(it.x, it.y) }
+        }
+        } finally {
+            allocationQueries.asReversed().forEach { it.close() }
+            finalAllocations.forEach { (context,value) -> context.resolve(value.allocatedAxis,value.reference) }
         }
     }.displayAware()
 }

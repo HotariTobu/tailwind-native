@@ -26,11 +26,15 @@ import kotlin.math.ceil
 
 /** Paints behind content; apply a native background before this modifier. */
 fun Modifier.insetShadow(token: TW.InsetShadow, color: Color = Color.Black,
-                         radius: TW.Radius = TW.Radius.None): Modifier =
+                         radius: TW.Radius? = null): Modifier =
     insetShadow(token.layers, color, radius)
 
 fun Modifier.insetShadow(layers: List<TW.ShadowLayer>, color: Color = Color.Black,
-                         radius: TW.Radius = TW.Radius.None): Modifier = drawWithCache {
+                         radius: TW.Radius? = null): Modifier =
+    elementDeclaration(TWResolvedElementRecord.Decoration(TWElementDecorationOperation.InsetShadow(TWElementBoxShadowParameters(layers,color,radius))))
+
+internal fun Modifier.insetBoxShadowPaint(parameters: TWBoxShadowParameters): Modifier = drawWithCache {
+    val layers=parameters.layers;val color=parameters.color;val radius=parameters.radius
     val shape = if (radius == TW.Radius.Full) RoundedCornerShape(50) else RoundedCornerShape(radius.points.dp)
     val brush = if (color.colorSpace == ColorSpaces.Srgb) null else {
         val wide = color.convert(ColorSpaces.ExtendedSrgb)

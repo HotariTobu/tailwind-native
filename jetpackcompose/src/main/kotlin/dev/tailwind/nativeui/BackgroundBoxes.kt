@@ -36,13 +36,10 @@ internal fun Density.backgroundRect(size: Size, box: BackgroundBox, border: Padd
 }
 
 /** Clips background paint only. Insets describe the native layout's border and padding. */
-fun Modifier.bg(color: Color, clip: BackgroundBox, border: PaddingValues = PaddingValues(0.dp),
-                padding: PaddingValues = PaddingValues(0.dp), clipShape: Shape = RectangleShape): Modifier = radiusAwareBackground { radius -> Modifier.drawWithCache {
-    val rect = backgroundRect(size, clip, border, padding, layoutDirection)
-    val path = backgroundClipPath(clipShape, rect, layoutDirection)
-    val radiusPath = backgroundRadiusClipPath(radius, size, rect, layoutDirection)
-    onDrawBehind { withBackgroundRadius(radiusPath) { clipPath(path) { drawRect(color, rect.topLeft, rect.size) } } }
-} }
+fun Modifier.bg(color: Color, clip: BackgroundBox, border: PaddingValues? = null,
+                padding: PaddingValues? = null, clipShape: Shape = RectangleShape): Modifier =
+    elementDeclaration(TWResolvedElementRecord.Decoration(TWElementDecorationOperation.BackgroundColor(
+        TWElementBackgroundColor(color,TWElementBackgroundBoxes(clip=clip,border=border,padding=padding,clipShape=clipShape)))))
 
 internal fun Density.backgroundClipPath(shape: Shape, rect: Rect, direction: LayoutDirection): Path {
     val path = Path()

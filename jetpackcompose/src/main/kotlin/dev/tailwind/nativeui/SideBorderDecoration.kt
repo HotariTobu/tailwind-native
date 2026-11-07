@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.unit.Density
@@ -31,21 +32,9 @@ internal data class TWBorderSide(val color: Color, val width: Float, val style: 
     }
 }
 internal data class TWBorderSideDeclaration(val edges: Set<TW.Edge>?, val side: TWBorderSide)
-private val emptySide = TWBorderSide(Color.Transparent, 0f, TW.LineStyle.None)
-/** Physical order: top, right, bottom, left. Logical records participate in authored order. */
-private fun List<TWBorderSideDeclaration>.resolve(direction: LayoutDirection): List<TWBorderSide> {
-    val result = MutableList(4) { emptySide }
-    for (record in this) {
-        val edges = record.edges
-        if (edges == null) for (i in 0..3) result[i] = record.side
-        else for (edge in edges) result[when (edge) {
-            TW.Edge.Top -> 0; TW.Edge.Right -> 1; TW.Edge.Bottom -> 2; TW.Edge.Left -> 3
-            TW.Edge.Start -> if (direction == LayoutDirection.Ltr) 3 else 1
-            TW.Edge.End -> if (direction == LayoutDirection.Ltr) 1 else 3
-        }] = record.side
-    }
-    return result
-}
+/** Physical order: top, right, bottom, left; logical records retain source order. */
+private fun List<TWBorderSideDeclaration>.resolve(direction: LayoutDirection): List<TWBorderSide> =
+    resolveElementSides(direction)
 private fun Outline.path(): Path = Path().also { path -> when (this) {
     is Outline.Rectangle -> path.addRect(rect)
     is Outline.Rounded -> path.addRoundRect(roundRect)
@@ -97,6 +86,14 @@ internal fun Modifier.borderSideStroke(declarations: List<TWBorderSideDeclaratio
     drawWithCache { sideBorderDrawResult(declarations,shape) }
 
 internal fun CacheDrawScope.sideBorderDrawResult(declarations: List<TWBorderSideDeclaration>, shape: Shape): DrawResult {
+    val painter = sideBorderPainter(declarations, shape, size)
+    return onDrawWithContent { drawContent(); painter(this) }
+}
+
+/** Cached geometry only; the common owner draws the original foreground separately. */
+internal fun CacheDrawScope.sideBorderPainter(declarations: List<TWBorderSideDeclaration>, shape: Shape,
+    paintSize: Size): DrawScope.() -> Unit {
+    val size = paintSize
     val sides=declarations.resolve(layoutDirection)
     val widths=sides.map { it.pixels(density) }
     val outer=shape.createOutline(size,layoutDirection,this)
@@ -139,8 +136,7 @@ internal fun CacheDrawScope.sideBorderDrawResult(declarations: List<TWBorderSide
         }
         groups.add(Triple(if (members.size==regions.count { it!=null }) null else region,side,width))
     }
-    return onDrawWithContent {
-        drawContent()
+    return {
         for ((region,side,width) in groups) {
             fun paint() {
                 when(side.style) {

@@ -1,0 +1,85 @@
+package dev.tailwind.nativeui
+
+import androidx.compose.ui.draw.CacheDrawScope
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+
+/** Draw callbacks deliberately cannot invoke drawContent: the common owner owns that single call. */
+internal data class TWElementDecorationPaint(
+    val before: DrawScope.() -> Unit,
+    val foregroundClip: Path?,
+    /** Known owned decoration extent; native foreground overflow is not inferred. */
+    val paintBounds: Rect,
+    val after: DrawScope.() -> Unit = {},
+)
+
+private fun Outline.elementPath(): Path = Path().also { path -> when (this) {
+    is Outline.Rectangle -> path.addRect(rect)
+    is Outline.Rounded -> path.addRoundRect(roundRect)
+    is Outline.Generic -> path.addPath(this.path)
+} }
+
+internal fun CacheDrawScope.elementDecorationPaint(operations: List<TWElementDecorationOperation>,
+    geometry: TWElementGeometry, coordinates: LayoutCoordinates?): TWElementDecorationPaint {
+    val state = operations.resolveElementDecorations(layoutDirection)
+    val border = geometry.borderBox
+    val padding = geometry.paddingBox
+    val shape = state.shape()
+    val outline = shape.createOutline(border.size, layoutDirection, this)
+    val relativePadding = padding.translate(-border.left,-border.top)
+    val paddingShape = object : Shape {
+        override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline = when (outline) {
+            is Outline.Rectangle -> Outline.Rectangle(Rect(Offset.Zero,padding.size))
+            is Outline.Rounded -> {
+                val r = outline.roundRect
+                val left = relativePadding.left; val top = relativePadding.top
+                val right = border.width-relativePadding.right; val bottom = border.height-relativePadding.bottom
+                fun corner(value: CornerRadius, x: Float, y: Float) = CornerRadius(
+                    (value.x-x).coerceAtLeast(0f),(value.y-y).coerceAtLeast(0f))
+                Outline.Rounded(RoundRect(0f,0f,padding.width,padding.height,
+                    corner(r.topLeftCornerRadius,left,top),corner(r.topRightCornerRadius,right,top),
+                    corner(r.bottomRightCornerRadius,right,bottom),corner(r.bottomLeftCornerRadius,left,bottom)))
+            }
+            is Outline.Generic -> error("Owned corner geometry must remain native rounded geometry")
+        }
+    }
+    val localGeometry=TWElementGeometry(
+        geometry.contentBox.translate(-border.left,-border.top),
+        geometry.paddingBox.translate(-border.left,-border.top),Rect(Offset.Zero,border.size))
+    val background=elementBackgroundPainter(state.backgroundLayer,state.background,shape,localGeometry,coordinates,border.topLeft)
+    val outer = elementBoxShadowPainter(state.outerShadow,shape,border.size,false)
+    val inset = elementBoxShadowPainter(state.insetShadow,paddingShape,padding.size,true)
+    val stroke = sideBorderPainter(state.border,shape,border.size)
+    val foregroundClip = if (state.overflowHidden) paddingShape.createOutline(padding.size,layoutDirection,this)
+        .elementPath().apply { translate(padding.topLeft) } else null
+    val before: DrawScope.() -> Unit = {
+        translate(border.left,border.top) { withElementPaintSize(border.size) {
+            outer.paint(this)
+            background()
+        } }
+        translate(padding.left,padding.top) { withElementPaintSize(padding.size) { inset.paint(this) } }
+        translate(border.left,border.top) { withElementPaintSize(border.size) { stroke() } }
+    }
+    val shadowBounds=outer.paintBounds?.translate(border.left,border.top)
+    val bounds=if(shadowBounds==null) border else Rect(minOf(border.left,shadowBounds.left),
+        minOf(border.top,shadowBounds.top),maxOf(border.right,shadowBounds.right),maxOf(border.bottom,shadowBounds.bottom))
+    return TWElementDecorationPaint(before,foregroundClip,bounds)
+}
+
+/** Native paint defaults refer to this paint box, never the original content's smaller box. */
+private inline fun DrawScope.withElementPaintSize(size: Size, paint: DrawScope.() -> Unit) {
+    val original = drawContext.size
+    drawContext.size = size
+    try { paint() } finally { drawContext.size = original }
+}

@@ -30,30 +30,15 @@ internal fun checkedStops(stops: List<Pair<Float, Color>>): Array<Pair<Float, Co
     }.toTypedArray()
 }
 
-private fun Modifier.gradientBackground(origin: BackgroundBox, clip: BackgroundBox, border: PaddingValues,
-    padding: PaddingValues, clipShape: Shape, prepare: CacheDrawScope.(Size) -> (DrawScope.() -> Unit)) = radiusAwareBackground { radius -> Modifier.drawWithCache {
-    val positioning = backgroundRect(size, origin, border, padding, layoutDirection)
-    val painting = backgroundRect(size, clip, border, padding, layoutDirection)
-    val path = backgroundClipPath(clipShape, painting, layoutDirection)
-    val radiusPath = backgroundRadiusClipPath(radius, size, painting, layoutDirection)
-    val prepared = if (positioning.width > 0 && positioning.height > 0) prepare(positioning.size) else null
-    val xs = if (prepared != null) backgroundTilePositions(positioning.width, positioning.width, 0f,
-        TW.BackgroundAxisRepeat.Repeat, paintStart = painting.left - positioning.left, paintEnd = painting.right - positioning.left) else emptyList()
-    val ys = if (prepared != null) backgroundTilePositions(positioning.height, positioning.height, 0f,
-        TW.BackgroundAxisRepeat.Repeat, paintStart = painting.top - positioning.top, paintEnd = painting.bottom - positioning.top) else emptyList()
-    onDrawBehind {
-        if (prepared != null) withBackgroundRadius(radiusPath) { clipPath(path) {
-            for (y in ys) for (x in xs) translate(positioning.left + x, positioning.top + y) { prepared() }
-        } }
-    }
-} }
 
 fun Modifier.bgLinear(stops: List<Pair<Float, Color>>, degrees: Number = 180, interpolation: TW.GradientInterpolation = TW.GradientInterpolation.Oklab,
                      origin: BackgroundBox = BackgroundBox.Padding, clip: BackgroundBox = BackgroundBox.Border,
-                     border: PaddingValues = PaddingValues(0.dp), padding: PaddingValues = PaddingValues(0.dp), clipShape: Shape = RectangleShape): Modifier {
+                     border: PaddingValues? = null, padding: PaddingValues? = null, clipShape: Shape = RectangleShape): Modifier {
     val colors = checkedStops(stops)
     val angle = (finiteNumber(degrees) % 360) * PI / 180
-    return gradientBackground(origin, clip, border, padding, clipShape) { box -> linearGradientDraw(colors, angle, interpolation, box) }
+    return elementDeclaration(TWResolvedElementRecord.Decoration(TWElementDecorationOperation.BackgroundLayer(
+        TWElementBackgroundLayer.Gradient(colors.toList(),TWElementGradient.Linear(angle),interpolation,
+            TWElementBackgroundBoxes(origin,clip,border,padding,clipShape)))))
 }
 
 internal fun CacheDrawScope.linearGradientDraw(colors: Array<Pair<Float, Color>>, angle: Double, interpolation: TW.GradientInterpolation, box: Size = size): DrawScope.() -> Unit {
@@ -72,10 +57,12 @@ internal fun CacheDrawScope.linearGradientDraw(colors: Array<Pair<Float, Color>>
 fun Modifier.bgRadial(stops: List<Pair<Float, Color>>, center: Offset = Offset(.5f, .5f),
                       shape: TW.RadialShape = TW.RadialShape.Ellipse, interpolation: TW.GradientInterpolation = TW.GradientInterpolation.Oklab,
                      origin: BackgroundBox = BackgroundBox.Padding, clip: BackgroundBox = BackgroundBox.Border,
-                     border: PaddingValues = PaddingValues(0.dp), padding: PaddingValues = PaddingValues(0.dp), clipShape: Shape = RectangleShape): Modifier {
+                     border: PaddingValues? = null, padding: PaddingValues? = null, clipShape: Shape = RectangleShape): Modifier {
     val colors = checkedStops(stops)
     require(center.x.isFinite() && center.y.isFinite()) { "Gradient center must be finite" }
-    return gradientBackground(origin, clip, border, padding, clipShape) { box -> radialGradientDraw(colors, center, shape, interpolation, box) }
+    return elementDeclaration(TWResolvedElementRecord.Decoration(TWElementDecorationOperation.BackgroundLayer(
+        TWElementBackgroundLayer.Gradient(colors.toList(),TWElementGradient.Radial(center,shape),interpolation,
+            TWElementBackgroundBoxes(origin,clip,border,padding,clipShape)))))
 }
 
 internal fun CacheDrawScope.radialGradientDraw(colors: Array<Pair<Float, Color>>, center: Offset,
@@ -100,11 +87,13 @@ internal fun CacheDrawScope.radialGradientDraw(colors: Array<Pair<Float, Color>>
 fun Modifier.bgConic(stops: List<Pair<Float, Color>>, center: Offset = Offset(.5f, .5f),
                      degrees: Number = 0, interpolation: TW.GradientInterpolation = TW.GradientInterpolation.Oklab,
                      origin: BackgroundBox = BackgroundBox.Padding, clip: BackgroundBox = BackgroundBox.Border,
-                     border: PaddingValues = PaddingValues(0.dp), padding: PaddingValues = PaddingValues(0.dp), clipShape: Shape = RectangleShape): Modifier {
+                     border: PaddingValues? = null, padding: PaddingValues? = null, clipShape: Shape = RectangleShape): Modifier {
     val colors = checkedStops(stops)
     val angle = (finiteNumber(degrees) % 360).toFloat() - 90
     require(center.x.isFinite() && center.y.isFinite()) { "Gradient center must be finite" }
-    return gradientBackground(origin, clip, border, padding, clipShape) { box -> conicGradientDraw(colors, center, angle, interpolation, box) }
+    return elementDeclaration(TWResolvedElementRecord.Decoration(TWElementDecorationOperation.BackgroundLayer(
+        TWElementBackgroundLayer.Gradient(colors.toList(),TWElementGradient.Conic(center,angle),interpolation,
+            TWElementBackgroundBoxes(origin,clip,border,padding,clipShape)))))
 }
 
 internal fun CacheDrawScope.conicGradientDraw(colors: Array<Pair<Float, Color>>, center: Offset,
