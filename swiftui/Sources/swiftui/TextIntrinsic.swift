@@ -204,6 +204,17 @@ extension TWElementDeclaration: TWKnownImmutableTextCarrier where Content:TWKnow
     fileprivate var twHasKnownImmutableText: Bool { content.twHasKnownImmutableText }
 }
 
+private protocol TWNativeFrameAroundOwnedText: View {
+    var twHasNativeFrameAroundOwnedText: Bool { get }
+}
+extension ModifiedContent: TWNativeFrameAroundOwnedText where Content: TWKnownImmutableTextCarrier, Modifier: ViewModifier {
+    fileprivate var twHasNativeFrameAroundOwnedText: Bool {
+        (Modifier.self == _FrameLayout.self || Modifier.self == _FlexFrameLayout.self)
+            && content.twHasKnownImmutableText
+            && (content as? any TWElementDeclarationSource)?.twHasElementScope == true
+    }
+}
+
 private struct TWTextIntrinsicView<Content: View>: View, TWTextIntrinsicSource {
     var content: Content
     let intrinsic: TWTextIntrinsicModifier
@@ -248,6 +259,16 @@ extension TWTextIntrinsicView: TWSizingSource where Content: TWSizingSource {
             options: options, metadata: metadata, context: context, theme: theme, cell: cell))
     }
 
+}
+
+extension TWTextIntrinsicView: TWGridNativeFrameIntrinsicProjection where Content: TWSizingSource {
+    func twGridNativeFrameIntrinsicSource(appending records: [TWResolvedElementRecord]) -> (any TWSizingSource)? {
+        // Do not turn an opaque view's supplied metrics into an assumed
+        // native frame. The existing typed sizing source knows how to
+        // project the original immutable Text through its authored frame.
+        guard (content as? any TWNativeFrameAroundOwnedText)?.twHasNativeFrameAroundOwnedText == true else { return nil }
+        return twAppendingElementRecords(records)
+    }
 }
 
 private struct TWIntrinsicSizingSourceResolver<Content: TWSizingSource>: View {

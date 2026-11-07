@@ -101,6 +101,18 @@ public extension Text {
 }
 #endif
 
+/// An explicit native Text source can reuse the existing typed frame
+/// projection even when a neutral element declaration encloses it.
+@MainActor protocol TWGridNativeFrameIntrinsicProjection: View {
+    func twGridNativeFrameIntrinsicSource(appending records: [TWResolvedElementRecord]) -> (any TWSizingSource)?
+}
+
+extension TWElementDeclaration: TWGridNativeFrameIntrinsicProjection where Content: TWGridNativeFrameIntrinsicProjection {
+    func twGridNativeFrameIntrinsicSource(appending records: [TWResolvedElementRecord]) -> (any TWSizingSource)? {
+        content.twGridNativeFrameIntrinsicSource(appending: own + later + records)
+    }
+}
+
 /// Retain sizing declarations until the native grid frame has been placed at
 /// their leaf. Utility bounds then wrap that frame instead of being hidden by it.
 private struct TWGridItemSizingSource<Content: View>: View, TWForEachSizingRoot {
@@ -127,12 +139,20 @@ private struct TWGridItemSizingSource<Content: View>: View, TWForEachSizingRoot 
             .twSizedContent(options, metadata: metadata, context: context, theme: theme)
     }
     @ViewBuilder var body: some View {
-        if let source = self as? any TWSizingSource {
+        if let carrier = content as? any TWGridNativeFrameIntrinsicProjection,
+           let source = carrier.twGridNativeFrameIntrinsicSource(appending: []) {
+            twGridNativeFrameIntrinsicItem(source, cell: cell, projectionToken: projectionToken)
+        } else if let source = self as? any TWSizingSource {
             twGridItemSizingRoot(source, projectionToken: projectionToken)
         } else {
             twGridItemNativeContent(content, cell: cell)
         }
     }
+}
+
+@MainActor private func twGridNativeFrameIntrinsicItem<Source: TWSizingSource>(_ source: Source, cell: TWGridCell,
+    projectionToken: UUID?) -> AnyView {
+    twGridItemSizingRoot(TWGridItemSizingSource(content: source, cell: cell), projectionToken: projectionToken)
 }
 
 @MainActor private func twGridItemSizingRoot<Source: TWSizingSource>(_ source: Source, projectionToken: UUID?) -> AnyView {
