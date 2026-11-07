@@ -12,6 +12,9 @@ enum TWElementLayoutTraitOperation: Sendable {
     case selfAlignment(TW.Align, safe:Bool)
     case subgridRows(Bool)
     case subgridColumns(Bool)
+    case columnBreakBefore(Bool)
+    case columnBreakAfter(Bool)
+    case columnSpanAll(Bool)
 }
 
 struct TWElementParentLayoutTraits: Sendable {
@@ -29,6 +32,14 @@ struct TWElementParentLayoutTraits: Sendable {
     private(set) var subgridColumns: Bool?
     private var mountedSubgridRows: TWSubgridTracksContext?
     private var mountedSubgridColumns: TWSubgridTracksContext?
+    private var columnBreakBefore: Bool?
+    private var columnBreakAfter: Bool?
+    private var columnSpanAll: Bool?
+
+    var columnFragment: TWColumnFragment {
+        TWColumnFragment(before: columnBreakBefore ?? false, after: columnBreakAfter ?? false,
+                         spansAll: columnSpanAll ?? false)
+    }
 
     mutating func apply(_ operation: TWElementLayoutTraitOperation) {
         switch operation {
@@ -46,6 +57,9 @@ struct TWElementParentLayoutTraits: Sendable {
         case let .selfAlignment(value,safe): alignment = value; alignmentSafe = safe
         case let .subgridRows(enabled): subgridRows = enabled
         case let .subgridColumns(enabled): subgridColumns = enabled
+        case let .columnBreakBefore(enabled): columnBreakBefore = enabled
+        case let .columnBreakAfter(enabled): columnBreakAfter = enabled
+        case let .columnSpanAll(enabled): columnSpanAll = enabled
         }
     }
 
@@ -60,14 +74,17 @@ struct TWElementParentLayoutTraits: Sendable {
     }
 
     /// A utility applied to a native collection sizes each original leaf.
-    /// Keep that leaf's Flex role unless this scope explicitly replaces it.
-    func inheritingFlexRoles(from mounted: Self?) -> Self {
+    /// Keep that leaf's Flex and column roles unless this scope explicitly replaces them.
+    func inheritingCollectionRoles(from mounted: Self?) -> Self {
         guard let mounted else { return self }
         var result = self
         result.grow = grow ?? mounted.grow
         result.shrink = shrink ?? mounted.shrink
         result.basis = basis ?? mounted.basis
         result.order = order ?? mounted.order
+        result.columnBreakBefore = columnBreakBefore ?? mounted.columnBreakBefore
+        result.columnBreakAfter = columnBreakAfter ?? mounted.columnBreakAfter
+        result.columnSpanAll = columnSpanAll ?? mounted.columnSpanAll
         if alignment == nil {
             result.alignment = mounted.alignment
             result.alignmentSafe = mounted.alignmentSafe
@@ -77,7 +94,8 @@ struct TWElementParentLayoutTraits: Sendable {
 
     func publication(mounted: TWGridCell?, rows: TWSubgridTracksContext?, columns: TWSubgridTracksContext?) -> Self? {
         guard hasAbsolute || gridCell != nil || autoMargins != nil || grow != nil || shrink != nil
-            || basis != nil || order != nil || alignment != nil || subgridRows != nil || subgridColumns != nil else { return nil }
+            || basis != nil || order != nil || alignment != nil || subgridRows != nil || subgridColumns != nil
+            || columnBreakBefore != nil || columnBreakAfter != nil || columnSpanAll != nil else { return nil }
         var result = self
         result.gridCell = resolvedGridCell(mounted:mounted)
         result.mountedSubgridRows = rows

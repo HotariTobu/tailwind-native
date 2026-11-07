@@ -9,20 +9,17 @@ struct TWColumnFragment: Sendable, Equatable {
     var after = false
     var spansAll = false
 }
-private struct TWColumnBeforeKey: LayoutValueKey { static let defaultValue = false }
-private struct TWColumnAfterKey: LayoutValueKey { static let defaultValue = false }
-private struct TWColumnSpanKey: LayoutValueKey { static let defaultValue = false }
 
 public extension View {
     /// Force a column break before this block without replacing its native content.
     func breakBeforeColumn(_ active: Bool = true) -> some View {
-        layoutValue(key: TWColumnBeforeKey.self, value: active)
+        TWElementDeclaration(content: self, own: [.layoutTrait(.columnBreakBefore(active))])
     }
     func breakAfterColumn(_ active: Bool = true) -> some View {
-        layoutValue(key: TWColumnAfterKey.self, value: active)
+        TWElementDeclaration(content: self, own: [.layoutTrait(.columnBreakAfter(active))])
     }
     func columnSpanAll(_ active: Bool = true) -> some View {
-        layoutValue(key: TWColumnSpanKey.self, value: active)
+        TWElementDeclaration(content: self, own: [.layoutTrait(.columnSpanAll(active))])
     }
 }
 
@@ -157,7 +154,7 @@ public extension TW {
                 guard start < end else { return }
                 let blocks = (start..<end).map { index in
                     TWColumnBlock(height: max(0, subviews[index].sizeThatFits(ProposedViewSize(width: geometry.width, height: nil)).height),
-                                  fragment: TWColumnFragment(before: subviews[index][TWColumnBeforeKey.self], after: subviews[index][TWColumnAfterKey.self], spansAll: subviews[index][TWColumnSpanKey.self]))
+                                  fragment: subviews[index][TWElementParentLayoutTraitsKey.self]?.columnFragment ?? TWColumnFragment())
                 }
                 let remaining = maximumHeight.map { max(0, $0 - y) }
                 let run = twColumnRun(blocks, count: geometry.count, fill: end < subviews.count ? .balance : fill, height: remaining)
@@ -167,7 +164,7 @@ public extension TW {
                 }
                 y += run.height
             }
-            for index in subviews.indices where subviews[index][TWColumnSpanKey.self] {
+            for index in subviews.indices where subviews[index][TWElementParentLayoutTraitsKey.self]?.columnFragment.spansAll == true {
                 flush(index)
                 origins[index] = CGPoint(x: 0, y: y); widths[index] = width
                 y += max(0, subviews[index].sizeThatFits(ProposedViewSize(width: width, height: nil)).height)

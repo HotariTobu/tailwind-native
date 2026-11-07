@@ -164,9 +164,9 @@ extension ModifiedContent: TWElementDeclarationSource where Content: View, Modif
 
 /// These native collections expose their original elements directly. An
 /// opaque View or a layout container does not adopt this capability.
-private protocol TWElementTransparentFlexLeaves {}
-extension Group: TWElementTransparentFlexLeaves where Content: View {}
-extension ForEach: TWElementTransparentFlexLeaves where Content: View {}
+private protocol TWElementTransparentCollectionLeaves {}
+extension Group: TWElementTransparentCollectionLeaves where Content: View {}
+extension ForEach: TWElementTransparentCollectionLeaves where Content: View {}
 
 struct TWElementScope<Content: View>: View, TWElementDeclarationSource {
     let content: Content
@@ -181,15 +181,15 @@ struct TWElementScope<Content: View>: View, TWElementDeclarationSource {
         // typed leaf, not from a descendant or its rendered body.
         let state = TWElementState(records,originalGridText:content is any TWTextIntrinsicSource)
         let nativeSpacer = content is any TWNativeSpacerSource
-        let sharesLeafRoles = content is any TWElementTransparentFlexLeaves
+        let sharesLeafRoles = content is any TWElementTransparentCollectionLeaves
         // A transparent Group gives each original native leaf a separate element.
         // Containers remain one leaf; their descendants are never inspected.
         twElementOriginalLeaves(content:twElementOriginalForeground(content, decoration:state.decoration,
             intrinsic:state.sizing.intrinsicSourceOverride)) { child, nativeZ, count in
             // Read the library's layout value while the original mounted
             // Grid modifier is still this leaf, before inserting our Layout.
-            let mountedFlex = sharesLeafRoles ? child[_LayoutTrait<TWElementParentLayoutTraitsKey>.self] : nil
-            let roles = state.parentLayoutTraits.inheritingFlexRoles(from:mountedFlex)
+            let mountedRoles = sharesLeafRoles ? child[_LayoutTrait<TWElementParentLayoutTraitsKey>.self] : nil
+            let roles = state.parentLayoutTraits.inheritingCollectionRoles(from:mountedRoles)
             let parentRoles = roles.publication(
                 mounted: roles.gridCell != nil ? child[_LayoutTrait<TWGridCellKey>.self] : nil,
                 rows: roles.subgridRows == true ? child[_LayoutTrait<TWSubgridRowsKey>.self] : nil,
