@@ -36,6 +36,8 @@ internal class TWNativeFloatLayoutPacket private constructor(
     val leftIndents: List<Int>,
     val rightIndents: List<Int>,
 ) {
+    val width: Int get() = native.width
+    val height: Int get() = native.height
     val rows: List<TWNativeFloatRow> = (0 until native.lineCount).map { line ->
         TWNativeFloatRow(line, native.getLineStart(line), native.getLineEnd(line),
             native.getLineTop(line), native.getLineBottom(line), native.getLineBaseline(line),
@@ -50,6 +52,7 @@ internal class TWNativeFloatLayoutPacket private constructor(
     }
 
     fun offsetAt(x: Float, y: Float): Int = native.getOffsetForHorizontal(native.getLineForVertical(y.toInt()), x)
+    fun offsetAtLine(line: Int, x: Float): Int = native.getOffsetForHorizontal(line, x)
 
     fun selection(start: Int, end: Int): Path {
         require(start in 0..source.length && end in 0..source.length)
