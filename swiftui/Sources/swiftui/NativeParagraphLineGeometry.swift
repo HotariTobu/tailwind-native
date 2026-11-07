@@ -52,6 +52,7 @@ final class TWNativeParagraphLineGeometry: NSObject, NSLayoutManagerDelegate {
     }
     private struct Snapshot: @unchecked Sendable {
         let source: NSAttributedString
+        let images: [TWNativeParagraphImageMetric]
         let storageID: ObjectIdentifier
         let styleEpoch: UInt64
         let width: CGFloat
@@ -72,7 +73,11 @@ final class TWNativeParagraphLineGeometry: NSObject, NSLayoutManagerDelegate {
     /// Prepare on the owning view's actor; native layout callbacks only read these metrics.
     @MainActor func prepare(source: NSAttributedString, storage: NSTextStorage, width: CGFloat, padding: CGFloat,
         exclusionPaths: [[NSBezierPath]] = [[]]) {
+        for manager in storage.layoutManagers.compactMap({ $0 as? TWNativeParagraphLayoutManager }) {
+            manager.underlineOwner.manager = manager
+        }
         let cached = snapshots.withLock { $0 }
+        let images = twNativeParagraphImageMetrics(source)
         let storageID = ObjectIdentifier(storage)
         var complete: [Snapshot] = []
         unmatchedLineStarts = []
@@ -81,8 +86,8 @@ final class TWNativeParagraphLineGeometry: NSObject, NSLayoutManagerDelegate {
             let shapes = paths.map(Exclusion.init)
             if complete.contains(where: { $0.exclusions == shapes }) { continue }
             if let existing = cached.first(where: { $0.containerID == nil && $0.width == width && $0.padding == padding &&
-                $0.exclusions == shapes && $0.source.isEqual(to: source) }) {
-                complete.append(Snapshot(source: existing.source, storageID: storageID, styleEpoch: existing.styleEpoch,
+                $0.exclusions == shapes && $0.images == images && $0.source.isEqual(to: source) }) {
+                complete.append(Snapshot(source: existing.source, images: images, storageID: storageID, styleEpoch: existing.styleEpoch,
                     width: width, padding: padding, lines: existing.lines, exclusions: shapes))
             } else {
                 complete.append(measure(source: source, storageID: storageID, width: width, padding: padding,
@@ -159,7 +164,7 @@ final class TWNativeParagraphLineGeometry: NSObject, NSLayoutManagerDelegate {
             let reference = measure(source: source, storageID: ObjectIdentifier(storage), width: width,
                 padding: padding, paths: paths, shapes: paths.map(Exclusion.init), epoch: 0)
             let graph = boxes.map { box in
-                Snapshot(source: reference.source, storageID: reference.storageID, styleEpoch: reference.styleEpoch,
+                Snapshot(source: reference.source, images: reference.images, storageID: reference.storageID, styleEpoch: reference.styleEpoch,
                     width: width, padding: padding, lines: reference.lines,
                     exclusions: box.exclusionPaths.map(Exclusion.init), containerID: ObjectIdentifier(box))
             }
@@ -177,7 +182,7 @@ final class TWNativeParagraphLineGeometry: NSObject, NSLayoutManagerDelegate {
         padding: CGFloat, paths: [NSBezierPath], shapes: [Exclusion], epoch: UInt64) -> Snapshot {
         var lines: [Int: Line] = [:]
         func result() -> Snapshot {
-            Snapshot(source: NSAttributedString(attributedString: source), storageID: storageID,
+            Snapshot(source: NSAttributedString(attributedString: source), images: twNativeParagraphImageMetrics(source), storageID: storageID,
                 styleEpoch: epoch, width: width, padding: padding, lines: lines, exclusions: shapes)
         }
         var inherited = false
@@ -198,7 +203,7 @@ final class TWNativeParagraphLineGeometry: NSObject, NSLayoutManagerDelegate {
         box.lineFragmentPadding = padding
         box.exclusionPaths = paths.map { $0.copy() as! NSBezierPath }
         box.size = CGSize(width: width, height: .greatestFiniteMagnitude)
-        reference.font = attributes[.font] as? NSFont
+        if let font = attributes[.font] as? NSFont { reference.font = font }
         reference.defaultParagraphStyle = attributes[.paragraphStyle] as? NSParagraphStyle
         reference.textStorage?.setAttributedString(source)
         reference.typingAttributes = attributes
@@ -255,6 +260,7 @@ final class TWNativeParagraphLineGeometry: NSObject, NSLayoutManagerDelegate {
 }
 /// Keep the native trailing row when the legacy engine registers its extra fragment.
 class TWNativeParagraphLayoutManager: NSLayoutManager {
+    let underlineOwner = TWNativeParagraphUnderlineOwner()
     var nativeLineGeometry: TWNativeParagraphLineGeometry?
 
     final class DrawCoverage {
@@ -304,7 +310,28 @@ class TWNativeParagraphLayoutManager: NSLayoutManager {
             let intersection = NSIntersectionRange(glyphs, glyphRange(for: pass.container))
             if intersection.length > 0, let paint = pass.paint(for: intersection) { pass.glyphs.append(paint) }
         }
+        guard Thread.isMainThread, nativeLineGeometry != nil else {
+            super.drawGlyphs(forGlyphRange: glyphs, at: origin)
+            return
+        }
+        let owner = underlineOwner
+        MainActor.assumeIsolated { owner.begin(glyphs: glyphs) }
+        defer { MainActor.assumeIsolated { owner.end() } }
         super.drawGlyphs(forGlyphRange: glyphs, at: origin)
+    }
+
+    override func drawUnderline(forGlyphRange glyphs: NSRange, underlineType type: NSUnderlineStyle,
+        baselineOffset: CGFloat, lineFragmentRect rect: NSRect, lineFragmentGlyphRange line: NSRange,
+        containerOrigin origin: NSPoint) {
+        if Thread.isMainThread, let container = textContainer(forGlyphAt: glyphs.location, effectiveRange: nil),
+           let characters = textStorage.map({ _ in characterRange(forGlyphRange: line, actualGlyphRange: nil) }),
+           let native = nativeLineGeometry?.line(at: characters.location, manager: self, container: container),
+           native.characters == characters {
+            let owner = underlineOwner
+            if MainActor.assumeIsolated({ owner.draw(glyphs: glyphs, line: line, rect: rect, origin: origin) }) { return }
+        }
+        super.drawUnderline(forGlyphRange: glyphs, underlineType: type, baselineOffset: baselineOffset,
+            lineFragmentRect: rect, lineFragmentGlyphRange: line, containerOrigin: origin)
     }
 
     override func drawBackground(forGlyphRange glyphs: NSRange, at origin: NSPoint) {
