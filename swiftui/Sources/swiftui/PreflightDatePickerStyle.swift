@@ -53,20 +53,7 @@ private struct TWDatePickerParameters<Content: View>: View {
     }
 
     private func resolve() -> NSDatePicker? {
-        guard let start, let end, start.window != nil, start.window === end.window else { return nil }
-        var common: NSView? = start
-        while let view = common, !end.isDescendant(of: view) { common = view.superview }
-        guard let common else { return nil }
-        func branch(_ view: NSView) -> NSView? {
-            var value = view
-            while let parent = value.superview, parent !== common { value = parent }
-            return value.superview === common ? value : nil
-        }
-        guard let first = branch(start), let last = branch(end), first !== last,
-              let lower = common.subviews.firstIndex(where: { $0 === first }),
-              let upper = common.subviews.firstIndex(where: { $0 === last }), lower < upper else { return nil }
-        func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
-        let views = common.subviews[(lower + 1)..<upper].flatMap(descendants)
+        guard let views = twNativeViews(between: start, and: end) else { return nil }
         guard !views.contains(where: { $0 is TWDatePickerMarkerView }) else { return nil }
         let controls = views.compactMap { $0 as? NSDatePicker }
         return controls.count == 1 ? controls.first : nil
@@ -152,5 +139,22 @@ private final class TWDatePickerMarkerView: NSView {
     override func layout() { super.layout(); scope?.schedule() }
     override func viewWillDraw() { super.viewWillDraw(); scope?.schedule() }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+@MainActor func twNativeViews(between start: NSView?, and end: NSView?) -> [NSView]? {
+    guard let start, let end, start.window != nil, start.window === end.window else { return nil }
+    var common: NSView? = start
+    while let view = common, !end.isDescendant(of: view) { common = view.superview }
+    guard let common else { return nil }
+    func branch(_ view: NSView) -> NSView? {
+        var value = view
+        while let parent = value.superview, parent !== common { value = parent }
+        return value.superview === common ? value : nil
+    }
+    guard let first = branch(start), let last = branch(end), first !== last,
+          let lower = common.subviews.firstIndex(where: { $0 === first }),
+          let upper = common.subviews.firstIndex(where: { $0 === last }), lower < upper else { return nil }
+    func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
+    return common.subviews[(lower + 1)..<upper].flatMap(descendants)
 }
 #endif
