@@ -4,12 +4,6 @@ import SwiftUI
 import AppKit
 #endif
 
-fileprivate enum TWSliderAccentValue {
-    case color(Color)
-    case token(TW.ThemeColor)
-    case automatic
-}
-
 @MainActor public extension Slider {
     func accent(_ color: Color, _ active: Bool = true) -> TWSliderAccent<Label, ValueLabel> {
         TWSliderAccent(slider: self, value: active ? .color(color) : .automatic)
@@ -22,13 +16,13 @@ fileprivate enum TWSliderAccentValue {
 
 public struct TWSliderAccent<Label: View, ValueLabel: View>: View {
     private let slider: Slider<Label, ValueLabel>
-    private var value: TWSliderAccentValue
+    private var value: TWAccentValue
     @Environment(\.self) private var environment
     #if os(macOS)
     @StateObject private var scope = TWSliderAccentScope()
     #endif
 
-    fileprivate init(slider: Slider<Label, ValueLabel>, value: TWSliderAccentValue) {
+    fileprivate init(slider: Slider<Label, ValueLabel>, value: TWAccentValue) {
         self.slider = slider
         self.value = value
     }
@@ -45,43 +39,20 @@ public struct TWSliderAccent<Label: View, ValueLabel: View>: View {
         replacing(with: .automatic, active: active)
     }
 
-    private func replacing(with value: TWSliderAccentValue, active: Bool) -> Self {
+    private func replacing(with value: TWAccentValue, active: Bool) -> Self {
         var result = self
         if active { result.value = value }
         return result
     }
 
-    private var resolvedColor: Color.Resolved? {
-        let source: Color
-        switch value {
-        case let .color(color): source = color
-        case let .token(token): source = environment.twTheme.color(token)
-        case .automatic: return nil
-        }
-
-        return source.resolve(in: environment)
-    }
+    private var resolvedColor: Color.Resolved? { value.resolve(in: environment) }
 
     #if os(macOS)
     private var color: NSColor? {
         guard let resolved = resolvedColor else { return nil }
         if resolved.opacity == 1 { return NSColor(cgColor: resolved.cgColor) }
-
-        let dark = environment.colorScheme == .dark
-        let increased = environment.colorSchemeContrast == .increased
-        let appearance: NSAppearance.Name = switch (dark, increased) {
-        case (false, false): .aqua
-        case (true, false): .darkAqua
-        case (false, true): .accessibilityHighContrastAqua
-        case (true, true): .accessibilityHighContrastDarkAqua
-        }
-        var canvas = dark ? NSColor.black : NSColor.white
-        NSAppearance(named: appearance)?.performAsCurrentDrawingAppearance {
-            if let background = NSColor.textBackgroundColor.usingColorSpace(.extendedSRGB) {
-                canvas = background
-            }
-        }
-        let mixed = twSliderAccentRGB(resolved, canvas: (canvas.redComponent, canvas.greenComponent, canvas.blueComponent))
+        let canvas = twAppKitAccentCanvas(in: environment)
+        let mixed = twAccentRGB(resolved, canvas: (canvas.redComponent, canvas.greenComponent, canvas.blueComponent))
         return NSColor(colorSpace: .extendedSRGB, components: [mixed.0, mixed.1, mixed.2, 1], count: 4)
     }
     #endif
@@ -96,14 +67,6 @@ public struct TWSliderAccent<Label: View, ValueLabel: View>: View {
         TWUIKitSliderAccent(content: slider, color: resolvedColor)
         #endif
     }
-}
-
-func twSliderAccentRGB(_ color: Color.Resolved, canvas: (CGFloat, CGFloat, CGFloat)) -> (CGFloat, CGFloat, CGFloat) {
-    let alpha = CGFloat(color.opacity)
-    let remaining = 1 - alpha
-    return (CGFloat(color.red) * alpha + canvas.0 * remaining,
-            CGFloat(color.green) * alpha + canvas.1 * remaining,
-            CGFloat(color.blue) * alpha + canvas.2 * remaining)
 }
 
 #if os(macOS)
