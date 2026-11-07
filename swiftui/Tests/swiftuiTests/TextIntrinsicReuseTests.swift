@@ -65,6 +65,29 @@ private struct SourceReuseTraitScene<First: View, Second: View>: View {
 @MainActor private func sourceReuseBytes(_ image: CGImage) throws -> (Int, Int, Data) {
     (image.width, image.height, try #require(image.dataProvider?.data as Data?))
 }
+private struct SourceReuseIndependentNativeScene: View {
+    let source: AttributedString
+    let phase: Int
+
+    private func row(marker: Color, width: CGFloat, textWidth: CGFloat, hidden: Bool) -> some View {
+        // A hidden first item leaves the sibling in the first auto track.
+        // With both items visible, the sibling occupies the fixed end track.
+        Color.clear.frame(width: width, height: 30)
+            .overlay(alignment: .topLeading) {
+                if !hidden { Text(source).frame(width: textWidth) }
+            }
+            .overlay(alignment: hidden ? .topLeading : .topTrailing) { marker.frame(width: 10, height: 10) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            row(marker: .red, width: phase == 2 ? 70 : 120, textWidth: 40,
+                hidden: phase == 1)
+            row(marker: .blue, width: phase == 2 ? 110 : 180, textWidth: phase == 1 ? 50 : 90,
+                hidden: phase != 1 && phase != 2)
+        }
+    }
+}
 @MainActor @Test func reusedSourceHelperKeepsEachLocationsThemeBoundsDisplayAndOrder() throws {
     var source = AttributedString("Kept")
     source.font = .system(size: 10, design: .monospaced)
@@ -81,14 +104,21 @@ private struct SourceReuseTraitScene<First: View, Second: View>: View {
         independent.content = SourceReuseTraitScene(first: first, second: second, phase: phase)
         baseline.content = SourceReuseTraitScene(first: nativeShared, second: nativeShared, phase: phase)
         reference.content = SourceReuseTraitScene(first: nativeFirst, second: nativeSecond, phase: phase)
-        let actual = try sourceReuseBytes(#require(reused.cgImage))
+        let actualImage = try #require(reused.cgImage)
+        let actual = try sourceReuseBytes(actualImage)
         let distinct = try sourceReuseBytes(#require(independent.cgImage))
         let native = try sourceReuseBytes(#require(baseline.cgImage))
-        let nativeReference = try sourceReuseBytes(#require(reference.cgImage))
+        let nativeReferenceImage = try #require(reference.cgImage)
+        let nativeReference = try sourceReuseBytes(nativeReferenceImage)
+        let standalone = try #require(ImageRenderer(content: SourceReuseIndependentNativeScene(source: source, phase: phase)).cgImage)
         print("SOURCE_TRAIT_REUSE phase=\(phase) actual=\(actual.0)x\(actual.1) distinct=\(distinct.0)x\(distinct.1) native=\(native.0)x\(native.1)")
+        print("SOURCE_REUSE_PAINT phase=\(phase)", try sourceIntrinsicPaintBounds(actualImage),
+              "carrier", try sourceIntrinsicPaintBounds(nativeReferenceImage), "native", try sourceIntrinsicPaintBounds(standalone))
         #expect(native == nativeReference, "Native carrier baseline must retain its per-location traits")
         #expect(actual == distinct, "A reused adapter must match independently constructed adapters")
         #expect(actual == nativeReference, "The source adapter must preserve native sizing and display")
+        #expect(try nativeReference == sourceReuseBytes(standalone), "Independent native control, phase=\(phase)")
+        #expect(try actual == sourceReuseBytes(standalone), "Independent native source comparison, phase=\(phase)")
         #expect(String(source.characters) == "Kept")
     }
 }
