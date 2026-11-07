@@ -72,10 +72,11 @@ final class TWUIKitParagraphUnderlines {
         original.enumerateAttribute(.attachment, in: whole) { value, range, stop in
             guard let value else { return }
             // A standard image attachment uses its public bounds, or image size
-            // when bounds are zero. Never copy a live provider or custom object.
+            // when bounds are zero. UIKit can report usesTextAttachmentView
+            // for these images too, even when there is no provider or file.
             guard let attachment = value as? NSTextAttachment,
                   ObjectIdentifier(type(of: attachment)) == Self.standardAttachmentClass,
-                  attachment.lineLayoutPadding.isFinite, !attachment.usesTextAttachmentView, attachment.fileType == nil, attachment.contents == nil,
+                  attachment.lineLayoutPadding.isFinite, attachment.fileType == nil, attachment.contents == nil,
                   let image = attachment.image else {
                 valid = false; stop.pointee = true; return
             }
