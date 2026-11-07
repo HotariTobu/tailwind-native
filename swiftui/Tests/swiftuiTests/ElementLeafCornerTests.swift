@@ -59,7 +59,7 @@ private struct ElementBrowserCornerShape: Shape {
                     .frame(width: 100, height: 100).roundedTL(80.0))]
             let points: [(CGPoint, Bool)] = [(CGPoint(x: 15, y: 30), false), (CGPoint(x: 30, y: 15), false),
                 (CGPoint(x: 15, y: 45), true), (CGPoint(x: 50, y: 50), true)]
-            func mount<Content: View>(_ content: Content) async throws -> (NSHostingView<Content>, NSWindow) {
+            @MainActor func mount<Content: View>(_ content: Content) async throws -> (NSHostingView<Content>, NSWindow) {
                 let host = NSHostingView(rootView: content)
                 let window = NSWindow(contentRect: CGRect(x: 80, y: 80, width: 140, height: 140),
                     styleMask: [.titled], backing: .buffered, defer: false)
@@ -82,13 +82,13 @@ private struct ElementBrowserCornerShape: Shape {
                 return (host, window)
             }
             var eventNumber = 0
-            func click(_ logical: CGPoint, in host: NSView, window: NSWindow) async throws {
+            @MainActor func click(_ logical: CGPoint, in host: NSView, window: NSWindow) async throws {
                 try #require(window.isKeyWindow)
                 let x = logical.x + 20, y = logical.y + 20
                 let local = CGPoint(x: x, y: host.isFlipped ? y : host.bounds.height - y)
                 let point = host.convert(local, to: nil)
                 let time = ProcessInfo.processInfo.systemUptime
-                func event(_ type: NSEvent.EventType, delay: TimeInterval) throws -> NSEvent {
+                @MainActor func event(_ type: NSEvent.EventType, delay: TimeInterval) throws -> NSEvent {
                     eventNumber += 1
                     return try #require(NSEvent.mouseEvent(with: type, location: point,
                         modifierFlags: [], timestamp: time + delay, windowNumber: window.windowNumber, context: nil,
