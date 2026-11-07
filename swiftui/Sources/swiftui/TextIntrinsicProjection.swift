@@ -64,10 +64,11 @@ private final class TWNativeFrameIntrinsicOwner: ObservableObject { let context 
 struct TWNativeFrameIntrinsicEnvelope<Content: View, Modifier: ViewModifier>: View {
     let content: Content
     let modifier: Modifier
+    var usesAuthoredTextGuide = false
     var body: some View {
         Group(subviews: content.modifier(modifier)) { children in
             ForEach(children) { child in
-                TWNativeFrameIntrinsicLeaf(content: child, modifier: modifier)
+                TWNativeFrameIntrinsicLeaf(content: child, modifier: modifier, usesAuthoredTextGuide: usesAuthoredTextGuide)
             }
         }
     }
@@ -75,9 +76,11 @@ struct TWNativeFrameIntrinsicEnvelope<Content: View, Modifier: ViewModifier>: Vi
 private struct TWNativeFrameIntrinsicLeaf<Modifier: ViewModifier>: View {
     let content: Subview
     let modifier: Modifier
+    let usesAuthoredTextGuide: Bool
     @StateObject private var owner = TWNativeFrameIntrinsicOwner()
     var body: some View {
-        TWNativeFrameIntrinsicLayout(context: owner.context, padding: Modifier.self == _PaddingLayout.self) {
+        TWNativeFrameIntrinsicLayout(context: owner.context, padding: Modifier.self == _PaddingLayout.self,
+                                     usesAuthoredTextGuide: usesAuthoredTextGuide) {
             content
             TWIntrinsicBudgetBox { Color.clear }.modifier(modifier).accessibilityHidden(true)
         }
@@ -88,13 +91,22 @@ private struct TWNativeFrameIntrinsicLeaf<Modifier: ViewModifier>: View {
 private struct TWNativeFrameIntrinsicLayout: Layout {
     let context: TWPreferredSizeContext
     let padding: Bool
+    let usesAuthoredTextGuide: Bool
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let native = subviews[0].sizeThatFits(proposal)
         var traits = TWSizingTraits(subviews[0])
-        let floor = subviews[0].sizeThatFits(ProposedViewSize(width: 0, height: nil)).width
+        let zero = ProposedViewSize(width: 0, height: nil)
+        let floor = subviews[0].sizeThatFits(zero).width
         let inset = padding ? subviews[1].sizeThatFits(ProposedViewSize(width: 0, height: nil)).width : 0
-        let minimum = traits.intrinsicEnvelopeMinimum ?? traits.intrinsicMinimum
-        let content = traits.intrinsicContentMinimum
+        // An admitted authored Text can retain its guide after the native
+        // frame obscures its layout values. Project that requirement through
+        // the frame itself, keeping the original native floor as a lower bound.
+        let authored = usesAuthoredTextGuide ? twAuthoredTextIntrinsicRequirement(subviews[0].dimensions(in: zero)) : nil
+        func includingAuthored(_ value: CGFloat?) -> CGFloat? {
+            authored.map { max(value ?? 0, $0) } ?? value
+        }
+        let minimum = includingAuthored(traits.intrinsicEnvelopeMinimum ?? traits.intrinsicMinimum)
+        let content = includingAuthored(traits.intrinsicContentMinimum)
         let projected = minimum.map { subviews[1].sizeThatFits(ProposedViewSize(width: $0 + inset, height: nil)).width } ?? floor
         let raw = content.map { subviews[1].sizeThatFits(ProposedViewSize(width: $0 + inset, height: nil)).width } ?? floor
         traits.projectsIntrinsicWidth = true

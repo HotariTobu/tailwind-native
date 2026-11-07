@@ -242,7 +242,8 @@ extension ModifiedContent: TWGridAuthoredTextFrame where Content: View, Modifier
     fileprivate func twGridAuthoredTextFrameEnvelope() -> AnyView? {
         guard Modifier.self == _FrameLayout.self || Modifier.self == _FlexFrameLayout.self,
               (content as? any TWAdmittedAuthoredTextIntrinsic)?.twHasAuthoredTextIntrinsic == true else { return nil }
-        return AnyView(TWNativeFrameIntrinsicEnvelope(content: content, modifier: modifier))
+        return AnyView(TWNativeFrameIntrinsicEnvelope(content: content, modifier: modifier,
+                                                      usesAuthoredTextGuide: true))
     }
 }
 
@@ -386,6 +387,13 @@ let twTextSourceStart = HorizontalAlignment(TWTextSourceStart.self)
 private let twTextSourceProposal = HorizontalAlignment(TWTextSourceProposal.self)
 let twTextSourceMinimum = HorizontalAlignment(TWTextSourceMinimum.self)
 private let twAuthoredTextSourceMinimum = HorizontalAlignment(TWAuthoredTextSourceMinimum.self)
+
+func twAuthoredTextIntrinsicRequirement(_ dimensions: ViewDimensions) -> CGFloat? {
+    guard let start = dimensions[explicit: twTextSourceStart],
+          let end = dimensions[explicit: twAuthoredTextSourceMinimum] else { return nil }
+    let width = end - start
+    return width.isFinite && width > 0 ? width : nil
+}
 
 /// Reads the source's native response in its own coordinate space. Alignment
 /// coordinates travel through native padding and frames without changing sizing.
