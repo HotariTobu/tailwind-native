@@ -17,7 +17,7 @@ import Testing
     let rows: [Row]
 
     init(source: NSAttributedString, heights: [CGFloat], floatWidth: CGFloat = 0, floatHeight: CGFloat = 0,
-        reserveFirstColumn: Bool = false) {
+        reserveFirstColumn: Bool = false, reservedColumns: Set<Int> = []) {
         let storage = NSTextStorage(attributedString: source)
         let manager = NSLayoutManager()
         manager.backgroundLayoutEnabled = false
@@ -28,7 +28,7 @@ import Testing
             if index == 0 && floatWidth > 0 {
                 box.flowAround([.init(side: .left, size: CGSize(width: floatWidth, height: floatHeight))])
             }
-            if index == 0 && reserveFirstColumn {
+            if index == 0 && reserveFirstColumn || reservedColumns.contains(index) {
                 box.exclusionPaths.append(NSBezierPath(rect: CGRect(x: 0, y: 0, width: 120, height: height)))
             }
             manager.addTextContainer(box)
@@ -70,7 +70,8 @@ import Testing
     #expect(expected.rows.map(\.column) == [0, 0, 1, 1])
     let plan = twNativeParagraphPlan(source, proposal: .init(width: 250, height: height), count: 2,
         preferredWidth: nil, gap: 10, fill: .auto, exclusionRects: [CGRect(x: 0, y: 0, width: 60, height: height * 2)])
-    let actual = NativeFloatColumnReference(source: source, heights: plan.columnHeights, floatWidth: 60, floatHeight: height * 2)
+    let actual = NativeFloatColumnReference(source: source, heights: plan.columnHeights, floatWidth: 60,
+        floatHeight: height * 2, reservedColumns: plan.reservedColumns)
     #expect(actual.rows.map(\.column) == expected.rows.map(\.column))
     #expect(actual.rows.map(\.characters) == expected.rows.map(\.characters))
     #expect(actual.rows.map(\.rect) == expected.rows.map(\.rect))
@@ -89,11 +90,69 @@ import Testing
     #expect(expected.rows.map(\.column) == [1, 1, 1])
     let plan = twNativeParagraphPlan(source, proposal: .init(width: 250, height: height), count: 2,
         preferredWidth: nil, gap: 10, fill: .auto, exclusionRects: [CGRect(x: 0, y: 0, width: 60, height: height * 2)])
-    let actual = NativeFloatColumnReference(source: source, heights: plan.columnHeights, floatWidth: 60, floatHeight: height * 2)
+    #expect(plan.reservedColumns == [0])
+    let actual = NativeFloatColumnReference(source: source, heights: plan.columnHeights, floatWidth: 60,
+        floatHeight: height * 2, reservedColumns: plan.reservedColumns)
     #expect(actual.rows.map(\.column) == expected.rows.map(\.column))
     #expect(actual.rows.map(\.characters) == expected.rows.map(\.characters))
     #expect(actual.rows.map(\.rect) == expected.rows.map(\.rect))
     #expect(actual.rows.map(\.glyphOrigin) == expected.rows.map(\.glyphOrigin))
     #expect(actual.storage.string == source.string)
+}
+
+extension NativeControlTests {
+    @Test func floatKeepReservationRetainsTheOriginalNativeViewSelectionAndFocus() async throws {
+        _ = NSApplication.shared
+        let source = variableFloatSource(.init())
+        let kept = variableFloatSource(.init(avoidInside: true))
+        let wide = NativeFloatColumnReference(source: source, heights: [CGFloat.greatestFiniteMagnitude])
+        let height = try #require(wide.rows.last).rect.maxY
+        let rects = [CGRect(x: 0, y: 0, width: 60, height: height * 2)]
+        let native = TWNativeParagraphColumnsView(frame: CGRect(x: 0, y: 0, width: 250, height: height))
+        native.count = 2; native.gap = 10; native.fill = .auto; native.floatExclusionRects = rects
+        let window = NSWindow(contentRect: native.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false; window.contentView = native
+        defer { window.close() }
+        let font = NSFont.monospacedSystemFont(ofSize: 16, weight: .regular)
+        func install(_ source: NSAttributedString) {
+            native.committedPlan = twNativeParagraphPlan(source, proposal: .init(width: 250, height: height),
+                count: 2, preferredWidth: nil, gap: 10, fill: .auto, exclusionRects: rects)
+            native.update(source: source, font: font)
+            native.layoutSubtreeIfNeeded(); native.layout()
+        }
+        install(source)
+        try await Task.sleep(for: .milliseconds(30))
+        let original = try #require(native.textViews.first)
+        let manager = native.manager, storage = native.storage
+        try #require(window.makeFirstResponder(original))
+        original.setSelectedRange(NSRange(location: 3, length: 17))
+        let selection = original.selectedRange()
+        let fonts = (0..<storage.length).map { storage.attribute(.font, at: $0, effectiveRange: nil) as? NSFont }
+        for next in [kept, source, kept] {
+            install(next)
+            try await Task.sleep(for: .milliseconds(30))
+            native.layoutSubtreeIfNeeded()
+            #expect(native.manager === manager && native.storage === storage)
+            #expect(native.textViews.first === original && window.firstResponder === original)
+            #expect(original.selectedRange() == selection)
+            #expect(storage.string == source.string)
+            for offset in 0..<storage.length {
+                #expect(storage.attribute(.font, at: offset, effectiveRange: nil) as? NSFont == fonts[offset])
+            }
+            let reserved = native.committedPlan?.reservedColumns.contains(0) == true
+            if reserved {
+                #expect(manager.glyphRange(for: manager.textContainers[0]).length == 0)
+                #expect(manager.textContainers[0].exclusionPaths.contains { $0.bounds == CGRect(x: 0, y: 0, width: 120, height: height) })
+            }
+            var end = 0
+            for container in manager.textContainers {
+                let glyphs = manager.glyphRange(for: container)
+                guard glyphs.length > 0 else { continue }
+                let range = manager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+                #expect(range.location == end); end = NSMaxRange(range)
+            }
+            #expect(end == storage.length)
+        }
+    }
 }
 #endif

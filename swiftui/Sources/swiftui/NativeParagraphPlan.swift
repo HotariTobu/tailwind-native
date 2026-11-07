@@ -14,6 +14,9 @@ struct TWNativeParagraphPlan {
     var columnHeights: [CGFloat]
     var usedRects: [CGRect]
     var inkRects: [CGRect] = []
+    /// Native full-width exclusion reservations used to keep text out of a column.
+    /// The container retains its real height; zero means unbounded in TextKit.
+    var reservedColumns: Set<Int> = []
     var columnCount: Int { columnHeights.count }
     func columnRegion(_ index: Int) -> CGRect {
         let logical = CGRect(x: 0, y: 0, width: max(1, columnWidth), height: columnHeights[index]).union(usedRects[index])
@@ -92,7 +95,7 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
     var cachedLineGeometry: TWUIKitParagraphLineGeometry?
     var cachedLineWidth: CGFloat?
     #endif
-    func layout(width: CGFloat, height: CGFloat, limit: Int, strict: Bool = false) -> (fits: Bool, heights: [CGFloat], height: CGFloat, lineHeight: CGFloat, extraLine: Bool, usedRects: [CGRect], lineHeights: [NSRange: CGFloat], extraLineHeight: CGFloat, inkRects: [CGRect]) {
+    func layout(width: CGFloat, height: CGFloat, limit: Int, strict: Bool = false) -> (fits: Bool, heights: [CGFloat], height: CGFloat, lineHeight: CGFloat, extraLine: Bool, usedRects: [CGRect], lineHeights: [NSRange: CGFloat], extraLineHeight: CGFloat, inkRects: [CGRect], reservedColumns: Set<Int>) {
         let storage = NSTextStorage(attributedString: source)
         #if os(macOS)
         let manager = TWNativeParagraphLayoutManager()
@@ -127,6 +130,7 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
         var lineHeights: [NSRange: CGFloat] = [:]
         var preservesLineHeights = true
         var respectsFragmentation = true
+        var reservedColumns: Set<Int> = []
         #if os(macOS)
         var floatReferenceHeights: [NSRange: CGFloat] = [:]
         #endif
@@ -167,6 +171,7 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
             // container's capacity lets TextKit perform the actual continuation;
             // the source, glyph generator, selection and accessibility remain native.
             var handledNativeFloat = false
+            var allowsEmptyFloatColumn = false
             #if os(macOS)
             if variableNativeMetrics && height != CGFloat.greatestFiniteMagnitude {
                 let decision = twNativeFloatFragmentationDecision(source: source, manager: manager,
@@ -174,6 +179,8 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
                 floatReferenceHeights.merge(decision.referenceHeights) { _, next in next }
                 respectsFragmentation = respectsFragmentation && decision.respectsPolicy
                 handledNativeFloat = decision.handled
+                allowsEmptyFloatColumn = decision.allowsEmptyColumn
+                if decision.reservedColumn { reservedColumns.insert(manager.textContainers.count - 1) }
             }
             #endif
             if !handledNativeFloat && !intrinsicLines.isEmpty {
@@ -205,11 +212,13 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
             }
             func characters() -> NSRange {
                 manager.ensureLayout(for: container)
-                return manager.characterRange(forGlyphRange: manager.glyphRange(for: container), actualGlyphRange: nil)
+                let glyphs = manager.glyphRange(for: container)
+                return glyphs.length > 0 ? manager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+                    : NSRange(location: end, length: 0)
             }
             let range = characters()
             let extraHere = manager.extraLineFragmentTextContainer === container
-            guard range.length > 0 || extraHere else {
+            guard range.length > 0 || extraHere || allowsEmptyFloatColumn else {
                 manager.removeTextContainer(at: manager.textContainers.count - 1)
                 break
             }
@@ -254,7 +263,7 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
         return (end == source.length && preservesLineHeights && respectsFragmentation
                     && (!requiresExtraLine || (extra && extraLineHeight >= intrinsicExtraLineHeight))
                     && usedHeight <= height,
-                heights, usedHeight, lineHeight, extra, usedRects, lineHeights, extraLineHeight, inkRects)
+                heights, usedHeight, lineHeight, extra, usedRects, lineHeights, extraLineHeight, inkRects, reservedColumns)
     }
     let idealCount = count ?? 1
     let proposedWidth = proposal.width.flatMap { $0.isFinite ? $0 : nil }
@@ -291,7 +300,7 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
     }
     if let maximum { height = min(height, maximum) }
     let flow = layout(width: geometry.width, height: height, limit: source.length + 1)
-    return .init(size: CGSize(width: width, height: height), columnWidth: geometry.width, geometryCount: geometry.count, columnHeights: flow.heights, usedRects: flow.usedRects, inkRects: flow.inkRects)
+    return .init(size: CGSize(width: width, height: height), columnWidth: geometry.width, geometryCount: geometry.count, columnHeights: flow.heights, usedRects: flow.usedRects, inkRects: flow.inkRects, reservedColumns: flow.reservedColumns)
 }
 
 #endif

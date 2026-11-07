@@ -5,6 +5,8 @@ import AppKit
     var handled: Bool
     var respectsPolicy: Bool
     var referenceHeights: [NSRange: CGFloat]
+    var reservedColumn = false
+    var allowsEmptyColumn = false
 }
 
 /// Query continuation in another native container attached to the same full
@@ -39,7 +41,8 @@ import AppKit
     height(originalHeight)
     let initial = rows(container)
     guard let last = initial.last else {
-        return .init(handled: true, respectsPolicy: true, referenceHeights: reference)
+        return .init(handled: true, respectsPolicy: true, referenceHeights: reference,
+            allowsEmptyColumn: !container.exclusionPaths.isEmpty)
     }
     let paragraph = text.paragraphRange(for: last.characters)
     guard NSMaxRange(last.characters) < NSMaxRange(paragraph) else {
@@ -47,20 +50,47 @@ import AppKit
     }
     let policy = source.attribute(.twParagraphFragmentation, at: paragraph.location, effectiveRange: nil)
         as? TW.ParagraphFragmentation ?? .init()
-    // Whole-column keep reservations are a distinct change: do not implement
-    // them with a zero height (which native TextKit interprets as unbounded).
-    guard !policy.avoidInside else {
-        return .init(handled: false, respectsPolicy: true, referenceHeights: reference)
-    }
     let first = initial.firstIndex { text.paragraphRange(for: $0.characters).location == paragraph.location }!
     let next = NSTextContainer(size: CGSize(width: container.size.width, height: CGFloat.greatestFiniteMagnitude))
     next.lineFragmentPadding = container.lineFragmentPadding
     manager.addTextContainer(next)
     var selectedHeight = originalHeight
+    var reserveColumn = false
+    let originalPaths = container.exclusionPaths
+    let reservation = NSBezierPath(rect: CGRect(x: 0, y: 0, width: container.size.width, height: originalHeight))
     defer {
+        container.exclusionPaths = originalPaths + (reserveColumn ? [reservation] : [])
         container.size.height = selectedHeight
         manager.removeTextContainer(at: manager.textContainers.count - 1)
         reflow()
+    }
+
+    // Probe the whole paragraph at the wider continuation without extracting
+    // any source substring. A full-width native path represents an empty
+    // first column; native height zero is an unbounded-height sentinel.
+    var wholeFitsNext = false
+    if initial[first].characters.location == paragraph.location && (first > 0 || !originalPaths.isEmpty) {
+        if first > 0 {
+            height(initial[first - 1].rect.maxY)
+        } else {
+            container.exclusionPaths = originalPaths + [reservation]
+            height(originalHeight)
+        }
+        let whole = rows(next).filter { text.paragraphRange(for: $0.characters).location == paragraph.location }
+        wholeFitsNext = whole.first?.characters.location == paragraph.location &&
+            whole.last.map { NSMaxRange($0.characters) == NSMaxRange(paragraph) && $0.rect.maxY <= originalHeight } == true
+        container.exclusionPaths = originalPaths
+        height(originalHeight)
+    }
+    func moveWholeParagraph() -> TWNativeFloatFragmentationDecision {
+        reserveColumn = first == 0
+        selectedHeight = first > 0 ? initial[first - 1].rect.maxY : originalHeight
+        return .init(handled: true, respectsPolicy: true, referenceHeights: reference,
+            reservedColumn: reserveColumn, allowsEmptyColumn: reserveColumn)
+    }
+    if policy.avoidInside {
+        if wholeFitsNext { return moveWholeParagraph() }
+        if strict { return .init(handled: true, respectsPolicy: false, referenceHeights: reference) }
     }
 
     for count in stride(from: initial.count, to: first, by: -1) {
@@ -81,6 +111,7 @@ import AppKit
         selectedHeight = initial[first - 1].rect.maxY
         return .init(handled: true, respectsPolicy: true, referenceHeights: reference)
     }
+    if wholeFitsNext { return moveWholeParagraph() }
     return .init(handled: true, respectsPolicy: !strict, referenceHeights: reference)
 }
 #endif

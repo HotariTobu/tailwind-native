@@ -80,6 +80,7 @@
         private lazy var nativeCaretGeometry = TWUIKitParagraphCaretGeometry()
         private var navigationSource: NSAttributedString?
         private var navigationWidth: CGFloat?
+        private var reservationPaths: [ObjectIdentifier: [UIBezierPath]] = [:]
         var selectedTextRange: UITextRange? {
             get { selection }
             set {
@@ -146,6 +147,7 @@
             manager.delegate = whitespaceLayout ?? lineGeometry
             whitespaceMapping = mapping
             while containers.count > newPlan.columnCount {
+                reservationPaths.removeValue(forKey: ObjectIdentifier(containers.last!))
                 manager.removeTextContainer(at: containers.count - 1)
                 containers.removeLast()
             }
@@ -167,6 +169,14 @@
                 (container as? TWParagraphTextContainer)?.resetDirections()
                 (container as? TWParagraphTextContainer)?.configure(width: width,
                     height: newPlan.columnHeights[index], geometry: lineGeometry)
+                let key = ObjectIdentifier(container)
+                let previous = reservationPaths[key] ?? []
+                let foreign = container.exclusionPaths.filter { path in !previous.contains { $0 === path } }
+                let paths = newPlan.reservedColumns.contains(index)
+                    ? [UIBezierPath(rect: CGRect(x: 0, y: 0, width: width, height: newPlan.columnHeights[index]))] : []
+                container.exclusionPaths = foreign + paths
+                let installed = Array(container.exclusionPaths.suffix(paths.count))
+                if installed.isEmpty { reservationPaths.removeValue(forKey: key) } else { reservationPaths[key] = installed }
             }
             manager.invalidateLayout(
                 forCharacterRange: NSRange(location: 0, length: storage.length), actualCharacterRange: nil)
