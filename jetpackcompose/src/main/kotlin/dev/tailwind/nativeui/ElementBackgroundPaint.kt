@@ -7,6 +7,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
@@ -63,6 +64,10 @@ internal fun CacheDrawScope.elementBackgroundPainter(layer: TWElementBackgroundL
     color: TWElementBackgroundColor?, radius: Shape, geometry: TWElementGeometry,
     coordinates: LayoutCoordinates?, coordinateOrigin: Offset): DrawScope.() -> Unit {
     val colorBox=color?.let { elementBackgroundRect(geometry,it.boxes.clip,it.boxes,layoutDirection) }
+    // Ordinary full-box color paint retains the native primitive used by Foundation
+    // background. A mask is needed only for an actual inner/custom clipping area.
+    val colorOutline=color?.takeIf { it.boxes.clip==BackgroundBox.Border && it.boxes.clipShape===RectangleShape }
+        ?.let { radius.createOutline(geometry.borderBox.size,layoutDirection,this) }
     val colorClip=colorBox?.let { backgroundClipPath(color!!.boxes.clipShape,it,layoutDirection) }
     val colorRadius=colorBox?.let { backgroundRadiusClipPath(radius,geometry.borderBox.size,it,layoutDirection) }
     val image=when(layer) {
@@ -91,7 +96,8 @@ internal fun CacheDrawScope.elementBackgroundPainter(layer: TWElementBackgroundL
         }
     }
     return {
-        if(color!=null && colorBox!=null && colorClip!=null) withBackgroundRadius(colorRadius) {
+        if(color!=null && colorOutline!=null) drawOutline(colorOutline,color.color)
+        else if(color!=null && colorBox!=null && colorClip!=null) withBackgroundRadius(colorRadius) {
             clipPath(colorClip) { drawRect(color.color,colorBox.topLeft,colorBox.size) }
         }
         image?.invoke(this)
