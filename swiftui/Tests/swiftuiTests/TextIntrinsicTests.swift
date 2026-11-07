@@ -280,6 +280,28 @@ extension NativeControlTests {
     let image = try #require(ImageRenderer(content: view).cgImage)
     return (image.width, image.height, try #require(image.dataProvider?.data as Data?))
 }
+
+func sourceIntrinsicPaintBounds(_ image: CGImage) throws -> String {
+    let colorSpace = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+    let canvas = try #require(CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8,
+        bytesPerRow: image.width * 4, space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    canvas.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+    let normalized = try #require(canvas.makeImage())
+    let pixels = try #require(normalized.dataProvider?.data) as Data
+    var red = CGRect.null, blue = CGRect.null, ink = CGRect.null
+    for y in 0..<image.height {
+        for x in 0..<image.width {
+            let index = y * normalized.bytesPerRow + x * 4
+            guard pixels[index + 3] > 0 else { continue }
+            let pixel = CGRect(x: x, y: y, width: 1, height: 1)
+            if Int(pixels[index]) - Int(pixels[index + 2]) > 64 { red = red.union(pixel) }
+            else if Int(pixels[index + 2]) - Int(pixels[index]) > 64 { blue = blue.union(pixel) }
+            else { ink = ink.union(pixel) }
+        }
+    }
+    return "red=\(red), blue=\(blue), text=\(ink)"
+}
+
 @MainActor @Test func sourceIntrinsicDisplayRemovesItsCellAndGapInBothModifierOrdersAndRestoresOrderSizing() throws {
     let source = intrinsicSource("Kept", size: 10)
     let absent = TWGridLayout(columns: [.points(20), .points(20)], gap: 2) {
@@ -293,6 +315,22 @@ extension NativeControlTests {
     }
     let missingBytes = try sourceIntrinsicImageBytes(absent)
     let visibleBytes = try sourceIntrinsicImageBytes(present)
+    let nativeMissing = HStack(spacing: 8) {
+        Color.red.frame(width: 20, height: 20)
+        Color.blue.frame(width: 20, height: 20)
+    }
+    let nativeVisible = VStack(alignment: .leading, spacing: 8) {
+        Text(source).frame(width: 40)
+        nativeMissing
+    }
+    let nativeHiddenImage = try renderedImage(nativeMissing)
+    let nativeVisibleImage = try renderedImage(nativeVisible)
+    #expect(nativeHiddenImage.width == 48 && nativeHiddenImage.height == 20)
+    #expect(nativeVisibleImage.width == 48 && nativeVisibleImage.height == 41)
+    for (control, reference) in [(try renderedImage(absent), nativeHiddenImage), (try renderedImage(present), nativeVisibleImage)] {
+        #expect(try #require(control.dataProvider?.data) as Data == #require(reference.dataProvider?.data) as Data,
+                "Unstyled Grid control must match independently laid out native siblings")
+    }
     for reverse in [false, true] {
         for hidden in [true, false, true] {
             let sample = TWGridLayout(columns: [.points(20), .points(20)], gap: 2) {
@@ -307,7 +345,13 @@ extension NativeControlTests {
                 Color.blue.frame(width: 20, height: 20)
             }
             let actual = try sourceIntrinsicImageBytes(sample)
-            #expect(actual == (hidden ? missingBytes : visibleBytes))
+            let label = Comment(rawValue: "display before source=\(reverse), hidden=\(hidden)")
+            #expect(actual == (hidden ? missingBytes : visibleBytes), label)
+            let painted = try renderedImage(sample)
+            let reference = hidden ? nativeHiddenImage : nativeVisibleImage
+            print("SOURCE_DISPLAY_PAINT", label.rawValue, try sourceIntrinsicPaintBounds(painted),
+                  "native", try sourceIntrinsicPaintBounds(reference))
+            #expect(try #require(painted.dataProvider?.data) as Data == #require(reference.dataProvider?.data) as Data, label)
             #expect(String(source.characters) == "Kept")
         }
     }
