@@ -642,9 +642,20 @@ public struct TWGridLayout: Layout {
             let measuredMinimum = subviews[index].sizeThatFits(ProposedViewSize(width: 0, height: nil)).width
             let maximum = subviews[index].sizeThatFits(.unspecified).width
             let traits = TWSizingTraits(subviews[index])
-            let minimum = twProjectedTextIntrinsicMinimum(subviews[index]) ?? (traits.hasWidth ? measuredMinimum
+            let projected = twProjectedTextIntrinsicMinimum(subviews[index])
+            let minimum = projected ?? (traits.hasWidth ? measuredMinimum
                 : twTextIntrinsicMinimum(subviews[index], includeAutomatic: true) ?? measuredMinimum)
             let minimumContribution = traits.hasWidth && traits.widthFraction == nil ? minimum : traits.minWidth
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["TW_ELEMENT_GRID_INTRINSIC"] == "1" {
+                print("ELEMENT_GRID_INLINE_QUERY", "index", index, "range", range,
+                    "measured", measuredMinimum, maximum, "projected", projected as Any,
+                    "sourceMin", traits.intrinsicContentMinimum as Any, "envelope", traits.intrinsicEnvelopeMinimum as Any,
+                    "rawFraction", traits.widthFraction as Any, "authoredMin",traits.minWidth as Any,
+                    "selected", minimum, "autoMin",minimumContribution as Any,
+                    "allocation",subviews[index][TWFractionContextKey.self]?.configuration as Any)
+            }
+            #endif
             return [TWSubgridContribution(range: range, minimum: minimum, maximum: maximum, minimumContribution: minimumContribution)]
         }
         intrinsicColumnContext?.report(columnValues, gap: gapX, rtl: allSubviews.layoutDirection == .rightToLeft)
@@ -698,6 +709,13 @@ public struct TWGridLayout: Layout {
             // A zero-height proposal can truncate native Text; block min-content is its fully laid-out height.
             let heightTraits = TWSizingTraits(subviews[index])
             minimumIdeals[index] = heightTraits.hasHeight && heightTraits.heightFraction == nil ? ideal.height : heightTraits.minHeight
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["TW_ELEMENT_GRID_INTRINSIC"] == "1" {
+                print("ELEMENT_GRID_BLOCK_QUERY", "index", index, "row", position.row, "span",item.rowSpan,
+                    "inlineOffer",measuredWidth,"ideal",ideal,"authoredMin",heightTraits.minHeight as Any,
+                    "autoMin",minimumIdeals[index] as Any,"allocation",subviews[index][TWFractionContextKey.self]?.configuration as Any)
+            }
+            #endif
         }
         let rowValues: [TWSubgridContribution] = subviews.indices.flatMap { index in
             let start = placement.cells[index].row
@@ -797,6 +815,13 @@ public struct TWGridLayout: Layout {
                 width: axes.contains(.horizontal) ? twGridStretchSize(width,minimum:traits.minWidth,maximum:traits.maxWidth) : width,
                 height: axes.contains(.vertical) ? twGridStretchSize(height,minimum:traits.minHeight,maximum:traits.maxHeight) : height)
             let size = child.sizeThatFits(cellProposal)
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["TW_ELEMENT_GRID_INTRINSIC"] == "1" {
+                print("ELEMENT_GRID_ITEM_RESULT", "index",sourceIndex,"column",position.column,"row",position.row,
+                    "track",CGSize(width:width,height:height),"offered",cellProposal,"used",size,
+                    "stretch",axes,"allocation",child[TWFractionContextKey.self]?.configuration as Any)
+            }
+            #endif
             let rtl = subviews.layoutDirection == .rightToLeft
             let margins = TWSizingTraits(child).autoMargins ?? cell.autoMargins
             let leading = margins.contains(.start) || margins.contains(rtl ? .right : .left)
