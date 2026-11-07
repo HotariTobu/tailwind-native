@@ -38,7 +38,7 @@ public extension View {
     func maxH(_ value: Double) -> some View {
         TWPreferredSize(content: self, maxHeight: TW.spacing(value))
     }
-    func bg(_ color: Color) -> some View { twCornerBackground(.color(color)) }
+    func bg(_ color: Color) -> some View { twElementBackground(.color(color)) }
     func text(_ color: Color) -> some View {
         foregroundStyle(color).environment(\.twTextColor, color)
     }
@@ -54,7 +54,7 @@ public extension View {
     func border(_ color: Color, width: CGFloat = 1, radius: TW.Radius,
                 style: TW.LineStyle = .solid) -> some View {
         precondition(width.isFinite && width >= 0, "Border width must be finite and nonnegative")
-        return outline(color, width: width, offset: -width, radius: radius, style: style)
+        return twElementBorder([.top, .right, .bottom, .left], paint: .color(color), width: width, style: style, radius: radius)
     }
     func opacityPercent(_ value: Double) -> some View {
         precondition(value.isFinite, "Opacity must be finite")
@@ -62,7 +62,7 @@ public extension View {
     }
     func border(_ color: Color, width: CGFloat = 1, style: TW.LineStyle = .solid) -> some View {
         precondition(width.isFinite && width >= 0, "Border width must be finite and nonnegative")
-        return modifier(TWCornerBorderModifier(paint: .color(color), width: width, style: style, declarations: twOwnCornerDeclarations))
+        return twElementBorder([.top, .right, .bottom, .left], paint: .color(color), width: width, style: style)
     }
     func overflowHidden() -> some View { modifier(TWCornerOverflowModifier(declarations: twOwnCornerDeclarations)) }
     func rotate(_ degrees: Double, origin: UnitPoint = .center) -> some View {

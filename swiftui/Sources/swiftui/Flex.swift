@@ -27,11 +27,11 @@ struct TWMaxHeightKey: LayoutValueKey { static let defaultValue: CGFloat? = nil 
 public extension View {
     func grow(_ factor: Double = 1) -> some View {
         precondition(factor.isFinite && factor >= 0, "Flex grow must be finite and nonnegative")
-        return TWLayoutSourceRoot(content: self).layoutValue(key: TWGrowKey.self, value: factor)
+        return TWLayoutSourceRoot(content: self).layoutValue(key: TWGrowKey.self, value: factor).twAdmittingElementScope()
     }
     func shrink(_ factor: Double = 1) -> some View {
         precondition(factor.isFinite && factor >= 0, "Flex shrink must be finite and nonnegative")
-        return TWLayoutSourceRoot(content: self).layoutValue(key: TWShrinkKey.self, value: factor)
+        return TWLayoutSourceRoot(content: self).layoutValue(key: TWShrinkKey.self, value: factor).twAdmittingElementScope()
     }
     func basis(_ value: Double) -> some View { basis(TW.FlexBasis.spacing(value)) }
     func basis(_ value: TW.FlexBasis) -> some View {
@@ -41,7 +41,7 @@ public extension View {
         case .fraction(let fraction):
             precondition(fraction.isFinite && fraction >= 0, "Flex basis fraction must be finite and nonnegative")
         }
-        return TWLayoutSourceRoot(content: self).layoutValue(key: TWBasisKey.self, value: value)
+        return TWLayoutSourceRoot(content: self).layoutValue(key: TWBasisKey.self, value: value).twAdmittingElementScope()
     }
     func flex(_ grow: Double = 1, shrink: Double = 1, basis: TW.FlexBasis = .fraction(0)) -> some View {
         self.grow(grow).shrink(shrink).basis(basis)
@@ -49,9 +49,9 @@ public extension View {
     func flexAuto() -> some View { flex(1, shrink: 1, basis: .auto) }
     func flexInitial() -> some View { flex(0, shrink: 1, basis: .auto) }
     func flexNone() -> some View { flex(0, shrink: 0, basis: .auto) }
-    func order(_ value: Int) -> some View { TWLayoutSourceRoot(content: self).layoutValue(key: TWOrderKey.self, value: value) }
+    func order(_ value: Int) -> some View { TWLayoutSourceRoot(content: self).layoutValue(key: TWOrderKey.self, value: value).twAdmittingElementScope() }
     func selfAlign(_ value: TW.Align, safe: Bool = false) -> some View {
-        TWLayoutSourceRoot(content: self).layoutValue(key: TWAlignKey.self, value: value).layoutValue(key: TWAlignSafeKey.self, value: safe)
+        TWLayoutSourceRoot(content: self).layoutValue(key: TWAlignKey.self, value: value).layoutValue(key: TWAlignSafeKey.self, value: safe).twAdmittingElementScope()
     }
 }
 
@@ -255,6 +255,13 @@ struct TWFlexLayout: Layout {
         let referenceHeight = containing.height.flatMap { $0.isFinite ? max(0, $0) : nil }
         let referenceMain = horizontal ? referenceWidth : referenceHeight
         for child in subviews {
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["TW_ELEMENT_DIAGNOSTIC"] == "1" {
+                print("ELEMENT_FLEX_COLD_DIAGNOSTIC", "proposal", proposed,
+                    "fraction", TWSizingTraits(child).widthFraction as Any,
+                    "context", child[TWFractionContextKey.self].map(ObjectIdentifier.init) as Any)
+            }
+            #endif
             let positioned = TWSizingTraits(child).absolutePosition != nil
             let axes: Axis.Set = positioned ? [] : (horizontal ? .horizontal : .vertical)
             let contexts = [child[TWPreferredWidthKey.self], child[TWPreferredHeightKey.self], child[TWFractionContextKey.self]]
@@ -272,6 +279,13 @@ struct TWFlexLayout: Layout {
             TWSizingTraits(child).gridCell?.stretchContext?.configure([], width: nil, height: nil)
         }
         let traits = subviews.map { TWSizingTraits($0) }
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["TW_ELEMENT_DIAGNOSTIC"] == "1" {
+            print("ELEMENT_FLEX_WARM_DIAGNOSTIC", "reference", referenceWidth as Any,
+                "fractions", traits.map(\.widthFraction),
+                "contexts", subviews.map { $0[TWFractionContextKey.self].map(ObjectIdentifier.init) })
+        }
+        #endif
         let margins = traits.map {
             twFlexAutoMargins($0.autoMargins ?? [], horizontal: horizontal, reverse: reverse,
                               wrapReverse: wrap == .wrapReverse, rtl: subviews.layoutDirection == .rightToLeft)

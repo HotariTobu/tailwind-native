@@ -1,0 +1,387 @@
+import SwiftUI
+import Observation
+import Synchronization
+
+struct TWBoxInsets: Equatable, Sendable {
+    var top: CGFloat = 0, right: CGFloat = 0, bottom: CGFloat = 0, left: CGFloat = 0
+    var horizontal: CGFloat { left + right }
+    var vertical: CGFloat { top + bottom }
+}
+
+struct TWElementGeometry: Equatable, Sendable {
+    let contentBox: CGRect
+    let paddingBox: CGRect
+    let borderBox: CGRect
+}
+
+/// Each mounted original leaf owns its geometry; reused view values share no registry.
+final class TWElementGeometryContext: Observable, Sendable {
+    private let storage = Mutex<TWElementGeometry?>(nil)
+    private let observation = ObservationRegistrar()
+    var geometry: TWElementGeometry? {
+        observation.access(self, keyPath: \.geometry)
+        return storage.withLock { $0 }
+    }
+    func update(_ value: TWElementGeometry) {
+        guard storage.withLock({ $0 != value }) else { return }
+        observation.withMutation(of: self, keyPath: \.geometry) { storage.withLock { $0 = value } }
+    }
+}
+
+#if DEBUG
+/// Passive test diagnostics retain the actual mounted owners, not a second
+/// rendering of the original source. Geometry is read after public placement.
+struct TWElementGeometrySample: Equatable, Sendable {
+    let geometry: TWElementGeometryContext
+    let allocation: TWPreferredSizeContext
+    let projectionToken: UUID?
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.geometry === rhs.geometry && lhs.allocation === rhs.allocation && lhs.projectionToken == rhs.projectionToken
+    }
+}
+struct TWElementGeometryPreference: PreferenceKey {
+    static let defaultValue: [TWElementGeometrySample] = []
+    static func reduce(value: inout [TWElementGeometrySample], nextValue: () -> [TWElementGeometrySample]) {
+        value += nextValue()
+    }
+}
+#endif
+
+private struct TWElementGeometryContextKey: ContainerValueKey {
+    static let defaultValue: TWElementGeometryContext? = nil
+}
+extension ContainerValues {
+    var twElementGeometryContext: TWElementGeometryContext? {
+        get { self[TWElementGeometryContextKey.self] }
+        set { self[TWElementGeometryContextKey.self] = newValue }
+    }
+}
+
+enum TWResolvedElementRecord {
+    case sizing(TWElementSizingDeclaration)
+    case sizingTransport(TWElementSizingTransport)
+    case padding([TWResolvedPadding])
+    case boxSizing(TW.BoxSizing)
+    case borderInsets(TWBoxInsets)
+    case background(Color)
+    case decoration(TWElementDecorationOperation)
+    case z(Int)
+}
+
+struct TWElementState {
+    var sizing = TWResolvedSizeOptions()
+    var sizingFields: TWElementSizeFields = []
+    var preferredContext: TWPreferredSizeContext?
+    var sizingTransport: TWElementSizingTransport?
+    var projectionToken: UUID?
+    var intrinsicText = false
+    var padding = TWBoxInsets()
+    var border = TWBoxInsets()
+    var boxSizing = TW.BoxSizing.border
+    var background: Color?
+    var decoration = TWElementDecorationState()
+    var ownZ: Int?
+
+    init(_ records: [TWResolvedElementRecord]) {
+        for record in records {
+            switch record {
+            case let .sizing(next):
+                sizing=next.applying(to:sizing);sizingFields.formUnion(next.fields)
+                if preferredContext == nil { preferredContext=next.context }
+                if projectionToken == nil { projectionToken=next.projectionToken }
+                intrinsicText = intrinsicText || next.intrinsicText
+            case let .sizingTransport(value):
+                if value.context != nil || sizingTransport == nil { sizingTransport = value }
+                sizing.capturesIntrinsicText = sizing.capturesIntrinsicText || value.capturesIntrinsicText
+                if sizing.intrinsicSourceOverride == nil { sizing.intrinsicSourceOverride = value.intrinsicSource }
+                if projectionToken == nil { projectionToken = value.projectionToken }
+            case let .padding(values):
+                for value in values {
+                    switch value.side {
+                    case .top: padding.top = value.value
+                    case .bottom: padding.bottom = value.value
+                    case .left: padding.left = value.value
+                    case .right: padding.right = value.value
+                    }
+                }
+            case let .boxSizing(value): boxSizing = value
+            case let .borderInsets(value): border = value
+            case let .background(value): background = value
+            case let .z(value): ownZ = value
+            case let .decoration(operation):
+                decoration.apply(operation)
+                if case .border = operation { border = decoration.effectiveBorderWidths }
+            }
+        }
+    }
+}
+
+/// Only known single-foreground carriers adopt this protocol. No body is read.
+protocol TWElementDeclarationSource: View {
+    var twHasElementScope: Bool { get }
+    func twAppendingElementRecords(_ records: [TWResolvedElementRecord]) -> Self
+}
+
+@MainActor func twElementAppending<V: View>(_ content: V, _ records: [TWResolvedElementRecord]) -> V {
+    guard let source = content as? any TWElementDeclarationSource, source.twHasElementScope else { return content }
+    return source.twAppendingElementRecords(records) as! V
+}
+
+extension ModifiedContent: TWElementDeclarationSource where Content: View, Modifier: ViewModifier {
+    var twHasElementScope: Bool { (content as? any TWElementDeclarationSource)?.twHasElementScope == true }
+    func twAppendingElementRecords(_ records: [TWResolvedElementRecord]) -> Self {
+        var copy = self
+        copy.content = twElementAppending(content, records)
+        return copy
+    }
+}
+
+struct TWElementScope<Content: View>: View, TWElementDeclarationSource {
+    let content: Content
+    var records: [TWResolvedElementRecord]
+    var twHasElementScope: Bool { true }
+    func twAppendingElementRecords(_ records: [TWResolvedElementRecord]) -> Self {
+        var copy = self; copy.records += records; return copy
+    }
+    var body: some View {
+        let state = TWElementState(records)
+        // A transparent Group gives each original native leaf a separate element.
+        // Containers remain one leaf; their descendants are never inspected.
+        twElementOriginalLeaves(content:twElementOriginalForeground(content, decoration:state.decoration,
+            intrinsic:state.sizing.intrinsicSourceOverride)) { child, nativeZ, count in
+            TWElementNativeBox(content:child,state:state,capturedNativeZ:nativeZ,
+                initialPreferredContext:count == 1 ? state.sizingTransport?.context : nil)
+        }
+    }
+}
+
+private struct TWElementNativeBox<Content: View>: View {
+    let content: Content
+    let state: TWElementState
+    let capturedNativeZ: Double
+    @State private var context = TWElementGeometryContext()
+    @State private var preferredContext: TWPreferredSizeContext
+    @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.twElementSizingReceiver) private var sizingReceiver
+    init(content: Content, state: TWElementState, capturedNativeZ:Double,
+         initialPreferredContext: TWPreferredSizeContext?) {
+        self.content = content; self.state = state; self.capturedNativeZ = capturedNativeZ
+        // A declaration's stored view value can be reused at two mounts. Only
+        // a mounted native consumer's explicit transport can supply this owner;
+        // otherwise create a fresh owner at this original leaf's first mount.
+        // A Group changing its
+        // number of children must not switch an existing leaf's allocation owner.
+        _preferredContext = State(initialValue: initialPreferredContext ?? TWPreferredSizeContext())
+    }
+    var body: some View {
+        let preferred=preferredContext
+        let _ = sizingReceiver.map { receiver in
+            let configuration = receiver.configuration
+            preferred.configure(configuration.axes,width:configuration.width,height:configuration.height)
+        }
+        let original=TWElementLayout(state: state, context: context, preferredContext:preferred,
+            layoutDirection:layoutDirection) {
+                // The receiver targets this original logical element. An opaque
+                // original component's own descendants start a separate scope.
+                content.environment(\.twElementSizingReceiver,nil)
+            }
+            .containerValue(\.twElementGeometryContext, context)
+        let painted = twElementPaint(content: original, state: state, geometryContext: context,
+            fallbackBackground: state.background)
+        let sized = twElementPreferredSizeValues(painted,options:state.borderSizing,context:preferred,
+            intrinsicText:state.intrinsicText,projectionToken:state.projectionToken)
+            // Keep one native modifier in a fixed position for record insertion
+            // and removal. Absence restores the original leaf's native trait;
+            // explicit own auto is the separate numeric zero declaration.
+            .zIndex(state.ownZ.map(Double.init) ?? capturedNativeZ)
+        #if DEBUG
+        let sample = TWElementGeometrySample(geometry:context,allocation:preferred,
+            projectionToken:state.projectionToken)
+        // Keep observations from independent scopes inside an opaque original
+        // component; writing a new value here would hide those descendants.
+        sized.transformPreference(TWElementGeometryPreference.self) { $0.append(sample) }
+        #else
+        sized
+        #endif
+    }
+}
+
+/// A declaration carrier resolves at its original mounted environment, then
+/// copies records into an earlier owner without moving any native modifier.
+struct TWElementDeclaration<Content: View>: View, TWElementDeclarationSource {
+    var content: Content
+    let own: [TWResolvedElementRecord]
+    var later: [TWResolvedElementRecord] = []
+    var twHasElementScope: Bool { true }
+    func twAppendingElementRecords(_ records: [TWResolvedElementRecord]) -> Self {
+        var copy = self; copy.later += records; return copy
+    }
+    @ViewBuilder var body: some View {
+        let records = own + later
+        if (content as? any TWElementDeclarationSource)?.twHasElementScope == true {
+            twElementAppending(content, records)
+        } else {
+            TWElementScope(content: content, records: records)
+        }
+    }
+}
+
+private struct TWElementLayout: Layout {
+    let state: TWElementState
+    let context: TWElementGeometryContext
+    let preferredContext: TWPreferredSizeContext
+    let layoutDirection: LayoutDirection
+    private var horizontal: CGFloat { state.padding.horizontal + state.border.horizontal }
+    private var vertical: CGFloat { state.padding.vertical + state.border.vertical }
+
+    private func axis(_ proposal: CGFloat?, horizontal: Bool, intrinsic: CGFloat) -> TWBoxAxis {
+        let options = state.sizing
+        let fixed = horizontal ? options.width : options.height
+        let fraction = horizontal ? options.widthFraction : options.heightFraction
+        let configuration=preferredContext.configuration
+        // A parent's intrinsic query can retain its allocation axes while
+        // deliberately omitting this dimension. Only an actual finite offer
+        // replaces the authored selected-box size.
+        let allocated=configuration.axes.contains(horizontal ? .horizontal:.vertical) && finite(proposal) != nil
+        let reference=(horizontal ? configuration.width:configuration.height) ?? proposal
+        let declared=allocated ? proposal : fixed ?? fraction.flatMap { value in reference.map { $0 * CGFloat(value) } }
+        return TWBoxAxis.resolve(declared: declared,
+            minimum: allocated ? nil : horizontal ? options.minWidth : options.minHeight,
+            maximum: allocated ? nil : horizontal ? options.maxWidth : options.maxHeight,
+            intrinsicContent: intrinsic,
+            padding: horizontal ? state.padding.horizontal : state.padding.vertical,
+            border: horizontal ? state.border.horizontal : state.border.vertical,
+            sizing: allocated ? .border:state.boxSizing,
+            intrinsicKeyword: !allocated && (horizontal ? options.widthMinContent || options.widthMaxContent : options.heightMaxContent))
+    }
+    private func finite(_ value: CGFloat?) -> CGFloat? { value.flatMap { $0.isFinite ? max(0, $0) : nil } }
+    private func measured(_ proposal: ProposedViewSize, child: LayoutSubview) -> (CGSize, ProposedViewSize) {
+        let options = state.sizing
+        let config = preferredContext.configuration
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["TW_ELEMENT_DIAGNOSTIC"] == "1" {
+            print("ELEMENT_ALLOCATION_DIAGNOSTIC", "mounted", ObjectIdentifier(preferredContext),
+                "declarationContext", state.preferredContext.map(ObjectIdentifier.init) as Any,
+                "proposal", proposal, "axes", config.axes, "reference", config.width as Any,
+                "rawFraction", options.widthFraction as Any)
+        }
+        #endif
+        let gridAllocation = TWSizingTraits(child).gridCell?.stretchContext
+        for inner in [child[TWPreferredWidthKey.self], child[TWPreferredHeightKey.self], child[TWFractionContextKey.self]] {
+            guard let inner, inner !== preferredContext, inner !== gridAllocation else { continue }
+            inner.configure(config.axes, width: config.width, height: config.height)
+        }
+        let width = finite(proposal.width), height = finite(proposal.height)
+        let x = axis(width, horizontal: true, intrinsic: 0)
+        let y = axis(height, horizontal: false, intrinsic: 0)
+        let configuration=preferredContext.configuration
+        let definiteX=(configuration.axes.contains(.horizontal) && width != nil) || options.width != nil || (options.widthFraction != nil && (configuration.width ?? width) != nil)
+        let definiteY=(configuration.axes.contains(.vertical) && height != nil) || options.height != nil || (options.heightFraction != nil && (configuration.height ?? height) != nil)
+        let offered = ProposedViewSize(
+            width: definiteX ? x.content : options.widthMaxContent ? nil : width.map { max(0, $0 - horizontal) },
+            height: definiteY ? y.content : options.heightMaxContent ? nil : height.map { max(0, $0 - vertical) })
+        let native = child.sizeThatFits(offered)
+        let intrinsicX: CGFloat
+        if options.widthMinContent {
+            let floor = child.sizeThatFits(ProposedViewSize(width: 0, height: offered.height)).width
+            let requested = max(options.widthMinContentMinimum ?? 0,
+                twTextIntrinsicMinimum(child, includeAutomatic: true) ?? floor)
+            intrinsicX = max(requested, child.sizeThatFits(ProposedViewSize(width: requested, height: offered.height)).width)
+        } else { intrinsicX = native.width }
+        let finalX = axis(width, horizontal: true, intrinsic: intrinsicX)
+        // The final content width governs native wrapping and the resulting height.
+        let finalProposal = ProposedViewSize(width: finalX.content, height: offered.height)
+        let wrapped = child.sizeThatFits(finalProposal)
+        let finalY = axis(height, horizontal: false, intrinsic: wrapped.height)
+        publishMetadata(child, minContentWidth: options.widthMinContent ? intrinsicX : nil)
+        return (CGSize(width: finalX.borderBox, height: finalY.borderBox),
+            ProposedViewSize(width: finalX.content, height: finalY.content))
+    }
+
+    private func publishMetadata(_ child: LayoutSubview, minContentWidth: CGFloat?) {
+        // Read after native measurement: the original text source can publish its
+        // immutable intrinsic packet during that measurement.
+        let options = state.sizing
+        let nativeFloor = child.sizeThatFits(ProposedViewSize(width: 0, height: nil)).width
+        var inherited = TWSizingTraits(child)
+        let recoverSource = state.intrinsicText || options.capturesIntrinsicText || options.intrinsicSourceOverride != nil
+        let recovered = recoverSource && inherited.intrinsicEnvelopeMinimum == nil && inherited.intrinsicMinimum == nil
+            ? twTextIntrinsicMinimum(child, includeAutomatic: true) : nil
+        let nativeMinimum = inherited.intrinsicEnvelopeMinimum ?? inherited.intrinsicMinimum ?? recovered ?? nativeFloor
+        let contentMinimum = inherited.intrinsicContentMinimum ?? inherited.intrinsicEnvelopeMinimum ?? inherited.intrinsicMinimum ?? recovered
+        let borderSizing = state.borderSizing
+        let own = borderSizing.traits()
+        if state.sizingFields.contains(.width) {
+            inherited.hasWidth = own.hasWidth; inherited.width = own.width; inherited.widthFraction = own.widthFraction
+            inherited.projectsIntrinsicWidth = options.widthFraction != nil
+        }
+        if state.sizingFields.contains(.height) { inherited.hasHeight = own.hasHeight; inherited.heightFraction = own.heightFraction }
+        if state.sizingFields.contains(.minWidth) { inherited.minWidth = own.minWidth }
+        if state.sizingFields.contains(.maxWidth) { inherited.maxWidth = own.maxWidth }
+        if state.sizingFields.contains(.minHeight) { inherited.minHeight = own.minHeight }
+        if state.sizingFields.contains(.maxHeight) { inherited.maxHeight = own.maxHeight }
+        let preferred: CGFloat
+        if let fixed = borderSizing.width { preferred = fixed }
+        else if options.widthMaxContent { preferred = child.sizeThatFits(.unspecified).width + horizontal }
+        else { preferred = (minContentWidth ?? nativeMinimum) + horizontal }
+        let low = borderSizing.minWidth ?? horizontal
+        let high = max(low, borderSizing.maxWidth ?? .infinity)
+        let minimum = min(high, max(low, preferred))
+        inherited.intrinsicMinimum = minimum > 0 ? minimum : nil
+        inherited.intrinsicEnvelopeMinimum = minimum > 0 ? minimum : nil
+        inherited.intrinsicContentMinimum = contentMinimum.flatMap { $0 > 0 ? $0 + horizontal : nil }
+        preferredContext.inherit(inherited)
+    }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let child = subviews.first else { return .zero }
+        return measured(proposal, child: child).0
+    }
+    func spacing(subviews: Subviews, cache: inout ()) -> ViewSpacing {
+        subviews.first?.spacing ?? ViewSpacing()
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let child = subviews.first else { return }
+        let measured = measured(proposal, child: child)
+        let borderBox = CGRect(origin: .zero, size: bounds.size)
+        let paddingBox = CGRect(x: state.border.left, y: state.border.top,
+            width: max(0, bounds.width - state.border.horizontal), height: max(0, bounds.height - state.border.vertical))
+        let contentBox = CGRect(x: state.border.left + state.padding.left, y: state.border.top + state.padding.top,
+            width: max(0, paddingBox.width - state.padding.horizontal), height: max(0, paddingBox.height - state.padding.vertical))
+        context.update(TWElementGeometry(contentBox: contentBox, paddingBox: paddingBox, borderBox: borderBox))
+        let childWidth = child.dimensions(in: measured.1).width
+        child.place(at: CGPoint(x: bounds.minX + nativePlacementX(in: bounds, childWidth: childWidth),
+            y: bounds.minY + state.border.top + state.padding.top), anchor: .topLeading, proposal: measured.1)
+    }
+
+    private func nativePlacementX(in bounds: CGRect, childWidth: CGFloat) -> CGFloat {
+        let physicalLeft = state.border.left + state.padding.left
+        // SwiftUI mirrors custom Layout placement in RTL. The ledger and paint
+        // rectangles remain physical; convert only this native placement input.
+        return layoutDirection == .rightToLeft ? bounds.width - physicalLeft - childWidth : physicalLeft
+    }
+
+    func explicitAlignment(of guide: HorizontalAlignment, in bounds: CGRect, proposal: ProposedViewSize,
+        subviews: Subviews, cache: inout ()) -> CGFloat? {
+        guard let child = subviews.first else { return nil }
+        let plan = measured(proposal, child: child)
+        if twIsTextContentGuide(guide), let minimum = preferredContext.traits.intrinsicContentMinimum {
+            return guide == twTextContentStart ? 0 : minimum
+        }
+        if state.sizing.widthFraction != nil, let minimum = preferredContext.traits.intrinsicMinimum {
+            if guide == twProjectedTextStart { return 0 }
+            if guide == twProjectedTextAvailable { return proposal.width }
+            if guide == twProjectedTextMinimum { return minimum }
+        }
+        let dimensions = child.dimensions(in: plan.1)
+        return dimensions[explicit: guide].map { $0 + nativePlacementX(in: bounds, childWidth: dimensions.width) }
+    }
+}
+
+public extension View {
+    func boxSizing(_ value: TW.BoxSizing) -> some View { TWElementDeclaration(content: self, own: [.boxSizing(value)]) }
+    func boxBorder() -> some View { boxSizing(.border) }
+    func boxContent() -> some View { boxSizing(.content) }
+}
+extension View {
+    func twAdmittingElementScope() -> some View { TWElementDeclaration(content:self,own:[]) }
+}

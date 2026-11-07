@@ -346,7 +346,7 @@ private struct TWFieldSizingLayout: Layout {
 public extension View {
     /// Changes native field size preferences while preserving its original editor.
     func fieldSizing(_ mode: TW.FieldSizing, _ active: Bool = true) -> some View {
-        TWFieldSizingView(content: self, mode: mode, active: active)
+        TWFieldSizingView(content: self, mode: mode, active: active).twAdmittingElementScope()
     }
     func fieldSizingContent(_ active: Bool = true) -> some View { fieldSizing(.content, active) }
     func fieldSizingFixed(_ active: Bool = true) -> some View { fieldSizing(.fixed, active) }
@@ -368,5 +368,12 @@ extension TWFieldSizingView: TWOpacityDeclarationSource where Content: TWOpacity
 extension TWFieldSizingView: TWVisibilityDeclarationSource where Content: TWVisibilityDeclarationSource {
     func twNeutralizingVisibilityDeclaration() -> Self {
         var copy = self; copy.content = content.twNeutralizingVisibilityDeclaration(); return copy
+    }
+}
+
+extension TWFieldSizingView: TWElementDeclarationSource {
+    var twHasElementScope: Bool { (content as? any TWElementDeclarationSource)?.twHasElementScope == true }
+    func twAppendingElementRecords(_ records:[TWResolvedElementRecord]) -> Self {
+        var copy=self;copy.content=twElementAppending(content,records);return copy
     }
 }

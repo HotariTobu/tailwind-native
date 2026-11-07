@@ -144,12 +144,7 @@ struct TWRoundedDeclarationModifier: TWCornerRecordModifier {
 }
 extension View {
     func twRounded(_ target: TWCornerDeclaration.Target, _ radius: TW.Radius) -> some View {
-        let source = self as? any TWCornerDeclarationSource
-        let declaration = TWCornerDeclaration(target: target, radius: radius)
-        let declarations = (source?.twCornerDeclarations ?? []) + [declaration]
-        let original = source?.twApplyingCornerDeclarations(declarations) as? Self ?? self
-        return TWCornerProjection(content: original, declaration: declaration, declarations: declarations,
-            ownsHitShape: source?.twHasCornerOwner != true && !(self is any TWNativeCornerProjectionSource))
+        twElementCorner(target, radius)
     }
     var twOwnCornerDeclarations: [TWCornerDeclaration] { (self as? any TWCornerDeclarationSource)?.twCornerDeclarations ?? [] }
 }

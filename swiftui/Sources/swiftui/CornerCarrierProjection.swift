@@ -58,3 +58,10 @@ extension TWCornerProjection: TWOpacityDeclarationSource where Content: TWOpacit
 extension TWCornerProjection: TWVisibilityDeclarationSource where Content: TWVisibilityDeclarationSource {
     func twNeutralizingVisibilityDeclaration() -> Self { var copy = self; copy.content = content.twNeutralizingVisibilityDeclaration(); return copy }
 }
+
+extension TWCornerProjection: TWElementDeclarationSource {
+    var twHasElementScope: Bool { (content as? any TWElementDeclarationSource)?.twHasElementScope == true }
+    func twAppendingElementRecords(_ records:[TWResolvedElementRecord]) -> Self {
+        var copy=self;copy.content=twElementAppending(content,records);return copy
+    }
+}

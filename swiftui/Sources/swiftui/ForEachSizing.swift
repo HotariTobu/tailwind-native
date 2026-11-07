@@ -5,8 +5,12 @@ struct TWLayoutSizingContent<Content: View>: View {
     @ViewBuilder var body: some View {
         if content is any TWSizingSource {
             // Native observers can hide layout values. Keep their authored position
-            // while publishing the existing sizing context at this child boundary.
+            // while publishing the mounted receiver at this child boundary. Own
+            // sources forward this receiver as non-style transport to their scope.
             TWPreferredSize(content: content, options: TWSizeOptions())
+        } else if (content as? any TWElementDeclarationSource)?.twHasElementScope == true {
+            TWElementParentSizingContent(content:twElementAppending(content,
+                [.sizingTransport(TWElementSizingTransport(capturesIntrinsicText: true))]))
         } else if let collection = content as? any TWForEachSizingSource {
             collection.twProjectedForEachSizing()
         } else {
@@ -174,6 +178,10 @@ struct TWLayoutSourceRoot<Content: View>: View, TWForEachSizingRoot {
     @ViewBuilder var body: some View {
         if let source = content as? any TWSizingSource {
             twLayoutSourceRootContent(source, token: token)
+        } else if (content as? any TWElementDeclarationSource)?.twHasElementScope == true {
+            TWElementParentSizingContent(content:twElementAppending(content,
+                [.sizingTransport(TWElementSizingTransport(
+                    capturesIntrinsicText: true, projectionToken: token))]))
         } else if let collection = content as? any TWForEachSizingSource {
             collection.twProjectedForEachSizing()
         } else { content }
@@ -218,5 +226,12 @@ extension TWLayoutSourceRoot: TWOpacityDeclarationSource where Content: TWOpacit
 extension TWLayoutSourceRoot: TWVisibilityDeclarationSource where Content: TWVisibilityDeclarationSource {
     func twNeutralizingVisibilityDeclaration() -> Self {
         var copy = self; copy.content = content.twNeutralizingVisibilityDeclaration(); return copy
+    }
+}
+
+extension TWLayoutSourceRoot: TWElementDeclarationSource {
+    var twHasElementScope: Bool { (content as? any TWElementDeclarationSource)?.twHasElementScope == true }
+    func twAppendingElementRecords(_ records:[TWResolvedElementRecord]) -> Self {
+        var copy=self;copy.content=twElementAppending(content,records);return copy
     }
 }

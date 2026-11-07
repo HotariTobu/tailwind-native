@@ -60,6 +60,7 @@ struct TWSizingTraits: Equatable, Sendable {
         gridCell = child[TWGridCellKey.self] ?? inherited.gridCell
         subgridRows = child[TWSubgridRowsKey.self] ?? inherited.subgridRows
         subgridColumns = child[TWSubgridColumnsKey.self] ?? inherited.subgridColumns
+        if let authored = child[TWElementSizingMetadataKey.self] { self = authored.applying(to: self) }
     }
 }
 
@@ -171,6 +172,7 @@ enum TWSizeLength: Sendable {
     }
 }
 struct TWSizeOptions: Sendable {
+    var elementPresence: TWElementSizeFields = []
     var width: TWSizeLength? = nil
     var height: TWSizeLength? = nil
     var minWidth: TWSizeLength? = nil
@@ -183,21 +185,25 @@ struct TWSizeOptions: Sendable {
     var heightFractionInset: CGFloat = 0
     var deferredPadding: [TWDeferredPaddingInset] = []
     var hasDeclarations: Bool {
-        width != nil || height != nil || minWidth != nil || maxWidth != nil ||
+        !elementPresence.isEmpty || width != nil || height != nil || minWidth != nil || maxWidth != nil ||
         minHeight != nil || maxHeight != nil || widthFraction != nil || heightFraction != nil
     }
     var usesViewport: Bool {
         [width, height, minWidth, maxWidth, minHeight, maxHeight].contains { $0?.usesViewport == true }
     }
     func merged(_ outer: Self) -> Self {
-        Self(width: outer.widthFraction != nil ? nil : outer.width ?? width,
-             height: outer.heightFraction != nil ? nil : outer.height ?? height,
-             minWidth: outer.minWidth ?? minWidth, maxWidth: outer.maxWidth ?? maxWidth,
-             minHeight: outer.minHeight ?? minHeight, maxHeight: outer.maxHeight ?? maxHeight,
-             widthFraction: outer.width != nil ? nil : outer.widthFraction ?? widthFraction,
-             heightFraction: outer.height != nil ? nil : outer.heightFraction ?? heightFraction,
-             widthFractionInset: outer.width != nil || outer.widthFraction != nil ? outer.widthFractionInset : widthFractionInset,
-             heightFractionInset: outer.height != nil || outer.heightFraction != nil ? outer.heightFractionInset : heightFractionInset,
+        let fields=outer.elementFields
+        return Self(elementPresence:elementFields.union(fields),
+             width: fields.contains(.width) ? outer.width : width,
+             height: fields.contains(.height) ? outer.height : height,
+             minWidth: fields.contains(.minWidth) ? outer.minWidth : minWidth,
+             maxWidth: fields.contains(.maxWidth) ? outer.maxWidth : maxWidth,
+             minHeight: fields.contains(.minHeight) ? outer.minHeight : minHeight,
+             maxHeight: fields.contains(.maxHeight) ? outer.maxHeight : maxHeight,
+             widthFraction: fields.contains(.width) ? outer.widthFraction : widthFraction,
+             heightFraction: fields.contains(.height) ? outer.heightFraction : heightFraction,
+             widthFractionInset: fields.contains(.width) ? outer.widthFractionInset : widthFractionInset,
+             heightFractionInset: fields.contains(.height) ? outer.heightFractionInset : heightFractionInset,
              deferredPadding: twMergingPaddingInsets(twClearingPaddingInsets(deferredPadding, fields: .declared(outer)), outer.deferredPadding))
     }
     func applying(lengths: [String: Double], replace: Bool) -> Self {
@@ -233,7 +239,8 @@ struct TWSizeOptions: Sendable {
             widthMaxContent: width?.isMaxContent ?? false, heightMaxContent: height?.isMaxContent ?? false,
             widthMinContent: width?.isMinContent ?? false, widthMinContentMinimum: minimumContentWidth,
             widthInset: -widthFractionInset, heightInset: -heightFractionInset,
-            widthFractionInset: widthFractionInset, heightFractionInset: heightFractionInset, deferredPadding: deferredPadding)
+            widthFractionInset: widthFractionInset, heightFractionInset: heightFractionInset, deferredPadding: deferredPadding,
+            elementPresence: elementFields)
     }
 }
 struct TWResolvedSizeOptions: Sendable {
@@ -257,6 +264,7 @@ struct TWResolvedSizeOptions: Sendable {
     var intrinsicContentPadding: CGFloat = 0
     var capturesIntrinsicText = false
     var deferredPadding: [TWDeferredPaddingInset] = []
+    var elementPresence: TWElementSizeFields = []
 }
 
 /// Native padding outside each authored size declaration, without allocation state.
@@ -407,6 +415,9 @@ extension Text: TWSizingSource, TWTextIntrinsicSource {
 
 struct TWPreferredSize<Content: View>: View, TWSizingSource, TWForEachSizingRoot {
     var content: Content
+    var laterElementRecords: [TWResolvedElementRecord] = []
+    private var explicitElementFields: TWElementSizeFields = []
+    private var admitsElementScope = false
     private let own: TWSizeOptions
     private var forEachProjectionToken: UUID? = nil
     private var intrinsicSourceOverride: TWResolvedTextIntrinsicSource? = nil
@@ -425,8 +436,13 @@ struct TWPreferredSize<Content: View>: View, TWSizingSource, TWForEachSizingRoot
             minHeight: minHeight.map(TWSizeLength.points), maxHeight: maxHeight.map(TWSizeLength.points),
             widthFraction: widthFraction, heightFraction: heightFraction)
     }
-    init(content: Content, options: TWSizeOptions, intrinsicSource: TWResolvedTextIntrinsicSource? = nil) {
-        self.content = content; own = options; intrinsicSourceOverride = intrinsicSource
+    init(content: Content, options: TWSizeOptions, intrinsicSource: TWResolvedTextIntrinsicSource? = nil,
+         elementFields: TWElementSizeFields = [], admitElementScope:Bool = false) {
+        self.content = content
+        var declared=options;declared.elementPresence.formUnion(elementFields);own=declared
+        intrinsicSourceOverride = intrinsicSource
+        explicitElementFields=elementFields
+        admitsElementScope=admitElementScope
     }
     func twRebindingCornerContent<New: View>(_ content: New) -> TWPreferredSize<New> {
         var copy = TWPreferredSize<New>(content: content, options: own, intrinsicSource: intrinsicSourceOverride)
@@ -434,6 +450,8 @@ struct TWPreferredSize<Content: View>: View, TWSizingSource, TWForEachSizingRoot
         copy._context = _context; copy._windowSize = _windowSize
         copy._theme = _theme; copy._environment = _environment
         copy._viewport = _viewport; copy._hasViewport = _hasViewport
+        copy.explicitElementFields=explicitElementFields;copy.laterElementRecords=laterElementRecords
+        copy.admitsElementScope=admitsElementScope
         return copy
     }
     static var twCanProjectForEachSizing: Bool { true }
@@ -451,6 +469,10 @@ struct TWPreferredSize<Content: View>: View, TWSizingSource, TWForEachSizingRoot
     var twSizeOptions: TWSizeOptions { (content as? any TWSizingSource)?.twSizeOptions.merged(own) ?? own }
     func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
         context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
+        if ownsElementDeclaration {
+            return AnyView(twElementAppending(self, [.sizingTransport(TWElementSizingTransport(context: context,
+                capturesIntrinsicText: options.capturesIntrinsicText, intrinsicSource: options.intrinsicSourceOverride))]))
+        }
         if let inner = content as? any TWSizingSource {
             return inner.twSizedContent(options, metadata: metadata, context: context, theme: theme)
         }
@@ -459,6 +481,11 @@ struct TWPreferredSize<Content: View>: View, TWSizingSource, TWForEachSizingRoot
     }
     func twSizedGridContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
         context: TWPreferredSizeContext, theme: TW.Theme, cell: TWGridCell) -> AnyView {
+        if ownsElementDeclaration {
+            return twGridItemNativeContent(twElementAppending(self,
+                [.sizingTransport(TWElementSizingTransport(context: context,
+                    capturesIntrinsicText: options.capturesIntrinsicText, intrinsicSource: cell.intrinsicSource ?? options.intrinsicSourceOverride))]),cell:cell)
+        }
         if let inner = content as? any TWSizingSource {
             return inner.twSizedGridContent(options, metadata: metadata, context: context, theme: theme, cell: cell)
         }
@@ -466,7 +493,31 @@ struct TWPreferredSize<Content: View>: View, TWSizingSource, TWForEachSizingRoot
             metadata: metadata, context: context, spacer: content is any TWNativeSpacerSource, resetInheritedSizing: false))
     }
 
-    var body: some View {
+    var ownElementFields: TWElementSizeFields { own.elementFields.union(explicitElementFields) }
+    var ownsElementDeclaration:Bool { admitsElementScope || !ownElementFields.isEmpty }
+    private var elementSizingRecord:TWElementSizingDeclaration {
+        var value=own.resolved(theme,viewport:hasViewport ? viewport:windowSize,
+            minimumContentWidth:own.width?.minimumContentWidth(in:environment))
+        if intrinsicSourceOverride != nil { value.intrinsicSourceOverride=intrinsicSourceOverride }
+        return TWElementSizingDeclaration(value,fields:ownElementFields,context:context,
+            projectionToken:forEachProjectionToken,intrinsicText:content is any TWTextIntrinsicSource)
+    }
+    @ViewBuilder var body: some View {
+        if ownsElementDeclaration {
+            TWElementDeclaration(content:content,
+                own:[.sizing(elementSizingRecord)],later:laterElementRecords)
+                .background {
+                    #if os(macOS) || os(iOS) || os(tvOS) || os(visionOS)
+                    if own.usesViewport && !hasViewport {
+                        TWWindowViewportReader { size in
+                            if windowSize != size { windowSize=size }
+                        }.accessibilityHidden(true)
+                    }
+                    #endif
+                }
+        } else { nativeBody }
+    }
+    private var nativeBody: some View {
         let declared = twSizeOptions
         var options = declared.resolved(theme, viewport: hasViewport ? viewport : windowSize,
             minimumContentWidth: declared.width?.minimumContentWidth(in: environment))
@@ -484,8 +535,11 @@ struct TWPreferredSize<Content: View>: View, TWSizingSource, TWForEachSizingRoot
         return Group(subviews: rendered) { subviews in
             ForEach(subviews) { subview in
                 // Keep the native projection path stable when siblings appear or disappear.
-                TWPreferredSizeValues(content: subview, options: options,
-                    context: subview.containerValues.twNativeSizingContext ?? context,
+                let mounted = subview.containerValues.twNativeSizingContext ?? context
+                let receiver = (content as? any TWElementDeclarationSource)?.twHasElementScope == true
+                    ? TWElementSizingReceiver(context:mounted) : nil
+                TWPreferredSizeValues(content: subview.environment(\.twElementSizingReceiver,receiver), options: options,
+                    context: mounted,
                     intrinsicText: content is any TWTextIntrinsicSource, projectionToken: forEachProjectionToken)
             }
         }
@@ -501,12 +555,75 @@ private struct TWPreferredSizeValues<Content: View>: View {
     var projectionToken: UUID? = nil
     var body: some View {
         content
+            .layoutValue(key: TWElementSizingMetadataKey.self, value: TWElementSizingMetadata(options))
             .layoutValue(key: TWFractionContextKey.self, value: context)
             .layoutValue(key: TWTextIntrinsicContextKey.self, value: intrinsicText ? context : nil)
             .layoutValue(key: TWPreferredWidthKey.self, value: options.width != nil || options.widthFraction != nil || options.widthMaxContent || options.widthMinContent ? context : nil)
             .layoutValue(key: TWPreferredHeightKey.self, value: options.height != nil || options.heightFraction != nil || options.heightMaxContent ? context : nil)
             .preference(key: TWForEachSizingPreference.self, value: projectionToken.map {
                 [TWForEachSizingValue(token: $0, context: context, options: options, intrinsicText: intrinsicText)]
+            } ?? [])
+    }
+}
+@MainActor func twElementPreferredSizeValues<V:View>(_ content:V,options:TWResolvedSizeOptions,
+    context:TWPreferredSizeContext,intrinsicText:Bool = false,projectionToken:UUID? = nil)->some View {
+    TWPreferredSizeValues(content:content,options:options,context:context,intrinsicText:intrinsicText,projectionToken:projectionToken)
+        .containerValue(\.twNativeSizingContext,context)
+        .containerValue(\.twElementSizingPublication,TWElementSizingPublication(options:options,
+            context:context,intrinsicText:intrinsicText,projectionToken:projectionToken))
+}
+
+/// Immutable authored metadata and its mounted allocation receiver travel
+/// together through native observer boundaries. This packet never measures or
+/// rewrites the original foreground.
+struct TWElementSizingPublication: Sendable {
+    let options: TWResolvedSizeOptions
+    let context: TWPreferredSizeContext
+    let intrinsicText: Bool
+    let projectionToken: UUID?
+}
+private struct TWElementSizingPublicationKey: ContainerValueKey {
+    static let defaultValue: TWElementSizingPublication? = nil
+}
+extension ContainerValues {
+    var twElementSizingPublication: TWElementSizingPublication? {
+        get { self[TWElementSizingPublicationKey.self] }
+        set { self[TWElementSizingPublicationKey.self] = newValue }
+    }
+}
+
+/// Layout values must be on the parent's actual projected child, rather than
+/// only below an original observer or the element's transparent collection.
+struct TWElementParentSizingContent<Content: View>: View {
+    let content: Content
+    var body: some View {
+        Group(subviews: content) { children in
+            ForEach(children) { child in
+                TWElementParentSizingLeaf(content: child,
+                    publication: child.containerValues.twElementSizingPublication)
+            }
+        }
+    }
+}
+private struct TWElementParentSizingLeaf<Content: View>: View {
+    let content: Content
+    let publication: TWElementSizingPublication?
+    var body: some View {
+        let options = publication?.options
+        let context = publication?.context
+        content
+            .layoutValue(key: TWElementSizingMetadataKey.self, value: options.map(TWElementSizingMetadata.init))
+            .layoutValue(key: TWFractionContextKey.self, value: context)
+            .layoutValue(key: TWTextIntrinsicContextKey.self, value: publication?.intrinsicText == true ? context : nil)
+            .layoutValue(key: TWPreferredWidthKey.self, value: options.map {
+                $0.width != nil || $0.widthFraction != nil || $0.widthMaxContent || $0.widthMinContent
+            } == true ? context : nil)
+            .layoutValue(key: TWPreferredHeightKey.self, value: options.map {
+                $0.height != nil || $0.heightFraction != nil || $0.heightMaxContent
+            } == true ? context : nil)
+            .preference(key: TWForEachSizingPreference.self, value: publication.flatMap { packet in
+                packet.projectionToken.map { [TWForEachSizingValue(token:$0,context:packet.context,
+                    options:packet.options,intrinsicText:packet.intrinsicText)] }
             } ?? [])
     }
 }
@@ -519,11 +636,15 @@ private struct TWNativeSizeLeaf: View {
     let sharedContext: TWPreferredSizeContext
     let single: Bool
     @State private var independentContext = TWPreferredSizeContext()
+    @Environment(\.twElementSizingReceiver) private var inheritedReceiver
     var body: some View {
         // Declarations can cover a native collection; allocation belongs to each leaf.
         let context = single ? sharedContext : independentContext
+        let receiver = resetInheritedSizing ? TWElementSizingReceiver(context:context,nativeBoundary:true) : inheritedReceiver
         TWPreferredSizeValues(content: TWUnifiedSizeLayout(options: options, metadata: metadata,
-            context: context, configuration: context.configuration, resetInheritedSizing: resetInheritedSizing) { content },
+            context: context, configuration: context.configuration, resetInheritedSizing: resetInheritedSizing) {
+                content.environment(\.twElementSizingReceiver,receiver)
+            },
             options: options, context: context)
             .containerValue(\.twNativeSizingContext, context)
     }
@@ -542,7 +663,7 @@ extension ContainerValues {
 // Transparent sources keep raw declarations during sizing negotiation. Apply
 // native author-position offsets only when the source renders its root.
 struct TWNativeSizingRoot<Source: TWSizingSource>: View, TWSizingSource {
-    let source: Source
+    var source: Source
     var capturesIntrinsicText = false
     var twSizeOptions: TWSizeOptions { source.twSizeOptions.offsetting(source.twNativeSizingInsets) }
     func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
@@ -602,7 +723,7 @@ extension TWResolvedSizeOptions {
             widthMaxContent: widthMaxContent, heightMaxContent: heightMaxContent,
             widthMinContent: widthMinContent, widthMinContentMinimum: widthMinContentMinimum.map { max(0, $0 - width) },
             widthInset: widthInset + width, heightInset: heightInset + height,
-            widthFractionInset: widthFractionInset, heightFractionInset: heightFractionInset, intrinsicSourceOverride: intrinsicSourceOverride, intrinsicContentPadding: intrinsicContentPadding + width, capturesIntrinsicText: capturesIntrinsicText, deferredPadding: deferredPadding)
+            widthFractionInset: widthFractionInset, heightFractionInset: heightFractionInset, intrinsicSourceOverride: intrinsicSourceOverride, intrinsicContentPadding: intrinsicContentPadding + width, capturesIntrinsicText: capturesIntrinsicText, deferredPadding: deferredPadding, elementPresence: elementPresence)
     }
     func traits() -> TWSizingTraits {
         var traits = TWSizingTraits()
@@ -633,8 +754,16 @@ private struct TWUnifiedSizeLayout: Layout {
         let gridAllocation = TWSizingTraits(child).gridCell?.stretchContext
         for inner in [child[TWPreferredWidthKey.self], child[TWPreferredHeightKey.self], child[TWFractionContextKey.self]] {
             // The enclosing Grid owns its cell allocation independently of utility bounds.
-            guard let inner, inner !== gridAllocation else { continue }
-            inner.configure(config.axes, width: config.width, height: config.height)
+            guard let inner, inner !== gridAllocation, inner !== context else { continue }
+            // A caller-authored native size boundary receives the parent's
+            // allocation itself. Its original child receives the proposal made
+            // by that native boundary, rather than inheriting allocation axes
+            // (or a containing width) from outside it.
+            if resetInheritedSizing {
+                inner.configure([], width: nil, height: nil)
+            } else {
+                inner.configure(config.axes, width: config.width, height: config.height)
+            }
         }
         let combined = options
         var traits = TWSizingTraits(child)

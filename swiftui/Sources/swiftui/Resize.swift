@@ -290,3 +290,17 @@ extension TWVisibilityDeclaration: TWResizeSource where Content: TWResizeSource 
         return native.twUnresizedContent(options, metadata: metadata, context: context, theme: theme)
     }
 }
+
+extension TWResizeStripped: TWElementDeclarationSource {
+    var twHasElementScope: Bool { (source as? any TWElementDeclarationSource)?.twHasElementScope == true }
+    func twAppendingElementRecords(_ records:[TWResolvedElementRecord]) -> Self {
+        var copy=self;copy.source=twElementAppending(source,records);return copy
+    }
+}
+
+extension TWResizeDeclaration: TWElementDeclarationSource {
+    var twHasElementScope: Bool { (base as? any TWElementDeclarationSource)?.twHasElementScope == true }
+    func twAppendingElementRecords(_ records:[TWResolvedElementRecord]) -> Self {
+        var copy=self;copy.base=twElementAppending(base,records);return copy
+    }
+}

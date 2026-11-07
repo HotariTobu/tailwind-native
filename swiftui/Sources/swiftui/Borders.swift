@@ -8,7 +8,7 @@ public extension TW {
 public extension View {
     func borderEdges(_ edges: Set<TW.Edge>, _ color: Color, width: CGFloat = 1, style: TW.LineStyle = .solid) -> some View {
         precondition(width.isFinite && width >= 0, "Border width must be finite and nonnegative")
-        return modifier(TWEdgeBorder(edges: edges, color: color, width: width, style: style))
+        return twElementBorder(edges, paint: .color(color), width: width, style: style)
     }
     func borderBS(_ color: Color, width: CGFloat = 1, style: TW.LineStyle = .solid) -> some View {
         borderT(color, width: width, style: style)

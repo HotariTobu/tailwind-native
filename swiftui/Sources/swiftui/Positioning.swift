@@ -8,6 +8,13 @@ struct TWAbsolutePosition: Equatable, Sendable {
 }
 struct TWAbsoluteKey: LayoutValueKey { static let defaultValue: TWAbsolutePosition? = nil }
 
+/// Retained native modifier type for existing source references. Public own z
+/// utilities use the common element declaration owner below.
+public struct TWZModifier: ViewModifier {
+    fileprivate let value: Int
+    public func body(content: Content) -> some View { content.zIndex(Double(value)) }
+}
+
 public extension View {
     /// Absolute inset positioning within Tailwind Native Flex and Grid; values use signed spacing units.
     func absolute(top: Double? = nil, right: Double? = nil, bottom: Double? = nil, left: Double? = nil,
@@ -80,22 +87,10 @@ func twPlaceAbsolute(_ child: LayoutSubview, position: TWAbsolutePosition, bound
     child.place(at: origin, anchor: .topLeading, proposal: proposal)
 }
 
-/// Keeps stacking on the native SwiftUI layout parent; it does not reorder the view tree.
-public struct TWZModifier: ViewModifier {
-    fileprivate let value: Int
-    public func body(content: Content) -> some View { content.zIndex(Double(value)) }
-}
-
 public extension View {
     /// Controls sibling paint and hit-test order without changing layout or accessibility order.
-    func z(_ value: Int) -> ModifiedContent<Self, TWZModifier> { modifier(TWZModifier(value: value)) }
-    func zAuto() -> ModifiedContent<Self, TWZModifier> { z(0) }
-}
-
-public extension ModifiedContent where Content: View, Modifier == TWZModifier {
-    /// Adjacent utilities replace the preceding z value rather than accumulating it.
-    func z(_ value: Int) -> ModifiedContent<Content, TWZModifier> { content.modifier(TWZModifier(value: value)) }
-    func zAuto() -> ModifiedContent<Content, TWZModifier> { z(0) }
+    func z(_ value: Int) -> some View { TWElementDeclaration(content: self, own: [.z(value)]) }
+    func zAuto() -> some View { z(0) }
 }
 
 public extension View {

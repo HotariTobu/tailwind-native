@@ -429,12 +429,19 @@ public extension View {
     /// This does not rewrite characters or text wrapping.
     func textIntrinsic(_ source: AttributedString, wrapping: TW.TextIntrinsicWrap = .normal,
                        hyphens: TW.TextIntrinsicHyphens = .manual, _ active: Bool = true) -> some View {
-        TWTextIntrinsicView(content: self, intrinsic: TWTextIntrinsicModifier(source: source, wrapping: wrapping, hyphens: hyphens, active: active))
+        TWTextIntrinsicView(content: self, intrinsic: TWTextIntrinsicModifier(source: source, wrapping: wrapping, hyphens: hyphens, active: active)).twAdmittingElementScope()
     }
     /// Uses the source-aware minimum-content width of the original native view.
     func wMin(_ source: AttributedString, wrapping: TW.TextIntrinsicWrap = .normal,
               hyphens: TW.TextIntrinsicHyphens = .manual, _ active: Bool = true) -> some View {
         TWPreferredSize(content: self, options: TWSizeOptions(width: active
-            ? .minContent(TWTextIntrinsicWidth(source: source, wrapping: wrapping, hyphens: hyphens)) : nil))
+            ? .minContent(TWTextIntrinsicWidth(source: source, wrapping: wrapping, hyphens: hyphens)) : nil),admitElementScope:true)
+    }
+}
+
+extension TWTextIntrinsicView: TWElementDeclarationSource {
+    var twHasElementScope: Bool { (content as? any TWElementDeclarationSource)?.twHasElementScope == true }
+    func twAppendingElementRecords(_ records:[TWResolvedElementRecord]) -> Self {
+        var copy=self;copy.content=twElementAppending(content,records);return copy
     }
 }

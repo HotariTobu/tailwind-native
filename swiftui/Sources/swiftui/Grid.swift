@@ -79,13 +79,14 @@ public extension View {
     func gridItem(row: Int = 0, column: Int = 0, rowSpan: Int? = nil, columnSpan: Int? = nil, alignment: UnitPoint = .topLeading, rowEnd: Int = 0, columnEnd: Int = 0, autoMargins: Set<TW.Edge> = [], stretchWidth: Bool = false, stretchHeight: Bool = false, justifySafe: Bool = false, alignSafe: Bool = false) -> some View {
         precondition((rowSpan ?? 1) > 0 && (columnSpan ?? 1) > 0, "Invalid grid cell or span")
         precondition(alignment.x.isFinite && alignment.y.isFinite, "Grid alignment must be finite")
-        return TWGridItemSizingSource(content: self, cell: TWGridCell(row: row, column: column, rowSpan: rowSpan ?? 1, columnSpan: columnSpan ?? 1, alignment: alignment, rowEnd: rowEnd, columnEnd: columnEnd, autoMargins: autoMargins, rowSpanSpecified: rowSpan != nil, columnSpanSpecified: columnSpan != nil, stretchWidth: stretchWidth, stretchHeight: stretchHeight, justifySafe: justifySafe, alignSafe: alignSafe))
+        return TWGridItemSizingSource(content: self, cell: TWGridCell(row: row, column: column, rowSpan: rowSpan ?? 1, columnSpan: columnSpan ?? 1, alignment: alignment, rowEnd: rowEnd, columnEnd: columnEnd, autoMargins: autoMargins, rowSpanSpecified: rowSpan != nil, columnSpanSpecified: columnSpan != nil, stretchWidth: stretchWidth, stretchHeight: stretchHeight, justifySafe: justifySafe, alignSafe: alignSafe)).twAdmittingElementScope()
     }
 }
 
 #if os(macOS)
 public extension Text {
     /// Capture the immutable Text before the grid item introduces its frame and sizing context.
+    @MainActor
     func gridItem(row: Int = 0, column: Int = 0, rowSpan: Int? = nil, columnSpan: Int? = nil, alignment: UnitPoint = .topLeading, rowEnd: Int = 0, columnEnd: Int = 0, autoMargins: Set<TW.Edge> = [], stretchWidth: Bool = false, stretchHeight: Bool = false, justifySafe: Bool = false, alignSafe: Bool = false) -> some View {
         TWImmutableTextIntrinsicView(content: self, text: self).gridItem(row: row, column: column,
             rowSpan: rowSpan, columnSpan: columnSpan, alignment: alignment, rowEnd: rowEnd, columnEnd: columnEnd,
@@ -1068,5 +1069,12 @@ extension TWGridItemSizingSource: TWOpacityDeclarationSource where Content: TWOp
 extension TWGridItemSizingSource: TWVisibilityDeclarationSource where Content: TWVisibilityDeclarationSource {
     func twNeutralizingVisibilityDeclaration() -> Self {
         var copy = self; copy.content = content.twNeutralizingVisibilityDeclaration(); return copy
+    }
+}
+
+extension TWGridItemSizingSource: TWElementDeclarationSource {
+    var twHasElementScope: Bool { (content as? any TWElementDeclarationSource)?.twHasElementScope == true }
+    func twAppendingElementRecords(_ records:[TWResolvedElementRecord]) -> Self {
+        var copy=self;copy.content=twElementAppending(content,records);return copy
     }
 }

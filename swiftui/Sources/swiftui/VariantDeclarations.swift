@@ -1,15 +1,20 @@
 import SwiftUI
 
 struct TWVariantDeclarations {
+    var elementRecords: [TWResolvedElementRecord] = []
     var padding: [TWResolvedPadding] = []
     var corners: [TWCornerDeclaration] = []
     var neutralizesOpacity = false
     var neutralizesVisibility = false
 }
-protocol TWVariantDeclarationSource: TWPaddingSource, TWOpacityDeclarationSource, TWVisibilityDeclarationSource, TWCornerDeclarationSource, TWNativeCornerProjectionSource where ProjectedCornerContent == Self {
+protocol TWVariantDeclarationSource: TWPaddingSource, TWOpacityDeclarationSource, TWVisibilityDeclarationSource, TWCornerDeclarationSource, TWNativeCornerProjectionSource, TWElementDeclarationSource where ProjectedCornerContent == Self {
     var twVariantDeclarations: TWVariantDeclarations { get set }
 }
 extension TWVariantDeclarationSource {
+    var twHasElementScope: Bool { true }
+    func twAppendingElementRecords(_ records:[TWResolvedElementRecord]) -> Self {
+        var copy=self;copy.twVariantDeclarations.elementRecords += records;return copy
+    }
     var twCornerDeclarations: [TWCornerDeclaration] { twVariantDeclarations.corners }
     var twHasCornerOwner: Bool { false }
     func twApplyingCornerDeclarations(_ values: [TWCornerDeclaration]) -> Self {
@@ -52,14 +57,19 @@ struct TWVariantContent<Content: View>: View {
         let receives = (resolved as? any TWPaddingSource)?.twHasPadding == true
         let rendered = receives ? twPaddingAppending(resolved, declarations.padding) : resolved
         let insets = receives ? EdgeInsets() : twPaddingInsets(declarations.padding, direction: direction)
-        TWVariantCornerContent(content: rendered, later: declarations.corners).padding(insets)
+        TWElementDeclaration(content:TWVariantCornerContent(content:rendered,later:declarations.corners).padding(insets),
+            own:[],later:declarations.elementRecords)
     }
 }
 
 
-private struct TWVariantCornerContent<Content: View>: View {
-    let content: Content
+private struct TWVariantCornerContent<Content: View>: View, TWElementDeclarationSource {
+    var content: Content
     let later: [TWCornerDeclaration]
+    var twHasElementScope: Bool { (content as? any TWElementDeclarationSource)?.twHasElementScope == true }
+    func twAppendingElementRecords(_ records:[TWResolvedElementRecord]) -> Self {
+        var copy=self;copy.content=twElementAppending(content,records);return copy
+    }
     @ViewBuilder var body: some View {
         if later.isEmpty { content }
         else {

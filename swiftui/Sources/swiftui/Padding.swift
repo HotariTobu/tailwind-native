@@ -119,6 +119,9 @@ extension TWPreferredSize: TWPaddingSource {
 
 struct TWPadding<Content: View>: View, TWPaddingSource, TWSizingSource {
     var content: Content
+    var laterElementRecords: [TWResolvedElementRecord] = []
+    @Environment(\.twTheme) private var elementTheme
+    @Environment(\.layoutDirection) private var elementDirection
     var paddingID = UUID()
     let edges: TWPaddingEdges
     let length: TWPaddingLength
@@ -138,37 +141,29 @@ struct TWPadding<Content: View>: View, TWPaddingSource, TWSizingSource {
         copy.later = values + later
         return copy
     }
-    var body: some View { TWPaddingRender(content: content, edges: edges, length: length, first: first, paddingID: paddingID, later: later) }
+    var body: some View {
+        TWElementDeclaration(content:content,
+            own:[.padding(edges.resolved(length.resolved(elementTheme),direction:elementDirection)+later)],later:laterElementRecords)
+    }
     var twNativeSizingInsets: TWNativeSizingInsets {
-        var value = (content as? any TWSizingSource)?.twNativeSizingInsets ?? TWNativeSizingInsets()
-        if first { value.deferredPadding = twMergingPaddingInsets(value.deferredPadding, [.init(id: paddingID, fields: .all)]) }
-        return value
+        (content as? any TWSizingSource)?.twNativeSizingInsets ?? TWNativeSizingInsets()
     }
     var twSizeOptions: TWSizeOptions {
-        let inherited = (content as? any TWSizingSource)?.twSizeOptions ?? TWSizeOptions()
-        guard first else { return inherited }
-        var insets = TWNativeSizingInsets()
-        // A normal percentage declaration already includes padding in its box.
-        // Only an explicit native sizing root offsets that natural exterior.
-        var fields = TWPaddingInsetFields.all
-        if inherited.widthFraction != nil { fields.remove(.width) }
-        if inherited.heightFraction != nil { fields.remove(.height) }
-        insets.deferredPadding = [.init(id: paddingID, fields: fields)]
-        return inherited.offsetting(insets)
+        (content as? any TWSizingSource)?.twSizeOptions ?? TWSizeOptions()
     }
     func twNativeIntrinsicContent(_ source: TWResolvedTextIntrinsicSource?) -> AnyView {
-        AnyView(TWPaddingRender(content: content, edges: edges, length: length, first: first, paddingID: paddingID, later: later,
-            intrinsic: TWPaddingIntrinsic(source: source)))
+        twNativeTextIntrinsicContent(self,source:source)
     }
     func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
         context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
-        AnyView(TWPaddingRender(content: content, edges: edges, length: length, first: first, paddingID: paddingID, later: later,
-            sizing: TWPaddingSizing(options: options, metadata: metadata, context: context, theme: theme)))
+        AnyView(twElementAppending(self, [.sizingTransport(TWElementSizingTransport(context: context,
+            capturesIntrinsicText: options.capturesIntrinsicText, intrinsicSource: options.intrinsicSourceOverride))]))
     }
     func twSizedGridContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
         context: TWPreferredSizeContext, theme: TW.Theme, cell: TWGridCell) -> AnyView {
-        AnyView(TWPaddingRender(content: content, edges: edges, length: length, first: first, paddingID: paddingID, later: later,
-            sizing: TWPaddingSizing(options: options, metadata: metadata, context: context, theme: theme, cell: cell)))
+        twGridItemNativeContent(twElementAppending(self,
+            [.sizingTransport(TWElementSizingTransport(context: context,
+                capturesIntrinsicText: options.capturesIntrinsicText, intrinsicSource: cell.intrinsicSource ?? options.intrinsicSourceOverride))]),cell:cell)
     }
 }
 extension TWPadding: TWTextIntrinsicSource where Content: TWTextIntrinsicSource {}

@@ -140,3 +140,17 @@ extension TWVisibilityDeclaration: TWPaddingSource where Content: TWPaddingSourc
         var copy = self; copy.content = content.twAppendingPadding(values); return copy
     }
 }
+
+extension TWOpacityDeclaration: TWElementDeclarationSource {
+    var twHasElementScope: Bool { (content as? any TWElementDeclarationSource)?.twHasElementScope == true }
+    func twAppendingElementRecords(_ records:[TWResolvedElementRecord]) -> Self {
+        var copy=self;copy.content=twElementAppending(content,records);return copy
+    }
+}
+
+extension TWVisibilityDeclaration: TWElementDeclarationSource {
+    var twHasElementScope: Bool { (content as? any TWElementDeclarationSource)?.twHasElementScope == true }
+    func twAppendingElementRecords(_ records:[TWResolvedElementRecord]) -> Self {
+        var copy=self;copy.content=twElementAppending(content,records);return copy
+    }
+}

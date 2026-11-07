@@ -244,7 +244,7 @@ struct TWNativeCaretScope<Content: View>: View {
 public extension View {
     /// Colors original native input carets; nested declarations override inherited colors.
     func caret(_ color: Color, _ active: Bool = true) -> some View {
-        TWNativeCaretScope(content: self, color: color, active: active)
+        TWNativeCaretScope(content: self, color: color, active: active).twAdmittingElementScope()
     }
 }
 
@@ -264,6 +264,16 @@ extension TWNativeCaretScope: TWOpacityDeclarationSource where Content: TWOpacit
 extension TWNativeCaretScope: TWVisibilityDeclarationSource where Content: TWVisibilityDeclarationSource {
     func twNeutralizingVisibilityDeclaration() -> Self {
         var copy = self; copy.content = content.twNeutralizingVisibilityDeclaration(); return copy
+    }
+}
+#endif
+
+#if os(macOS) || os(iOS) || os(tvOS) || os(visionOS)
+
+extension TWNativeCaretScope: TWElementDeclarationSource {
+    var twHasElementScope: Bool { (content as? any TWElementDeclarationSource)?.twHasElementScope == true }
+    func twAppendingElementRecords(_ records:[TWResolvedElementRecord]) -> Self {
+        var copy=self;copy.content=twElementAppending(content,records);return copy
     }
 }
 #endif
