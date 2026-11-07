@@ -1,0 +1,42 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Native overflow-wrap intrinsic and fixed-width oracle</title>
+<style>
+body { margin: 0; background: white; color: black; }
+.probe { font: 20px Menlo, monospace; font-kerning: none; white-space: normal; }
+.wrap-normal { overflow-wrap: normal; }
+.wrap-break-word { overflow-wrap: break-word; }
+.wrap-anywhere { overflow-wrap: anywhere; }
+.minimum { width: min-content; }
+.fixed { width: 40px; }
+</style>
+<body>
+<script>
+(async () => {
+  await document.fonts.ready;
+  const samples = ['abcdefghijk', 'العربيةالعربية', '👨‍👩‍👧‍👦a\u0301abcdef', 'a\u0301bcdefghijk'];
+  const records = [];
+  for (const text of samples) for (const policy of ['normal', 'break-word', 'anywhere']) {
+    const minimum = document.createElement('div');
+    minimum.className = `probe minimum wrap-${policy}`; minimum.textContent = text;
+    const fixed = document.createElement('div');
+    fixed.className = `probe fixed wrap-${policy}`; fixed.textContent = text;
+    document.body.append(minimum, fixed);
+    const graphemes = [];
+    for (const part of new Intl.Segmenter('und', {granularity: 'grapheme'}).segment(text)) {
+      const range = document.createRange();
+      range.setStart(fixed.firstChild, part.index); range.setEnd(fixed.firstChild, part.index + part.segment.length);
+      graphemes.push({start: part.index, end: part.index + part.segment.length,
+        rowTops: [...new Set([...range.getClientRects()].map(rect => rect.top))]});
+    }
+    records.push({text, policy, computedPolicy: getComputedStyle(fixed).overflowWrap,
+      minimumWidth: minimum.getBoundingClientRect().width, fixedWidth: fixed.getBoundingClientRect().width,
+      overflowWidth: fixed.scrollWidth, fixedHeight: fixed.getBoundingClientRect().height,
+      sourceUnchanged: minimum.textContent === text && fixed.textContent === text, graphemes});
+  }
+  window.overflowWrapOracle = {userAgent: navigator.userAgent, devicePixelRatio, records};
+  const output = document.createElement('pre'); output.id = 'overflow-wrap-oracle';
+  output.textContent = JSON.stringify(window.overflowWrapOracle); document.body.append(output);
+  document.title = 'OVERFLOW_WRAP_ORACLE_READY';
+})();
+</script>

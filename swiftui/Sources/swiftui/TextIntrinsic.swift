@@ -7,7 +7,7 @@ import UIKit
 #endif
 
 public extension TW {
-    enum TextIntrinsicWrap: Sendable { case normal, nowrap }
+    enum TextIntrinsicWrap: Sendable { case normal, nowrap, anywhere }
     enum TextIntrinsicHyphens: Sendable { case none, manual }
 }
 
@@ -120,6 +120,7 @@ private func twTextTrimCollapsibleEnds(_ original: NSRange, string: NSString) ->
 func twTextIntrinsicMetrics(_ source: NSAttributedString, locale: Locale,
                             wrapping: TW.TextIntrinsicWrap, hyphens: TW.TextIntrinsicHyphens) -> TWTextIntrinsicMetrics? {
     guard source.length > 0 else { return TWTextIntrinsicMetrics(minimum: 0, maximum: 0) }
+    if wrapping == .anywhere { return twTextAnywhereIntrinsicMetrics(source) }
     let string = source.string as NSString
     let typesetter = CTTypesetterCreateWithAttributedString(source as CFAttributedString)
     func width(_ range: NSRange) -> CGFloat {
