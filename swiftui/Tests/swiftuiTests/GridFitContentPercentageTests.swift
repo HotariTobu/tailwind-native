@@ -4,29 +4,26 @@ import Synchronization
 @testable import swiftui
 
 #if os(macOS)
-private struct FitPercentagePlacement {
-    let bounds: CGRect
-    let proposal: ProposedViewSize
-    let cache: UUID
-}
-
 private final class FitPercentageSamples: Sendable {
-    let placements = Mutex([String: [FitPercentagePlacement]]())
-    func record(_ key: String, bounds: CGRect, proposal: ProposedViewSize, cache: UUID) {
-        placements.withLock { $0[key, default: []].append(FitPercentagePlacement(bounds: bounds, proposal: proposal, cache: cache)) }
+    private let placements = Mutex([String: [(bounds: CGRect, proposal: ProposedViewSize)]]())
+    func record(_ key: String, bounds: CGRect, proposal: ProposedViewSize) {
+        placements.withLock { $0[key, default: []].append((bounds, proposal)) }
     }
-    func history(_ key: String) -> [FitPercentagePlacement] { placements.withLock { $0[key] ?? [] } }
-    func bounds(_ key: String) -> CGRect? { history(key).last?.bounds }
+    func bounds(_ key: String) -> CGRect? {
+        placements.withLock { $0[key]?.last?.bounds }
+    }
+    func containsPlacement(_ key: String, in bounds: CGRect) -> Bool {
+        placements.withLock { $0[key]?.contains {
+            $0.bounds == bounds && $0.proposal == ProposedViewSize(bounds.size)
+        } == true }
+    }
 }
 private struct FitPercentageProbe: Layout {
     let name: String
     let samples: FitPercentageSamples
-    func makeCache(subviews: Subviews) -> UUID { UUID() }
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout UUID) -> CGSize {
-        subviews[0].sizeThatFits(proposal)
-    }
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout UUID) {
-        samples.record(name, bounds: bounds, proposal: proposal, cache: cache)
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { subviews[0].sizeThatFits(proposal) }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        samples.record(name, bounds: bounds, proposal: proposal)
         subviews[0].place(at: bounds.origin, proposal: proposal)
     }
 }
@@ -63,23 +60,18 @@ private struct FitPercentageContract: Layout {
                     FitPercentageProbe(name: "next", samples: samples) { Color.blue }.gridItem(row: 2, column: 2, stretchWidth: true)
                 }.frame(width: offered).environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
                 let image = try #require(ImageRenderer(content: grid).cgImage)
-                let afterRaster = samples.history("track")
                 #expect(image.width == Int(offered ?? 168))
                 let reference = try fitPercentageNativeColumnRow(trackWidth:CGFloat(expected),canvasWidth:offered ?? 168,rtl:rtl)
                 let painted = try (0..<image.width).map { try pixel(image:image,x:$0,y:30) }
                 #expect(painted == reference, "native raster: offered=\(String(describing:offered)), rtl=\(rtl), percent=\(percent)")
-                let track = try #require(samples.bounds("track"))
-                _ = try #require(samples.bounds("next"))
-                func describe(_ history: [FitPercentagePlacement]) -> [String] {
-                    history.map { "\($0.cache): bounds=\($0.bounds) proposal=\($0.proposal)" }
-                }
-                print("GRID_FIT_PERCENTAGE_PLACEMENT", "offered", offered as Any, "rtl", rtl, "percent", percent,
-                    "expected", expected, "canvasWidth", image.width, "rasterExact", painted == reference,
-                    "afterRaster", describe(afterRaster), "track", describe(samples.history("track")),
-                    "next", describe(samples.history("next")))
-                #expect(track.width == CGFloat(expected))
-                // The exact row verifies both physical locations and the
-                // gutter; a probe can receive another speculative callback.
+                // A speculative measurement may call placeSubviews after
+                // the visible row. Check its exact placement and proposal
+                // among the observations; the raster identifies the visible row.
+                let trackWidth = CGFloat(expected)
+                let trackX = rtl ? (offered ?? 168) - trackWidth : 0
+                let nextX = rtl ? trackX - 48 : trackWidth + 8
+                #expect(samples.containsPlacement("track", in: CGRect(x: trackX, y: 20, width: trackWidth, height: 20)))
+                #expect(samples.containsPlacement("next", in: CGRect(x: nextX, y: 20, width: 40, height: 20)))
             }
         }
     }
