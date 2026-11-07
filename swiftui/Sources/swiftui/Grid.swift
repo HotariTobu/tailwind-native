@@ -79,7 +79,12 @@ public extension View {
     func gridItem(row: Int = 0, column: Int = 0, rowSpan: Int? = nil, columnSpan: Int? = nil, alignment: UnitPoint = .topLeading, rowEnd: Int = 0, columnEnd: Int = 0, autoMargins: Set<TW.Edge> = [], stretchWidth: Bool = false, stretchHeight: Bool = false, justifySafe: Bool = false, alignSafe: Bool = false) -> some View {
         precondition((rowSpan ?? 1) > 0 && (columnSpan ?? 1) > 0, "Invalid grid cell or span")
         precondition(alignment.x.isFinite && alignment.y.isFinite, "Grid alignment must be finite")
-        return TWGridItemSizingSource(content: self, cell: TWGridCell(row: row, column: column, rowSpan: rowSpan ?? 1, columnSpan: columnSpan ?? 1, alignment: alignment, rowEnd: rowEnd, columnEnd: columnEnd, autoMargins: autoMargins, rowSpanSpecified: rowSpan != nil, columnSpanSpecified: columnSpan != nil, stretchWidth: stretchWidth, stretchHeight: stretchHeight, justifySafe: justifySafe, alignSafe: alignSafe)).twAdmittingElementScope()
+        let cell = TWGridCell(row: row, column: column, rowSpan: rowSpan ?? 1, columnSpan: columnSpan ?? 1,
+            alignment: alignment, rowEnd: rowEnd, columnEnd: columnEnd, autoMargins: autoMargins,
+            rowSpanSpecified: rowSpan != nil, columnSpanSpecified: columnSpan != nil,
+            stretchWidth: stretchWidth, stretchHeight: stretchHeight, justifySafe: justifySafe, alignSafe: alignSafe)
+        return TWElementDeclaration(content: TWGridItemSizingSource(content: self, cell: cell),
+            own: [.layoutTrait(.gridCell(cell))])
     }
 }
 
@@ -222,12 +227,14 @@ private struct TWGridItem: ViewModifier {
                            minHeight: axes.contains(.vertical) ? 0 : nil, maxHeight: axes.contains(.vertical) ? .infinity : nil, alignment: .topLeading)
             }
                 .layoutValue(key: TWGridCellKey.self, value: resolved)
+                .containerValue(\.twElementMountedGridCell, resolved)
                 .layoutValue(key: TWFractionContextKey.self, value: context)
                 .layoutValue(key: TWTextIntrinsicContextKey.self, value: context)
         } else {
             content.frame(minWidth: axes.contains(.horizontal) ? 0 : nil, maxWidth: axes.contains(.horizontal) ? .infinity : nil,
                           minHeight: axes.contains(.vertical) ? 0 : nil, maxHeight: axes.contains(.vertical) ? .infinity : nil, alignment: .topLeading)
                 .layoutValue(key: TWGridCellKey.self, value: resolved)
+                .containerValue(\.twElementMountedGridCell, resolved)
         }
     }
 }

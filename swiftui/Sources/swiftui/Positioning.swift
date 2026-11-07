@@ -19,9 +19,11 @@ public extension View {
     /// Absolute inset positioning within Tailwind Native Flex and Grid; values use signed spacing units.
     func absolute(top: Double? = nil, right: Double? = nil, bottom: Double? = nil, left: Double? = nil,
                   start: Double? = nil, end: Double? = nil, enabled: Bool = true) -> some View {
-        modifier(TWAbsolute(position: enabled ? TWAbsolutePosition(top: top.map(TW.signedSpacing),
+        let position = enabled ? TWAbsolutePosition(top: top.map(TW.signedSpacing),
             right: right.map(TW.signedSpacing), bottom: bottom.map(TW.signedSpacing), left: left.map(TW.signedSpacing),
-            start: start.map(TW.signedSpacing), end: end.map(TW.signedSpacing)) : nil))
+            start: start.map(TW.signedSpacing), end: end.map(TW.signedSpacing)) : nil
+        return TWElementDeclaration(content: modifier(TWAbsolute(position: position)),
+            own: [.layoutTrait(.absolute(position))])
     }
 }
 private struct TWAbsolute: ViewModifier {
