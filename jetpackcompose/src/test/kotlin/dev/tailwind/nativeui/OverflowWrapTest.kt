@@ -2,6 +2,7 @@ package dev.tailwind.nativeui
 
 import android.icu.text.BreakIterator
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -79,5 +80,25 @@ class OverflowWrapTest {
             assertSame(wide.layoutInput.fontFamilyResolver, narrow.layoutInput.fontFamilyResolver)
             assertEquals(text, source.text)
         }
+    }
+
+    @Test fun anywhereIntrinsicUsesTheTrailingEdgeInTheSameNativeParagraph() {
+        val measurer = TextMeasurer(createFontFamilyResolver(RuntimeEnvironment.getApplication()), Density(1f), LayoutDirection.Ltr)
+        val style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 20.sp)
+        val source = AnnotatedString.Builder("WWWWWWWWi").apply {
+            addStyle(ParagraphStyle(lineHeight = 28.sp), 8, 9)
+        }.toAnnotatedString()
+        val native = measurer.measure(source, style, softWrap = false, overflow = TextOverflow.Visible)
+        assertEquals(2, native.lineCount)
+        assertEquals(8, native.getLineStart(1))
+        val nativeInteriorAdvance = native.getHorizontalPosition(2, true) - native.getHorizontalPosition(1, true)
+        assertTrue(nativeInteriorAdvance > 0)
+        assertEquals(nativeInteriorAdvance, native.getLineRight(0) - native.getHorizontalPosition(7, true), 0f)
+
+        val record = requireNotNull(sourceAnywhereIntrinsicRecord(native.layoutInput))
+        assertEquals(nativeInteriorAdvance, record.graphemes.single { it.start == 7 && it.end == 8 }.advance, 0f)
+        assertEquals(nativeInteriorAdvance, record.minimum, 0f)
+        assertEquals("WWWWWWWWi", source.text)
+        assertEquals(listOf(AnnotatedString.Range(ParagraphStyle(lineHeight = 28.sp), 8, 9)), source.paragraphStyles)
     }
 }
