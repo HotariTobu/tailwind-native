@@ -59,16 +59,68 @@ private struct ElementBrowserCornerShape: Shape {
                     .frame(width: 100, height: 100).roundedTL(80.0))]
             let points: [(CGPoint, Bool)] = [(CGPoint(x: 15, y: 30), false), (CGPoint(x: 30, y: 15), false),
                 (CGPoint(x: 15, y: 45), true), (CGPoint(x: 50, y: 50), true)]
-            let uncutHost = NSHostingView(rootView: primitives[2].padding(20).background(.white))
-            let uncutWindow = NSWindow(contentRect: CGRect(x: 80, y: 80, width: 140, height: 140),
-                styleMask: [.titled], backing: .buffered, defer: false)
-            uncutWindow.isReleasedWhenClosed = false
-            uncutWindow.contentView = uncutHost
-            uncutWindow.makeKeyAndOrderFront(nil)
-            uncutHost.layoutSubtreeIfNeeded()
-            try await Task.sleep(for: .milliseconds(30))
-            let uncutFieldPaint = try elementLeafBitmap(uncutHost)
-            uncutWindow.close()
+            func mount<Content: View>(_ content: Content) async throws -> (NSHostingView<Content>, NSWindow) {
+                let host = NSHostingView(rootView: content)
+                let window = NSWindow(contentRect: CGRect(x: 80, y: 80, width: 140, height: 140),
+                    styleMask: [.titled], backing: .buffered, defer: false)
+                window.isReleasedWhenClosed = false
+                window.contentView = host
+                NSApplication.shared.activate()
+                window.makeKeyAndOrderFront(nil)
+                var ready = false
+                defer { if !ready { window.close() } }
+                for _ in 0..<20 {
+                    if window.isKeyWindow { break }
+                    try await Task.sleep(for: .milliseconds(50))
+                }
+                try #require(window.isKeyWindow, "The event fixture needs a key window")
+                host.layoutSubtreeIfNeeded()
+                try await Task.sleep(for: .milliseconds(40))
+                host.layoutSubtreeIfNeeded()
+                try #require(host.bounds.size == CGSize(width: 140, height: 140))
+                ready = true
+                return (host, window)
+            }
+            var eventNumber = 0
+            func click(_ logical: CGPoint, in host: NSView, window: NSWindow) async throws {
+                try #require(window.isKeyWindow)
+                let x = logical.x + 20, y = logical.y + 20
+                let local = CGPoint(x: x, y: host.isFlipped ? y : host.bounds.height - y)
+                let point = host.convert(local, to: nil)
+                let time = ProcessInfo.processInfo.systemUptime
+                func event(_ type: NSEvent.EventType, delay: TimeInterval) throws -> NSEvent {
+                    eventNumber += 1
+                    return try #require(NSEvent.mouseEvent(with: type, location: point,
+                        modifierFlags: [], timestamp: time + delay, windowNumber: window.windowNumber, context: nil,
+                        eventNumber: eventNumber, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0))
+                }
+                let down = try event(.leftMouseDown, delay: 0)
+                let up = try event(.leftMouseUp, delay: 0.04)
+                // A SwiftUI gesture needs to see its down before the queued up.
+                // Queue the up so nested AppKit mouse tracking can consume it too.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) {
+                    NSApplication.shared.postEvent(up, atStart: false)
+                }
+                window.sendEvent(down)
+                try await Task.sleep(for: .milliseconds(90))
+            }
+
+            // Prove the same primitive and former failing point receive a real
+            // click through this fixture before judging either corner shape.
+            do {
+                let taps = ElementLeafTapCount()
+                let (host, window) = try await mount(primitives[0].onTapGesture { taps.value += 1 }
+                    .padding(20).background(.white).allowsWindowActivationEvents(true))
+                defer { window.close() }
+                try await click(CGPoint(x: 15, y: 45), in: host, window: window)
+                try #require(taps.value == 1, "Unclipped native color must receive the calibration click")
+            }
+            let (uncutHost, uncutWindow) = try await mount(primitives[2].padding(20).background(.white))
+            let uncutFieldPaint: Data
+            do {
+                defer { uncutWindow.close() }
+                uncutFieldPaint = try elementLeafBitmap(uncutHost)
+            }
             for index in primitives.indices {
                 var referenceFieldPaint: Data?
                 for candidate in [false, true] {
@@ -76,16 +128,9 @@ private struct ElementBrowserCornerShape: Shape {
                     let reference = AnyView(primitives[index].clipShape(ElementBrowserCornerShape())
                         .contentShape(.interaction, ElementBrowserCornerShape()))
                     let foreground = candidate ? projected[index] : reference
-                    let host = NSHostingView(rootView: foreground.onTapGesture { counter.value += 1 }
-                        .padding(20).background(.white))
-                    let window = NSWindow(contentRect: CGRect(x: 80, y: 80, width: 140, height: 140),
-                        styleMask: [.titled], backing: .buffered, defer: false)
-                    window.isReleasedWhenClosed = false
-                    window.contentView = host
-                    window.makeKeyAndOrderFront(nil)
+                    let (host, window) = try await mount(foreground.onTapGesture { counter.value += 1 }
+                        .padding(20).background(.white).allowsWindowActivationEvents(true))
                     defer { window.close() }
-                    host.layoutSubtreeIfNeeded()
-                    try await Task.sleep(for: .milliseconds(30))
                     if index == 2 {
                         let painted = try elementLeafBitmap(host)
                         if let expected = referenceFieldPaint { try #require(painted == expected) }
@@ -96,22 +141,8 @@ private struct ElementBrowserCornerShape: Shape {
                         }
                     }
                     var expectedCount = 0
-                    for (offset, sample) in points.enumerated() {
-                        let logical = CGPoint(x: sample.0.x + 20, y: sample.0.y + 20)
-                        let local = CGPoint(x: logical.x, y: host.isFlipped ? logical.y : host.bounds.height - logical.y)
-                        let point = host.convert(local, to: nil)
-                        let time = ProcessInfo.processInfo.systemUptime + Double(offset) * (NSEvent.doubleClickInterval + 0.1)
-                        let down = try #require(NSEvent.mouseEvent(with: .leftMouseDown, location: point,
-                            modifierFlags: [], timestamp: time, windowNumber: window.windowNumber, context: nil,
-                            eventNumber: 1, clickCount: 1, pressure: 1))
-                        let up = try #require(NSEvent.mouseEvent(with: .leftMouseUp, location: point,
-                            modifierFlags: [], timestamp: time + 0.01, windowNumber: window.windowNumber, context: nil,
-                            eventNumber: 2, clickCount: 1, pressure: 0))
-                        NSApplication.shared.postEvent(up, atStart: true)
-                        NSApplication.shared.sendEvent(down)
-                        while let pending = NSApplication.shared.nextEvent(matching: .leftMouseUp, until: .distantPast,
-                            inMode: .default, dequeue: true) { window.sendEvent(pending) }
-                        try await Task.sleep(for: .milliseconds(20))
+                    for sample in points {
+                        try await click(sample.0, in: host, window: window)
                         if sample.1 { expectedCount += 1 }
                         try #require(counter.value == expectedCount,
                             "primitive \(index), candidate \(candidate), sample \(sample.0)")
