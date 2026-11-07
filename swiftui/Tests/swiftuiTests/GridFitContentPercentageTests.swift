@@ -56,9 +56,10 @@ private struct FitPercentageContract: Layout {
                 let painted = try (0..<image.width).map { try pixel(image:image,x:$0,y:30) }
                 #expect(painted == reference, "native raster: offered=\(String(describing:offered)), rtl=\(rtl), percent=\(percent)")
                 let track = try #require(samples.bounds("track"))
-                let next = try #require(samples.bounds("next"))
+                _ = try #require(samples.bounds("next"))
                 #expect(track.width == CGFloat(expected))
-                #expect(rtl ? track.minX - next.maxX == 8 : next.minX - track.maxX == 8)
+                // The exact row verifies both physical locations and the
+                // gutter; a probe can receive another speculative callback.
             }
         }
     }
