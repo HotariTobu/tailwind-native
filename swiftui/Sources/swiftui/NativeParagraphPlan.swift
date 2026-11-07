@@ -95,7 +95,7 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
     var cachedLineGeometry: TWUIKitParagraphLineGeometry?
     var cachedLineWidth: CGFloat?
     #endif
-    func layout(width: CGFloat, height: CGFloat, limit: Int, strict: Bool = false) -> (fits: Bool, heights: [CGFloat], height: CGFloat, lineHeight: CGFloat, extraLine: Bool, usedRects: [CGRect], lineHeights: [NSRange: CGFloat], extraLineHeight: CGFloat, inkRects: [CGRect], reservedColumns: Set<Int>) {
+    func layout(width: CGFloat, height: CGFloat, limit: Int?, strict: Bool = false) -> (fits: Bool, heights: [CGFloat], height: CGFloat, lineHeight: CGFloat, extraLine: Bool, usedRects: [CGRect], lineHeights: [NSRange: CGFloat], extraLineHeight: CGFloat, inkRects: [CGRect], reservedColumns: Set<Int>) {
         let storage = NSTextStorage(attributedString: source)
         #if os(macOS)
         let manager = TWNativeParagraphLayoutManager()
@@ -135,7 +135,18 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
         var floatReferenceHeights: [NSRange: CGFloat] = [:]
         #endif
         var end = 0
-        for _ in 0..<max(1, min(limit, source.length + 1)) {
+        var emptyFloatPrefixAllowance = 0
+        #if os(macOS)
+        let firstBounds = CGRect(x: 0, y: 0, width: max(1, width), height: max(1, height))
+        if variableNativeMetrics && exclusionRects.contains(where: { !$0.intersection(firstBounds).isEmpty }) {
+            emptyFloatPrefixAllowance = 1
+        }
+        #endif
+        // Character-backed columns advance at least one UTF-16 unit. In
+        // addition to the native trailing row, only the first column can be
+        // empty due to a float: later containers have no exclusion paths.
+        let progressBound = source.length + 1 + emptyFloatPrefixAllowance
+        for _ in 0..<max(1, min(limit ?? progressBound, progressBound)) {
             #if os(macOS)
             let container = NSTextContainer(size: CGSize(width: max(1, width), height: max(1, height)))
             #else
@@ -299,7 +310,7 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
         height = ceil(high)
     }
     if let maximum { height = min(height, maximum) }
-    let flow = layout(width: geometry.width, height: height, limit: source.length + 1)
+    let flow = layout(width: geometry.width, height: height, limit: nil)
     return .init(size: CGSize(width: width, height: height), columnWidth: geometry.width, geometryCount: geometry.count, columnHeights: flow.heights, usedRects: flow.usedRects, inkRects: flow.inkRects, reservedColumns: flow.reservedColumns)
 }
 
