@@ -140,7 +140,8 @@ class ScrollbarTest {
         compose.runOnIdle { width.value = TW.ScrollbarWidth.None }
         input.assertIsFocused().assertTextEquals("Kott")
         compose.runOnIdle { assertEquals(TextRange(1, 3), text.selection) }
-        input.performTextInput("XX").assertTextEquals("KXXt")
+        input.performTextInput("XX")
+        input.assertTextEquals("KXXt")
         compose.onNodeWithTag("scroll").performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 60f) }
         compose.waitUntil { scroll.value > 0 }
     }
