@@ -88,7 +88,7 @@ import Testing
     let blue = Color(.sRGB, red: 0, green: 0, blue: 1, opacity: 1)
     let layer = TW.ShadowLayer(x: 4, y: 0, blur: 0, spread: 0, opacity: 1)
     let offset = Color.clear.size(10).insetShadow(layers: [layer], color: blue)
-        .bg(.white).p(2).environment(\.layoutDirection, .rightToLeft)
+        .bg(.white).padding(8).environment(\.layoutDirection, .rightToLeft)
     #expect(try pixel(offset, x: 9, y: 20) == [0, 0, 255, 255])
     #expect(try pixel(offset, x: 13, y: 20) == [255, 255, 255, 255])
     #expect(try pixel(offset, x: 49, y: 20)[3] == 0)
@@ -451,7 +451,7 @@ private struct ReactiveMaskScene: View {
 
 @MainActor @Test func outlineDrawsOutsideWithGapAndDoesNotChangeLayout() throws {
     let red = Color(.sRGB, red: 1, green: 0, blue: 0, opacity: 1)
-    let view = Color.white.size(10).outline(red, width: 4, offset: 2).p(3)
+    let view = Color.white.size(10).outline(red, width: 4, offset: 2).padding(12)
     let image = try #require(ImageRenderer(content: view).cgImage)
     #expect(image.width == 64 && image.height == 64)
     #expect(try pixel(view, x: 8, y: 32) == [255, 0, 0, 255])
@@ -464,11 +464,11 @@ private struct ReactiveMaskScene: View {
     let ring = Color.white.size(10).ring(red, width: 4, inset: true)
     #expect(try pixel(ring, x: 2, y: 20) == [255, 0, 0, 255])
     #expect(try pixel(ring, x: 6, y: 20) == [255, 255, 255, 255])
-    let double = Color.white.size(10).border(red, width: 6, style: .double)
+    let double = Color.clear.size(10).bg(.white).border(red, width: 6, style: .double)
     #expect(try pixel(double, x: 1, y: 20) == [255, 0, 0, 255])
     #expect(try pixel(double, x: 3, y: 20) == [255, 255, 255, 255])
     #expect(try pixel(double, x: 5, y: 20) == [255, 0, 0, 255])
-    let outer = Color.white.size(10).ring(red, width: 4).p(3)
+    let outer = Color.white.size(10).ring(red, width: 4).padding(12)
     #expect(try pixel(outer, x: 10, y: 32) == [255, 0, 0, 255])
     #expect(try pixel(outer, x: 14, y: 32) == [255, 255, 255, 255])
 }
@@ -853,7 +853,7 @@ private struct ReactiveMaskScene: View {
 
 #if os(macOS)
 @MainActor @Test func boxShadowPaintsOutsideWithoutFillingInterior() throws {
-    let view = Color.clear.size(10).shadow(TW.Shadow.md).p(10).bg(TW.Palette.white)
+    let view = Color.clear.size(10).shadow(TW.Shadow.md).padding(40).background(.white)
     let outside = try pixel(view, x: 38, y: 60)
     #expect(outside[0] < 255)
     #expect(outside[0] == outside[1])
@@ -864,7 +864,7 @@ private struct ReactiveMaskScene: View {
 }
 
 @MainActor @Test func shadowNoneAddsNoPaint() throws {
-    let view = Color.clear.size(10).shadow(TW.Shadow.none).p(10).bg(TW.Palette.white)
+    let view = Color.clear.size(10).shadow(TW.Shadow.none).padding(40).background(.white)
     #expect(try pixel(view, x: 38, y: 60) == [255, 255, 255, 255])
 }
 #endif
@@ -873,10 +873,17 @@ private struct ReactiveMaskScene: View {
 @MainActor @Test func hardShadowUsesPhysicalOffsetAndExplicitColor() throws {
     let layer = TW.ShadowLayer(x: 4, y: 0, blur: 0, spread: 0, opacity: 1)
     let view = Color.clear.size(10).shadow(layers: [layer], color: TW.Palette.blue500)
-        .p(10).bg(TW.Palette.white)
-    #expect(try pixel(view, x: 82, y: 60) == [43, 127, 255, 255])
-    #expect(try pixel(view, x: 60, y: 60) == [255, 255, 255, 255])
-    #expect(try pixel(view, x: 38, y: 60) == [255, 255, 255, 255])
+        .padding(40).background(.white)
+    let native = Canvas { context, _ in
+        context.fill(Path(CGRect(x: 80, y: 40, width: 4, height: 40)), with: .color(TW.Palette.blue500))
+    }.frame(width: 120, height: 120).background(.white)
+    let expected = try renderedImage(native)
+    #expect(try pixel(image: expected, x: 82, y: 60) == [43, 127, 255, 255])
+    for direction in [LayoutDirection.leftToRight, .rightToLeft] {
+        let actual = try renderedImage(view.environment(\.layoutDirection, direction))
+        #expect(actual.width == 120 && actual.height == 120)
+        #expect(actual.dataProvider?.data == expected.dataProvider?.data)
+    }
 }
 #endif
 
