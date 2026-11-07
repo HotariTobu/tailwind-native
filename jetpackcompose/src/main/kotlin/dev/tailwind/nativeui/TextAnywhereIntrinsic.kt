@@ -37,13 +37,29 @@ internal fun sourceAnywhereIntrinsicRecord(input: TextLayoutInput): TWTextAnywhe
     val records = mutableListOf<TWTextGraphemeAdvance>()
     for ((start, end) in ordered.zipWithNext()) {
         if ((start until end).all { source[it] == ' ' || source[it] == '\t' || source[it] == '\n' || source[it] == '\r' || source[it] == '\u000c' }) continue
-        val direction = full.getBidiRunDirection(start)
-        // A primary caret belongs to the paragraph direction; select the original cluster's actual bidi run.
-        val primary = direction == full.getParagraphDirection(start)
-        val leading = full.getHorizontalPosition(start, primary)
-        val trailing = full.getHorizontalPosition(end, primary)
-        if (!leading.isFinite() || !trailing.isFinite()) return null
-        records.add(TWTextGraphemeAdvance(start, end, abs(trailing - leading)))
+        val advance = if (full.getLineForOffset(start) == full.getLineForOffset(end)) {
+            // Select the caret edges of the original cluster's bidi run.
+            val primary = full.getBidiRunDirection(start) == full.getParagraphDirection(start)
+            val leading = full.getHorizontalPosition(start, primary)
+            val trailing = full.getHorizontalPosition(end, primary)
+            abs(trailing - leading)
+        } else {
+            // An exclusive end at a paragraph boundary belongs to the next
+            // line's insertion caret. Native character boxes use the upstream
+            // trailing edge instead. Keep boxes on distinct lines separate.
+            (start until end).groupBy { full.getLineForOffset(it) }.values.maxOf { offsets ->
+                var left = Float.POSITIVE_INFINITY
+                var right = Float.NEGATIVE_INFINITY
+                for (offset in offsets) {
+                    val bounds = full.getBoundingBox(offset)
+                    left = minOf(left, bounds.left)
+                    right = maxOf(right, bounds.right)
+                }
+                right - left
+            }
+        }
+        if (!advance.isFinite()) return null
+        records.add(TWTextGraphemeAdvance(start, end, advance))
     }
     return TWTextAnywhereIntrinsicRecord(records)
 }
