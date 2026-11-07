@@ -33,15 +33,17 @@ class ResponsiveTextVariantsTest {
 
     @Test fun nativeRichTextFollowsThemeRangesAndOrientation() {
         val width = mutableStateOf(80f)
+        val highlight = mutableStateOf(Color.Green)
+        val highlightToken = TW.ThemeColor("highlight", Color.Cyan, opacityPercent = 50f)
         val minimum = TW.ThemeBreakpoint("panel", 200f)
         val maximum = TW.ThemeBreakpoint("wide", 250f)
         var nativeLayout: TextLayoutResult? = null
         compose.setContent {
-            TWTheme(breakpoints = mapOf("panel" to 100f, "wide" to 160f)) {
+            TWTheme(colors = mapOf("highlight" to highlight.value), breakpoints = mapOf("panel" to 100f, "wide" to 160f)) {
                 val w = width.value
                 val span = SpanStyle(color = Color.Black, fontWeight = FontWeight.Normal)
-                    .below(minimum, width = w) { copy(color = Color.Red) }
-                    .at(minimum, until = maximum, width = w) { copy(color = Color.Green) }
+                    .below(minimum, width = w) { text(Color.Red) }
+                    .at(minimum, until = maximum, width = w) { text(highlightToken) }
                     .at(minWidth = 100f, maxWidth = 160f, width = w) { copy(fontWeight = FontWeight.Bold) }
                     .portrait(w, 100f) { copy(textDecoration = TextDecoration.Underline) }
                     .landscape(w, 100f) { copy(fontStyle = FontStyle.Italic) }
@@ -77,7 +79,9 @@ class ResponsiveTextVariantsTest {
 
         check(Color.Red, TextAlign.Center, inRange = false, portrait = true)
         compose.runOnIdle { width.value = 100f }
-        check(Color.Green, TextAlign.Right, inRange = true, portrait = true)
+        check(Color.Green.copy(alpha = 0.5f), TextAlign.Right, inRange = true, portrait = true)
+        compose.runOnIdle { highlight.value = Color.Blue }
+        check(Color.Blue.copy(alpha = 0.5f), TextAlign.Right, inRange = true, portrait = true)
         compose.runOnIdle { width.value = 160f }
         check(Color.Black, TextAlign.Left, inRange = false, portrait = false)
     }

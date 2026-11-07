@@ -29,6 +29,9 @@ fun Modifier.bg(token: TW.ThemeColor): Modifier = bg(TW.color(token))
 @Composable
 fun TextStyle.text(token: TW.ThemeColor): TextStyle = text(TW.color(token))
 
+@Composable
+fun SpanStyle.text(token: TW.ThemeColor): SpanStyle = text(TW.color(token))
+
 @PublishedApi
 internal fun Breakpoint.themeReference() = TW.ThemeBreakpoint(if (this == Breakpoint.Xxl) "2xl" else name.lowercase(), points.toFloat())
 
