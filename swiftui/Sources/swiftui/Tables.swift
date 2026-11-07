@@ -42,11 +42,30 @@ struct TWTableCell: Equatable, Sendable {
     var sizingContext: TWPreferredSizeContext? = nil
     var sourceMinimum: TWTableSourceMinimum? = nil
     var borders: TW.TableCellBorders = .none
+
+    var effectiveWidth: CGFloat? {
+        let lower = minWidth ?? 0
+        return width.map { min(max($0, lower), max(lower, maxWidth ?? .infinity)) }
+    }
+
+    func applyingProjectedSizing(_ options: TWResolvedSizeOptions?) -> Self {
+        guard let options else { return self }
+        var original = TWSizingTraits()
+        original.width = width
+        original.minWidth = minWidth
+        original.maxWidth = maxWidth
+        let merged = TWElementSizingMetadata(options).applying(to: original)
+        var result = self
+        result.width = merged.width
+        result.minWidth = merged.minWidth
+        result.maxWidth = merged.maxWidth
+        return result
+    }
 }
 private struct TWTableCellKey: LayoutValueKey { static let defaultValue = TWTableCell() }
-private struct TWTableCellContainerKey: ContainerValueKey { static let defaultValue = TWTableCell() }
+private struct TWTableCellContainerKey: ContainerValueKey { static let defaultValue: TWTableCell? = nil }
 private extension ContainerValues {
-    var twTableCell: TWTableCell {
+    var twTableCell: TWTableCell? {
         get { self[TWTableCellContainerKey.self] }
         set { self[TWTableCellContainerKey.self] = newValue }
     }
@@ -91,9 +110,7 @@ private struct TWTableCellView<Content: View>: View, TWSizingSource {
         resolved.minWidth = traits.minWidth
         resolved.maxWidth = traits.maxWidth
         resolved.sizingContext = metadata.widthFraction == nil ? context : nil
-        resolved.width = metadata.width.map { value in
-            min(max(value, traits.minWidth ?? 0), max(traits.minWidth ?? 0, traits.maxWidth ?? .infinity))
-        }
+        resolved.width = traits.width
         // The table owns horizontal allocation. Passing the same declaration to
         // the cell again would force a second width inside the resolved border box.
         var native = options
@@ -278,7 +295,9 @@ public struct TWTableLayout: Layout {
         Group(subviews: content()) { subviews in
             AnyLayout(self) {
                 ForEach(subviews) { subview in
-                    let cell = subview.containerValues.twTableCell
+                    let values = subview.containerValues
+                    let cell = values.twTableCell?.applyingProjectedSizing(values.twElementSizingPublication?.options)
+                        ?? TWTableCell()
                     subview.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                         .layoutValue(key: TWTableCellKey.self, value: cell)
                         .anchorPreference(key: TWTableAnchors.self, value: .bounds) { [TWTableAnchor(cell: cell, bounds: $0)] }
@@ -343,7 +362,7 @@ public struct TWTableLayout: Layout {
             let cell = resolved.cells[index], inset = insets[index]
             let horizontal = inset.leading + inset.trailing
             if fixed {
-                if cell.row == 0, let explicit = cell.width {
+                if cell.row == 0, let explicit = cell.effectiveWidth {
                     let missing = (cell.column..<(cell.column + cell.columnSpan)).filter { specified[$0] == nil }
                     let known = (cell.column..<(cell.column + cell.columnSpan)).compactMap { specified[$0] }.reduce(0, +)
                     let share = max(0, max(explicit, horizontal) - CGFloat(cell.columnSpan - 1) * gapX - known) / CGFloat(max(1, missing.count))
@@ -355,8 +374,9 @@ public struct TWTableLayout: Layout {
                 let nativeZero = subviews[index].sizeThatFits(ProposedViewSize(width: 0, height: nil)).width
                 let nativeMinimum = max(nativeZero, cell.sourceMinimum?.value ?? nativeZero) + horizontal
                 let nativeMaximum = subviews[index].sizeThatFits(.unspecified).width + horizontal
-                let minimum = max(min(max(nativeMinimum, lower), upper), cell.width ?? 0, horizontal)
-                let maximum = max(minimum, min(max(nativeMaximum, lower), upper), cell.width ?? 0)
+                let explicit = cell.effectiveWidth ?? 0
+                let minimum = max(min(max(nativeMinimum, lower), upper), explicit, horizontal)
+                let maximum = max(minimum, min(max(nativeMaximum, lower), upper), explicit)
                 twTableGrow(&minima, cell.column, cell.columnSpan, minimum - CGFloat(cell.columnSpan - 1) * gapX)
                 twTableGrow(&maxima, cell.column, cell.columnSpan, maximum - CGFloat(cell.columnSpan - 1) * gapX)
             }
