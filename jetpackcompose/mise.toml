@@ -13,3 +13,15 @@ run = "gradle lintRelease"
 
 [tasks.publish]
 run = "gradle publishToMavenLocal"
+
+[tasks.test-material3]
+run = "gradle -Ptailwind.material3=true :material3:testDebugUnitTest"
+
+[tasks.build-material3]
+run = "gradle -Ptailwind.material3=true :material3:assembleRelease"
+
+[tasks.lint-material3]
+run = "gradle -Ptailwind.material3=true :material3:lintRelease"
+
+[tasks.publish-material3]
+run = "gradle -Ptailwind.material3=true :material3:publishToMavenLocal"
