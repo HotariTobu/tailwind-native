@@ -11,10 +11,10 @@ private final class PercentMinmaxSamples: Sendable {
 }
 private struct PercentMinmaxProbe: Layout {
     let name: String
-    let samples: PercentMinmaxSamples
+    let samples: PercentMinmaxSamples?
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { subviews[0].sizeThatFits(proposal) }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        samples.record(name, bounds)
+        samples?.record(name, bounds)
         subviews[0].place(at: bounds.origin, proposal: proposal)
     }
 }
@@ -107,34 +107,38 @@ private let percentMinmaxCases: [(TW.GridTrack, CGFloat, CGFloat, CGFloat, CGFlo
 
 @MainActor @Test func percentageMinmaxRowsRetainBlockMinimumAndIntrinsicContainerBeforeResolution() throws {
     for (track, _, _, definite, cyclic) in percentMinmaxCases { for height: CGFloat? in [200, nil] {
-        let samples = PercentMinmaxSamples()
         let grid = TWGridLayout(columns: [.points(120), .points(1)], rows: [track, .points(40)], gapY: 2) {
             PercentMinmaxContract(height: 80) { Color.clear }.gridItem(row: 1, column: 1)
-            PercentMinmaxProbe(name: "track", samples: samples) { Color.red }.gridItem(row: 1, column: 2, stretchHeight: true)
+            PercentMinmaxProbe(name: "track", samples: nil) { Color.red }.gridItem(row: 1, column: 2, stretchHeight: true)
         }.frame(height: height)
         let image = try #require(ImageRenderer(content: grid).cgImage)
         let rowHeight = height == nil ? cyclic : definite
         let containerHeight = height ?? (track == .minmax(minimum: .percent(25), maximum: .points(20)) ? 68 : 128)
-        let measured = samples.bounds("track")
-        let label = Comment(rawValue: "track=\(track), offer=\(height as Any), expected row=\(rowHeight), callback=\(measured as Any)")
-        #expect(abs((measured?.height ?? -1) - rowHeight) < 0.0001, label)
-        #expect(image.height == Int(containerHeight), label)
+        let label = Comment(rawValue: "track=\(track), offer=\(height as Any), expected row=\(rowHeight)")
+        #expect(image.width == 121 && image.height == Int(containerHeight), label)
 
-        // The render target crops overflow. The callback above still checks
-        // the full placed height, even when it exceeds the target's bounds.
+        // Enlarge the render target outside the grid to capture any overflow,
+        // including a transparent pixel immediately after the expected row.
+        let captureHeight = max(containerHeight, rowHeight) + 1
+        let captured = try #require(ImageRenderer(content: grid.padding(.bottom, captureHeight - containerHeight)).cgImage)
         let native = HStack(alignment: .top, spacing: 0) {
-            Color.clear.frame(width: 120, height: containerHeight)
-            Color.red.frame(width: 1, height: min(rowHeight, containerHeight))
+            Color.clear.frame(width: 120, height: captureHeight)
+            Color.red.frame(width: 1, height: rowHeight)
         }
         let reference = try #require(ImageRenderer(content: native).cgImage)
-        let actualPixels = try #require(image.dataProvider?.data) as Data
+        #expect(reference.width == 121 && reference.height == Int(captureHeight), label)
+        #expect(try pixel(image: reference, x: 120, y: Int(rowHeight))[3] == 0, label)
+        if rowHeight > 0 {
+            #expect(try pixel(image: reference, x: 120, y: Int(rowHeight) - 1)[3] == 255, label)
+        }
+        let actualPixels = try #require(captured.dataProvider?.data) as Data
         let nativePixels = try #require(reference.dataProvider?.data) as Data
-        #expect(image.width == reference.width && image.height == reference.height, label)
+        #expect(captured.width == reference.width && captured.height == reference.height, label)
         #expect(actualPixels == nativePixels, label)
-        if image.width > 120, actualPixels != nativePixels || abs((measured?.height ?? -1) - rowHeight) >= 0.0001 {
-            let paintedRows = try (0..<image.height).filter { try pixel(image: image, x: 120, y: $0)[3] > 0 }
+        if captured.width > 120, actualPixels != nativePixels {
+            let paintedRows = try (0..<captured.height).filter { try pixel(image: captured, x: 120, y: $0)[3] > 0 }
             print("GRID_PERCENT_MINMAX_ROW_PAINTED", label.rawValue,
-                "visible y", paintedRows.first as Any, paintedRows.last as Any, "count", paintedRows.count)
+                "painted y", paintedRows.first as Any, paintedRows.last as Any, "count", paintedRows.count)
         }
     }}
 }
