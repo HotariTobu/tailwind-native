@@ -565,24 +565,31 @@ private struct TWPreferredSizeValues<Content: View>: View {
     let context: TWPreferredSizeContext
     var intrinsicText = false
     var projectionToken: UUID? = nil
+    var publishSizing = true
     var body: some View {
+        let publishedContext = publishSizing ? context : nil
         content
-            .layoutValue(key: TWElementSizingMetadataKey.self, value: TWElementSizingMetadata(options))
-            .layoutValue(key: TWFractionContextKey.self, value: context)
-            .layoutValue(key: TWTextIntrinsicContextKey.self, value: intrinsicText ? context : nil)
-            .layoutValue(key: TWPreferredWidthKey.self, value: options.width != nil || options.widthFraction != nil || options.widthMaxContent || options.widthMinContent ? context : nil)
-            .layoutValue(key: TWPreferredHeightKey.self, value: options.height != nil || options.heightFraction != nil || options.heightMaxContent ? context : nil)
-            .preference(key: TWForEachSizingPreference.self, value: projectionToken.map {
+            .layoutValue(key: TWElementSizingMetadataKey.self, value: publishSizing ? TWElementSizingMetadata(options) : nil)
+            .layoutValue(key: TWFractionContextKey.self, value: publishedContext)
+            .layoutValue(key: TWTextIntrinsicContextKey.self, value: intrinsicText ? publishedContext : nil)
+            .layoutValue(key: TWPreferredWidthKey.self, value: options.width != nil || options.widthFraction != nil || options.widthMaxContent || options.widthMinContent ? publishedContext : nil)
+            .layoutValue(key: TWPreferredHeightKey.self, value: options.height != nil || options.heightFraction != nil || options.heightMaxContent ? publishedContext : nil)
+            .preference(key: TWForEachSizingPreference.self, value: (publishSizing ? projectionToken : nil).map {
                 [TWForEachSizingValue(token: $0, context: context, options: options, intrinsicText: intrinsicText)]
             } ?? [])
     }
 }
 @MainActor func twElementPreferredSizeValues<V:View>(_ content:V,options:TWResolvedSizeOptions,
-    context:TWPreferredSizeContext,intrinsicText:Bool = false,projectionToken:UUID? = nil)->some View {
-    TWPreferredSizeValues(content:content,options:options,context:context,intrinsicText:intrinsicText,projectionToken:projectionToken)
-        .containerValue(\.twNativeSizingContext,context)
-        .containerValue(\.twElementSizingPublication,TWElementSizingPublication(options:options,
-            context:context,intrinsicText:intrinsicText,projectionToken:projectionToken))
+    context:TWPreferredSizeContext,intrinsicText:Bool = false,projectionToken:UUID? = nil,
+    publishSizing:Bool = true)->some View {
+    // A crossed native frame owns the parent's layout item. Its inner box
+    // still resolves sizing locally, but must not export its fraction or
+    // allocation context through the frame's outer projected subview.
+    TWPreferredSizeValues(content:content,options:options,context:context,intrinsicText:intrinsicText,
+        projectionToken:projectionToken,publishSizing:publishSizing)
+        .containerValue(\.twNativeSizingContext,publishSizing ? context : nil)
+        .containerValue(\.twElementSizingPublication,publishSizing ? TWElementSizingPublication(options:options,
+            context:context,intrinsicText:intrinsicText,projectionToken:projectionToken) : nil)
 }
 
 /// Immutable authored metadata and its mounted allocation receiver travel

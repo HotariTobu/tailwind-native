@@ -196,7 +196,8 @@ private struct TWElementNativeBox<Content: View>: View {
         let painted = twElementPaint(content: original, state: state, geometryContext: context,
             fallbackBackground: state.background)
         let sized = twElementPreferredSizeValues(painted,options:layoutState.borderSizing,context:preferred,
-            intrinsicText:state.intrinsicText,projectionToken:state.projectionToken)
+            intrinsicText:state.intrinsicText,projectionToken:state.projectionToken,
+            publishSizing:!crossesBoundary)
             // Keep one native modifier in a fixed position for record insertion
             // and removal. Absence restores the original leaf's native trait;
             // explicit own auto is the separate numeric zero declaration.
