@@ -246,6 +246,11 @@ private func twGridStretchAxes(_ traits: TWSizingTraits) -> Axis.Set {
     return axes
 }
 
+private func twGridStretchSize(_ available:CGFloat, minimum:CGFloat?, maximum:CGFloat?) -> CGFloat {
+    let low = minimum ?? 0
+    return min(max(available,low),max(low,maximum ?? .infinity))
+}
+
 struct TWGridResolved {
     var items: [TWGridCell]
     var columnOffset: Int
@@ -668,8 +673,7 @@ public struct TWGridLayout: Layout {
             let cellWidth = widths[position.column..<(position.column + item.columnSpan)].reduce(0, +) + distributedGapX * CGFloat(item.columnSpan - 1)
             let traits = TWSizingTraits(subviews[index])
             let measuredWidth = twGridStretchAxes(traits).contains(.horizontal)
-                ? (traits.gridCell?.sourceAware == true ? max(cellWidth, traits.minWidth ?? 0)
-                    : min(max(cellWidth, traits.minWidth ?? 0), max(traits.minWidth ?? 0, traits.maxWidth ?? .infinity))) : cellWidth
+                ? twGridStretchSize(cellWidth,minimum:traits.minWidth,maximum:traits.maxWidth) : cellWidth
             traits.subgridRows?.configure(sizes: Array(repeating: 0, count: item.rowSpan), gap: gapY, rtl: false, intrinsic: true)
             let ideal = subviews[index].sizeThatFits(ProposedViewSize(width: measuredWidth, height: nil))
             ideals[index] = ideal.height
@@ -770,9 +774,10 @@ public struct TWGridLayout: Layout {
             let traits = TWSizingTraits(child)
             let axes = twGridStretchAxes(traits)
             let cellProposal = ProposedViewSize(
-                width: axes.contains(.horizontal) ? (traits.gridCell?.sourceAware == true ? max(width, traits.minWidth ?? 0)
-                    : min(max(width, traits.minWidth ?? 0), max(traits.minWidth ?? 0, traits.maxWidth ?? .infinity))) : width,
-                height: axes.contains(.vertical) ? min(max(height, traits.minHeight ?? 0), max(traits.minHeight ?? 0, traits.maxHeight ?? .infinity)) : height)
+                // The native Grid envelope can itself stretch to the proposal.
+                // Cap that proposal before it exceeds the owned item's limits.
+                width: axes.contains(.horizontal) ? twGridStretchSize(width,minimum:traits.minWidth,maximum:traits.maxWidth) : width,
+                height: axes.contains(.vertical) ? twGridStretchSize(height,minimum:traits.minHeight,maximum:traits.maxHeight) : height)
             let size = child.sizeThatFits(cellProposal)
             let rtl = subviews.layoutDirection == .rightToLeft
             let margins = TWSizingTraits(child).autoMargins ?? cell.autoMargins
