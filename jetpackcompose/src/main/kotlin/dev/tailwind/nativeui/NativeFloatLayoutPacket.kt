@@ -22,7 +22,8 @@ internal sealed interface TWNativeFloatLayoutProbe {
 internal data class TWNativeFloatRow(
     val index: Int, val start: Int, val end: Int,
     val top: Int, val bottom: Int, val baseline: Int,
-    val left: Float, val right: Float, val paragraphDirection: Int,
+    // Layout.getLineLeft/Right are scroll extents, not indent-adjusted glyph origins.
+    val scrollLeft: Float, val scrollRight: Float, val paragraphDirection: Int,
 )
 
 internal data class TWNativeFloatCaret(

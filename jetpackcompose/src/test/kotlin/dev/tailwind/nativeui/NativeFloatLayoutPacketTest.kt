@@ -1,6 +1,9 @@
 package dev.tailwind.nativeui
 
 import android.graphics.Path
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.text.Layout
@@ -31,7 +34,7 @@ class NativeFloatLayoutPacketTest {
         original.setSpan(link, 0, 5, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         original.setSpan(size, raw.indexOf('א'), raw.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         val source = SpannedString(original)
-        val paint = TextPaint().apply { textSize = 16f; typeface = Typeface.MONOSPACE; density = 1.5f }
+        val paint = TextPaint().apply { textSize = 16f; typeface = Typeface.MONOSPACE; density = 1.5f; linkColor = Color.BLUE }
         val left = intArrayOf(60, 60, 0)
         val right = intArrayOf(0, 0, 0)
         val result = TWNativeFloatLayoutPacket.measure(source, paint, 120, left, right) as TWNativeFloatLayoutProbe.Ready
@@ -45,15 +48,15 @@ class NativeFloatLayoutPacketTest {
         assertSame(size, packet.source.getSpans(0, raw.length, AbsoluteSizeSpan::class.java).single())
         assertEquals(raw, packet.rows.joinToString("") { raw.substring(it.start, it.end) })
         assertEquals(reference.lineCount, packet.rows.size)
-        assertTrue(packet.rows.first().left >= 60)
-        assertTrue(packet.rows.drop(2).any { it.left < 60 })
+        assertTrue(packet.caret(0).primaryX >= 60)
+        assertTrue(packet.rows.drop(2).any { packet.caret(it.start).primaryX < 60 })
         packet.rows.forEach { row ->
             assertEquals(reference.getLineStart(row.index), row.start)
             assertEquals(reference.getLineEnd(row.index), row.end)
             assertEquals(reference.getLineBaseline(row.index), row.baseline)
-            assertEquals(reference.getLineLeft(row.index), row.left, 0f)
-            assertEquals(reference.getLineRight(row.index), row.right, 0f)
-            val x = (row.left + row.right) / 2
+            assertEquals(reference.getLineLeft(row.index), row.scrollLeft, 0f)
+            assertEquals(reference.getLineRight(row.index), row.scrollRight, 0f)
+            val x = (row.scrollLeft + row.scrollRight) / 2
             assertEquals(reference.getOffsetForHorizontal(row.index, x), packet.offsetAt(x, (row.top + row.bottom) / 2f))
         }
         for (offset in 0..source.length) {
@@ -64,6 +67,16 @@ class NativeFloatLayoutPacketTest {
         val expectedBounds = RectF().also { expected.computeBounds(it, true) }
         val actualBounds = RectF().also { packet.selection(1, source.length - 1).computeBounds(it, true) }
         assertEquals(expectedBounds, actualBounds)
+        fun pixels(draw: (Canvas) -> Unit): IntArray {
+            val bitmap = Bitmap.createBitmap(120, reference.height, Bitmap.Config.ARGB_8888)
+            draw(Canvas(bitmap))
+            return IntArray(bitmap.width * bitmap.height).also {
+                bitmap.getPixels(it, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height); bitmap.recycle()
+            }
+        }
+        val nativePixels = pixels { reference.draw(it) }
+        assertTrue(nativePixels.any { Color.alpha(it) > 0 })
+        assertArrayEquals(nativePixels, pixels(packet::draw))
         left[0] = 0
         assertEquals(listOf(60, 60, 0), packet.leftIndents)
         assertEquals(16f, paint.textSize, 0f)

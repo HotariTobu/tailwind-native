@@ -12,15 +12,16 @@ import Testing
         let glyphOrigin: CGPoint
     }
     let storage: NSTextStorage
-    let manager = NSLayoutManager()
+    let manager: NSLayoutManager
     let boxes: [NSTextContainer]
     let rows: [Row]
 
     init(source: NSAttributedString, heights: [CGFloat], floatWidth: CGFloat = 0, floatHeight: CGFloat = 0) {
-        storage = NSTextStorage(attributedString: source)
+        let storage = NSTextStorage(attributedString: source)
+        let manager = NSLayoutManager()
         manager.backgroundLayoutEnabled = false
         storage.addLayoutManager(manager)
-        boxes = heights.enumerated().map { index, height in
+        let boxes = heights.enumerated().map { index, height in
             let box = NSTextContainer(size: CGSize(width: 120, height: height))
             box.lineFragmentPadding = 0
             if index == 0 && floatWidth > 0 {
@@ -39,7 +40,7 @@ import Testing
                     rect: rect, glyphOrigin: manager.location(forGlyphAt: line.location)))
             }
         }
-        rows = measured
+        self.storage = storage; self.manager = manager; self.boxes = boxes; self.rows = measured
     }
 }
 
