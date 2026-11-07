@@ -27,6 +27,33 @@ import SwiftUI
         }
     }
 
+    @Test func customPreservedTabsKeepSourceAndReachCSSStops() throws {
+        let font = NSFont.monospacedSystemFont(ofSize: 16, weight: .regular)
+        let space = ("0" as NSString).size(withAttributes: [.font: font]).width
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .left
+        paragraph.paragraphSpacing = 7
+        paragraph.tabStops = [NSTextTab(textAlignment: .left, location: 25)]
+        paragraph.defaultTabInterval = 28
+        let source = NSAttributedString(string: "0000\tX", attributes: [.font: font, .paragraphStyle: paragraph.copy()])
+        let baseline = NSAttributedString(attributedString: source)
+        let cases: [(TW.TabSize, CGFloat)] = [(.default, 8 * space), (.spaces(4.25), 8.5 * space), (.points(40), 80), (.points(0), 4 * space)]
+        for (tabSize, expected) in cases {
+            let display = twParagraphWhitespace(source, mode: .pre, tabSize: tabSize, font: font)
+            #expect(display.string == source.string && source.isEqual(to: baseline))
+            let style = try #require(display.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)
+            #expect(style.paragraphSpacing == 7 && style.lineBreakMode == .byClipping)
+            #expect(positions(display, width: 500, whitespace: .pre)[5].x == expected)
+            let mapping = TWParagraphWhitespaceMapping(source: source, mode: .pre)
+            #expect(mapping.boundaries == Array(0...source.length))
+        }
+        let native = twParagraphWhitespace(source, mode: .pre)
+        let nativeStyle = try #require(native.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)
+        #expect(nativeStyle.tabStops == paragraph.tabStops && nativeStyle.defaultTabInterval == 28)
+        let collapsed = twParagraphWhitespace(source, mode: .normal, tabSize: .points(0), font: font)
+        #expect(collapsed.string == "0000 X" && collapsed.attribute(TWParagraphTabGrid.key, at: 0, effectiveRange: nil) == nil)
+    }
+
     @Test func normalAndPreLineKeepRichSourceMappingsAndNativeWordWrapping() throws {
         let raw = "  A \t \r\n  B   C \r D  "
         let original = NSMutableAttributedString(string: raw, attributes: [.font: NSFont.systemFont(ofSize: 20)])

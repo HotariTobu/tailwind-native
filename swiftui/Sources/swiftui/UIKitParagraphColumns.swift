@@ -78,6 +78,8 @@
         var markedTextRange: UITextRange? { nil }
         private var selection: TWParagraphRange?
         private var nativeNavigation: TWParagraphNavigationMeasurer?
+        private weak var nativeNavigationDelegate: (any NSLayoutManagerDelegate)?
+        private var navigationTabLayout: TWParagraphWhitespaceLayout?
         private lazy var nativeCaretGeometry = TWUIKitParagraphCaretGeometry()
         private var navigationSource: NSAttributedString?
         private var navigationWidth: CGFloat?
@@ -311,10 +313,16 @@
         }
         func caretRect(for position: UITextPosition) -> CGRect {
             guard let i = index(position), let line = line(for: i) else { return .zero }
+            let tabX = whitespaceLayout?.hasCustomTabSize == true ? insertionPoints(line).first { $0.0 == i }?.1 : nil
+            func project(_ rect: CGRect) -> CGRect {
+                guard let tabX else { return rect }
+                return CGRect(x: tabX, y: rect.minY, width: rect.width, height: rect.height)
+            }
             if manager.nativeLineGeometry?.lines.first(where: { $0.characters == line.range })?.modern == true {
-                return nativeCaretGeometry.rect(at: i, source: originalSource, width: max(1, plan.columnWidth),
+                guard let rect = nativeCaretGeometry.rect(at: i, source: originalSource, width: max(1, plan.columnWidth),
                     row: line.range, columnOrigin: line.origin, rowY: line.rect.minY,
-                    exclusionPaths: navigationExclusionPaths) ?? .zero
+                    exclusionPaths: navigationExclusionPaths) else { return .zero }
+                return project(rect)
             }
             let native = nativeNavigationView()
             guard let position = native.position(from: native.beginningOfDocument, offset: i) else { return .zero }
@@ -333,7 +341,7 @@
             guard let rowY else { return .zero }
             let caret = navigationExclusionPaths.isEmpty ? native.caretRect(for: position)
                 : twUIKitFloatCaretInReference(native, position: position)
-            return caret.offsetBy(dx: line.origin.x, dy: line.rect.minY - rowY)
+            return project(caret.offsetBy(dx: line.origin.x, dy: line.rect.minY - rowY))
         }
         func firstRect(for range: UITextRange) -> CGRect {
             let result = selectionRects(for: range).first?.rect ?? caretRect(for: range.start)
@@ -410,6 +418,11 @@
                     nativeNavigation.contentInsetAdjustmentBehavior = .automatic
                 }
             }
+            let customTabs = whitespaceLayout?.hasCustomTabSize == true
+            if customTabs || navigationTabLayout != nil {
+                navigationTabLayout = customTabs ? TWParagraphWhitespaceLayout(source: source) : nil
+                nativeNavigation.layoutManager.delegate = navigationTabLayout ?? nativeNavigationDelegate
+            }
             nativeNavigation.attributedText = source
             nativeNavigation.typingAttributes = source.length > 0
                 ? source.attributes(at: source.length - 1, effectiveRange: nil) : [:]
@@ -437,6 +450,7 @@
                 view.isUserInteractionEnabled = false
                 view.isAccessibilityElement = false
                 view.accessibilityElementsHidden = true
+                nativeNavigationDelegate = view.layoutManager.delegate
                 nativeNavigation = view
             }
             refreshNativeNavigation()
@@ -698,6 +712,7 @@
         let gap: CGFloat?
         let fill: TW.ColumnFill
         var whitespace: TW.ParagraphWhitespace? = nil
+        var tabSize: TW.TabSize? = nil
 
         var body: some View {
             let resolved = (font ?? .body).resolve(in: fontContext)
@@ -705,7 +720,8 @@
             let foreground = UIColor(cgColor: (textColor ?? Color.primary).resolve(in: environment).cgColor)
             let paragraph = defaults.resolve(font: nativeFont, height: lineHeight, alignment: alignment, direction: direction)
             let attributed = twParagraphWhitespace(twNativeParagraphSource(source, font: nativeFont,
-                foreground: foreground, paragraph: paragraph, modernLineHeight: lineHeight != nil), mode: whitespace)
+                foreground: foreground, paragraph: paragraph, modernLineHeight: lineHeight != nil), mode: whitespace,
+                tabSize: tabSize, font: nativeFont)
             let columnGap = gap ?? resolved.pointSize
             let rightToLeft = direction == .rightToLeft
             let plan =
