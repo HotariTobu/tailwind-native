@@ -54,6 +54,7 @@ internal fun paragraphColumnFlow(
     direction: LayoutDirection = LayoutDirection.Ltr,
     whitespace: TWParagraphWhitespace? = null,
     fragmentation: TWParagraphFragmentation = TWParagraphFragmentation(),
+    fragmentationRanges: List<TWParagraphFragmentationRange> = emptyList(),
 ): TWParagraphColumnFlow {
     require(width >= 0 && gap >= 0 && (count == null || count > 0))
     require(preferredWidth == null || preferredWidth >= 0)
@@ -77,7 +78,17 @@ internal fun paragraphColumnFlow(
         }
         paragraph
     }
-    val run = paragraphFragmentRun(blocks.map { it.height }, paragraphIds, geometry.count, fill, height, fragmentation)
+    val sourcePolicies = paragraphFragmentationPolicies(text.text, fragmentation, fragmentationRanges)
+    val sourceParagraphs = sourceParagraphRanges(text.text)
+    val nativeParagraphs = sourceParagraphRanges(display.text)
+    var sourceParagraphIndex = 0
+    val policies = paragraphIds.distinct().associateWith { id ->
+        val sourceOffset = mapping.sourceOffset(nativeParagraphs[id].first)
+        while (sourceParagraphIndex + 1 < sourceParagraphs.size && sourceParagraphs[sourceParagraphIndex + 1].first <= sourceOffset) sourceParagraphIndex++
+        val sourceStart = sourceParagraphs[sourceParagraphIndex].first
+        sourcePolicies.getValue(sourceStart)
+    }
+    val run = paragraphFragmentRun(blocks.map { it.height }, paragraphIds, geometry.count, fill, height, fragmentation, policies)
     val origins = mutableMapOf<Int, Float>()
     val lines = run.placements.mapIndexed { index, placement ->
         val x = placement.column * (geometry.width + gap)

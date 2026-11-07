@@ -6,8 +6,40 @@ data class TWParagraphFragmentation(val avoidInside: Boolean = false, val widows
     init { require(widows > 0 && orphans > 0) }
 }
 
+/** Half-open UTF-16 source range. Intersected paragraphs include their separator.
+ * Empty ranges do nothing; later entries override earlier entries and the global policy. */
+data class TWParagraphFragmentationRange(val start: Int, val end: Int, val policy: TWParagraphFragmentation) {
+    init { require(start >= 0 && end >= start) }
+}
+
+internal fun sourceParagraphRanges(text: String): List<IntRange> {
+    val result = mutableListOf<IntRange>()
+    var start = 0
+    var offset = 0
+    while (offset < text.length) {
+        val character = text[offset]
+        if (character == '\r' || character == '\n' || character == '\u2029') {
+            offset += if (character == '\r' && offset + 1 < text.length && text[offset + 1] == '\n') 2 else 1
+            result += start until offset; start = offset
+        } else offset++
+    }
+    result += start until text.length
+    return result
+}
+
+internal fun paragraphFragmentationPolicies(text: String, global: TWParagraphFragmentation,
+    ranges: List<TWParagraphFragmentationRange>): Map<Int, TWParagraphFragmentation> {
+    ranges.forEach { require(it.end <= text.length) }
+    return sourceParagraphRanges(text).associate { paragraph ->
+        paragraph.first to (ranges.lastOrNull {
+            it.start < it.end && paragraph.first < it.end && paragraph.last + 1 > it.start
+        }?.policy ?: global)
+    }
+}
+
 internal fun paragraphFragmentRun(heights: List<Int>, paragraphs: List<Int>, count: Int,
-    fill: TWColumnFill, height: Int?, policy: TWParagraphFragmentation): TWColumnRun {
+    fill: TWColumnFill, height: Int?, policy: TWParagraphFragmentation,
+    policies: Map<Int, TWParagraphFragmentation> = emptyMap()): TWColumnRun {
     require(heights.size == paragraphs.size)
     if (heights.isEmpty()) return TWColumnRun(emptyList(), 0, 0)
     fun distribute(limit: Long, strict: Boolean = false): TWColumnRun? {
@@ -23,18 +55,19 @@ internal fun paragraphFragmentRun(heights: List<Int>, paragraphs: List<Int>, cou
             }
             if (end < heights.size && paragraphs[end - 1] == paragraphs[end]) {
                 val paragraph = paragraphs[end]
+                val paragraphPolicy = policies[paragraph] ?: policy
                 var paragraphStart = end - 1
                 while (paragraphStart > start && paragraphs[paragraphStart - 1] == paragraph) paragraphStart--
                 var paragraphEnd = end
                 while (paragraphEnd < heights.size && paragraphs[paragraphEnd] == paragraph) paragraphEnd++
                 val wholeFits = (paragraphStart until paragraphEnd).sumOf { heights[it].toLong() } <= limit
-                if (strict && policy.avoidInside) {
+                if (strict && paragraphPolicy.avoidInside) {
                     if (paragraphStart == start) return null
                     end = paragraphStart
-                } else if (policy.avoidInside && paragraphStart > start && wholeFits) end = paragraphStart
+                } else if (paragraphPolicy.avoidInside && paragraphStart > start && wholeFits) end = paragraphStart
                 else {
-                    val candidate = minOf(end, paragraphEnd - policy.widows)
-                    end = if (candidate - paragraphStart >= policy.orphans) candidate
+                    val candidate = minOf(end, paragraphEnd - paragraphPolicy.widows)
+                    end = if (candidate - paragraphStart >= paragraphPolicy.orphans) candidate
                         else if (paragraphStart > start) paragraphStart
                         else if (strict) return null
                         else end

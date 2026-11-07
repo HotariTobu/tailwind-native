@@ -16,6 +16,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -34,6 +35,37 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ParagraphColumnFactoryTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+    @Test fun rangedKeepReflowsTheSameNativeSourceAndSelection() {
+        val source = AnnotatedString("😀abcdefgh " + "abcdefghij ".repeat(4).trimEnd() + "\n" + "klmnopqrst ".repeat(5).trimEnd())
+        val ranges = mutableStateOf(emptyList<TWParagraphFragmentationRange>())
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                TW.Columns(source, Modifier.width(380.dp), TextStyle(fontFamily = FontFamily.Monospace, fontSize = 17.sp, lineHeight = 24.sp),
+                    count = 3, columnGap = 10.dp, fragmentation = TWParagraphFragmentation(widows = 1, orphans = 1),
+                    fragmentationRanges = ranges.value)
+            }
+        }
+        fun locate(view: View): TWNativeParagraphColumnView? = if (view is TWNativeParagraphColumnView) view else
+            (view as? ViewGroup)?.let { group -> (0 until group.childCount).firstNotNullOfOrNull { locate(group.getChildAt(it)) } }
+        val original = compose.runOnIdle { locate(compose.activity.window.decorView)!! }
+        val nativeRanges = compose.runOnIdle { original.flow.lines.map { it.start to it.end } }
+        val firstParagraphLines = compose.runOnIdle { original.flow.lines.count { it.start < source.text.indexOf('\n') + 1 } }
+        compose.runOnIdle {
+            assertEquals(3, original.flow.run.columns)
+            assertTrue(original.flow.layout.lineCount >= 10)
+            original.selection = TextRange(1, source.length - 1)
+            ranges.value = listOf(TWParagraphFragmentationRange(1, 2, TWParagraphFragmentation(avoidInside = true)))
+        }
+        compose.runOnIdle {
+            assertSame(original, locate(compose.activity.window.decorView))
+            assertEquals(2, original.flow.run.columns)
+            assertEquals(TextRange(1, source.length - 1), original.selection)
+            assertEquals(source, original.flow.layout.layoutInput.text)
+            assertEquals(nativeRanges, original.flow.lines.map { it.start to it.end })
+            assertEquals(List(firstParagraphLines) { 0 } + List(nativeRanges.size - firstParagraphLines) { 1 }, original.flow.lines.map { it.column })
+            assertEquals(source.text, original.flow.lines.joinToString("") { source.text.substring(it.start, it.end) })
+        }
+    }
     @Test fun publicFactoryPreservesViewAndSelectionThroughReflowAndSpanChangesAndMatchesNativeReplacement() {
         val raw = "alpha bravo 👩🏽‍💻 café 日本語 אבגדה العربية ".repeat(8)
         val source = mutableStateOf(AnnotatedString(raw))

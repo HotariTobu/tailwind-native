@@ -17,6 +17,16 @@ internal class TWParagraphWhitespaceMapping(source: AnnotatedString, val mode: T
         val plan = if (mode?.collapsesSpaces == true) whitespacePlan(original, mode.preservesBreaks, normalizeSegmentBreaks = mode.wraps) else null
         for (index in original.indices) values[index + 1] = values[index] + if (plan?.get(index) == 0) 0 else 1
     }
+    fun sourceOffset(displayOffset: Int): Int {
+        require(displayOffset in 0..boundaries.last())
+        var low = 0
+        var high = boundaries.size
+        while (low < high) {
+            val middle = low + (high - low) / 2
+            if (boundaries[middle] <= displayOffset) low = middle + 1 else high = middle
+        }
+        return (low - 1).coerceAtLeast(0)
+    }
     fun linkBindings(): List<Pair<TWParagraphLinkKey, AnnotatedString.Range<androidx.compose.ui.text.LinkAnnotation>>> =
         originalLinks.mapNotNull { (key, range) ->
             val start = boundaries[range.start]
