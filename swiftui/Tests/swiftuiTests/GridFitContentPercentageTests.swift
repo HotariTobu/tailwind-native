@@ -28,6 +28,18 @@ private struct FitPercentageContract: Layout {
     }
 }
 
+@MainActor private func fitPercentageNativeColumnRow(trackWidth:CGFloat, canvasWidth:CGFloat, rtl:Bool) throws -> [[UInt8]] {
+    let native = try renderedImage(VStack(spacing:0) {
+        Color.clear.frame(height:20)
+        HStack(spacing:8) {
+            Color.red.frame(width:trackWidth,height:20)
+            Color.blue.frame(width:40,height:20)
+        }.frame(maxWidth:.infinity,alignment:.leading)
+    }.frame(width:canvasWidth,height:40)
+        .environment(\.layoutDirection,rtl ? .rightToLeft:.leftToRight))
+    return try (0..<native.width).map { try pixel(image:native,x:$0,y:30) }
+}
+
 @MainActor @Test func fitPercentageColumnsUseFullAxisBeforeGapsAndRetainCyclicIntrinsicSize() throws {
     for offered: CGFloat? in [200, nil] {
         for rtl in [false, true] {
@@ -40,6 +52,9 @@ private struct FitPercentageContract: Layout {
                 }.frame(width: offered).environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
                 let image = try #require(ImageRenderer(content: grid).cgImage)
                 #expect(image.width == Int(offered ?? 168))
+                let reference = try fitPercentageNativeColumnRow(trackWidth:CGFloat(expected),canvasWidth:offered ?? 168,rtl:rtl)
+                let painted = try (0..<image.width).map { try pixel(image:image,x:$0,y:30) }
+                #expect(painted == reference, "native raster: offered=\(String(describing:offered)), rtl=\(rtl), percent=\(percent)")
                 let track = try #require(samples.bounds("track"))
                 let next = try #require(samples.bounds("next"))
                 #expect(track.width == CGFloat(expected))
