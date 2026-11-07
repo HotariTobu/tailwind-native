@@ -121,8 +121,9 @@ import Testing
     private func expectPixels(_ actual: CGImage, matching reference: CGImage, at points: [(Int, Int)]) throws {
         #expect(actual.width == reference.width && actual.height == reference.height)
         for (x, y) in points {
-            #expect(try pixel(image: actual, x: x, y: y) == pixel(image: reference, x: x, y: y),
-                "Rendered pixel at (\(x), \(y))")
+            let actualPixel = try pixel(image: actual, x: x, y: y)
+            let referencePixel = try pixel(image: reference, x: x, y: y)
+            #expect(actualPixel == referencePixel, "Rendered pixel at (\(x), \(y))")
         }
     }
 

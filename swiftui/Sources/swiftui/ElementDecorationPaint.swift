@@ -108,6 +108,14 @@ func twDrawElementBorder(_ decoration: TWElementDecorationState, borderBox: CGRe
         // across its adjoining side regions.
         var band = outer
         band.addPath(inner)
+        let first = decoration.borders[sides[0].rawValue]
+        if sides.count == 4 && sides.dropFirst().allSatisfy({
+            let edge = decoration.borders[$0.rawValue]
+            return edge.color == first.color && edge.effectiveWidth == first.effectiveWidth
+        }) {
+            context.fill(band, with: .color(first.color), style: FillStyle(eoFill: true))
+            return
+        }
         var drawing = context
         drawing.clip(to: band, style: FillStyle(eoFill: true))
         var regions: [(color: Color, path: Path)] = []
