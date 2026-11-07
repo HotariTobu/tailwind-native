@@ -59,6 +59,22 @@ struct TWElementParentLayoutTraits: Sendable {
         return cell
     }
 
+    /// A utility applied to a native collection sizes each original leaf.
+    /// Keep that leaf's Flex role unless this scope explicitly replaces it.
+    func inheritingFlexRoles(from mounted: Self?) -> Self {
+        guard let mounted else { return self }
+        var result = self
+        result.grow = grow ?? mounted.grow
+        result.shrink = shrink ?? mounted.shrink
+        result.basis = basis ?? mounted.basis
+        result.order = order ?? mounted.order
+        if alignment == nil {
+            result.alignment = mounted.alignment
+            result.alignmentSafe = mounted.alignmentSafe
+        }
+        return result
+    }
+
     func publication(mounted: TWGridCell?, rows: TWSubgridTracksContext?, columns: TWSubgridTracksContext?) -> Self? {
         guard hasAbsolute || gridCell != nil || autoMargins != nil || grow != nil || shrink != nil
             || basis != nil || order != nil || alignment != nil || subgridRows != nil || subgridColumns != nil else { return nil }

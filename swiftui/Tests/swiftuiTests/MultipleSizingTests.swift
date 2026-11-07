@@ -63,6 +63,80 @@ private struct MultipleSizingProbe: Layout {
     #expect(viewportSizes == ["one": CGSize(width: 90, height: 40), "two": CGSize(width: 70, height: 40)])
 }
 
+@MainActor private func requireCollectionFlexRaster<Content: View>(_ content: Content,
+    width: Int, leaves: [(Color, Int, [UInt8])], rtl: Bool) throws {
+    let direction: LayoutDirection = rtl ? .rightToLeft : .leftToRight
+    let native = Color.clear.frame(width: CGFloat(width), height: 40).overlay(alignment: .topLeading) {
+        HStack(spacing: 0) {
+            ForEach(leaves.indices, id: \.self) { index in
+                leaves[index].0.frame(width: CGFloat(leaves[index].1), height: 40)
+            }
+        }
+    }.environment(\.layoutDirection, direction)
+    let reference = try renderedImage(native)
+    let actual = try renderedImage(content.environment(\.layoutDirection, direction))
+    #expect(reference.width == width && reference.height == 40)
+    #expect(actual.width == width && actual.height == 40)
+    var start = 0
+    for (_, length, color) in leaves {
+        for x in [start, start + length - 1] {
+            #expect(try pixel(image: reference, x: rtl ? width - 1 - x : x, y: 20) == color)
+        }
+        start += length
+    }
+    if start < width {
+        #expect(try pixel(image: reference, x: rtl ? width - 1 - start : start, y: 20)[3] == 0)
+    }
+    let expectedPixels = try #require(reference.dataProvider?.data) as Data
+    let actualPixels = try #require(actual.dataProvider?.data) as Data
+    #expect(actualPixels == expectedPixels, "rtl=\(rtl), native widths=\(leaves.map { $0.1 })")
+}
+
+@MainActor @Test func sizedNativeCollectionsPaintUnequalRolesAndHonorExplicitZero() throws {
+    let red = Color(.sRGB, red: 1, green: 0, blue: 0, opacity: 1)
+    let blue = Color(.sRGB, red: 0, green: 0, blue: 1, opacity: 1)
+    let redPixel: [UInt8] = [255, 0, 0, 255], bluePixel: [UInt8] = [0, 0, 255, 255]
+    for rtl in [false, true] {
+        let growing = TWFlex(items: .start) {
+            Group { red.grow(1); blue.grow(3) }.w(10).h(10)
+        }.frame(width: 200, height: 40)
+        try requireCollectionFlexRaster(growing, width: 200,
+            leaves: [(red, 70, redPixel), (blue, 130, bluePixel)], rtl: rtl)
+        let shrinking = TWFlex(items: .start) {
+            Group { red.shrink(1); blue.shrink(3) }.w(25).h(10)
+        }.frame(width: 160, height: 40)
+        try requireCollectionFlexRaster(shrinking, width: 160,
+            leaves: [(red, 90, redPixel), (blue, 70, bluePixel)], rtl: rtl)
+        let indexed = TWFlex(items: .start) {
+            ForEach([1, 3], id: \.self) { factor in
+                (factor == 1 ? red : blue).grow(Double(factor))
+            }.w(10).h(10)
+        }.frame(width: 200, height: 40)
+        try requireCollectionFlexRaster(indexed, width: 200,
+            leaves: [(red, 70, redPixel), (blue, 130, bluePixel)], rtl: rtl)
+        let disabled = TWFlex(items: .start) {
+            Group { red.grow(1); blue.grow(3) }.w(10).h(10).grow(0)
+        }.frame(width: 200, height: 40)
+        try requireCollectionFlexRaster(disabled, width: 200,
+            leaves: [(red, 40, redPixel), (blue, 40, bluePixel)], rtl: rtl)
+    }
+}
+
+@MainActor @Test func opaqueNativeStackDoesNotExportItsChildFlexRoles() throws {
+    let red = Color(.sRGB, red: 1, green: 0, blue: 0, opacity: 1)
+    let blue = Color(.sRGB, red: 0, green: 0, blue: 1, opacity: 1)
+    let green = Color(.sRGB, red: 0, green: 1, blue: 0, opacity: 1)
+    for rtl in [false, true] {
+        let opaque = TWFlex(items: .start) {
+            HStack(spacing: 0) { red.grow(1); blue.grow(3) }.w(25).h(10)
+            green.w(5).h(10)
+        }.frame(width: 200, height: 40)
+        try requireCollectionFlexRaster(opaque, width: 200, leaves: [
+            (red, 50, [255, 0, 0, 255]), (blue, 50, [0, 0, 255, 255]), (green, 20, [0, 255, 0, 255])
+        ], rtl: rtl)
+    }
+}
+
 @MainActor @Test func groupedSizingPreservesNativeContainerBoundariesAndPadding() throws {
     let records = MultipleSizingRecords()
     let sizes = try multipleSizingSizes(TWFlex(items: .start) {
