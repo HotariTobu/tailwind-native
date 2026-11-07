@@ -2,6 +2,7 @@ package dev.tailwind.nativeui
 
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
+import android.graphics.BlendMode
 import android.graphics.BlurMaskFilter
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.RenderEffect
@@ -166,18 +167,35 @@ internal class TWElementFilterPaint(
         }
         for (shadow in activeShadows) {
             val sigma = shadow.sigma * density
-            val alphaPaint = android.graphics.Paint().apply {
-                if (sigma >= .5f) maskFilter = BlurMaskFilter(filterRadius(sigma), BlurMaskFilter.Blur.NORMAL)
-            }
-            val offsets = IntArray(2)
-            val alpha = current.extractAlpha(alphaPaint, offsets).apply { this.density = Bitmap.DENSITY_NONE }
-            if (sigma > 0 && sigma < .5f) gaussianBlurPixels(alpha, sigma)
+            val color = shadow.color.convert(ColorSpaces.ExtendedSrgb).toColorLong()
             val next = filterBitmap(source.width, source.height)
             val canvas = android.graphics.Canvas(next)
-            canvas.drawBitmap(alpha, shadow.x * density + offsets[0], shadow.y * density + offsets[1],
-                android.graphics.Paint().apply { setColor(shadow.color.convert(ColorSpaces.ExtendedSrgb).toColorLong()) })
+            if (sigma > 0 && sigma < 2f) {
+                // Filter Effects allows a box approximation from two pixels.
+                // Below that, sample the requested Gaussian in F16 SourceAlpha.
+                val mask = filterBitmap(source.width, source.height)
+                try {
+                    val maskCanvas = android.graphics.Canvas(mask)
+                    maskCanvas.drawBitmap(current, 0f, 0f, android.graphics.Paint().apply {
+                        colorFilter = ColorMatrixColorFilter(FloatArray(20).also { it[18] = 1f })
+                    })
+                    gaussianBlurPixels(mask, sigma)
+                    maskCanvas.drawColor(color, BlendMode.SRC_IN)
+                    canvas.drawBitmap(mask, shadow.x * density, shadow.y * density, null)
+                } finally { mask.recycle() }
+            } else {
+                val alphaPaint = android.graphics.Paint().apply {
+                    if (sigma > 0) maskFilter = BlurMaskFilter(filterRadius(sigma), BlurMaskFilter.Blur.NORMAL)
+                }
+                val offsets = IntArray(2)
+                val alpha = current.extractAlpha(alphaPaint, offsets).apply { this.density = Bitmap.DENSITY_NONE }
+                try {
+                    canvas.drawBitmap(alpha, shadow.x * density + offsets[0], shadow.y * density + offsets[1],
+                        android.graphics.Paint().apply { setColor(color) })
+                } finally { alpha.recycle() }
+            }
             canvas.drawBitmap(current, 0f, 0f, null)
-            alpha.recycle(); replace(next)
+            replace(next)
         }
         return current
     }
