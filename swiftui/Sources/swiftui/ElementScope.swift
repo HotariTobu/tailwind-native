@@ -187,7 +187,7 @@ struct TWElementScope<Content: View>: View, TWElementDeclarationSource {
                 rows: roles.subgridRows == true ? child[_LayoutTrait<TWSubgridRowsKey>.self] : nil,
                 columns: roles.subgridColumns == true ? child[_LayoutTrait<TWSubgridColumnsKey>.self] : nil)
             TWElementNativeBox(content:child,state:state,capturedNativeZ:nativeZ,nativeSpacer:nativeSpacer,
-                parentRoles:parentRoles,
+                parentRoles:parentRoles,acceptsProjectedRow:count == 1,
                 initialPreferredContext:count == 1 ? state.sizingTransport?.context : nil)
         }
     }
@@ -199,15 +199,17 @@ private struct TWElementNativeBox<Content: View>: View {
     let capturedNativeZ: Double
     let nativeSpacer: Bool
     let parentRoles: TWElementParentLayoutTraits?
+    let acceptsProjectedRow: Bool
     @State private var context = TWElementGeometryContext()
     @State private var preferredContext: TWPreferredSizeContext
     @State private var nativeBoundaryContext = TWPreferredSizeContext()
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.twElementSizingReceiver) private var sizingReceiver
     init(content: Content, state: TWElementState, capturedNativeZ:Double, nativeSpacer:Bool,
-         parentRoles: TWElementParentLayoutTraits?, initialPreferredContext: TWPreferredSizeContext?) {
+         parentRoles:TWElementParentLayoutTraits?,acceptsProjectedRow:Bool,initialPreferredContext:TWPreferredSizeContext?) {
         self.content = content; self.state = state; self.capturedNativeZ = capturedNativeZ; self.nativeSpacer = nativeSpacer
         self.parentRoles = parentRoles
+        self.acceptsProjectedRow = acceptsProjectedRow
         // A declaration's stored view value can be reused at two mounts. Only
         // a mounted native consumer's explicit transport can supply this owner;
         // otherwise create a fresh owner at this original leaf's first mount.
@@ -219,12 +221,19 @@ private struct TWElementNativeBox<Content: View>: View {
         let crossesBoundary = state.sizingTransport?.crossesNativeSizeBoundary == true
         let preferred = crossesBoundary ? nativeBoundaryContext : preferredContext
         let receiver = sizingReceiver.flatMap { candidate in
-            candidate.projectionToken == nil || candidate.projectionToken == state.projectionToken ? candidate : nil
+            // A native observer can cover several actual leaves. Its one
+            // row allocation is valid only for the single projected root.
+            candidate.projectionToken == nil || (acceptsProjectedRow && candidate.projectionToken == state.projectionToken)
+                ? candidate : nil
         }
         let liveRowReceiver = !crossesBoundary && receiver?.projectionToken != nil ? receiver : nil
         let _ = receiver.map { receiver in
-            let configuration = crossesBoundary ? TWSizingConfiguration() : receiver.configuration
-            preferred.configure(configuration)
+            // Tokenized allocation is read live by Layout. Keep the local
+            // configuration pristine so losing the row match can restore it.
+            if receiver.projectionToken == nil {
+                let configuration = crossesBoundary ? TWSizingConfiguration() : receiver.configuration
+                preferred.configure(configuration)
+            }
         }
         let layoutState = TWElementLayoutState(state)
         let original = originalForeground(layoutState,preferred:preferred,liveRowReceiver:liveRowReceiver)
