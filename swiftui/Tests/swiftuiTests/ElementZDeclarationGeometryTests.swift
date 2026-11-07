@@ -109,4 +109,19 @@ private struct NativeZEnvelopeReference: Layout {
         try observe(NativeZEnvelopeReference { red.zIndex(99) }.zIndex(2),"native99-inside-layout-own2-outside")
         try observe(Group { NativeZEnvelopeReference { red }.zIndex(2) }.zIndex(99),"group-layout-inner2-outer99")
     }
+
+    @Test func nativeZWithoutAnOwnedZDeclarationSurvivesAnOwnedSize() throws {
+        let red = Color.red.frame(width:20,height:20)
+        let sized = Color.red.w(5).h(5)
+        let blue = Color.blue.frame(width:20,height:20).zIndex(10)
+        try matches(ZStack { sized.zIndex(99); blue },
+            ZStack { NativeZEnvelopeReference { red }.zIndex(99); blue },
+            width:20,height:20,diagnostic:"no-own-z with caller z99 after owned size")
+        try matches(ZStack { Color.red.zIndex(99).w(5).h(5); blue },
+            ZStack { NativeZEnvelopeReference { red }.zIndex(99); blue },
+            width:20,height:20,diagnostic:"no-own-z with original native z99 before owned size")
+        try matches(ZStack { sized; blue },
+            ZStack { NativeZEnvelopeReference { red }; blue },
+            width:20,height:20,diagnostic:"no-own-z and no caller z writer")
+    }
 }
