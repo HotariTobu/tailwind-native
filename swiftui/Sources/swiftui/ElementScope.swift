@@ -358,6 +358,13 @@ private struct TWElementLayout: Layout {
             intrinsicKeyword: !allocated && (horizontal ? options.widthMinContent || options.widthMaxContent : options.heightMaxContent))
     }
     private func finite(_ value: CGFloat?) -> CGFloat? { value.flatMap { $0.isFinite ? max(0, $0) : nil } }
+    private func configureOriginal(_ child:LayoutSubview, allocation:TWSizingConfiguration) {
+        let gridAllocation = TWSizingTraits(child).gridCell?.stretchContext
+        for inner in [child[TWPreferredWidthKey.self], child[TWPreferredHeightKey.self], child[TWFractionContextKey.self]] {
+            guard let inner, inner !== preferredContext, inner !== gridAllocation else { continue }
+            inner.configure(allocation)
+        }
+    }
     private func measured(_ proposal: ProposedViewSize, child: LayoutSubview) -> (CGSize, ProposedViewSize) {
         let options = state.sizing
         let config = preferredContext.configuration
@@ -369,11 +376,7 @@ private struct TWElementLayout: Layout {
                 "rawFraction", options.widthFraction as Any)
         }
         #endif
-        let gridAllocation = TWSizingTraits(child).gridCell?.stretchContext
-        for inner in [child[TWPreferredWidthKey.self], child[TWPreferredHeightKey.self], child[TWFractionContextKey.self]] {
-            guard let inner, inner !== preferredContext, inner !== gridAllocation else { continue }
-            inner.configure(config)
-        }
+        configureOriginal(child,allocation:config)
         let width = finite(proposal.width), height = finite(proposal.height)
         let x = axis(width, horizontal: true, intrinsic: 0)
         let y = axis(height, horizontal: false, intrinsic: 0)
@@ -447,11 +450,16 @@ private struct TWElementLayout: Layout {
     }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         guard let child = subviews.first else { return }
-        let measured = measured(proposal, child: child)
-        context.update(state.geometry(size:bounds.size))
-        let offset = nativePlacementOffset(in:bounds,dimensions:child.dimensions(in:measured.1))
+        // Native placement supplies the actual owned box. Repeating an
+        // intrinsic query here can probe the original at zero after it has
+        // already been measured for its assigned position.
+        configureOriginal(child,allocation:preferredContext.configuration)
+        let actual = state.geometry(size:bounds.size)
+        let offer = ProposedViewSize(actual.contentBox.size)
+        context.update(actual)
+        let offset = nativePlacementOffset(in:bounds,dimensions:child.dimensions(in:offer))
         child.place(at:CGPoint(x:bounds.minX + offset.x,y:bounds.minY + offset.y),
-            anchor:.topLeading,proposal:measured.1)
+            anchor:.topLeading,proposal:offer)
     }
 
     private func nativePlacementOffset(in bounds: CGRect, dimensions: ViewDimensions) -> CGPoint {
