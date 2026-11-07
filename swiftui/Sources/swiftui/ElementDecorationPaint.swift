@@ -216,8 +216,8 @@ private func twDrawElementBorder(_ decoration: TWElementDecorationState, borderB
         TWElementDecorationCanvas(decoration: state.decoration, geometryContext: geometryContext,
             fallbackBackground: fallbackBackground)
     }.overlay {
-        if let ring = state.decoration.outerRing { twElementRingPaint(ring, inset: false) }
-        if let ring = state.decoration.insetRing { twElementRingPaint(ring, inset: true) }
+        if let ring = state.decoration.outerRing { twElementRingPaint(ring, decoration: state.decoration, inset: false) }
+        if let ring = state.decoration.insetRing { twElementRingPaint(ring, decoration: state.decoration, inset: true) }
         if let outline = state.decoration.outline {
             TWOutlineShape(radius: outline.radius, width: outline.width, offset: outline.offset, style: outline.style)
                 .fill(outline.color).allowsHitTesting(false).accessibilityHidden(true)
@@ -225,9 +225,34 @@ private func twDrawElementBorder(_ decoration: TWElementDecorationState, borderB
     }
 }
 
-@MainActor private func twElementRingPaint(_ ring: TWElementRing, inset: Bool) -> some View {
-    TWOutlineShape(radius: ring.radius, width: ring.width, offset: inset ? -ring.width : 0, clampOffset: false)
+@MainActor private func twElementRingPaint(_ ring: TWElementRing, decoration: TWElementDecorationState, inset: Bool) -> some View {
+    let corners = ring.radiusOverride.map { Array(repeating: $0, count: 4) } ?? decoration.corners
+    return TWElementRingShape(corners: corners, border: inset ? decoration.effectiveBorderWidths : TWBoxInsets(),
+        width: ring.width, inset: inset)
         .fill(ring.color).allowsHitTesting(false).accessibilityHidden(true)
+}
+
+private struct TWElementRingShape: Shape {
+    let corners: [TW.Radius]
+    let border: TWBoxInsets
+    var width: CGFloat
+    let inset: Bool
+
+    var animatableData: CGFloat {
+        get { width }
+        set { width = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        guard width > 0 else { return Path() }
+        let edge = CGRect(x: rect.minX + border.left, y: rect.minY + border.top,
+            width: max(0, rect.width - border.horizontal), height: max(0, rect.height - border.vertical))
+        guard edge.width > 0, edge.height > 0 else { return Path() }
+        let axes = twElementCornerAxes(corners, size: rect.size, insets: border)
+        let contour = twElementShadowContour(edge, cornerRadii: axes, spread: 0)
+        let spread = twElementShadowContour(edge, cornerRadii: axes, spread: inset ? -width : width)
+        return inset ? contour.subtracting(spread) : spread.subtracting(contour)
+    }
 }
 
 private struct TWElementDecorationCanvas: View, Animatable {

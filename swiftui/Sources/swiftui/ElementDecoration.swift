@@ -28,7 +28,7 @@ struct TWElementOutline {
 struct TWElementRing {
     let color: Color
     let width: CGFloat
-    let radius: TW.Radius
+    let radiusOverride: TW.Radius?
 }
 
 /// Typed element declarations are reduced once for both geometry and paint.
@@ -92,7 +92,7 @@ private enum TWElementAuthoredDecoration {
     case richBackground(TWElementBackgroundPaint)
     case border(Set<TW.Edge>, TWCornerPaint, CGFloat, TW.LineStyle, TW.Radius?)
     case outline(TWCornerPaint, CGFloat, CGFloat, TW.Radius, TW.LineStyle)
-    case ring(TWCornerPaint, CGFloat, Bool, TW.Radius)
+    case ring(TWCornerPaint, CGFloat, Bool, TW.Radius?)
     case corner(TWCornerDeclaration)
 
     func resolve(theme: TW.Theme, direction: LayoutDirection, environment: EnvironmentValues) -> TWElementDecorationOperation {
@@ -116,7 +116,7 @@ private enum TWElementAuthoredDecoration {
                 width: width, offset: offset, radius: radius, style: style))
         case let .ring(paint, width, inset, radius):
             return .ring(TWElementRing(color: Color(paint.resolve(theme).resolve(in: environment)),
-                width: width, radius: radius), inset: inset)
+                width: width, radiusOverride: radius), inset: inset)
         case let .corner(original):
             var declaration = original
             declaration.direction = direction
@@ -253,7 +253,7 @@ extension View {
         precondition(width.isFinite && width >= 0 && offset.isFinite, "Invalid outline width or offset")
         return TWElementDecorationDeclaration(content: self, operation: .outline(paint, width, offset, radius, style))
     }
-    func twElementRing(_ paint: TWCornerPaint, width: CGFloat, inset: Bool, radius: TW.Radius) -> some View {
+    func twElementRing(_ paint: TWCornerPaint, width: CGFloat, inset: Bool, radius: TW.Radius?) -> some View {
         precondition(width.isFinite && width >= 0, "Ring width must be finite and nonnegative")
         return TWElementDecorationDeclaration(content: self, operation: .ring(paint, width, inset, radius))
     }

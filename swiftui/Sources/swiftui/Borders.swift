@@ -46,8 +46,11 @@ public extension View {
         twElementOutline(.color(color), width: width, offset: offset, radius: radius, style: style)
     }
 
-    func ring(_ color: Color, width: CGFloat = 1, inset: Bool = false,
-              radius: TW.Radius = .none) -> some View {
+    func ring(_ color: Color, width: CGFloat = 1, inset: Bool = false) -> some View {
+        twElementRing(.color(color), width: width, inset: inset, radius: nil)
+    }
+
+    func ring(_ color: Color, width: CGFloat = 1, inset: Bool = false, radius: TW.Radius) -> some View {
         twElementRing(.color(color), width: width, inset: inset, radius: radius)
     }
 }

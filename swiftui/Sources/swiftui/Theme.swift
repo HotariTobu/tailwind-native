@@ -140,7 +140,10 @@ public extension View {
     func outline(_ token: TW.ThemeColor, width: CGFloat = 1, offset: CGFloat = 0, radius: TW.Radius = .none, style: TW.LineStyle = .solid) -> some View {
         twElementOutline(.token(token), width: width, offset: offset, radius: radius, style: style)
     }
-    func ring(_ token: TW.ThemeColor, width: CGFloat = 1, inset: Bool = false, radius: TW.Radius = .none) -> some View {
+    func ring(_ token: TW.ThemeColor, width: CGFloat = 1, inset: Bool = false) -> some View {
+        twElementRing(.token(token), width: width, inset: inset, radius: nil)
+    }
+    func ring(_ token: TW.ThemeColor, width: CGFloat = 1, inset: Bool = false, radius: TW.Radius) -> some View {
         twElementRing(.token(token), width: width, inset: inset, radius: radius)
     }
 }
