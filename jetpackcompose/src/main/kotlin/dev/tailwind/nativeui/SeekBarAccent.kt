@@ -11,6 +11,7 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.ScaleDrawable
 import android.graphics.drawable.StateListDrawable
+import android.view.View
 import android.widget.SeekBar
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -87,7 +88,7 @@ private fun SeekBar.enabledPrimaryTrack(): GradientDrawable? {
     return selector.getStateDrawable(enabled) as? GradientDrawable
 }
 
-private fun SeekBar.accentCanvas(): Int {
+internal fun View.accentCanvas(): Int {
     val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
     val fallback = if (night == Configuration.UI_MODE_NIGHT_YES) AndroidColor.BLACK else AndroidColor.WHITE
     val attributes = context.obtainStyledAttributes(intArrayOf(android.R.attr.colorBackground))
@@ -98,7 +99,7 @@ private fun SeekBar.accentCanvas(): Int {
     }
 }
 
-private fun compositeAccent(source: Int, canvas: Int): Int {
+internal fun compositeAccent(source: Int, canvas: Int): Int {
     // Match Android's own software Canvas source-over quantization on each SDK.
     val pixel = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
     return try {
