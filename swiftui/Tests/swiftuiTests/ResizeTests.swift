@@ -374,9 +374,10 @@ private struct PaddingResizeScene: View {
     let hardFrame: Bool
     var canonicalHardFrameReference = false
     private var original: some View { PaddingResizeOriginalInput(state: state) }
-    private var input: some View {
-        original.w(30).h(20).minW(25).maxW(40).minH(10).maxH(30)
+    private func sized<V: View>(_ view: V) -> some View {
+        view.w(30).h(20).minW(25).maxW(40).minH(10).maxH(30)
     }
+    private var input: some View { sized(original) }
     private var insets: EdgeInsets {
         EdgeInsets(top: state.padding, leading: state.rtl ? 0 : 6,
             bottom: state.padding, trailing: state.rtl ? 6 : state.padding)
@@ -396,7 +397,7 @@ private struct PaddingResizeScene: View {
             } else if reference { resized(framed(input).padding(insets)) }
             else { resized(framed(input).p(TW.ThemeLength("resizePad", fallback: 1)).ps(0).pl(TW.ThemeLength("resizeLeft", fallback: 2))) }
         } else {
-            if reference { resized(input.padding(insets)) }
+            if reference { resized(sized(original.padding(insets))) }
             else { resized(input.p(TW.ThemeLength("resizePad", fallback: 1)).ps(0).pl(TW.ThemeLength("resizeLeft", fallback: 2))) }
         }
     }
@@ -468,6 +469,9 @@ private struct PaddingResizeTrace: Equatable {
             try #require(state.nativeFrame == CGSize(width: 100, height: 80))
             try #require(scroll.bounds.size == CGSize(width: 120 - state.horizontal, height: 80 - 2 * state.padding),
                          "The original editor follows the interior padding, independently of the outer Resize shell")
+        } else {
+            try #require(scroll.bounds.size == CGSize(width: state.measured.width - state.horizontal,
+                height: state.measured.height - 2 * state.padding), "The native editor occupies the interior of the resized border box")
         }
         trace.append(PaddingResizeTrace(box: state.measured.size, control: scroll.bounds.size, nativeFrame: state.nativeFrame,
             marked: editor.hasMarkedText(), markedRange: editor.markedRange(), selection: editor.selectedRange(),
@@ -476,7 +480,7 @@ private struct PaddingResizeTrace: Equatable {
         fflush(stdout)
     }
     try record()
-    let initial = hardFrame ? CGSize(width: 100, height: 80) : CGSize(width: 120 + state.horizontal, height: 96)
+    let initial = CGSize(width: hardFrame ? 100 : 120, height: 80)
     try #require(state.measured.size == initial, "independent initial native size reference=\(reference) rtl=\(rtl) hard=\(hardFrame)")
     @MainActor func drag(_ amount: CGFloat) async throws {
         try await resizeDrag(window: window, host: host, rect: state.measured, rtl: state.rtl,
@@ -495,22 +499,29 @@ private struct PaddingResizeTrace: Equatable {
     if hardFrame {
         try #require(state.measured.height == 80, "Interior theme padding leaves the fixed native frame height unchanged")
     } else {
-        try #require(abs(state.measured.height - 120) < 0.001, "untouched height follows actual mounted theme padding")
+        try #require(state.measured.size == trace[1].box, "Interior theme padding only changes the native editor's content box")
     }
     let beforeVerticalDrag = state.measured.size
     state.mode = .y; try await settle(); try await drag(20)
     if hardFrame {
         try #require(state.measured.width == beforeVerticalDrag.width && abs(state.measured.height - beforeVerticalDrag.height - 20) < 1,
                      "The y-only drag changes the outer height without altering the original editor")
+    } else {
+        try #require(state.measured.width == beforeVerticalDrag.width && abs(state.measured.height - beforeVerticalDrag.height - 20) < 0.001,
+                     "The y-only drag changes the border-box height without changing its width")
     }
     state.mode = .both; try await settle(); try await drag(300)
-    if !hardFrame { try #require(state.measured.size == CGSize(width: 160 + state.horizontal, height: 160), "native upper border-box bounds") }
+    if !hardFrame { try #require(state.measured.size == CGSize(width: 160, height: 120), "native upper border-box bounds") }
     try await drag(-300)
-    if !hardFrame { try #require(state.measured.size == CGSize(width: 100 + state.horizontal, height: 80), "native lower border-box bounds") }
+    if !hardFrame { try #require(state.measured.size == CGSize(width: 100, height: 40), "native lower border-box bounds") }
     directionChanged = true
     state.rtl.toggle(); try await settle(); try record()
     state.mode = .none; try await settle(); try record()
     state.mode = .both; try await settle(); try record()
+    if !hardFrame {
+        try #require(trace.suffix(3).allSatisfy { $0.box == CGSize(width: 100, height: 40) },
+                     "Direction and handle mode preserve the selected border-box size")
+    }
     return trace
 }
 
