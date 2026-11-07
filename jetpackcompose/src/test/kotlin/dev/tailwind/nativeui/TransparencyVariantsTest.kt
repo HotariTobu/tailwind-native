@@ -1,5 +1,7 @@
 package dev.tailwind.nativeui
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.view.inputmethod.EditorInfo
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
@@ -14,7 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.PlatformTextInputInterceptor
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
@@ -22,7 +24,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsEqualTo
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -39,6 +40,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.awaitCancellation
+import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -170,12 +172,27 @@ class TransparencyVariantsTest {
     }
 
     private fun assertPaint(tag: String, reduced: Boolean) {
-        val image = compose.onNodeWithTag(tag).captureToImage()
-        val map = image.toPixelMap()
+        val bounds = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInWindow
+        val left = bounds.left.roundToInt()
+        val top = bounds.top.roundToInt()
+        val width = bounds.right.roundToInt() - left
+        val height = bounds.bottom.roundToInt() - top
+        val pixels = compose.runOnIdle {
+            // Draw the current attached native hierarchy. On SDK 37 the window
+            // capture can still contain the prior frame after layout has updated.
+            val decor = compose.activity.window.decorView
+            check(decor.isAttachedToWindow && width >= 2 && height >= 2 && left >= 0 && top >= 0 &&
+                left + width <= decor.width && top + height <= decor.height)
+            val bitmap = Bitmap.createBitmap(decor.width, decor.height, Bitmap.Config.ARGB_8888)
+            try {
+                decor.draw(Canvas(bitmap))
+                IntArray(width * height).also { bitmap.getPixels(it, 0, width, left, top, width, height) }
+            } finally { bitmap.recycle() }
+        }
         val ink = if (reduced) reducedInk else safeInk
         val background = if (reduced) reducedBackground else safeBackground
-        assertEquals(background, map[image.width - 2, image.height - 2])
-        assertTrue("Actual native text draws $ink in $tag",
-            (0 until image.height).any { y -> (0 until image.width).any { x -> map[x, y] == ink } })
+        val inkArgb = ink.toArgb()
+        assertEquals(background.toArgb(), pixels[(height - 2) * width + width - 2])
+        assertTrue("Actual native text draws $ink in $tag", pixels.any { it == inkArgb })
     }
 }
