@@ -25,6 +25,12 @@ struct TWElementOutline {
     let style: TW.LineStyle
 }
 
+struct TWElementRing {
+    let color: Color
+    let width: CGFloat
+    let radius: TW.Radius
+}
+
 /// Typed element declarations are reduced once for both geometry and paint.
 /// Native caller modifiers never enter this ledger.
 enum TWElementDecorationOperation {
@@ -33,6 +39,7 @@ enum TWElementDecorationOperation {
     case backgroundImage(TWElementBackgroundPaint)
     case border(TWElementBorderDeclaration)
     case outline(TWElementOutline)
+    case ring(TWElementRing, inset: Bool)
     case corner(TWCornerDeclaration)
     case overflowHidden(Bool)
     case outerShadow(TWElementBoxShadowParameters)
@@ -49,6 +56,8 @@ struct TWElementDecorationState {
     var outerShadow: TWElementBoxShadowParameters?
     var insetShadow: TWElementBoxShadowParameters?
     var outline: TWElementOutline?
+    var outerRing: TWElementRing?
+    var insetRing: TWElementRing?
 
     var effectiveBorderWidths: TWBoxInsets {
         TWBoxInsets(top: borders[0].effectiveWidth, right: borders[1].effectiveWidth,
@@ -65,6 +74,8 @@ struct TWElementDecorationState {
             }
             if let radius = value.radiusOverride { corners = Array(repeating: radius, count: 4) }
         case let .outline(value): outline = value
+        case let .ring(value, inset):
+            if inset { insetRing = value } else { outerRing = value }
         case let .corner(value):
             for index in value.indices(value.direction ?? .leftToRight) { corners[index] = value.radius }
         case let .overflowHidden(value): overflowHidden = value
@@ -81,6 +92,7 @@ private enum TWElementAuthoredDecoration {
     case richBackground(TWElementBackgroundPaint)
     case border(Set<TW.Edge>, TWCornerPaint, CGFloat, TW.LineStyle, TW.Radius?)
     case outline(TWCornerPaint, CGFloat, CGFloat, TW.Radius, TW.LineStyle)
+    case ring(TWCornerPaint, CGFloat, Bool, TW.Radius)
     case corner(TWCornerDeclaration)
 
     func resolve(theme: TW.Theme, direction: LayoutDirection, environment: EnvironmentValues) -> TWElementDecorationOperation {
@@ -102,6 +114,9 @@ private enum TWElementAuthoredDecoration {
         case let .outline(paint, width, offset, radius, style):
             return .outline(TWElementOutline(color: Color(paint.resolve(theme).resolve(in: environment)),
                 width: width, offset: offset, radius: radius, style: style))
+        case let .ring(paint, width, inset, radius):
+            return .ring(TWElementRing(color: Color(paint.resolve(theme).resolve(in: environment)),
+                width: width, radius: radius), inset: inset)
         case let .corner(original):
             var declaration = original
             declaration.direction = direction
@@ -237,6 +252,10 @@ extension View {
                           radius: TW.Radius, style: TW.LineStyle) -> some View {
         precondition(width.isFinite && width >= 0 && offset.isFinite, "Invalid outline width or offset")
         return TWElementDecorationDeclaration(content: self, operation: .outline(paint, width, offset, radius, style))
+    }
+    func twElementRing(_ paint: TWCornerPaint, width: CGFloat, inset: Bool, radius: TW.Radius) -> some View {
+        precondition(width.isFinite && width >= 0, "Ring width must be finite and nonnegative")
+        return TWElementDecorationDeclaration(content: self, operation: .ring(paint, width, inset, radius))
     }
 }
 

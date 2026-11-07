@@ -84,6 +84,37 @@ private struct OutlineTransitionScene: View {
         try expectRaster(base.outline(blue, width: 2, offset: 2).overflowHidden().clipped(), base)
     }
 
+    @Test func outerAndInsetRingReplaceAndResetIndependentlyOfEachOtherAndOutline() throws {
+        let red = Color(.sRGB, red: 1, green: 0, blue: 0)
+        let blue = Color(.sRGB, red: 0, green: 0, blue: 1, opacity: 0.5)
+        let green = Color(.sRGB, red: 0, green: 1, blue: 0, opacity: 0.5)
+        let token = TW.ThemeColor("ring", fallback: red)
+        let base = Color.white.frame(width: 40, height: 20)
+        let nativeOuter = Rectangle().stroke(blue, lineWidth: 2).padding(-1)
+        let nativeInset = Rectangle().strokeBorder(green, lineWidth: 2)
+        let nativeOutline = Rectangle().stroke(red, lineWidth: 2).padding(-5)
+        let native = base.overlay { nativeOuter }.overlay { nativeInset }.overlay { nativeOutline }
+        let rings = base.ring(red, width: 8).ring(red, width: 8, inset: true)
+            .ring(token, width: 2).ring(green, width: 2, inset: true).outline(red, width: 2, offset: 4)
+        try expectRaster(rings.theme(colors: ["ring": blue]), native)
+        try expectRaster(rings.ring(red, width: 0).theme(colors: ["ring": blue]),
+                         base.overlay { nativeInset }.overlay { nativeOutline })
+        try expectRaster(rings.ring(token, width: 0, inset: true).theme(colors: ["ring": blue]),
+                         base.overlay { nativeOuter }.overlay { nativeOutline })
+        try expectRaster(rings.ring(red, width: 0).ring(red, width: 0, inset: true).outline(red, style: .none), base)
+    }
+
+    @Test func oversizedThemedInsetRingFillsOnlyItsNativeBox() throws {
+        let color = Color(.sRGB, red: 1, green: 0, blue: 0, opacity: 0.5)
+        let token = TW.ThemeColor("ring", fallback: .blue)
+        let base = Color.white.frame(width: 20, height: 10)
+        let marker = Color.black.frame(width: 4, height: 4)
+        let native = base.overlay { Rectangle().fill(color) }.overlay { marker }.frame(width: 30, height: 20)
+        let ring = base.ring(.red, width: 2, inset: true).overlay { marker }
+            .frame(width: 30, height: 20).ring(token, width: 20, inset: true).theme(colors: ["ring": color])
+        try expectRaster(ring, native)
+    }
+
     @Test func outlinesAndRingsInterpolateFromZeroOnTheNativeView() async throws {
         _ = NSApplication.shared
         for kind in OutlineTransitionKind.allCases {

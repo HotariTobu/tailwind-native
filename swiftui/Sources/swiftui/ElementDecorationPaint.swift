@@ -216,11 +216,18 @@ private func twDrawElementBorder(_ decoration: TWElementDecorationState, borderB
         TWElementDecorationCanvas(decoration: state.decoration, geometryContext: geometryContext,
             fallbackBackground: fallbackBackground)
     }.overlay {
+        if let ring = state.decoration.outerRing { twElementRingPaint(ring, inset: false) }
+        if let ring = state.decoration.insetRing { twElementRingPaint(ring, inset: true) }
         if let outline = state.decoration.outline {
             TWOutlineShape(radius: outline.radius, width: outline.width, offset: outline.offset, style: outline.style)
                 .fill(outline.color).allowsHitTesting(false).accessibilityHidden(true)
         }
     }
+}
+
+@MainActor private func twElementRingPaint(_ ring: TWElementRing, inset: Bool) -> some View {
+    TWOutlineShape(radius: ring.radius, width: ring.width, offset: inset ? -ring.width : 0, clampOffset: false)
+        .fill(ring.color).allowsHitTesting(false).accessibilityHidden(true)
 }
 
 private struct TWElementDecorationCanvas: View, Animatable {

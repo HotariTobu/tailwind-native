@@ -94,19 +94,6 @@ public extension View {
 }
 
 
-private struct TWThemedRing: ViewModifier {
-    @Environment(\.twTheme) private var theme
-    let token: TW.ThemeColor
-    let width: CGFloat
-    let offset: CGFloat
-    let radius: TW.Radius
-    func body(content: Content) -> some View {
-        content.overlay {
-            TWOutlineShape(radius: radius, width: width, offset: offset)
-                .fill(theme.color(token)).allowsHitTesting(false)
-        }
-    }
-}
 public extension View {
     func border(_ token: TW.ThemeColor, width: CGFloat = 1, radius: TW.Radius, style: TW.LineStyle = .solid) -> some View {
         precondition(width.isFinite && width >= 0, "Border width must be finite and nonnegative")
@@ -154,8 +141,7 @@ public extension View {
         twElementOutline(.token(token), width: width, offset: offset, radius: radius, style: style)
     }
     func ring(_ token: TW.ThemeColor, width: CGFloat = 1, inset: Bool = false, radius: TW.Radius = .none) -> some View {
-        precondition(width.isFinite && width >= 0, "Ring width must be finite and nonnegative")
-        return modifier(TWThemedRing(token: token, width: width, offset: inset ? -width : 0, radius: radius))
+        twElementRing(.token(token), width: width, inset: inset, radius: radius)
     }
 }
 

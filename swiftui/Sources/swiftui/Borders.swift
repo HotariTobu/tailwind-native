@@ -48,11 +48,7 @@ public extension View {
 
     func ring(_ color: Color, width: CGFloat = 1, inset: Bool = false,
               radius: TW.Radius = .none) -> some View {
-        precondition(width.isFinite && width >= 0, "Ring width must be finite and nonnegative")
-        return overlay {
-            TWOutlineShape(radius: radius, width: width, offset: inset ? -width : 0, clampOffset: false)
-                .fill(color).allowsHitTesting(false)
-        }
+        twElementRing(.color(color), width: width, inset: inset, radius: radius)
     }
 }
 
