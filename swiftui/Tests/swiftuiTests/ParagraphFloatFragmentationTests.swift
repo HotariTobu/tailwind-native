@@ -1,0 +1,91 @@
+#if os(macOS)
+import AppKit
+import SwiftUI
+import Testing
+@testable import swiftui
+
+@MainActor private final class NativeFloatColumnReference {
+    struct Row {
+        let column: Int
+        let characters: NSRange
+        let rect: CGRect
+        let glyphOrigin: CGPoint
+    }
+    let storage: NSTextStorage
+    let manager = NSLayoutManager()
+    let boxes: [NSTextContainer]
+    let rows: [Row]
+
+    init(source: NSAttributedString, heights: [CGFloat], floatWidth: CGFloat = 0, floatHeight: CGFloat = 0) {
+        storage = NSTextStorage(attributedString: source)
+        manager.backgroundLayoutEnabled = false
+        storage.addLayoutManager(manager)
+        boxes = heights.enumerated().map { index, height in
+            let box = NSTextContainer(size: CGSize(width: 120, height: height))
+            box.lineFragmentPadding = 0
+            if index == 0 && floatWidth > 0 {
+                box.flowAround([.init(side: .left, size: CGSize(width: floatWidth, height: floatHeight))])
+            }
+            manager.addTextContainer(box)
+            return box
+        }
+        for box in boxes { manager.ensureLayout(for: box) }
+        var measured: [Row] = []
+        for (column, box) in boxes.enumerated() {
+            let glyphs = manager.glyphRange(for: box)
+            guard glyphs.length > 0 else { continue }
+            manager.enumerateLineFragments(forGlyphRange: glyphs) { rect, _, _, line, _ in
+                measured.append(Row(column: column, characters: manager.characterRange(forGlyphRange: line, actualGlyphRange: nil),
+                    rect: rect, glyphOrigin: manager.location(forGlyphAt: line.location)))
+            }
+        }
+        rows = measured
+    }
+}
+
+@MainActor private func variableFloatSource(_ policy: TW.ParagraphFragmentation) -> NSAttributedString {
+    let original = NSAttributedString(string: "aa bb cc dd ee ff gg hh ii jj",
+        attributes: [.font: NSFont.monospacedSystemFont(ofSize: 16, weight: .regular),
+                     .link: URL(string: "https://example.com/float-source")!])
+    return twParagraphFragmentationSource(original, policy: policy, ranges: [])
+}
+
+@MainActor @Test func floatContinuationWidowsUseActualFullWidthNativeRows() throws {
+    _ = NSApplication.shared
+    let source = variableFloatSource(.init())
+    let fullWidth = NativeFloatColumnReference(source: source, heights: [CGFloat.greatestFiniteMagnitude])
+    #expect(fullWidth.rows.count == 3)
+    let height = try #require(fullWidth.rows.last).rect.maxY
+    let narrow = NativeFloatColumnReference(source: source, heights: [CGFloat.greatestFiniteMagnitude], floatWidth: 60, floatHeight: height * 2)
+    #expect(narrow.rows.count == 5)
+    let firstHeight = try #require(narrow.rows.dropFirst().first).rect.maxY
+    let expected = NativeFloatColumnReference(source: source, heights: [firstHeight, height], floatWidth: 60, floatHeight: height * 2)
+    #expect(expected.rows.map(\.column) == [0, 0, 1, 1])
+    let plan = twNativeParagraphPlan(source, proposal: .init(width: 250, height: height), count: 2,
+        preferredWidth: nil, gap: 10, fill: .auto, exclusionRects: [CGRect(x: 0, y: 0, width: 60, height: height * 2)])
+    let actual = NativeFloatColumnReference(source: source, heights: plan.columnHeights, floatWidth: 60, floatHeight: height * 2)
+    #expect(actual.rows.map(\.column) == expected.rows.map(\.column))
+    #expect(actual.rows.map(\.characters) == expected.rows.map(\.characters))
+    #expect(actual.rows.map(\.rect) == expected.rows.map(\.rect))
+    #expect(actual.rows.map(\.glyphOrigin) == expected.rows.map(\.glyphOrigin))
+    #expect(actual.rows.map { (source.string as NSString).substring(with: $0.characters) }.joined() == source.string)
+    #expect(actual.storage.string == source.string)
+}
+
+@MainActor @Test func floatKeepMovesWholeParagraphToTheWiderNativeContinuation() throws {
+    _ = NSApplication.shared
+    let source = variableFloatSource(.init(avoidInside: true))
+    let fullWidth = NativeFloatColumnReference(source: source, heights: [CGFloat.greatestFiniteMagnitude])
+    let height = try #require(fullWidth.rows.last).rect.maxY
+    let expected = NativeFloatColumnReference(source: source, heights: [0, height], floatWidth: 60, floatHeight: height * 2)
+    #expect(expected.rows.map(\.column) == [1, 1, 1])
+    let plan = twNativeParagraphPlan(source, proposal: .init(width: 250, height: height), count: 2,
+        preferredWidth: nil, gap: 10, fill: .auto, exclusionRects: [CGRect(x: 0, y: 0, width: 60, height: height * 2)])
+    let actual = NativeFloatColumnReference(source: source, heights: plan.columnHeights, floatWidth: 60, floatHeight: height * 2)
+    #expect(actual.rows.map(\.column) == expected.rows.map(\.column))
+    #expect(actual.rows.map(\.characters) == expected.rows.map(\.characters))
+    #expect(actual.rows.map(\.rect) == expected.rows.map(\.rect))
+    #expect(actual.rows.map(\.glyphOrigin) == expected.rows.map(\.glyphOrigin))
+    #expect(actual.storage.string == source.string)
+}
+#endif
