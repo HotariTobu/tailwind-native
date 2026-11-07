@@ -102,11 +102,77 @@ private final class GridPaddingSize: Sendable { let value = Mutex<CGSize>(.zero)
         (AnyView(text.frame(minWidth: 100).gridItem(stretchWidth: true).padding(.horizontal, 10)), AnyView(native.frame(width: 100).padding(.horizontal, 10))),
         (AnyView(text.frame(minWidth: 100, maxWidth: .infinity).gridItem(stretchWidth: true).padding(.horizontal, 10)), AnyView(native.frame(width: 100).padding(.horizontal, 10)))
     ]
-    for (index, pair) in cases.enumerated() {
+    let labels = [
+        "native fixed zero inside item + native padding", "native fixed ten inside item + native padding",
+        "native max ten inside item + native padding", "utility max ten inside item + native padding",
+        "native max ten outside item + native padding", "utility max ten outside item + native padding",
+        "utility max ten inside item + utility padding", "utility max ten outside item + utility padding",
+        "native padding before utility max thirty", "utility padding before utility max thirty",
+        "native min one hundred inside item + native padding", "native expanding min one hundred inside item + native padding"
+    ]
+    for (pair, label) in zip(cases, labels) {
         let actual = try gridPaddingWidth(pair.0)
         let expected = try gridNativeIdealWidth(pair.1)
-        #expect(actual == expected, "native cap case \(index)")
+        #expect(actual == expected, "\(label)")
     }
+}
+
+@MainActor private func expectGridNativeFrameTrack<V: View, R: View>(
+    _ item: V, native reference: R, label: Comment
+) throws {
+    let width = try gridNativeIdealWidth(reference)
+    let red = Color(.sRGB, red: 1, green: 0, blue: 0, opacity: 1)
+    let viewport: CGFloat = 20
+    let exterior: CGFloat = 140
+    let native = VStack(spacing: 0) {
+        Color.clear.frame(width: viewport, height: 80)
+        red.frame(width: width, height: 8).frame(width: viewport, alignment: .leading)
+    }.padding(.trailing, exterior)
+    let expected = try renderedImage(native)
+    #expect(expected.width == Int(viewport + exterior) && expected.height == 88, label)
+    #expect(try pixel(image: expected, x: Int(width) - 1, y: 84) == [255, 0, 0, 255], label)
+    #expect(try pixel(image: expected, x: Int(width), y: 84)[3] == 0, label)
+
+    func check<I: View>(_ child: I, erased: Bool) throws {
+        let grid = TWGridLayout(columns: [.auto, .fr(1)], rows: [.points(80), .points(8)]) {
+            child
+            Color.clear
+            red.gridItem(row: 2, column: 1, stretchWidth: true)
+        }.frame(width: viewport, height: 88).padding(.trailing, exterior)
+        let actual = try renderedImage(grid)
+        let detail = Comment(rawValue: "\(label.rawValue), erased=\(erased), native width=\(width)")
+        #expect(actual.width == expected.width && actual.height == expected.height, detail)
+        let actualRow = try (0..<actual.width).map { try pixel(image: actual, x: $0, y: 84) }
+        let nativeRow = try (0..<expected.width).map { try pixel(image: expected, x: $0, y: 84) }
+        #expect(actualRow == nativeRow, detail)
+        let measured = try gridPaddingWidth(child)
+        #expect(measured == width, detail)
+    }
+    try check(item, erased: false)
+    try check(AnyView(item), erased: true)
+}
+
+@MainActor @Test func gridAuthoredNativeFrameBoundsMatchIndependentPaintedTracks() throws {
+    let source = gridPaddingSource()
+    let native = Text(source)
+    let text = native.textIntrinsic(source)
+    let wordWidth = try gridNativeIdealWidth(Text("Alpha").font(.system(size: 20, design: .monospaced)))
+    let atWordMinimum = native.frame(width: wordWidth)
+    func check<V: View, R: View>(_ item: V, native: R, _ order: String) throws {
+        try expectGridNativeFrameTrack(item, native: native, label: Comment(rawValue: order))
+    }
+    try check(text.frame(width: 0).gridItem(stretchWidth: true).padding(.horizontal, 10),
+        native: native.frame(width: 0).padding(.horizontal, 10), "native fixed zero inside item")
+    try check(text.frame(width: 10).gridItem(stretchWidth: true).padding(.horizontal, 10),
+        native: native.frame(width: 10).padding(.horizontal, 10), "native fixed ten inside item")
+    try check(text.frame(maxWidth: 10).gridItem(stretchWidth: true).padding(.horizontal, 10),
+        native: native.frame(maxWidth: 10).padding(.horizontal, 10), "native max ten inside item")
+    try check(text.gridItem(stretchWidth: true).frame(maxWidth: 10).padding(.horizontal, 10),
+        native: native.frame(maxWidth: 10).padding(.horizontal, 10), "native max ten outside item")
+    try check(text.frame(minWidth: 100).gridItem(stretchWidth: true).padding(.horizontal, 10),
+        native: atWordMinimum.frame(minWidth: 100).padding(.horizontal, 10), "native min one hundred inside item")
+    try check(text.frame(minWidth: 100, maxWidth: .infinity).gridItem(stretchWidth: true).padding(.horizontal, 10),
+        native: atWordMinimum.frame(minWidth: 100, maxWidth: .infinity).padding(.horizontal, 10), "native expanding min one hundred inside item")
 }
 
 @MainActor @Test func gridPaddedSourcePixelsMatchIndependentNativeWordConstraint() throws {
