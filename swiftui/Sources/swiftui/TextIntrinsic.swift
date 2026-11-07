@@ -401,6 +401,14 @@ func twAuthoredTextIntrinsicRequirement(_ dimensions: ViewDimensions) -> CGFloat
     return width.isFinite && width > 0 ? width : nil
 }
 
+func twAuthoredTextIntrinsicAlignment(_ guide: HorizontalAlignment, available: CGFloat,
+                                      minimum: CGFloat) -> CGFloat? {
+    if guide == twTextSourceStart { return 0 }
+    if guide == twTextSourceProposal { return available }
+    if guide == twTextSourceMinimum || guide == twAuthoredTextSourceMinimum { return minimum }
+    return nil
+}
+
 /// Reads the source's native response in its own coordinate space. Alignment
 /// coordinates travel through native padding and frames without changing sizing.
 func twTextIntrinsicMinimum(_ child: LayoutSubview, includeAutomatic: Bool = false,

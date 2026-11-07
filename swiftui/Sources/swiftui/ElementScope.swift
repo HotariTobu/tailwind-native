@@ -373,6 +373,7 @@ private struct TWElementLayoutState: Sendable {
     let boxSizing: TW.BoxSizing
     let runtimeResize: TWRuntimeResizeSize
     let intrinsicText: Bool
+    let originalNativeTextDeclaration: Bool
     let usesNativeTextBlockSize: Bool
     let nativeFieldMaxContentWidth: CGFloat?
     let outerNativePadding: CGSize
@@ -390,7 +391,8 @@ private struct TWElementLayoutState: Sendable {
         if runtimeResize.height != nil { fields.insert(.height) }
         sizingFields = fields
         padding = state.padding; border = state.border; boxSizing = state.boxSizing; intrinsicText = state.intrinsicText
-        usesNativeTextBlockSize = state.originalNativeTextDeclaration
+        originalNativeTextDeclaration = state.originalNativeTextDeclaration
+        usesNativeTextBlockSize = originalNativeTextDeclaration
             && state.padding.vertical == 0 && state.border.vertical == 0
             && state.sizingFields.intersection([.height, .minHeight, .maxHeight]).isEmpty
         nativeFieldMaxContentWidth = state.sizing.widthMaxContent ? state.nativeFieldMaxContentWidth : nil
@@ -620,6 +622,18 @@ private struct TWElementLayout: Layout {
             if guide == twProjectedTextMinimum { return minimum }
         }
         let dimensions = child.dimensions(in: plan.1)
+        // Grid needs the resolved owned box contribution before allocating a
+        // track. A capped Text can draw less than that box at the same offer.
+        if parentRoles?.gridCell != nil, state.originalNativeTextDeclaration,
+           let maximum = state.borderSizing.maxWidth,
+           let minimum = preferredContext.localTraits.intrinsicEnvelopeMinimum {
+            let floor = state.borderSizing.minWidth ?? horizontal
+            let available = min(max(floor, maximum), max(floor, finite(proposal.width) ?? plan.0.width))
+            if let value = twAuthoredTextIntrinsicAlignment(guide, available: available, minimum: minimum),
+               twAuthoredTextIntrinsicRequirement(dimensions) != nil {
+                return value
+            }
+        }
         return dimensions[explicit: guide].map { $0 + nativePlacementOffset(in:bounds,dimensions:dimensions,proposal:proposal).x }
     }
 
