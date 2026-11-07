@@ -36,7 +36,7 @@ private struct ElementAnimationOriginalInput: View {
             .onChange(of: focused, initial: true) { _, value in trace.focused = value }
     }
 }
-private enum ElementAnimationMode: String, CaseIterable { case native, scopedTransition, compoundScopedTransition }
+private enum ElementAnimationMode: String { case native, scopedTransition, compoundScopedTransition, scopedPaddingWithoutReset }
 private struct ElementAnimationScene: View {
     @ObservedObject var phase: ElementAnimationPhase
     let trace: ElementAnimationTrace
@@ -51,14 +51,16 @@ private struct ElementAnimationScene: View {
         case .compoundScopedTransition:
             input.transition(duration: 80, enabled: phase.enabled) { $0.p(4) }
                 .p(2).opacity(1).px(0).py(0)
+        case .scopedPaddingWithoutReset:
+            input.transition(duration: 80, enabled: phase.enabled) { $0.p(4) }
         }
     }
 }
-@MainActor private func assertScopedTransitionElementProjection() async throws {
+@MainActor private func assertScopedTransitionElementProjection(_ modes: [ElementAnimationMode]) async throws {
     @MainActor func fields(_ view: NSView) -> [NSTextField] {
         (view as? NSTextField).map { $0.isEditable ? [$0] : [] } ?? view.subviews.flatMap(fields)
     }
-    for mode in ElementAnimationMode.allCases {
+    for mode in modes {
         let phase = ElementAnimationPhase(), trace = ElementAnimationTrace()
         let host = NSHostingView(rootView: ElementAnimationScene(phase: phase, trace: trace, mode: mode))
         let window = NSWindow(contentRect: CGRect(x: 90, y: 90, width: 200, height: 40),
@@ -114,8 +116,51 @@ private struct ElementAnimationScene: View {
 extension NativeControlTests {
     @Test func scopedTransitionPlaceholderPreservesLateElementGeometryAndOriginalNativeInput() async throws {
         try await withNativeApplication(testName: "scopedTransitionPlaceholderPreservesLateElementGeometryAndOriginalNativeInput") {
-            try await assertScopedTransitionElementProjection()
+            try await assertScopedTransitionElementProjection([.native, .scopedTransition, .compoundScopedTransition])
         }
     }
+
+    @Test func scopedTransitionUnresetPaddingKeepsOriginalNativeInput() async throws {
+        try await withNativeApplication(testName: "scopedTransitionUnresetPaddingKeepsOriginalNativeInput") {
+            try await assertScopedTransitionElementProjection([.native, .scopedPaddingWithoutReset])
+        }
+    }
+}
+
+@MainActor @Test func scopedTransitionUnresetPaddingUsesTheBaseBorderBox() throws {
+    let red = Color(.sRGB, red: 1, green: 0, blue: 0)
+    let native = try renderedImage(red.frame(width: 168, height: 8).padding(16))
+    let expected = try #require(native.dataProvider?.data) as Data
+    try #require(native.width == 200 && native.height == 40)
+    try #require(try pixel(image: native, x: 16, y: 16) == [255, 0, 0, 255])
+    try #require(try pixel(image: native, x: 15, y: 16)[3] == 0)
+    for enabled in [false, true] {
+        let candidate = red.w(50).h(10).transition(duration: 80, enabled: enabled) { $0.p(4) }
+        let image = try renderedImage(candidate)
+        #expect(image.width == native.width && image.height == native.height, "enabled=\(enabled)")
+        let actual = try #require(image.dataProvider?.data) as Data
+        #expect(actual == expected, "enabled=\(enabled)")
+    }
+}
+
+@MainActor @Test func scopedTransitionLaterPaddingOverridesOnlyItsPhysicalEdge() throws {
+    let red = Color(.sRGB, red: 1, green: 0, blue: 0)
+    let native = try renderedImage(red.frame(width: 176, height: 40)
+        .padding(.leading, 16).padding(.trailing, 8))
+    let expected = try #require(native.dataProvider?.data) as Data
+    try #require(native.width == 200 && native.height == 40)
+    try #require(try pixel(image: native, x: 16, y: 20) == [255, 0, 0, 255])
+    try #require(try pixel(image: native, x: 192, y: 20)[3] == 0)
+
+    var calls = 0
+    let candidate = red.w(50).h(10).transition(duration: 80, enabled: true) {
+        let _ = { calls += 1 }()
+        $0.px(4)
+    }.pr(2)
+    let image = try renderedImage(candidate)
+    #expect(calls == 1)
+    #expect(image.width == native.width && image.height == native.height)
+    let actual = try #require(image.dataProvider?.data) as Data
+    #expect(actual == expected)
 }
 #endif

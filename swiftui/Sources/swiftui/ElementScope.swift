@@ -6,6 +6,19 @@ struct TWBoxInsets: Equatable, Sendable {
     var top: CGFloat = 0, right: CGFloat = 0, bottom: CGFloat = 0, left: CGFloat = 0
     var horizontal: CGFloat { left + right }
     var vertical: CGFloat { top + bottom }
+    subscript(side: TWPaddingSide) -> CGFloat {
+        get {
+            switch side { case .top: top; case .right: right; case .bottom: bottom; case .left: left }
+        }
+        set {
+            switch side {
+            case .top: top = newValue
+            case .right: right = newValue
+            case .bottom: bottom = newValue
+            case .left: left = newValue
+            }
+        }
+    }
 }
 
 struct TWElementGeometry: Equatable, Sendable {
@@ -83,6 +96,7 @@ struct TWElementState {
     var nativeFieldMaxContentWidth: CGFloat?
     let originalNativeTextDeclaration: Bool
     var padding = TWBoxInsets()
+    var scopedPaddingEdges: Set<TWPaddingSide> = []
     var border = TWBoxInsets()
     var boxSizing = TW.BoxSizing.border
     var background: Color?
@@ -122,12 +136,9 @@ struct TWElementState {
                 nativeFieldMaxContentWidth = width
             case let .padding(values):
                 for value in values {
-                    switch value.side {
-                    case .top: padding.top = value.value
-                    case .bottom: padding.bottom = value.value
-                    case .left: padding.left = value.value
-                    case .right: padding.right = value.value
-                    }
+                    padding[value.side] = value.value
+                    if value.selectedByTransition { scopedPaddingEdges.insert(value.side) }
+                    else { scopedPaddingEdges.remove(value.side) }
                 }
             case let .boxSizing(value): boxSizing = value
             case let .borderInsets(value): border = value
@@ -338,7 +349,8 @@ private struct TWElementNativeBox<Content: View>: View {
                 }
         } else {
             TWElementLayout(state:layoutState,context:context,preferredContext:preferred,
-                parentRoles:parentRoles,layoutDirection:layoutDirection,liveRowReceiver:liveRowReceiver) { foreground }
+                parentRoles:parentRoles,layoutDirection:layoutDirection,liveRowReceiver:liveRowReceiver,
+                scopedPaddingEdges:state.scopedPaddingEdges,presentedPadding:layoutState.padding) { foreground }
         }
     }
 }
@@ -412,7 +424,8 @@ private struct TWElementLayoutState: Sendable {
         context.inherit(outer,localTraits:local)
     }
 
-    func geometry(size: CGSize) -> TWElementGeometry {
+    func geometry(size: CGSize, padding presentedPadding: TWBoxInsets? = nil) -> TWElementGeometry {
+        let padding = presentedPadding ?? self.padding
         let borderBox = CGRect(origin:.zero,size:size)
         let paddingBox = CGRect(x:border.left,y:border.top,
             width:max(0,size.width - border.horizontal),height:max(0,size.height - border.vertical))
@@ -429,6 +442,29 @@ private struct TWElementLayout: Layout {
     let parentRoles: TWElementParentLayoutTraits?
     let layoutDirection: LayoutDirection
     let liveRowReceiver: TWElementSizingReceiver?
+    let scopedPaddingEdges: Set<TWPaddingSide>
+    var presentedPadding: TWBoxInsets
+    // Only edges whose latest declaration came from the animation callback
+    // contribute to this vector. Other edges and fixed sizes apply immediately.
+    var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, AnimatablePair<CGFloat, CGFloat>> {
+        get {
+            func selected(_ side: TWPaddingSide) -> CGFloat {
+                scopedPaddingEdges.contains(side) ? presentedPadding[side] : 0
+            }
+            return AnimatablePair(AnimatablePair(selected(.top), selected(.right)),
+                AnimatablePair(selected(.bottom), selected(.left)))
+        }
+        set {
+            guard !scopedPaddingEdges.isEmpty else { return }
+            presentedPadding = TWBoxInsets(top: max(0, newValue.first.first), right: max(0, newValue.first.second),
+                bottom: max(0, newValue.second.first), left: max(0, newValue.second.second))
+        }
+    }
+    private var padding: TWBoxInsets {
+        var resolved = state.padding
+        for side in scopedPaddingEdges { resolved[side] = presentedPadding[side] }
+        return resolved
+    }
     // Flex configures the mounted row before asking for its first size. Its
     // preference can arrive later than the original native placement.
     private var allocation: TWSizingConfiguration {
@@ -440,8 +476,8 @@ private struct TWElementLayout: Layout {
         }
         return configuration
     }
-    private var horizontal: CGFloat { state.padding.horizontal + state.border.horizontal }
-    private var vertical: CGFloat { state.padding.vertical + state.border.vertical }
+    private var horizontal: CGFloat { padding.horizontal + state.border.horizontal }
+    private var vertical: CGFloat { padding.vertical + state.border.vertical }
 
     private func axis(_ proposal:CGFloat?,horizontal:Bool,intrinsic:CGFloat,configuration:TWSizingConfiguration) -> TWBoxAxis {
         let options = state.sizing
@@ -460,7 +496,7 @@ private struct TWElementLayout: Layout {
             minimum: localGridBounds ? state.borderSizing.minWidth : allocated ? nil : horizontal ? bounds.minWidth : bounds.minHeight,
             maximum: localGridBounds ? state.borderSizing.maxWidth : allocated ? nil : horizontal ? bounds.maxWidth : bounds.maxHeight,
             intrinsicContent: intrinsic,
-            padding: horizontal ? state.padding.horizontal : state.padding.vertical,
+            padding: horizontal ? padding.horizontal : padding.vertical,
             border: horizontal ? state.border.horizontal : state.border.vertical,
             sizing: allocated || resized != nil ? .border : state.boxSizing,
             intrinsicKeyword: !allocated && resized == nil && (horizontal ? options.widthMinContent || options.widthMaxContent : options.heightMaxContent))
@@ -579,7 +615,7 @@ private struct TWElementLayout: Layout {
         // already been measured for its assigned position.
         let config = allocation
         configureOriginal(child,allocation:config)
-        let actual = state.geometry(size:bounds.size)
+        let actual = state.geometry(size:bounds.size, padding: padding)
         let offer = contentProposal(proposal, resolved: ProposedViewSize(actual.contentBox.size), configuration: config)
         context.update(actual)
         let offset = nativePlacementOffset(in:bounds,dimensions:child.dimensions(in:offer), proposal:proposal)
@@ -601,8 +637,8 @@ private struct TWElementLayout: Layout {
             && state.sizingFields.intersection([.height, .minHeight, .maxHeight]).isEmpty
         let inlineFree = contentWidth - dimensions.width
         let inlineOffset = startsInline ? (layoutDirection == .rightToLeft ? inlineFree : 0) : inlineFree / 2
-        let physicalLeft = state.border.left + state.padding.left + inlineOffset
-        let top = state.border.top + state.padding.top + (startsBlock ? 0 : (contentHeight - dimensions.height) / 2)
+        let physicalLeft = state.border.left + padding.left + inlineOffset
+        let top = state.border.top + padding.top + (startsBlock ? 0 : (contentHeight - dimensions.height) / 2)
         // SwiftUI mirrors custom Layout placement in RTL. The ledger and paint
         // rectangles remain physical; convert only this native placement input.
         let x = layoutDirection == .rightToLeft ? bounds.width - physicalLeft - dimensions.width : physicalLeft

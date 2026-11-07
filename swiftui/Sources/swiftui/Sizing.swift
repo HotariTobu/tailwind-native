@@ -446,11 +446,16 @@ extension Text: TWSizingSource, TWTextIntrinsicSource {
     }
 }
 
-struct TWPreferredSize<Content: View>: View, TWSizingSource, TWForEachSizingRoot {
+protocol TWTransitionScalarSizingSource: View {
+    func twTransferringTransitionScalarSize() -> (Self, TWResolvedSizeOptions)?
+}
+
+struct TWPreferredSize<Content: View>: View, TWSizingSource, TWForEachSizingRoot, TWTransitionScalarSizingSource {
     var content: Content
     var laterElementRecords: [TWResolvedElementRecord] = []
     private var explicitElementFields: TWElementSizeFields = []
     private var admitsElementScope = false
+    private var transferredTransitionSize = false
     private let own: TWSizeOptions
     private var forEachProjectionToken: UUID? = nil
     private var intrinsicSourceOverride: TWResolvedTextIntrinsicSource? = nil
@@ -485,7 +490,34 @@ struct TWPreferredSize<Content: View>: View, TWSizingSource, TWForEachSizingRoot
         copy._viewport = _viewport; copy._hasViewport = _hasViewport
         copy.explicitElementFields=explicitElementFields;copy.laterElementRecords=laterElementRecords
         copy.admitsElementScope=admitsElementScope
+        copy.transferredTransitionSize = transferredTransitionSize
         return copy
+    }
+    func twTransferringTransitionScalarSize() -> (Self, TWResolvedSizeOptions)? {
+        let fields = ownElementFields
+        guard !fields.isEmpty, fields.subtracting([.width, .height]).isEmpty,
+              laterElementRecords.isEmpty else { return nil }
+        var copy = self
+        var size = TWResolvedSizeOptions()
+        if let source = content as? any TWTransitionScalarSizingSource {
+            guard let (projected, inherited) = source.twTransferringTransitionScalarSize(),
+                  let inner = projected as? Content else { return nil }
+            copy.content = inner
+            size = inherited
+        } else if (content as? any TWElementDeclarationSource)?.twHasElementScope == true {
+            return nil
+        }
+        if fields.contains(.width) {
+            guard case let .points(value)? = own.width else { return nil }
+            size.width = value
+        }
+        if fields.contains(.height) {
+            guard case let .points(value)? = own.height else { return nil }
+            size.height = value
+        }
+        size.elementPresence.formUnion(fields)
+        copy.transferredTransitionSize = true
+        return (copy, size)
     }
     static var twCanProjectForEachSizing: Bool { true }
     func twProjectForEachSizing(_ token: UUID) -> Self {
@@ -552,7 +584,9 @@ struct TWPreferredSize<Content: View>: View, TWSizingSource, TWForEachSizingRoot
             projectionToken:forEachProjectionToken,intrinsicText:content is any TWTextIntrinsicSource)
     }
     @ViewBuilder var body: some View {
-        if ownsElementDeclaration {
+        if transferredTransitionSize {
+            content
+        } else if ownsElementDeclaration {
             let record = TWResolvedElementRecord.sizing(elementSizingRecord)
             Group {
                 if case .points? = own.width, twNativeFrameSeparatesAuthoredTextMinimum(content) {

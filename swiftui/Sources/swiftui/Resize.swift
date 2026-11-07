@@ -119,6 +119,7 @@ extension TWPadding: TWResizeSource where Content: TWResizeSource {
         stripped.later = later
         stripped.paddingID = paddingID
         stripped.laterElementRecords = laterElementRecords
+        stripped.selectsOwnPadding = selectsOwnPadding
         return stripped.twSizedContent(options, metadata: metadata, context: context, theme: theme)
     }
 }

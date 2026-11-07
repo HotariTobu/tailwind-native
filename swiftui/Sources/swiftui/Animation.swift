@@ -93,16 +93,38 @@ private struct TWScopedTransition<Base: View, AnimatedContent: View>: View, TWEl
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var gateOwner = TWTransitionGateOwner()
 
+    private func scopedPaddingBase() -> (base: Base, records: [TWResolvedElementRecord], selectsPadding: Bool) {
+        // Only direct padding of this placeholder can use the copied dimensions
+        // without relocating other authored modifiers or replaying the callback.
+        guard AnimatedContent.self == TWPadding<PlaceholderContentView<Base>>.self else {
+            return (base, laterElementRecords, false)
+        }
+        if let source = base as? any TWTransitionScalarSizingSource,
+           let (projected, size) = source.twTransferringTransitionScalarSize(),
+           let original = projected as? Base, size.width != nil, size.height != nil {
+            return (original, [.sizing(TWElementSizingDeclaration(size))] + laterElementRecords, true)
+        }
+        let hasEarlierScope = (base as? any TWElementDeclarationSource)?.twHasElementScope == true
+        return (base, laterElementRecords, !hasEarlierScope)
+    }
+
+    private func selectingPadding(_ generated: AnimatedContent, enabled: Bool) -> AnimatedContent {
+        guard enabled, var padding = generated as? TWPadding<PlaceholderContentView<Base>> else { return generated }
+        padding.selectsOwnPadding = true
+        return padding as? AnimatedContent ?? generated
+    }
+
     var body: some View {
         let active = enabled && !reduceMotion
         let gate = gateOwner.gate
         let generation = gate.generation
         let timing = Animation(TWScopedTransitionAnimation(base: animation, gate: gate, generation: generation))
-        base.animation(active ? timing : nil) { placeholder in
+        let (mountedBase, records, selectsPadding) = scopedPaddingBase()
+        mountedBase.animation(active ? timing : nil) { placeholder in
             // Apply later declarations to the callback's actual output, inside
             // the original native animation body and without replaying it.
-            let generated = content(placeholder)
-            TWElementDeclaration(content: generated, own: laterElementRecords)
+            let generated = selectingPadding(content(placeholder), enabled: selectsPadding)
+            TWElementDeclaration(content: generated, own: records)
         }
             .onChange(of: active, initial: true) { _, active in
                 if !active { gate.cancel() }

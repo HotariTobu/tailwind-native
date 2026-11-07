@@ -43,7 +43,9 @@ extension TWPadding: TWCornerDeclarationSource {
 extension TWPadding: TWNativeCornerProjectionSource where Content: TWNativeCornerProjectionSource {
     func twProjectNativeCorners(_ declarations: [TWCornerDeclaration]) -> TWPadding<Content.ProjectedCornerContent> {
         var copy = TWPadding<Content.ProjectedCornerContent>(content: content.twProjectNativeCorners(declarations), edges: edges, length: length)
-        copy.paddingID = paddingID; copy.later = later; return copy
+        copy.paddingID = paddingID; copy.later = later
+        copy.selectsOwnPadding = selectsOwnPadding
+        return copy
     }
 }
 extension TWCornerProjection: TWPaddingSource where Content: TWPaddingSource {

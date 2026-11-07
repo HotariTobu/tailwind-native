@@ -59,10 +59,11 @@ extension TWResolvedSizeOptions {
     }
 }
 
-enum TWPaddingSide { case top, bottom, left, right }
+enum TWPaddingSide: Hashable, Sendable { case top, bottom, left, right }
 struct TWResolvedPadding {
     let side: TWPaddingSide
     let value: CGFloat
+    var selectedByTransition = false
 }
 
 enum TWPaddingLength {
@@ -137,6 +138,7 @@ extension TWPadding: TWPaddingResizeBoundary {
 struct TWPadding<Content: View>: View, TWPaddingSource, TWSizingSource {
     var content: Content
     var laterElementRecords: [TWResolvedElementRecord] = []
+    var selectsOwnPadding = false
     @Environment(\.twTheme) private var elementTheme
     @Environment(\.layoutDirection) private var elementDirection
     var paddingID = UUID()
@@ -159,8 +161,13 @@ struct TWPadding<Content: View>: View, TWPaddingSource, TWSizingSource {
         return copy
     }
     var body: some View {
+        let own = edges.resolved(length.resolved(elementTheme), direction: elementDirection).map { value in
+            var value = value
+            value.selectedByTransition = selectsOwnPadding
+            return value
+        }
         TWElementDeclaration(content:content,
-            own:[.padding(edges.resolved(length.resolved(elementTheme),direction:elementDirection)+later)],later:laterElementRecords)
+            own:[.padding(own + later)],later:laterElementRecords)
     }
     var twNativeSizingInsets: TWNativeSizingInsets {
         (content as? any TWSizingSource)?.twNativeSizingInsets ?? TWNativeSizingInsets()
