@@ -14,6 +14,7 @@ import androidx.compose.ui.modifier.modifierLocalConsumer
 import androidx.compose.ui.modifier.modifierLocalOf
 import androidx.compose.ui.modifier.modifierLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 
 private data class ContainerEntry(val name: String?, val size: Size?, val supportsHeight: Boolean, val viewport: Boolean)
 private val LocalTWContainers = modifierLocalOf<List<ContainerEntry>> { emptyList() }
@@ -48,9 +49,24 @@ fun Modifier.atContainer(minWidth: Float? = null, maxWidth: Float? = null, minHe
 private fun Modifier.boundsVariant(minWidth: Float?, maxWidth: Float?, minHeight: Float?, maxHeight: Float?,
                                    orientation: TW.Orientation?, name: String?, viewport: Boolean,
                                    transform: @Composable Modifier.() -> Modifier): Modifier = composed {
-    var containers by remember { mutableStateOf<List<ContainerEntry>>(emptyList()) }
+    // Resolve the modifier-local ancestry before falling back to the window.
+    // An explicit viewport owns the query even before its first measurement.
+    var containers by remember { mutableStateOf<List<ContainerEntry>?>(null) }
     val needsHeight = minHeight != null || maxHeight != null || orientation != null
-    val selected = containers.lastOrNull { it.viewport == viewport && (name == null || it.name == name) && (!needsHeight || it.supportsHeight) }?.size
+    val scoped = containers?.lastOrNull {
+        it.viewport == viewport && (name == null || it.name == name) && (!needsHeight || it.supportsHeight)
+    }
+    val selected = when {
+        scoped != null -> scoped.size
+        viewport && containers != null -> {
+            val pixels = LocalWindowInfo.current.containerSize
+            val density = LocalDensity.current.density
+            if (pixels.width > 0 && (!needsHeight || pixels.height > 0)) {
+                Size(pixels.width / density, pixels.height / density)
+            } else null
+        }
+        else -> null
+    }
     val matches = selected?.let {
         TW.matchesWidth(it.width, minWidth, maxWidth) && (!needsHeight || TW.matchesWidth(it.height, minHeight, maxHeight)) &&
             (orientation?.matches(it.width, it.height) ?: true)
