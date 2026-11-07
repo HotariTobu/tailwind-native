@@ -45,18 +45,18 @@ extension NativeControlTests {
             defer { window.close() }
             window.makeKeyAndOrderFront(nil)
 
-            func settle() async throws {
+            @MainActor func settle() async throws {
                 for _ in 0..<5 {
                     host.layoutSubtreeIfNeeded()
                     try await Task.sleep(for: .milliseconds(30))
                 }
             }
-            func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
-            func spinners() -> [NSProgressIndicator] {
+            @MainActor func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
+            @MainActor func spinners() -> [NSProgressIndicator] {
                 descendants(host).compactMap { $0 as? NSProgressIndicator }
                     .sorted { $0.convert($0.bounds, to: host).midX < $1.convert($1.bounds, to: host).midX }
             }
-            func filters(_ view: NSView) -> [ObjectIdentifier] { view.contentFilters.map(ObjectIdentifier.init) }
+            @MainActor func filters(_ view: NSView) -> [ObjectIdentifier] { view.contentFilters.map(ObjectIdentifier.init) }
 
             try await settle()
             let originals = spinners()
