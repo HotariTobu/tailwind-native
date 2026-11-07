@@ -79,6 +79,7 @@ struct TWElementState {
     var sizingTransport: TWElementSizingTransport?
     var projectionToken: UUID?
     var intrinsicText = false
+    let originalNativeTextDeclaration: Bool
     var padding = TWBoxInsets()
     var border = TWBoxInsets()
     var boxSizing = TW.BoxSizing.border
@@ -92,7 +93,9 @@ struct TWElementState {
         return sizingTransport.outerNativePadding
     }
 
-    init(_ records: [TWResolvedElementRecord], originalGridText:Bool = false) {
+    init(_ records: [TWResolvedElementRecord], originalGridText: Bool = false,
+         originalNativeTextDeclaration: Bool = false) {
+        self.originalNativeTextDeclaration = originalNativeTextDeclaration
         for record in records {
             switch record {
             case let .sizing(next):
@@ -177,7 +180,8 @@ struct TWElementScope<Content: View>: View, TWElementDeclarationSource {
         // A Text-specific gridItem captures its immutable native source before
         // later sizing erases the wrapper type. Recover from that original
         // typed leaf, not from a descendant or its rendered body.
-        let state = TWElementState(records,originalGridText:content is any TWTextIntrinsicSource)
+        let state = TWElementState(records, originalGridText: content is any TWTextIntrinsicSource,
+            originalNativeTextDeclaration: content is any TWNativeTextIntrinsicDeclaration)
         let nativeSpacer = content is any TWNativeSpacerSource
         let sharesLeafRoles = content is any TWElementTransparentCollectionLeaves
         // A transparent Group gives each original native leaf a separate element.
@@ -336,6 +340,7 @@ private struct TWElementLayoutState: Sendable {
     let padding, border: TWBoxInsets
     let boxSizing: TW.BoxSizing
     let intrinsicText: Bool
+    let usesNativeTextBlockSize: Bool
     let outerNativePadding: CGSize
     var parentSizing: TWResolvedSizeOptions { borderSizing.enclosingNativePadding(outerNativePadding) }
     #if DEBUG
@@ -345,6 +350,9 @@ private struct TWElementLayoutState: Sendable {
     init(_ state: TWElementState) {
         sizing = state.sizing; borderSizing = state.borderSizing; sizingFields = state.sizingFields
         padding = state.padding; border = state.border; boxSizing = state.boxSizing; intrinsicText = state.intrinsicText
+        usesNativeTextBlockSize = state.originalNativeTextDeclaration
+            && state.padding.vertical == 0 && state.border.vertical == 0
+            && state.sizingFields.intersection([.height, .minHeight, .maxHeight]).isEmpty
         outerNativePadding = state.outerNativePadding
         #if DEBUG
         declarationContextID = state.preferredContext.map(ObjectIdentifier.init)
@@ -380,7 +388,15 @@ private struct TWElementLayout: Layout {
     let liveRowReceiver: TWElementSizingReceiver?
     // Flex configures the mounted row before asking for its first size. Its
     // preference can arrive later than the original native placement.
-    private var allocation: TWSizingConfiguration { liveRowReceiver?.configuration ?? preferredContext.configuration }
+    private var allocation: TWSizingConfiguration {
+        var configuration = liveRowReceiver?.configuration ?? preferredContext.configuration
+        if configuration.preservesIntrinsicTextBlockSize && state.usesNativeTextBlockSize {
+            // An authored intrinsic Text source supplies inline metrics. Keep
+            // the Flex proposal, while letting Text report its native height.
+            configuration.axes.remove(.vertical)
+        }
+        return configuration
+    }
     private var horizontal: CGFloat { state.padding.horizontal + state.border.horizontal }
     private var vertical: CGFloat { state.padding.vertical + state.border.vertical }
 

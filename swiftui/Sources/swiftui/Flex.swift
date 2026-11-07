@@ -274,7 +274,7 @@ struct TWFlexLayout: Layout {
             // A finite line or item proposal made during placement need not
             // be the containing block's percentage reference.
             var configuration = TWSizingConfiguration(axes:axes,width:referenceWidth,height:referenceHeight,
-                allowsProposalFractionReference:false)
+                allowsProposalFractionReference:false, preservesIntrinsicTextBlockSize: !horizontal)
             let contexts = [child[TWPreferredWidthKey.self], child[TWPreferredHeightKey.self], child[TWFractionContextKey.self]]
             for context in contexts { context?.configure(configuration) }
             if child[TWFractionContextKey.self] != nil {

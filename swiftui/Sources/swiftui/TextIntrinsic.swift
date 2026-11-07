@@ -215,6 +215,8 @@ extension ModifiedContent: TWNativeFrameAroundOwnedText where Content: TWKnownIm
     }
 }
 
+protocol TWNativeTextIntrinsicDeclaration: View {}
+
 private struct TWTextIntrinsicView<Content: View>: View, TWTextIntrinsicSource {
     var content: Content
     let intrinsic: TWTextIntrinsicModifier
@@ -233,6 +235,7 @@ private struct TWTextIntrinsicView<Content: View>: View, TWTextIntrinsicSource {
         }
     }
 }
+extension TWTextIntrinsicView: TWNativeTextIntrinsicDeclaration where Content == Text {}
 extension TWTextIntrinsicView: TWKnownImmutableTextCarrier where Content:TWKnownImmutableTextCarrier {
     fileprivate var twHasKnownImmutableText: Bool { usesOwnedSource }
 }

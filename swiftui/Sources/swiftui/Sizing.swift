@@ -78,6 +78,7 @@ struct TWSizingConfiguration: Equatable, Sendable {
     var height: CGFloat? = nil
     var allowsProposalFractionReference = true
     var clampsGridInlineAllocation = false
+    var preservesIntrinsicTextBlockSize = false
 
     func fractionReference(horizontal:Bool, proposal:CGFloat?) -> CGFloat? {
         (horizontal ? width : height) ?? (allowsProposalFractionReference ? proposal : nil)
