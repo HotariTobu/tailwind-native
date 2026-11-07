@@ -4,10 +4,19 @@ private struct TWPrintModeKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+private struct TWReducedContrastPreferenceKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 private extension EnvironmentValues {
     var twPrintMode: Bool {
         get { self[TWPrintModeKey.self] }
         set { self[TWPrintModeKey.self] = newValue }
+    }
+
+    var twReducedContrastPreference: Bool {
+        get { self[TWReducedContrastPreferenceKey.self] }
+        set { self[TWReducedContrastPreferenceKey.self] = newValue }
     }
 }
 
@@ -50,6 +59,16 @@ public extension View {
     }
     func contrastMore<Content: View>(_ transform: @escaping (Self, Bool) -> Content) -> some View {
         EnvironmentVariant(base: self, matches: { $0.colorSchemeContrast == .increased }, transform: transform)
+    }
+    /// Supplies the user's reduced-contrast preference from the app's settings.
+    func reducedContrastPreference(_ enabled: Bool = true) -> some View {
+        environment(\.twReducedContrastPreference, enabled)
+    }
+    /// Matches a reduced-contrast preference while the system uses standard contrast.
+    func contrastLess<Content: View>(_ transform: @escaping (Self, Bool) -> Content) -> some View {
+        EnvironmentVariant(base: self, matches: {
+            $0.twReducedContrastPreference && $0.colorSchemeContrast == .standard
+        }, transform: transform)
     }
     func rtl<Content: View>(_ transform: @escaping (Self, Bool) -> Content) -> some View {
         EnvironmentVariant(base: self, matches: { $0.layoutDirection == .rightToLeft }, transform: transform)
