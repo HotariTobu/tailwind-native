@@ -368,6 +368,28 @@ class FilterPipelineProofTest {
             } finally { final.recycle() }
         } finally { image.recycle() }
     }
+    private fun independentSampledShadowAlpha(source: Bitmap, sigma: Float): Bitmap {
+        // Direct 2-D Gaussian over independently read F16 source coverage;
+        // production evaluates a separable Float convolution in its capture.
+        val radius=ceil(4*sigma.toDouble()).toInt()
+        val weights=(-radius..radius).map {kotlin.math.exp(-it.toDouble()*it/(2*sigma.toDouble()*sigma))}
+        val total=weights.sum()
+        val input=java.nio.ByteBuffer.allocateDirect(source.byteCount).order(java.nio.ByteOrder.nativeOrder())
+        source.copyPixelsToBuffer(input)
+        val result=pipelineBitmap(source.width,source.height)
+        val output=java.nio.ByteBuffer.allocateDirect(result.byteCount).order(java.nio.ByteOrder.nativeOrder())
+        for(y in 0 until source.height) for(x in 0 until source.width) {
+            var alpha=0.0
+            for(dy in -radius..radius) for(dx in -radius..radius) {
+                if(y+dy !in 0 until source.height || x+dx !in 0 until source.width) continue
+                val a=android.util.Half.toFloat(input.getShort((y+dy)*source.rowBytes+(x+dx)*8+6))
+                alpha+=a*weights[dy+radius]*weights[dx+radius]
+            }
+            output.putShort(y*result.rowBytes+x*8+6,android.util.Half.toHalf((alpha/(total*total)).toFloat()))
+        }
+        result.copyPixelsFromBuffer(output)
+        return result
+    }
     private fun nativeSoftwareGraph(matrices: List<FloatArray>, list: List<PipelineShadow>, sigma: Float, blurFirst: Boolean): IntArray {
         var image=pipelineBitmap(80,64).also { seed(it,true) }
         try {
@@ -387,11 +409,21 @@ class FilterPipelineProofTest {
             }
             if(!blurFirst && sigma>0) gaussianBlurPixels(image,sigma)
             for(entry in list) if(entry.color.alpha!=0f) {
-                val offsets=IntArray(2)
-                val alpha=image.extractAlpha(android.graphics.Paint().apply { if(entry.sigma>0) maskFilter=BlurMaskFilter(max(.001f,(entry.sigma-.5f)/.57735f),BlurMaskFilter.Blur.NORMAL) },offsets)
+                val color=entry.color.convert(ColorSpaces.ExtendedSrgb).toColorLong()
                 val next=pipelineBitmap(80,64);val canvas=android.graphics.Canvas(next)
-                canvas.drawBitmap(alpha,entry.x+offsets[0],entry.y+offsets[1],android.graphics.Paint().apply { setColor(entry.color.convert(ColorSpaces.ExtendedSrgb).toColorLong()) })
-                canvas.drawBitmap(image,0f,0f,null);alpha.recycle();image.recycle();image=next
+                if(entry.sigma>0 && entry.sigma<2) {
+                    val alpha=independentSampledShadowAlpha(image,entry.sigma)
+                    try {
+                        android.graphics.Canvas(alpha).drawColor(color,BlendMode.SRC_IN)
+                        canvas.drawBitmap(alpha,entry.x,entry.y,null)
+                    } finally {alpha.recycle()}
+                } else {
+                    val offsets=IntArray(2)
+                    val alpha=image.extractAlpha(android.graphics.Paint().apply { if(entry.sigma>0) maskFilter=BlurMaskFilter(max(.001f,(entry.sigma-.5f)/.57735f),BlurMaskFilter.Blur.NORMAL) },offsets)
+                    try {canvas.drawBitmap(alpha,entry.x+offsets[0],entry.y+offsets[1],android.graphics.Paint().apply {setColor(color)})}
+                    finally {alpha.recycle()}
+                }
+                canvas.drawBitmap(image,0f,0f,null);image.recycle();image=next
             }
             val final=Bitmap.createBitmap(80,64,Bitmap.Config.ARGB_8888)
             try { val canvas=android.graphics.Canvas(final);canvas.drawColor(android.graphics.Color.WHITE);canvas.drawBitmap(image,0f,0f,null)
