@@ -62,9 +62,9 @@ struct TWTableCell: Equatable, Sendable {
         return result
     }
 }
-private struct TWTableCellKey: LayoutValueKey { static let defaultValue = TWTableCell() }
+struct TWTableCellKey: LayoutValueKey { static let defaultValue: TWTableCell? = nil }
 private struct TWTableCellContainerKey: ContainerValueKey { static let defaultValue: TWTableCell? = nil }
-private extension ContainerValues {
+extension ContainerValues {
     var twTableCell: TWTableCell? {
         get { self[TWTableCellContainerKey.self] }
         set { self[TWTableCellContainerKey.self] = newValue }
@@ -323,7 +323,7 @@ public struct TWTableLayout: Layout {
         var size: CGSize
     }
     private func geometry(_ proposal: ProposedViewSize, _ subviews: Subviews) -> Geometry {
-        let resolved = twTableResolve(subviews.map { $0[TWTableCellKey.self] }, columns: columns)
+        let resolved = twTableResolve(subviews.map { $0[TWTableCellKey.self] ?? TWTableCell() }, columns: columns)
         let edges = twTableCollapsedBorders(resolved, tableBorder: tableBorder)
         let insets = resolved.cells.map { twTableInsets($0, model: borderModel, edges: edges) }
         let gapX = borderModel == .separate ? spacingX : 0
