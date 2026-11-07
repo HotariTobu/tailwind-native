@@ -347,10 +347,8 @@ private struct TWElementLayout: Layout {
         let native = child.sizeThatFits(offered)
         let intrinsicX: CGFloat
         if options.widthMinContent {
-            let floor = child.sizeThatFits(ProposedViewSize(width: 0, height: offered.height)).width
-            let requested = max(options.widthMinContentMinimum ?? 0,
-                twTextIntrinsicMinimum(child, includeAutomatic: true) ?? floor)
-            intrinsicX = max(requested, child.sizeThatFits(ProposedViewSize(width: requested, height: offered.height)).width)
+            intrinsicX = twDeclaredNativeMinContentWidth(child,minimum:options.widthMinContentMinimum ?? 0,
+                height:offered.height)
         } else { intrinsicX = native.width }
         let finalX = axis(width, horizontal: true, intrinsic: intrinsicX)
         // The final content width governs native wrapping and the resulting height.

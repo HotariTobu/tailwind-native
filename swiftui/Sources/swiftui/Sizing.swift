@@ -766,6 +766,16 @@ extension TWResolvedSizeOptions {
     }
 }
 
+/// Measure a declared minimum against the original native child's actual
+/// zero proposal. A descendant's intrinsic packet is not this element's
+/// declared minimum, and must not replace a precise authored scalar.
+func twDeclaredNativeMinContentWidth(_ child: LayoutSubview, minimum: CGFloat, height: CGFloat?) -> CGFloat {
+    let nativeMinimum = child.sizeThatFits(ProposedViewSize(width:0,height:height)).width
+    let requested = max(minimum,nativeMinimum)
+    let measured = child.sizeThatFits(ProposedViewSize(width:requested,height:height)).width
+    return max(requested,measured)
+}
+
 private struct TWUnifiedSizeLayout: Layout {
     let options: TWResolvedSizeOptions
     let metadata: TWResolvedSizeOptions
@@ -833,10 +843,7 @@ private struct TWUnifiedSizeLayout: Layout {
         let combined = prepare(proposal, subviews)
         let minimumContentWidth: CGFloat?
         if combined.widthMinContent, let minimum = combined.widthMinContentMinimum {
-            let nativeMinimum = subviews[0].sizeThatFits(ProposedViewSize(width: 0, height: proposal.height)).width
-            let proposedMinimum = max(minimum, nativeMinimum)
-            let measuredMinimum = subviews[0].sizeThatFits(ProposedViewSize(width: proposedMinimum, height: proposal.height)).width
-            minimumContentWidth = max(proposedMinimum, measuredMinimum)
+            minimumContentWidth = twDeclaredNativeMinContentWidth(subviews[0],minimum:minimum,height:proposal.height)
         } else { minimumContentWidth = nil }
         var child = childProposal(proposal, options: combined, minimumContentWidth: minimumContentWidth)
         var size = subviews[0].sizeThatFits(child)
