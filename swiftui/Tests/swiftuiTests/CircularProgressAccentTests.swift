@@ -73,26 +73,26 @@ extension NativeControlTests {
             state.active = true
             try await settle()
             try #require(spinners().map(ObjectIdentifier.init) == originals.map(ObjectIdentifier.init))
-            #expect(filters(stock) == stockFilters)
-            #expect(filters(first).dropLast() == firstFilters[...])
-            #expect(filters(second).dropLast() == secondFilters[...])
+            try #require(filters(stock) == stockFilters)
+            try #require(filters(first).dropLast() == firstFilters[...])
+            try #require(filters(second).dropLast() == secondFilters[...])
             let red = try #require((first.contentFilters.last as? any CIColorMatrix)?.biasVector)
             let green = try #require((second.contentFilters.last as? any CIColorMatrix)?.biasVector)
-            #expect(red.x == 1 && red.y == 0 && red.z == 0)
-            #expect(green.x == 0 && green.y == 1 && green.z == 0)
-            #expect(zip(originals, layers).allSatisfy { $0.0.layer === $0.1 })
-            #expect(originals.map { $0.accessibilityRole() } == roles)
+            try #require(red.x == 1 && red.y == 0 && red.z == 0)
+            try #require(green.x == 0 && green.y == 1 && green.z == 0)
+            try #require(zip(originals, layers).allSatisfy { $0.0.layer === $0.1 })
+            try #require(originals.map { $0.accessibilityRole() } == roles)
 
             state.removeSecond = true
             try await settle()
-            #expect(second.window == nil && filters(second) == secondFilters)
-            #expect(spinners().map(ObjectIdentifier.init) == [stock, first].map(ObjectIdentifier.init))
-            #expect(filters(first).count == firstFilters.count + 1)
+            try #require(second.window == nil && filters(second) == secondFilters)
+            try #require(spinners().map(ObjectIdentifier.init) == [stock, first].map(ObjectIdentifier.init))
+            try #require(filters(first).count == firstFilters.count + 1)
             state.restored = true
             try await settle()
-            #expect(filters(first) == firstFilters)
-            #expect(filters(stock) == stockFilters)
-            #expect(first.layer === layers[1] && first.accessibilityRole() == roles[1])
+            try #require(filters(first) == firstFilters)
+            try #require(filters(stock) == stockFilters)
+            try #require(first.layer === layers[1] && first.accessibilityRole() == roles[1])
         }
     }
 }
