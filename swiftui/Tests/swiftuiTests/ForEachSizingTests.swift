@@ -20,6 +20,9 @@ struct ForEachSizingProbe: Layout {
     }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         records.record(id, bounds)
+        if ProcessInfo.processInfo.environment["TW_ELEMENT_DIAGNOSTIC"] == "1" {
+            print("FOREACH_ORIGINAL_PLACEMENT",id,"bounds",bounds,"proposal",proposal)
+        }
         for child in subviews { child.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size)) }
     }
 }
@@ -66,6 +69,30 @@ struct ForEachSizingCountedRow: View {
     }.frame(width: 160, height: 40)).cgImage)
     #expect(baseline.value == [4, 4, 2])
     #expect(projected.value == baseline.value)
+}
+
+@MainActor @Test func observedForEachFirstVisibleRenderUsesTheNativeAllocatedWidth() throws {
+    let records = ForEachSizingRecords()
+    let red = Color(.sRGB,red:1,green:0,blue:0)
+    let blue = Color(.sRGB,red:0,green:0,blue:1)
+    let actual = try renderedImage(TWFlex(items:.start) {
+        ForEach([7,3],id:\.self) { id in
+            ForEachSizingProbe(id:"\(id)",records:records) { id == 7 ? red : blue }.w(25).h(10)
+                .onGeometryChange(for:CGSize.self,of:{$0.size}) { _ in }
+        }
+    }.frame(width:160,height:40).padding(.trailing,40))
+    // Keep a native exterior to see any original row that paints beyond the
+    // allocated 160 points, instead of cropping the same overflow away.
+    let native = try renderedImage(HStack(spacing:0) {
+        red.frame(width:80,height:40)
+        blue.frame(width:80,height:40)
+    }.frame(width:160,height:40).padding(.trailing,40))
+    #expect(actual.width == native.width && actual.height == native.height)
+    let reference = try (0..<native.width).map { try pixel(image:native,x:$0,y:20) }
+    let observed = try (0..<actual.width).map { try pixel(image:actual,x:$0,y:20) }
+    #expect(observed == reference)
+    #expect(records.frames["7"]?.size == CGSize(width:80,height:40))
+    #expect(records.frames["3"]?.size == CGSize(width:80,height:40))
 }
 
 @MainActor @Test func observedForEachSizingRetainsNativeGrowOrderOutsideTheObserver() throws {
