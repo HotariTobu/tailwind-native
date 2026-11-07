@@ -56,7 +56,7 @@ private final class Provider: NSTextAttachmentViewProvider {
     view.textContainer.widthTracksTextView = false
     view.textContainer.heightTracksTextView = false
     view.textContainer.lineFragmentPadding = 0
-    view.textContainer.size = CGSize(width: 240, height: .greatestFiniteMagnitude)
+    view.textContainer.size = CGSize(width: 240, height: CGFloat.greatestFiniteMagnitude)
     view.font = source.attribute(.font, at: source.length - 1, effectiveRange: nil) as? UIFont
     view.attributedText = source
     view.typingAttributes = source.attributes(at: source.length - 1, effectiveRange: nil)
