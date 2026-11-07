@@ -238,6 +238,8 @@ private struct TWElementRingShape: Shape {
     var width: CGFloat
     let inset: Bool
 
+    var layoutDirectionBehavior: LayoutDirectionBehavior { .fixed }
+
     var animatableData: CGFloat {
         get { width }
         set { width = newValue }
