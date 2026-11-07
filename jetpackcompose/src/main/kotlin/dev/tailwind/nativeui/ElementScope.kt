@@ -242,19 +242,34 @@ private class TWElementNode(initial: TWResolvedElementRecord) : DelegatingNode()
         val definiteX=allocated(true) || sizing.width != null || sizing.widthFraction != null && constraints.hasBoundedWidth || intrinsicWidth != null
         val xInsets=limit(left).toLong()+limit(right).toLong();val yInsets=limit(top).toLong()+limit(bottom).toLong()
         fun contentLimit(border:Double,insets:Long)= (limit(border).toLong()-insets).coerceAtLeast(0).coerceAtMost((Constraints.Infinity-1).toLong()).toInt()
-        val offeredWidth=if(definiteX) contentLimit(initialX.borderBox,xInsets)
-            else if(constraints.hasBoundedWidth) (constraints.maxWidth.toLong()-xInsets).coerceAtLeast(0).toInt() else Constraints.Infinity
+        val borderBounds=state.borderSizing()
+        fun autoRange(horizontal:Boolean,initial:TWBoxAxis,insets:Long):IntRange {
+            val nativeMinimum=if(horizontal) constraints.minWidth else constraints.minHeight
+            val nativeMaximum=if(horizontal) constraints.maxWidth else constraints.maxHeight
+            val authoredMaximum=if(horizontal) borderBounds.maxWidth else borderBounds.maxHeight
+            val ownMinimum=contentLimit(initial.borderBox,insets)
+            val parentMinimum=(nativeMinimum.toLong()-insets).coerceAtLeast(0).toInt()
+            val parentMaximum=if(nativeMaximum==Constraints.Infinity) Constraints.Infinity
+                else (nativeMaximum.toLong()-insets).coerceAtLeast(0).toInt()
+            val ownMaximum=authoredMaximum?.let { contentLimit(pixels(it),insets).coerceAtLeast(ownMinimum) }
+                ?: Constraints.Infinity
+            val maximum=minOf(parentMaximum,ownMaximum).coerceAtLeast(ownMinimum)
+            return minOf(maximum,maxOf(parentMinimum,ownMinimum))..maximum
+        }
+        val widthRange=if(definiteX) contentLimit(initialX.borderBox,xInsets).let { it..it }
+            else autoRange(true,initialX,xInsets)
+        val offeredWidth=widthRange.last
         val intrinsicHeight=sizing.heightIntrinsic?.takeUnless { allocated(false) }?.let {
             if(it.mode==androidx.compose.foundation.layout.IntrinsicSize.Min) measurable.minIntrinsicHeight(offeredWidth)
             else measurable.maxIntrinsicHeight(offeredWidth)
         }
         val initialY=axis(false,intrinsicHeight ?: 0)
         val definiteY=allocated(false) || sizing.height != null || sizing.heightFraction != null && constraints.hasBoundedHeight || intrinsicHeight != null
-        val offeredHeight=if(definiteY) contentLimit(initialY.borderBox,yInsets)
-            else if(constraints.hasBoundedHeight) (constraints.maxHeight.toLong()-yInsets).coerceAtLeast(0).toInt() else Constraints.Infinity
+        val heightRange=if(definiteY) contentLimit(initialY.borderBox,yInsets).let { it..it }
+            else autoRange(false,initialY,yInsets)
         val childConstraints=Constraints.fitPrioritizingWidth(
-            minWidth=if(definiteX) offeredWidth else 0,maxWidth=offeredWidth,
-            minHeight=if(definiteY) offeredHeight else 0,maxHeight=offeredHeight)
+            minWidth=widthRange.first,maxWidth=widthRange.last,
+            minHeight=heightRange.first,maxHeight=heightRange.last)
         val child=measurable.measure(childConstraints)
         val finalX=axis(true,intrinsicWidth ?: child.width);val finalY=axis(false,intrinsicHeight ?: child.height)
         val native=Constraints.fitPrioritizingWidth(0,limit(finalX.borderBox),0,limit(finalY.borderBox))
