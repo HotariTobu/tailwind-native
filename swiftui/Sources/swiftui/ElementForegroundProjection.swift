@@ -29,6 +29,17 @@ extension ModifiedContent: TWElementLeafProjectionSource where Content: TWElemen
     }
 }
 
+extension TWOpacityDeclaration: TWElementLeafProjectionSource where Content: TWElementLeafProjectionSource {
+    func twElementLeaf(_ corners: [TWCornerDeclaration]) -> TWOpacityDeclaration<Content.ElementLeaf> {
+        twRebindingCornerContent(content.twElementLeaf(corners))
+    }
+}
+extension TWVisibilityDeclaration: TWElementLeafProjectionSource where Content: TWElementLeafProjectionSource {
+    func twElementLeaf(_ corners: [TWCornerDeclaration]) -> TWVisibilityDeclaration<Content.ElementLeaf> {
+        twRebindingCornerContent(content.twElementLeaf(corners))
+    }
+}
+
 private func twElementPhysicalCornerDeclarations(_ corners: [TW.Radius]) -> [TWCornerDeclaration] {
     if let first = corners.first, corners.allSatisfy({ $0 == first }) {
         return [TWCornerDeclaration(target: .all, radius: first)]
