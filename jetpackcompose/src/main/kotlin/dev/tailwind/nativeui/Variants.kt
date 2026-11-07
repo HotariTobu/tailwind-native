@@ -249,6 +249,25 @@ inline fun TextStyle.portrait(width: Float, height: Float, transform: TextStyle.
 inline fun TextStyle.landscape(width: Float, height: Float, transform: TextStyle.() -> TextStyle) =
     variant(TW.Orientation.Landscape.matches(width, height)) { transform() }
 
+inline fun SpanStyle.at(minWidth: Float? = null, maxWidth: Float? = null, width: Float, transform: SpanStyle.() -> SpanStyle) =
+    variant(TW.matchesWidth(width, min = minWidth, max = maxWidth)) { transform() }
+
+inline fun SpanStyle.portrait(width: Float, height: Float, transform: SpanStyle.() -> SpanStyle) =
+    variant(TW.Orientation.Portrait.matches(width, height)) { transform() }
+
+inline fun SpanStyle.landscape(width: Float, height: Float, transform: SpanStyle.() -> SpanStyle) =
+    variant(TW.Orientation.Landscape.matches(width, height)) { transform() }
+
+inline fun ParagraphStyle.at(minWidth: Float? = null, maxWidth: Float? = null, width: Float,
+                            transform: ParagraphStyle.() -> ParagraphStyle) =
+    variant(TW.matchesWidth(width, min = minWidth, max = maxWidth)) { transform() }
+
+inline fun ParagraphStyle.portrait(width: Float, height: Float, transform: ParagraphStyle.() -> ParagraphStyle) =
+    variant(TW.Orientation.Portrait.matches(width, height)) { transform() }
+
+inline fun ParagraphStyle.landscape(width: Float, height: Float, transform: ParagraphStyle.() -> ParagraphStyle) =
+    variant(TW.Orientation.Landscape.matches(width, height)) { transform() }
+
 inline fun androidx.compose.ui.text.SpanStyle.variant(condition: Boolean,
     transform: androidx.compose.ui.text.SpanStyle.() -> androidx.compose.ui.text.SpanStyle
 ): androidx.compose.ui.text.SpanStyle = if (condition) transform() else this

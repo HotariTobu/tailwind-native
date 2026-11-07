@@ -6,6 +6,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.composed
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.ParagraphStyle
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 
 val LocalTWTheme = staticCompositionLocalOf { TW.Theme() }
@@ -105,6 +107,29 @@ fun TextStyle.at(minimum: TW.ThemeBreakpoint, until: TW.ThemeBreakpoint? = null,
 }
 @Composable
 fun TextStyle.below(maximum: TW.ThemeBreakpoint, width: Float, transform: @Composable TextStyle.() -> TextStyle): TextStyle =
+    variant(TW.matchesWidth(width, max = LocalTWTheme.current.breakpoint(maximum))) { transform() }
+
+@Composable
+fun SpanStyle.at(minimum: TW.ThemeBreakpoint, until: TW.ThemeBreakpoint? = null, width: Float,
+                 transform: @Composable SpanStyle.() -> SpanStyle): SpanStyle {
+    val theme = LocalTWTheme.current
+    return variant(TW.matchesWidth(width, min = theme.breakpoint(minimum), max = until?.let(theme::breakpoint))) { transform() }
+}
+
+@Composable
+fun SpanStyle.below(maximum: TW.ThemeBreakpoint, width: Float, transform: @Composable SpanStyle.() -> SpanStyle): SpanStyle =
+    variant(TW.matchesWidth(width, max = LocalTWTheme.current.breakpoint(maximum))) { transform() }
+
+@Composable
+fun ParagraphStyle.at(minimum: TW.ThemeBreakpoint, until: TW.ThemeBreakpoint? = null, width: Float,
+                      transform: @Composable ParagraphStyle.() -> ParagraphStyle): ParagraphStyle {
+    val theme = LocalTWTheme.current
+    return variant(TW.matchesWidth(width, min = theme.breakpoint(minimum), max = until?.let(theme::breakpoint))) { transform() }
+}
+
+@Composable
+fun ParagraphStyle.below(maximum: TW.ThemeBreakpoint, width: Float,
+                         transform: @Composable ParagraphStyle.() -> ParagraphStyle): ParagraphStyle =
     variant(TW.matchesWidth(width, max = LocalTWTheme.current.breakpoint(maximum))) { transform() }
 
 @Composable fun Modifier.divideX(token: TW.ThemeColor, index: Int, count: Int, width: Float = 1f,
