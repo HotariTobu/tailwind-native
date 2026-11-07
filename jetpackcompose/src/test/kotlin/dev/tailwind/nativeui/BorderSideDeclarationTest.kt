@@ -30,6 +30,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -283,7 +284,7 @@ class BorderSideDeclarationTest {
         assertArrayEquals("caller native border/clip survives utility reset",reference,pixels())
     }
 
-    @Test fun extremeFiniteSideWidthsRetainTheVisibleFirstDashAndDotAndDoubleOuterBand() {
+    @Test fun explicitPainterExtremeFiniteWidthsRetainTheVisibleFirstRunAndDoubleBand() {
         val mode=mutableStateOf(0)
         val full=mutableStateOf(false)
         val density=mutableStateOf(1f)
@@ -316,7 +317,10 @@ class BorderSideDeclarationTest {
                 val decoration=when(mode.value) {
                     0 -> if(style.value==TW.LineStyle.None || full.value && style.value==TW.LineStyle.Dashed)Modifier else Modifier.background(Color.Red)
                     1 -> nativeLarge
-                    else -> if(full.value)Modifier.border(Color.Red,width.value,style=style.value) else Modifier.borderT(Color.Red,width.value,style.value)
+                    // This is a deliberately fixed native40 paint box, not a CSS
+                    // layout declaration whose border floor can grow beyond the viewport.
+                    else -> Modifier.borderSideStroke(listOf(TWBorderSideDeclaration(
+                        if(full.value)null else setOf(TW.Edge.Top),TWBorderSide(Color.Red,width.value,style.value))),RectangleShape)
                 }
                 Box(Modifier.size(40.dp).testTag("sides").background(Color.Green).then(decoration))
             }
@@ -335,7 +339,7 @@ class BorderSideDeclarationTest {
         }
     }
 
-    @Test fun extremeTopWidthKeepsTheGlobalContourPhaseForDifferentNativeSideStyles() {
+    @Test fun explicitPainterExtremeTopWidthKeepsTheGlobalContourPhase() {
         val actual=mutableStateOf(false)
         val scale=mutableStateOf(1f)
         val topStyle=mutableStateOf(TW.LineStyle.Solid)
@@ -371,9 +375,11 @@ class BorderSideDeclarationTest {
                         }
                     }
                 }
-                val utility=Modifier.borderT(Color.Red,Float.MAX_VALUE,topStyle.value)
-                    .borderR(Color.Blue,6f,TW.LineStyle.Dotted).borderB(Color.Yellow,8f,TW.LineStyle.Double)
-                    .borderL(Color.Magenta,2f,TW.LineStyle.Dashed)
+                val utility=Modifier.borderSideStroke(listOf(
+                    TWBorderSideDeclaration(setOf(TW.Edge.Top),TWBorderSide(Color.Red,Float.MAX_VALUE,topStyle.value)),
+                    TWBorderSideDeclaration(setOf(TW.Edge.Right),TWBorderSide(Color.Blue,6f,TW.LineStyle.Dotted)),
+                    TWBorderSideDeclaration(setOf(TW.Edge.Bottom),TWBorderSide(Color.Yellow,8f,TW.LineStyle.Double)),
+                    TWBorderSideDeclaration(setOf(TW.Edge.Left),TWBorderSide(Color.Magenta,2f,TW.LineStyle.Dashed))),RectangleShape)
                 Box(Modifier.size(40.dp).testTag("sides").background(Color.Green).then(if(actual.value)utility else reference))
             }
         }
