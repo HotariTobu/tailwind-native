@@ -189,9 +189,12 @@ private struct MinmaxContract: Layout {
                     .gridItem(row: 2, column: 2, stretchWidth: true)
             }.frame(width: 8).coordinateSpace(name:coordinate)
             _ = try #require(ImageRenderer(content: grid).cgImage)
-            #expect(abs((samples.bounds("first")?.width ?? -1) - remaining / 3) < 0.0001)
-            #expect(abs((samples.bounds("second")?.width ?? -1) - remaining * 2 / 3) < 0.0001)
-            if remaining > 0 {
+            if remaining == 0 {
+                #expect(samples.bounds("first")?.width == 0)
+                #expect(samples.bounds("second")?.width == 0)
+            } else {
+                // SwiftUI can call placeSubviews again for an unmounted measurement.
+                // Compare the displayed geometry when these tracks have positive width.
                 let native = MinmaxSamples()
                 let reference = VStack(spacing:0) {
                     Color.clear.frame(width:8,height:20)
@@ -206,7 +209,6 @@ private struct MinmaxContract: Layout {
                 for key in ["first","second"] {
                     let expected = try #require(native.bounds(key))
                     let actual = try #require(mounted.bounds(key))
-                    print("GRID_MINMAX_MOUNTED",nested,minimum,key,"callback",samples.bounds(key) as Any,"native",expected,"actual",actual)
                     #expect(abs(actual.minX - expected.minX) < 0.0001 && abs(actual.minY - expected.minY) < 0.0001)
                     #expect(abs(actual.width - expected.width) < 0.0001 && abs(actual.height - expected.height) < 0.0001)
                 }
