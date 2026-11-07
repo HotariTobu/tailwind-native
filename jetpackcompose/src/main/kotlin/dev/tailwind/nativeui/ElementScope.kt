@@ -11,7 +11,9 @@ import androidx.compose.ui.draw.CacheDrawModifierNode
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.HorizontalAlignmentLine
 import androidx.compose.ui.layout.VerticalAlignmentLine
@@ -58,6 +60,8 @@ internal sealed interface TWResolvedElementRecord {
     data class Decoration(val operation: TWElementDecorationOperation) : TWResolvedElementRecord
     data class Filter(val value: TWElementFilterDeclaration) : TWResolvedElementRecord
     data class Opacity(val alpha: Float) : TWResolvedElementRecord
+    data class Blend(val mode: BlendMode) : TWResolvedElementRecord
+    data object Isolate : TWResolvedElementRecord
     data class Mask(val layers: List<TWElementMaskLayer>) : TWResolvedElementRecord
     data class ShapeFill(val value: TWElementShapeFill) : TWResolvedElementRecord
     data class ShapeStroke(val value: TWElementShapeStroke) : TWResolvedElementRecord
@@ -69,6 +73,8 @@ private data class TWElementState(
     var background: Color? = null,
     var filters: TWElementFilters? = null,
     var opacity: Float = 1f,
+    var blendMode: BlendMode = BlendMode.SrcOver,
+    var isolated: Boolean = false,
     var mask: List<TWElementMaskLayer> = emptyList(),
     var shapeFill: TWElementShapeFill? = null,
     var shapeStroke: TWElementShapeStroke? = null,
@@ -83,6 +89,8 @@ private data class TWElementState(
                 right = (if (direction == LayoutDirection.Ltr) next.end else next.start) ?: next.right ?: padding.right,
             ) }
             is TWResolvedElementRecord.Opacity -> opacity = record.alpha
+            is TWResolvedElementRecord.Blend -> blendMode = record.mode
+            TWResolvedElementRecord.Isolate -> isolated = true
             is TWResolvedElementRecord.Mask -> mask = record.layers
             is TWResolvedElementRecord.ShapeFill -> shapeFill = record.value
             is TWResolvedElementRecord.ShapeStroke -> shapeStroke = record.value
@@ -425,8 +433,12 @@ private class TWElementNode(initial: TWResolvedElementRecord) : DelegatingNode()
             elementFilterPaint(it, bounds.translate(-origin))
         } else null
         val maskPainter = if (isOwner) elementMaskPaint(state.mask, ownerGeometry.borderBox.translate(-origin)) else null
-        val opacity = if (isOwner) (state.opacity * 255).roundToInt().coerceIn(0, 255) else 255
-        val opacityPaint = if (opacity == 255) null else android.graphics.Paint().apply { alpha = opacity }
+        val compositePaint = if (isOwner) {
+            val opacity = (state.opacity * 255).roundToInt().coerceIn(0, 255)
+            if (state.isolated || state.blendMode != BlendMode.SrcOver || opacity != 255) {
+                Paint().apply { blendMode = state.blendMode }.asFrameworkPaint().apply { alpha = opacity }
+            } else null
+        } else null
         onDrawWithContent {
             val foreground = {
                 shapePainter?.let { translate(shapeOffset.x, shapeOffset.y) { it.fill(this) } }
@@ -438,10 +450,10 @@ private class TWElementNode(initial: TWResolvedElementRecord) : DelegatingNode()
                 if (clip == null) foreground() else clipPath(clip) { foreground() }
                 painter?.let { translate(-origin.x, -origin.y) { it.after(this) } }
             }
-            // Compositing wraps the complete native draw chain, including paint
-            // emitted at later authored slots beneath caller graphics layers.
+            // Composite the complete filtered and masked native draw chain,
+            // including the paint beneath later caller graphics layers.
             val canvas = drawContext.canvas.nativeCanvas
-            val layer = opacityPaint?.let { canvas.saveLayer(null, it) }
+            val layer = compositePaint?.let { canvas.saveLayer(null, it) }
             val filtered = { if (filterPainter == null) source() else filterPainter.draw(this, source) }
             try { if (maskPainter == null) filtered() else maskPainter(filtered) }
             finally { if (layer != null) canvas.restoreToCount(layer) }
