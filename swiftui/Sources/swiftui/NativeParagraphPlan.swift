@@ -80,6 +80,13 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
     var intrinsicLines: [(range: NSRange, height: CGFloat)] = []
     let nativeString = source.string as NSString
     #if os(macOS)
+    var modernMetrics = false
+    source.enumerateAttribute(.twNativeModernLineHeight, in: NSRange(location: 0, length: source.length)) { marker, _, _ in
+        if marker as? Bool == true { modernMetrics = true }
+    }
+    let variableNativeMetrics = !exclusionRects.isEmpty && !modernMetrics
+    #endif
+    #if os(macOS)
     let cachedLineGeometry = TWNativeParagraphLineGeometry()
     #else
     var cachedLineGeometry: TWUIKitParagraphLineGeometry?
@@ -120,6 +127,9 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
         var lineHeights: [NSRange: CGFloat] = [:]
         var preservesLineHeights = true
         var respectsFragmentation = true
+        #if os(macOS)
+        var floatReferenceHeights: [NSRange: CGFloat] = [:]
+        #endif
         var end = 0
         for _ in 0..<max(1, min(limit, source.length + 1)) {
             #if os(macOS)
@@ -156,7 +166,17 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
             // Choose only existing native line boundaries. Reducing the linked
             // container's capacity lets TextKit perform the actual continuation;
             // the source, glyph generator, selection and accessibility remain native.
-            if !intrinsicLines.isEmpty {
+            var handledNativeFloat = false
+            #if os(macOS)
+            if variableNativeMetrics && height != CGFloat.greatestFiniteMagnitude {
+                let decision = twNativeFloatFragmentationDecision(source: source, manager: manager,
+                    container: container, strict: strict)
+                floatReferenceHeights.merge(decision.referenceHeights) { _, next in next }
+                respectsFragmentation = respectsFragmentation && decision.respectsPolicy
+                handledNativeFloat = decision.handled
+            }
+            #endif
+            if !handledNativeFloat && !intrinsicLines.isEmpty {
                 var fragments: [(NSRange, CGRect)] = []
                 manager.enumerateLineFragments(forGlyphRange: manager.glyphRange(for: container)) { rect, _, _, glyphs, _ in
                     fragments.append((manager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil), rect))
@@ -213,8 +233,13 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
                 if height == CGFloat.greatestFiniteMagnitude { intrinsicLines.append((range, rect.height)) }
                 lineHeights[range] = used.height
                 if !intrinsicLineHeights.isEmpty {
+                    #if os(macOS)
+                    let expected = variableNativeMetrics ? (floatReferenceHeights[range] ?? intrinsicLineHeights[range]) : intrinsicLineHeights[range]
+                    #else
+                    let expected = intrinsicLineHeights[range]
+                    #endif
                     preservesLineHeights = preservesLineHeights
-                        && intrinsicLineHeights[range].map { used.height >= $0 } == true
+                        && expected.map { used.height >= $0 } == true
                 }
                 lineHeight = max(lineHeight, used.height)
             }
