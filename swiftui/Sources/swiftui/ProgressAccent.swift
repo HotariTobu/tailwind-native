@@ -93,7 +93,11 @@ public struct TWCircularProgressAccent<Label: View, CurrentValueLabel: View>: Vi
     public var body: some View {
         let tint = twProgressAccentTint(value, in: environment, theme: theme)
         let style = tint.map { CircularProgressViewStyle(tint: $0) } ?? CircularProgressViewStyle()
+        #if os(macOS)
+        TWAppKitCircularProgressTint(content: progress.progressViewStyle(style), tint: tint?.resolve(in: environment))
+        #else
         progress.progressViewStyle(style)
+        #endif
     }
 }
 
