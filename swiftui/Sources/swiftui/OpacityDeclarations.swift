@@ -50,6 +50,20 @@ extension ModifiedContent: TWVisibilityDeclarationSource where Content: TWVisibi
         var copy = self; copy.content = content.twNeutralizingVisibilityDeclaration(); return copy
     }
 }
+extension TWElementDeclaration: TWOpacityDeclarationSource where Content: TWOpacityDeclarationSource {
+    func twNeutralizingOpacityDeclaration() -> Self {
+        var copy = self
+        copy.content = content.twNeutralizingOpacityDeclaration()
+        return copy
+    }
+}
+extension TWElementDeclaration: TWVisibilityDeclarationSource where Content: TWVisibilityDeclarationSource {
+    func twNeutralizingVisibilityDeclaration() -> Self {
+        var copy = self
+        copy.content = content.twNeutralizingVisibilityDeclaration()
+        return copy
+    }
+}
 extension TWOpacityDeclaration: TWVisibilityDeclarationSource where Content: TWVisibilityDeclarationSource {
     func twNeutralizingVisibilityDeclaration() -> Self {
         var copy = self; copy.content = content.twNeutralizingVisibilityDeclaration(); return copy
