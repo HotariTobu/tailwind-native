@@ -576,16 +576,18 @@ final class TWNativeParagraphColumnsView: NSView {
             containers.append(container)
         }
         for index in textViews.indices {
-            if floatExclusionRects != nil || !floatPaths.isEmpty || !result.reservedColumns.isEmpty {
+            if result.floatColumnExclusions != nil || floatExclusionRects != nil || !floatPaths.isEmpty || !result.reservedColumns.isEmpty {
                 let container = containers[index]
                 let key = ObjectIdentifier(container)
                 let previous = floatPaths[key] ?? []
                 let foreign = container.exclusionPaths.filter { path in !previous.contains { $0 === path } }
                 let logical = CGRect(x: 0, y: 0, width: max(1, result.columnWidth), height: result.columnHeights[index])
-                var paths: [NSBezierPath] = index == 0 ? (floatExclusionRects ?? []).compactMap { rect in
+                let exclusions = result.floatColumnExclusions?[index]
+                    ?? (result.floatColumnExclusions == nil && index == 0 ? floatExclusionRects ?? [] : [])
+                var paths: [NSBezierPath] = exclusions.compactMap { rect in
                     let clipped = rect.intersection(logical)
                     return clipped.isEmpty ? nil : NSBezierPath(rect: clipped)
-                } : []
+                }
                 if result.reservedColumns.contains(index) {
                     paths.append(NSBezierPath(rect: CGRect(origin: .zero, size: container.size)))
                 }
