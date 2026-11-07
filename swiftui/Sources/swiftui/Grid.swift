@@ -783,14 +783,6 @@ public struct TWGridLayout: Layout {
                 : (width - size.width) * (cell.justifySafe && size.width > width ? 0 : cell.alignment.x)
             let y = (top || bottom) && height >= size.height ? (height - size.height) * (top ? (bottom ? 0.5 : 1) : 0)
                 : (height - size.height) * (cell.alignSafe && size.height > height ? 0 : cell.alignment.y)
-            #if DEBUG
-            if ProcessInfo.processInfo.environment["TW_ELEMENT_DIAGNOSTIC"] == "1" {
-                print("ELEMENT_GRID_STRETCH", "cell", CGSize(width:width,height:height), "axes", axes,
-                    "sourceAware", traits.gridCell?.sourceAware as Any, "minW",traits.minWidth as Any,
-                    "maxW",traits.maxWidth as Any, "minH",traits.minHeight as Any, "maxH",traits.maxHeight as Any,
-                    "auto",margins,"proposal",cellProposal,"used",size,"offset",CGPoint(x:x,y:y))
-            }
-            #endif
             child.place(at: CGPoint(x: bounds.minX + horizontal[position.column] + x,
                                              y: bounds.minY + offsets[position.row] + y),
                                  anchor: .topLeading, proposal: cellProposal)
