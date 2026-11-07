@@ -18,14 +18,49 @@ extension _FrameLayout: TWElementControlGeometry {}
 extension _FlexFrameLayout: TWElementControlGeometry {}
 extension _EnvironmentKeyWritingModifier: TWElementControlGeometry {}
 
-private protocol TWElementUnpaintedNativeControl {}
+// SwiftUI's public styling API returns an opaque View. Read only the exact
+// modifier type from an unmounted value, without inspecting its body or name.
+private protocol TWElementModifierType {
+    static var twElementModifierType: ObjectIdentifier { get }
+}
+extension ModifiedContent: TWElementModifierType {
+    fileprivate static var twElementModifierType: ObjectIdentifier { ObjectIdentifier(Modifier.self) }
+}
+
+@MainActor private let twElementTextFieldStyleModifiers: Set<ObjectIdentifier> = {
+    func modifier<S: TextFieldStyle>(_ style: S) -> ObjectIdentifier? {
+        let sample = Color.clear.textFieldStyle(style)
+        return (type(of: sample) as? any TWElementModifierType.Type)?.twElementModifierType
+    }
+    var modifiers = [modifier(.automatic), modifier(.plain)]
+    #if os(macOS) || os(iOS) || os(visionOS)
+    modifiers.append(modifier(.roundedBorder))
+    #endif
+    #if os(macOS)
+    modifiers.append(modifier(.squareBorder))
+    #endif
+    return Set(modifiers.compactMap { $0 })
+}()
+
+@MainActor private protocol TWElementUnpaintedNativeControl {
+    var twIsUnpaintedNativeControl: Bool { get }
+}
+extension TWElementUnpaintedNativeControl {
+    fileprivate var twIsUnpaintedNativeControl: Bool { true }
+}
 #if os(macOS) || os(iOS) || os(visionOS)
 extension TextField: TWElementUnpaintedNativeControl {}
 extension SecureField: TWElementUnpaintedNativeControl {}
 extension TextEditor: TWElementUnpaintedNativeControl {}
 #endif
 extension ModifiedContent: TWElementUnpaintedNativeControl
-    where Content: TWElementUnpaintedNativeControl, Modifier: TWElementControlGeometry {}
+    where Content: TWElementUnpaintedNativeControl, Modifier: ViewModifier {
+    fileprivate var twIsUnpaintedNativeControl: Bool {
+        guard content.twIsUnpaintedNativeControl else { return false }
+        return modifier is any TWElementControlGeometry
+            || twElementTextFieldStyleModifiers.contains(ObjectIdentifier(Modifier.self))
+    }
+}
 
 extension Color: TWElementLeafProjectionSource {
     func twElementLeaf(_ corners: [TWCornerDeclaration]) -> some View { twProjectNativeCorners(corners) }
@@ -51,7 +86,7 @@ extension ModifiedContent: TWElementLeafProjectionSource where Content: TWElemen
 
     func twFramedElementControl(_ corners: [TWCornerDeclaration]) -> AnyView? {
         if (Modifier.self == _FrameLayout.self || Modifier.self == _FlexFrameLayout.self),
-           content is any TWElementUnpaintedNativeControl {
+           (content as? any TWElementUnpaintedNativeControl)?.twIsUnpaintedNativeControl == true {
             return AnyView(TWCornerReplacedContent(content: self, declarations: corners))
         }
         guard let control = content.twFramedElementControl(corners) else { return nil }
