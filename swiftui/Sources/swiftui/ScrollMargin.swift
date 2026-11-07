@@ -4,9 +4,32 @@ public extension TW {
     /// An explicit reveal request for an existing native scroll view's target.
     @MainActor final class BringIntoViewRequester {
         private weak var target: (any TWScrollMarginTarget)?
+        private var focusActive = false
+        private var focusPending = false
         public init() {}
         public func bringIntoView() { target?.bringIntoView() }
-        fileprivate func attach(_ target: any TWScrollMarginTarget) { self.target = target }
+        fileprivate func attach(_ target: any TWScrollMarginTarget) {
+            if self.target !== target {
+                self.target = target
+                if focusActive { focusPending = true }
+            }
+            deliverFocusReveal()
+        }
+        fileprivate func focusChanged(_ focused: Bool) {
+            guard focusActive != focused else { return }
+            focusActive = focused
+            focusPending = focused
+            deliverFocusReveal()
+        }
+        fileprivate func targetDidMove(_ target: any TWScrollMarginTarget) {
+            guard self.target === target else { return }
+            deliverFocusReveal()
+        }
+        private func deliverFocusReveal() {
+            guard focusActive, focusPending, let target, target.isMounted else { return }
+            focusPending = false
+            target.bringIntoView()
+        }
         fileprivate func detach(_ target: any TWScrollMarginTarget) {
             if self.target === target { self.target = nil }
         }
@@ -17,6 +40,28 @@ public extension View {
     /// Apply signed reveal outsets without adding layout spacing or enabling snapping.
     func scrollMargin(_ margin: EdgeInsets, requester: TW.BringIntoViewRequester) -> some View {
         modifier(TWScrollMarginDirection(margin: margin, requester: requester))
+    }
+
+    /// Reveal this target when the caller's existing focus binding becomes true.
+    func scrollMargin(_ margin: EdgeInsets, focused: FocusState<Bool>.Binding) -> some View {
+        modifier(TWFocusedScrollMarginModifier(margin: margin, focused: focused.wrappedValue))
+    }
+
+    /// Associate this target with one value of the caller's existing focus binding.
+    func scrollMargin<Value: Hashable>(_ margin: EdgeInsets, focused: FocusState<Value?>.Binding, equals value: Value) -> some View {
+        modifier(TWFocusedScrollMarginModifier(margin: margin, focused: focused.wrappedValue == value))
+    }
+}
+
+private struct TWFocusedScrollMarginModifier: ViewModifier {
+    let margin: EdgeInsets
+    let focused: Bool
+    @State private var requester = TW.BringIntoViewRequester()
+    func body(content: Content) -> some View {
+        content.scrollMargin(margin, requester: requester)
+            .onAppear { requester.focusChanged(focused) }
+            .onChange(of: focused) { requester.focusChanged(focused) }
+            .onDisappear { requester.focusChanged(false) }
     }
 }
 
@@ -31,6 +76,7 @@ private struct TWScrollMarginDirection: ViewModifier {
 }
 
 @MainActor fileprivate protocol TWScrollMarginTarget: AnyObject {
+    var isMounted: Bool { get }
     func bringIntoView()
 }
 
@@ -41,6 +87,8 @@ private final class TWScrollMarginView: NSView, TWScrollMarginTarget {
     var margin = EdgeInsets()
     var rtl = false
     weak var requester: TW.BringIntoViewRequester?
+    var isMounted: Bool { window != nil }
+    override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); requester?.targetDidMove(self) }
     override var isFlipped: Bool { true }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
     override func isAccessibilityElement() -> Bool { false }
@@ -76,6 +124,8 @@ private final class TWScrollMarginView: UIView, TWScrollMarginTarget {
     var margin = EdgeInsets()
     var rtl = false
     weak var requester: TW.BringIntoViewRequester?
+    var isMounted: Bool { window != nil }
+    override func didMoveToWindow() { super.didMoveToWindow(); requester?.targetDidMove(self) }
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? { nil }
     func bringIntoView() {
         guard window != nil else { return }

@@ -1,0 +1,185 @@
+// Run --native first, then --baseline-b-offset <reported native B offset>.
+// FocusedValues inheritance is observed, never used as authority for a reveal request.
+#if os(macOS)
+import AppKit
+import SwiftUI
+import Observation
+import Darwin
+import swiftui
+
+private struct MarginGateFocusKey: FocusedValueKey { typealias Value = UUID }
+private extension FocusedValues {
+    var marginGateTarget: UUID? {
+        get { self[MarginGateFocusKey.self] }
+        set { self[MarginGateFocusKey.self] = newValue }
+    }
+}
+private struct FocusCommand: Equatable { let generation = UUID(); let target: Int? }
+@MainActor @Observable private final class MarginGateState {
+    var command = FocusCommand(target: nil)
+    var first = "日本語入力"
+    var second = "second field"
+    var parentID = UUID()
+    var directID = UUID()
+    var showFirst = true
+    @ObservationIgnored var focused: Int?
+    @ObservationIgnored var published: UUID?
+    @ObservationIgnored var phase = ScrollPhase.idle
+    @ObservationIgnored weak var window: NSWindow?
+    @ObservationIgnored weak var firstOracle: NSView?
+    @ObservationIgnored weak var secondOracle: NSView?
+    @ObservationIgnored var stage = "mount"
+    @ObservationIgnored var events: [String] = []
+    func record(_ event: String) {
+        let offset = firstOracle?.enclosingScrollView?.contentView.bounds.origin ?? .zero
+        let entry = "stage=\(stage) event=\(event) offset=\(offset) focus=\(String(describing: focused)) phase=\(phase)"
+        events.append(entry); print(entry)
+    }
+}
+private final class MarginGateOracleView: NSView {
+    var capture: (@MainActor (NSView) -> Void)?
+    override var isFlipped: Bool { true }
+    override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); capture?(self) }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func isAccessibilityElement() -> Bool { false }
+}
+private struct MarginGateOracle: NSViewRepresentable {
+    let capture: @MainActor (NSView) -> Void
+    func makeNSView(context: Context) -> NSView {
+        let view = MarginGateOracleView(); view.capture = capture; capture(view); return view
+    }
+    func updateNSView(_ view: NSView, context: Context) { capture(view) }
+}
+private struct MarginGateScene: View {
+    let source: MarginGateState
+    let nativeOnly: Bool
+    @FocusState private var focus: Int?
+    @FocusedValue(\.marginGateTarget) private var publication: UUID?
+    @ViewBuilder private var first: some View {
+        let field = TextField("A", text: Binding(get: { source.first }, set: { source.first = $0 }))
+            .textFieldStyle(.plain).frame(width: 80, height: 40).focused($focus, equals: 0)
+        if nativeOnly { field }
+        else { field.scrollMargin(TW.scrollMargin(bottom: 3), focused: $focus, equals: 0) }
+    }
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                Color.clear.frame(height: 200)
+                if source.showFirst {
+                    first.background(MarginGateOracle { source.firstOracle = $0 })
+                        .focusedValue(\.marginGateTarget, source.directID)
+                } else { Color.clear.frame(width: 80, height: 40) }
+                Color.clear.frame(height: 200)
+                TextField("B", text: Binding(get: { source.second }, set: { source.second = $0 }))
+                    .textFieldStyle(.plain).frame(width: 80, height: 40).focused($focus, equals: 1)
+                    .background(MarginGateOracle { source.secondOracle = $0 })
+                Color.clear.frame(height: 200)
+            }.focusedValue(\.marginGateTarget, source.parentID)
+        }.frame(width: 100, height: 100)
+            .background(MarginGateOracle { source.window = $0.window })
+            .onChange(of: source.command) { _, command in focus = command.target }
+            .onChange(of: focus) { _, value in source.focused = value; source.record("originalFocusState") }
+            .onChange(of: publication, initial: true) { _, value in
+                source.published = value; source.record("focusedValue=\(String(describing: value))")
+            }
+            .onScrollPhaseChange { _, value in source.phase = value; source.record("nativePhase") }
+            .onScrollGeometryChange(for: CGPoint.self, of: { $0.contentOffset }) { _, _ in source.record("nativeGeometry") }
+            .task { await runMarginGate(source, nativeOnly: nativeOnly) }
+    }
+}
+private enum MarginGateFailure: Error { case failed(String) }
+@MainActor private func require(_ condition: Bool, _ message: String) throws {
+    if !condition { throw MarginGateFailure.failed(message) }
+}
+@MainActor private func unwrap<T>(_ value: T?, _ message: String) throws -> T {
+    guard let value else { throw MarginGateFailure.failed(message) }; return value
+}
+@MainActor private func ready(_ source: MarginGateState, _ condition: () -> Bool) async throws {
+    var stable = 0
+    var previous: CGPoint?
+    for _ in 0..<100 {
+        source.window?.contentView?.layoutSubtreeIfNeeded()
+        let point = source.firstOracle?.enclosingScrollView?.contentView.bounds.origin
+        if condition() && source.phase == .idle && previous == point { stable += 1 } else { stable = 0 }
+        if stable == 3 { return }
+        previous = point
+        try await Task.sleep(for: .milliseconds(16))
+    }
+    throw MarginGateFailure.failed("bounded native readiness: \(source.stage)")
+}
+@MainActor private func nativeField(_ source: MarginGateState, placeholder: String) throws -> (NSTextField, NSTextView) {
+    let window = try unwrap(source.window, "owned native window")
+    let editor = try unwrap(window.firstResponder as? NSTextView, "actual native field editor")
+    let field = try unwrap(editor.delegate as? NSTextField, "public field-editor delegate control")
+    try require(field.placeholderString == placeholder && field.currentEditor() === editor, "original native \(placeholder) focus identity")
+    return (field, editor)
+}
+@MainActor private func runMarginGate(_ source: MarginGateState, nativeOnly: Bool) async {
+    do {
+        NSApp.activate(ignoringOtherApps: true)
+        try await ready(source) { source.window?.isKeyWindow == true && source.firstOracle?.enclosingScrollView != nil }
+        let scroll = try unwrap(source.firstOracle?.enclosingScrollView, "original native scroll")
+        let document = try unwrap(scroll.documentView, "original native document")
+        let firstOracle = try unwrap(source.firstOracle, "direct target oracle")
+        source.stage = "focus A"
+        source.command = FocusCommand(target: nil)
+        try await ready(source) { source.focused == nil }
+        scroll.contentView.scroll(to: .zero); scroll.reflectScrolledClipView(scroll.contentView)
+        source.command = FocusCommand(target: 0)
+        try await ready(source) { source.focused == 0 && source.published == source.directID }
+        let (first, editor) = try nativeField(source, placeholder: "A")
+        let target = firstOracle.convert(firstOracle.bounds, to: document)
+        source.record("A native baseline/candidate settled")
+        if !nativeOnly { try require(scroll.contentView.bounds.maxY == target.maxY + 12, "native autoreveal must not overwrite associated direct margin") }
+        let firstOffset = scroll.contentView.bounds.minY
+        editor.setSelectedRange(NSRange(location: 1, length: 2))
+        editor.setMarkedText("仮", selectedRange: NSRange(location: 1, length: 0), replacementRange: editor.selectedRange())
+        try require(editor.hasMarkedText(), "original native CJK marked text")
+        let text = editor.string, selected = editor.selectedRange(), marked = editor.markedRange()
+        source.stage = "publisher rebind while A remains focused"
+        source.directID = UUID(); source.parentID = UUID()
+        try await ready(source) { source.focused == 0 && source.published == source.directID }
+        try require(first.currentEditor() === editor && source.window?.firstResponder === editor, "same native field editor after UUID changes")
+        try require(editor.string == text && editor.selectedRange() == selected && editor.markedRange() == marked && editor.hasMarkedText(), "CJK/selection preserved")
+        try require(scroll.contentView.bounds.minY == firstOffset, "metadata rebind must not produce another reveal")
+        editor.unmarkText()
+        source.stage = "focus B without a direct margin"
+        source.command = FocusCommand(target: nil)
+        try await ready(source) { source.focused == nil }
+        scroll.contentView.scroll(to: .zero); scroll.reflectScrolledClipView(scroll.contentView)
+        source.command = FocusCommand(target: 1)
+        try await ready(source) { source.focused == 1 && source.published == source.parentID }
+        let (second, secondEditor) = try nativeField(source, placeholder: "B")
+        let secondOffset = scroll.contentView.bounds.minY
+        try require(source.published == source.parentID, "unstyled child inherits raw parent FocusedValue; it is not a direct-target signal")
+        if !nativeOnly {
+            let args = CommandLine.arguments
+            let index = try unwrap(args.firstIndex(of: "--baseline-b-offset"), "run --native first, supply its B offset")
+            try require(index + 1 < args.count, "baseline offset argument")
+            let expected = try unwrap(Double(args[index + 1]), "numeric original native B offset")
+            try require(secondOffset == CGFloat(expected), "unstyled B must exactly match original native baseline, without parent margin")
+        }
+        let secondSelection = secondEditor.selectedRange(), secondText = secondEditor.string
+        source.stage = "remove old direct target while B remains focused"
+        source.showFirst = false; source.parentID = UUID()
+        try await ready(source) { source.focused == 1 && source.published == source.parentID }
+        try require(second.currentEditor() === secondEditor && source.window?.firstResponder === secondEditor, "removing A cannot replace B focus")
+        try require(secondEditor.selectedRange() == secondSelection && secondEditor.string == secondText, "original B selection/text retained")
+        try require(scroll.contentView.bounds.minY == secondOffset, "retired direct target cannot move B viewport")
+        print("PASS \(nativeOnly ? "NATIVE" : "ASSOCIATED") focus gate Aoffset=\(firstOffset) Boffset=\(secondOffset) parentUUIDinherited=true")
+        fflush(stdout); exit(0)
+    } catch { print("FAIL \(error)"); fflush(stdout); exit(1) }
+}
+@main private struct MacScrollMarginFocusGate: App {
+    @State private var source = MarginGateState()
+    init() {
+        setbuf(stdout, nil)
+        DispatchQueue.global().asyncAfter(deadline: .now() + 20) { print("FAIL watchdog"); exit(2) }
+    }
+    var body: some Scene {
+        WindowGroup {
+            MarginGateScene(source: source, nativeOnly: CommandLine.arguments.contains("--native"))
+        }.defaultSize(width: 300, height: 180)
+    }
+}
+#endif
