@@ -116,23 +116,6 @@ private struct GridNativeIntrinsicContract: Layout {
     #expect(try #require(ImageRenderer(content: fixed).cgImage).width == 60)
 }
 @MainActor @Test func gridSpanningMinimumAndMaximumRedistributeAroundFitContentCaps() throws {
-    for offered: CGFloat? in [100, nil] {
-        for minimum in [20.0, 100.0] {
-        let samples = GridIntrinsicSamples()
-        let grid = TWGridLayout(columns: [.fitContent(20), .auto], rows: [.points(20), .points(20)], justifyContent: .start) {
-            GridNativeIntrinsicContract(minimum: minimum, maximum: 100) { Color.clear }
-                .gridItem(row: 1, column: 1, columnSpan: 2)
-            GridIntrinsicProbe(name: "fit", samples: samples) { Color.red }.gridItem(row: 2, column: 1, stretchWidth: true)
-            GridIntrinsicProbe(name: "auto", samples: samples) { Color.blue }.gridItem(row: 2, column: 2, stretchWidth: true)
-        }.frame(width: offered)
-        _ = try #require(ImageRenderer(content: grid).cgImage)
-        #expect(samples.size("fit")?.width == (minimum == 100 ? 50 : 20))
-        #expect(samples.size("auto")?.width == (minimum == 100 ? 50 : 80))
-        }
-    }
-}
-
-@MainActor @Test func gridSpanningFitContentCapsKeepNativePaintedTracks() throws {
     let red = Color(.sRGB, red: 1, green: 0, blue: 0, opacity: 1)
     let blue = Color(.sRGB, red: 0, green: 0, blue: 1, opacity: 1)
     for offered: CGFloat? in [100, nil] {
@@ -157,6 +140,7 @@ private struct GridNativeIntrinsicContract: Layout {
                 let actual = try renderedImage(grid)
                 let native = try renderedImage(reference)
                 let label = Comment(rawValue: "offered=\(offered as Any), minimum=\(minimum), rtl=\(rtl), callbacks fit=\(samples.size("fit") as Any) auto=\(samples.size("auto") as Any)")
+                #expect(native.width == 100 && native.height == 40, label)
                 #expect(actual.width == native.width && actual.height == native.height, label)
                 let split = rtl ? 100 - Int(fit) : Int(fit)
                 let expectedRed: [UInt8] = [255, 0, 0, 255]
@@ -164,12 +148,10 @@ private struct GridNativeIntrinsicContract: Layout {
                 for x in [0, split - 1, split, 99] {
                     let swatch = x < split ? (rtl ? expectedBlue : expectedRed) : (rtl ? expectedRed : expectedBlue)
                     #expect(try pixel(image: native, x: x, y: 20) == swatch, label)
-                    for y in [19, 20, 39] {
-                        let painted = try pixel(image: actual, x: x, y: y)
-                        let expected = try pixel(image: native, x: x, y: y)
-                        #expect(painted == expected, label)
-                    }
                 }
+                let actualPixels = try #require(actual.dataProvider?.data) as Data
+                let nativePixels = try #require(native.dataProvider?.data) as Data
+                #expect(actualPixels == nativePixels, label)
             }
         }
     }

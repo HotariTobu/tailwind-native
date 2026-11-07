@@ -45,6 +45,9 @@ private struct MinmaxContract: Layout {
 }
 
 @MainActor @Test func intrinsicMinmaxColumnMinimumsRemainDistinctWithFlexibleMaximumsAndExplicitZero() throws {
+    let red = Color(.sRGB, red: 1, green: 0, blue: 0, opacity: 1)
+    let blue = Color(.sRGB, red: 0, green: 0, blue: 1, opacity: 1)
+    let exterior: CGFloat = 128
     for width: CGFloat in [40, 200] {
         for (minimum, floor) in [(TW.GridMinimum.auto, 20.0), (.minContent, 20), (.maxContent, 120)] {
             for zero in [false, true] {
@@ -52,11 +55,33 @@ private struct MinmaxContract: Layout {
                 let grid = TWGridLayout(columns: [.minmax(minimum: minimum, fr: 1), .points(40)], rows: [.points(20), .points(20)], gapX: 2) {
                     if zero { MinmaxContract { Color.clear }.minW(0).gridItem(row: 1, column: 1) }
                     else { MinmaxContract { Color.clear }.gridItem(row: 1, column: 1) }
-                    MinmaxProbe(name: "track", samples: samples) { Color.red }.gridItem(row: 2, column: 1, stretchWidth: true)
-                }.frame(width: width)
-                _ = try #require(ImageRenderer(content: grid).cgImage)
+                    MinmaxProbe(name: "track", samples: samples) { red }.gridItem(row: 2, column: 1, stretchWidth: true)
+                    blue.gridItem(row: 2, column: 2, stretchWidth: true)
+                }.frame(width: width).padding(.horizontal, exterior)
                 let expected: CGFloat = width == 200 ? 152 : minimum == .auto && zero ? 0 : CGFloat(floor)
-                #expect(samples.bounds("track")?.width == expected)
+                let reference = VStack(spacing: 0) {
+                    Color.clear.frame(width: width, height: 20)
+                    HStack(spacing: 8) {
+                        red.frame(width: expected, height: 20)
+                        blue.frame(width: 40, height: 20)
+                    }.frame(width: width, alignment: .leading)
+                }.padding(.horizontal, exterior)
+                let actual = try renderedImage(grid)
+                let native = try renderedImage(reference)
+                let label = Comment(rawValue: "width=\(width), minimum=\(minimum), zero=\(zero), expected=\(expected), callback=\(samples.bounds("track") as Any)")
+                #expect(native.width == Int(width + 2 * exterior) && native.height == 40, label)
+                #expect(actual.width == native.width && actual.height == native.height, label)
+                let split = Int(exterior + expected)
+                #expect(try pixel(image: native, x: split, y: 20)[3] == 0, label)
+                #expect(try pixel(image: native, x: split + 8, y: 20) == [0, 0, 255, 255], label)
+                #expect(try pixel(image: native, x: split + 47, y: 20) == [0, 0, 255, 255], label)
+                if expected > 0 {
+                    #expect(try pixel(image: native, x: Int(exterior), y: 20) == [255, 0, 0, 255], label)
+                    #expect(try pixel(image: native, x: split - 1, y: 20) == [255, 0, 0, 255], label)
+                }
+                let actualPixels = try #require(actual.dataProvider?.data) as Data
+                let nativePixels = try #require(native.dataProvider?.data) as Data
+                #expect(actualPixels == nativePixels, label)
             }
         }
     }
