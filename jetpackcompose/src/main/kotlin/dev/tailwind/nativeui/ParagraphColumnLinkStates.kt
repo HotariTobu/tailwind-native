@@ -52,7 +52,7 @@ internal class TWParagraphLinkController(private val owner: android.view.ViewGro
     }
     fun update() {
         val source = flow()
-        val bindings = paragraphLinkBindings(source.layout.layoutInput.text, source.whitespaceMapping)
+        val bindings = paragraphLinkBindings(source.displayedText, source.whitespaceMapping)
         val retained = bindings.map { it.first }.toSet()
         children.keys.filter { it !in retained }.toList().forEach { key -> owner.removeView(children.remove(key)) }
         bindings.forEach { (key, range) ->
@@ -90,8 +90,8 @@ internal class TWParagraphLinkController(private val owner: android.view.ViewGro
     private fun hit(point: androidx.compose.ui.geometry.Offset): TWParagraphLinkKey? {
         val source = flow()
         val hit = offsetAt(point)
-        return paragraphLinkBindings(source.layout.layoutInput.text, source.whitespaceMapping).firstOrNull { (_, range) ->
-            listOf(hit, hit - 1).any { offset -> offset >= range.start && offset < range.end && source.layout.getBoundingBox(offset).translate(source.lineForOffset(offset).translation).contains(point) }
+        return paragraphLinkBindings(source.displayedText, source.whitespaceMapping).firstOrNull { (_, range) ->
+            listOf(hit, hit - 1).any { offset -> offset >= range.start && offset < range.end && source.characterBounds(offset).contains(point) }
         }?.first
     }
     fun press(point: androidx.compose.ui.geometry.Offset?) {
