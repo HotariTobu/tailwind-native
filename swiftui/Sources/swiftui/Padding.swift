@@ -161,7 +161,11 @@ struct TWPadding<Content: View>: View, TWPaddingSource, TWSizingSource {
     }
     func twSizedGridContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
         context: TWPreferredSizeContext, theme: TW.Theme, cell: TWGridCell) -> AnyView {
-        twGridItemNativeContent(twElementAppending(self,
+        var cell = cell
+        if cell.stretchWidth, metadata.maxWidth != nil, content is any TWTextIntrinsicSource {
+            cell.ownedInlineStretchContext = context
+        }
+        return twGridItemNativeContent(twElementAppending(self,
             [.sizingTransport(TWElementSizingTransport(context: context,
                 capturesIntrinsicText: options.capturesIntrinsicText, intrinsicSource: cell.intrinsicSource ?? options.intrinsicSourceOverride))]),cell:cell)
     }
