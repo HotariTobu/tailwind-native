@@ -27,7 +27,10 @@ import androidx.compose.ui.unit.offset
 internal fun Modifier.paddingDeclaration(
     left: Dp? = null, top: Dp? = null, right: Dp? = null, bottom: Dp? = null,
     start: Dp? = null, end: Dp? = null,
-): Modifier = then(TWPaddingElement(TWPadding(left, top, right, bottom, start, end)))
+): Modifier {
+    require(listOfNotNull(left,top,right,bottom,start,end).all { it.value.isFinite() && it >= 0.dp }) { "Padding must be finite and nonnegative" }
+    return elementDeclaration(TWResolvedElementRecord.Padding(TWElementPadding(left,top,right,bottom,start,end)))
+}
 
 private data class TWPadding(
     val left: Dp? = null, val top: Dp? = null, val right: Dp? = null, val bottom: Dp? = null,

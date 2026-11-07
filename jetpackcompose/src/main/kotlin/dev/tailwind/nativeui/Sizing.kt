@@ -22,6 +22,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.foundation.layout.IntrinsicSize
 
+internal enum class TWSizeProperty { Width, Height, MinWidth, MaxWidth, MinHeight, MaxHeight }
+
 /** Size metadata stays on the native modifier chain and preserves other parent data. */
 internal data class TWSizing(
     val width: Dp? = null, val height: Dp? = null,
@@ -29,16 +31,29 @@ internal data class TWSizing(
     val maxWidth: Dp? = null, val maxHeight: Dp? = null,
     val widthFraction: TWFraction? = null, val heightFraction: TWFraction? = null,
     val widthIntrinsic: TWIntrinsic? = null, val heightIntrinsic: TWIntrinsic? = null,
+    val widthAllocation:TWFractionContext? = null, val heightAllocation:TWFractionContext? = null,
+    val declared: Set<TWSizeProperty> = buildSet {
+        if (width != null || widthFraction != null || widthIntrinsic != null) add(TWSizeProperty.Width)
+        if (height != null || heightFraction != null || heightIntrinsic != null) add(TWSizeProperty.Height)
+        if (minWidth != null) add(TWSizeProperty.MinWidth); if (maxWidth != null) add(TWSizeProperty.MaxWidth)
+        if (minHeight != null) add(TWSizeProperty.MinHeight); if (maxHeight != null) add(TWSizeProperty.MaxHeight)
+    },
 ) {
     fun merged(other: TWSizing) = TWSizing(
-        if (other.widthFraction != null || other.widthIntrinsic != null) null else other.width ?: width,
-        if (other.heightFraction != null || other.heightIntrinsic != null) null else other.height ?: height,
-        other.minWidth ?: minWidth, other.minHeight ?: minHeight,
-        other.maxWidth ?: maxWidth, other.maxHeight ?: maxHeight,
-        if (other.width != null || other.widthIntrinsic != null) null else other.widthFraction ?: widthFraction,
-        if (other.height != null || other.heightIntrinsic != null) null else other.heightFraction ?: heightFraction,
-        if (other.width != null || other.widthFraction != null) null else other.widthIntrinsic ?: widthIntrinsic,
-        if (other.height != null || other.heightFraction != null) null else other.heightIntrinsic ?: heightIntrinsic)
+        width = if (TWSizeProperty.Width in other.declared) other.width else width,
+        height = if (TWSizeProperty.Height in other.declared) other.height else height,
+        minWidth = if (TWSizeProperty.MinWidth in other.declared) other.minWidth else minWidth,
+        maxWidth = if (TWSizeProperty.MaxWidth in other.declared) other.maxWidth else maxWidth,
+        minHeight = if (TWSizeProperty.MinHeight in other.declared) other.minHeight else minHeight,
+        maxHeight = if (TWSizeProperty.MaxHeight in other.declared) other.maxHeight else maxHeight,
+        widthFraction = if (TWSizeProperty.Width in other.declared) other.widthFraction else widthFraction,
+        heightFraction = if (TWSizeProperty.Height in other.declared) other.heightFraction else heightFraction,
+        widthIntrinsic = if (TWSizeProperty.Width in other.declared) other.widthIntrinsic else widthIntrinsic,
+        heightIntrinsic = if (TWSizeProperty.Height in other.declared) other.heightIntrinsic else heightIntrinsic,
+        widthAllocation = widthAllocation ?: other.widthAllocation,
+        heightAllocation = heightAllocation ?: other.heightAllocation,
+        declared = declared + other.declared)
+
 }
 
 private data class TWSizingElement(val sizing: TWSizing) : ModifierNodeElement<TWSizingNode>() {
@@ -173,37 +188,41 @@ internal fun Modifier.sizing(): TWSizing = foldIn(TWSizing()) { value, element -
     when (element) {
         is TWSizingElement -> value.merged(element.sizing)
         is TWResizeDeclaration -> value.merged(element.source.sizing())
+        is TWElementRecordElement -> (element.record as? TWResolvedElementRecord.Sizing)?.let { value.merged(it.value) } ?: value
         else -> value
     }
 }
 
 internal fun TWFlexCell.withSizing(sizing: TWSizing): TWFlexCell = copy(
-    width = if (sizing.widthFraction != null || sizing.widthIntrinsic != null) null else sizing.width ?: width,
-    height = if (sizing.heightFraction != null || sizing.heightIntrinsic != null) null else sizing.height ?: height,
-    widthFraction = if (sizing.width != null || sizing.widthIntrinsic != null) null else sizing.widthFraction ?: widthFraction,
-    heightFraction = if (sizing.height != null || sizing.heightIntrinsic != null) null else sizing.heightFraction ?: heightFraction,
-    widthIntrinsic = if (sizing.width != null || sizing.widthFraction != null) null else sizing.widthIntrinsic ?: widthIntrinsic,
-    heightIntrinsic = if (sizing.height != null || sizing.heightFraction != null) null else sizing.heightIntrinsic ?: heightIntrinsic,
-    minWidth = sizing.minWidth ?: minWidth, minHeight = sizing.minHeight ?: minHeight,
-    maxWidth = sizing.maxWidth ?: maxWidth, maxHeight = sizing.maxHeight ?: maxHeight,
+    width = if (TWSizeProperty.Width in sizing.declared) sizing.width else width,
+    height = if (TWSizeProperty.Height in sizing.declared) sizing.height else height,
+    widthFraction = if (TWSizeProperty.Width in sizing.declared) sizing.widthFraction else widthFraction,
+    heightFraction = if (TWSizeProperty.Height in sizing.declared) sizing.heightFraction else heightFraction,
+    widthIntrinsic = if (TWSizeProperty.Width in sizing.declared) sizing.widthIntrinsic else widthIntrinsic,
+    heightIntrinsic = if (TWSizeProperty.Height in sizing.declared) sizing.heightIntrinsic else heightIntrinsic,
+    minWidth = if (TWSizeProperty.MinWidth in sizing.declared) sizing.minWidth ?: androidx.compose.ui.unit.Dp(0f) else minWidth,
+    maxWidth = if (TWSizeProperty.MaxWidth in sizing.declared) sizing.maxWidth ?: Dp.Infinity else maxWidth,
+    minHeight = if (TWSizeProperty.MinHeight in sizing.declared) sizing.minHeight ?: androidx.compose.ui.unit.Dp(0f) else minHeight,
+    maxHeight = if (TWSizeProperty.MaxHeight in sizing.declared) sizing.maxHeight ?: Dp.Infinity else maxHeight,
+    widthAllocation = sizing.widthAllocation ?: widthAllocation,
+    heightAllocation = sizing.heightAllocation ?: heightAllocation,
 )
 
 internal fun Modifier.sizing(value: TWSizing): Modifier {
     val resize = foldIn<TWResizeDeclaration?>(null) { found, element -> (element as? TWResizeDeclaration) ?: found }
     if (resize != null) return resize.replay(withoutResizeDeclaration().sizing(value))
     val combined = sizing().merged(value)
-    var inserted = false
-    val result = foldIn<Modifier>(Modifier) { chain, element ->
-        when (element) {
+    var metadataInserted=false
+    val chain=foldIn<Modifier>(Modifier) { chain, element ->
+        when(element) {
             is TWFlexCell -> chain.then(element.withSizing(combined))
-            is TWSizingElement -> if (inserted) chain else {
-                inserted = true
-                chain.then(TWSizingElement(combined))
+            is TWElementSizingMetadataElement -> if(metadataInserted) chain else {
+                metadataInserted=true; chain.then(TWElementSizingMetadataElement(combined))
             }
             else -> chain.then(element)
         }
-    }
-    return if (inserted) result else result.then(TWSizingElement(combined))
+    }.elementDeclaration(TWResolvedElementRecord.Sizing(value))
+    return if(metadataInserted) chain else chain.then(TWElementSizingMetadataElement(combined))
 }
 
 // Measure the sizing declaration's own reference box, retaining native padding
@@ -211,7 +230,7 @@ internal fun Modifier.sizing(value: TWSizing): Modifier {
 internal fun Modifier.recordSizingBox(callback: (IntSize) -> Unit): Modifier {
     var inserted = false
     return foldIn<Modifier>(Modifier) { chain, element ->
-        if (element is TWSizingElement && !inserted) {
+        if ((element is TWSizingElement || element is TWElementRecordElement) && !inserted) {
             inserted = true
             chain.onSizeChanged(callback).then(element)
         } else chain.then(element)
@@ -267,3 +286,8 @@ fun Modifier.blockFull() = hFull()
 @androidx.compose.runtime.Composable fun Modifier.maxInlineSize(token: TW.ThemeLength) = maxW(token)
 @androidx.compose.runtime.Composable fun Modifier.minBlockSize(token: TW.ThemeLength) = minH(token)
 @androidx.compose.runtime.Composable fun Modifier.maxBlockSize(token: TW.ThemeLength) = maxH(token)
+
+fun Modifier.wAuto() = sizing(TWSizing(declared=setOf(TWSizeProperty.Width)))
+fun Modifier.hAuto() = sizing(TWSizing(declared=setOf(TWSizeProperty.Height)))
+fun Modifier.maxWNone() = sizing(TWSizing(declared=setOf(TWSizeProperty.MaxWidth)))
+fun Modifier.maxHNone() = sizing(TWSizing(declared=setOf(TWSizeProperty.MaxHeight)))

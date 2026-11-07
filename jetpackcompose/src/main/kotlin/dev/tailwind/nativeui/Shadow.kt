@@ -22,11 +22,15 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** Tailwind outer box-shadow masks are cached per size/token. */
-fun Modifier.shadow(token: TW.Shadow, color: Color = Color.Black, radius: TW.Radius = TW.Radius.None) =
+fun Modifier.shadow(token: TW.Shadow, color: Color = Color.Black, radius: TW.Radius? = null) =
     shadow(layers = token.layers, color = color, radius = radius)
 
 fun Modifier.shadow(layers: List<TW.ShadowLayer>, color: Color = Color.Black,
-                    radius: TW.Radius = TW.Radius.None) = drawWithCache {
+                    radius: TW.Radius? = null): Modifier =
+    elementDeclaration(TWResolvedElementRecord.Decoration(TWElementDecorationOperation.OuterShadow(TWElementBoxShadowParameters(layers,color,radius))))
+
+internal fun Modifier.outerBoxShadowPaint(parameters: TWBoxShadowParameters): Modifier = drawWithCache {
+    val layers=parameters.layers;val color=parameters.color;val radius=parameters.radius
     val corner = radius.resolved(size, density)
     val outline = Path().apply { addRoundRect(RoundRect(Rect(Offset.Zero, size), CornerRadius(corner))) }
     val masks = layers.asReversed().mapNotNull { layer ->

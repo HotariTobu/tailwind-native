@@ -232,6 +232,8 @@ private fun gridMeasurePolicy(columns: List<TW.GridTrack>, rows: List<TW.GridTra
         val data = measurables.map { it.parentData as? TWLayoutData }
         val sizing = data.map { it?.flex }
         fun resolveFractions(index: Int, width: Int?, height: Int?) {
+            sizing[index]?.widthAllocation?.resolve(false,width)
+            sizing[index]?.heightAllocation?.resolve(false,height)
             sizing[index]?.widthIntrinsic?.context?.resolve(false, width)
             sizing[index]?.heightIntrinsic?.context?.resolve(false, height)
             sizing[index]?.widthFraction?.context?.resolve(false, width)
@@ -510,9 +512,14 @@ private fun gridMeasurePolicy(columns: List<TW.GridTrack>, rows: List<TW.GridTra
                 val freeY = cellHeight - placeable.measuredHeight
                 val x = if ((left || right) && freeX >= 0) (if (left) (if (right) freeX / 2 else freeX) else 0) else alignment.x
                 val y = if ((top || bottom) && freeY >= 0) (if (top) (if (bottom) freeY / 2 else freeY) else 0) else alignment.y
-                // Undo Compose's implicit centering of children that exceed their constraints.
-                placeable.place(origin + x + (placeable.measuredWidth - placeable.width) / 2,
-                    ys[position.row] + y + (placeable.measuredHeight - placeable.height) / 2)
+                // Native-only nodes still need the original coercion correction.
+                // Common own boxes already anchor their overflow to logical start.
+                val common=sizeHasCommonOwner(data[index]?.sizing)
+                val dx=placeable.measuredWidth-placeable.width
+                val dy=placeable.measuredHeight-placeable.height
+                val correctionX=if(common) { if(rtl) dx else 0 } else dx/2
+                val correctionY=if(common) 0 else dy/2
+                placeable.place(origin+x+correctionX,ys[position.row]+y+correctionY)
             }
             absolute.forEach { it.child.place(it.x, it.y) }
 
@@ -718,7 +725,8 @@ private val TW.GridTrack.isPercentage: Boolean
 private inline fun <T> withGridFractionQueries(measurables: List<IntrinsicMeasurable>, block: () -> T): T {
     val scopes = measurables.flatMap { child ->
         val sizing = (child.parentData as? TWLayoutData)?.flex
-        listOfNotNull(sizing?.widthIntrinsic?.context, sizing?.heightIntrinsic?.context,
+        listOfNotNull(sizing?.widthAllocation, sizing?.heightAllocation,
+            sizing?.widthIntrinsic?.context, sizing?.heightIntrinsic?.context,
             sizing?.widthFraction?.context, sizing?.heightFraction?.context)
     }.distinct().map { it.beginQuery() }
     return try { block() } finally { scopes.asReversed().forEach { it.close() } }
@@ -845,3 +853,6 @@ internal fun gridGrowFlexibleMinimums(bases: MutableList<Float>, eligible: List<
     }
     for (index in bases.indices) bases[index] += increases[index]
 }
+
+private fun sizeHasCommonOwner(sizing:TWSizing?):Boolean =
+    sizing?.widthAllocation != null || sizing?.heightAllocation != null
