@@ -27,6 +27,8 @@ internal data class TWNativeFloatProjectedRow(
 internal sealed interface TWNativeFloatProjectionResult {
     data class Ready(val projection: TWNativeFloatColumnProjection) : TWNativeFloatProjectionResult
     data object ZeroWidth : TWNativeFloatProjectionResult
+    /** A strict balancing probe would need to break a kept paragraph or relax line minima. */
+    data object IllegalBreak : TWNativeFloatProjectionResult
     /** Native row widths and float collisions failed to reach a consistent schedule. */
     data object Unstable : TWNativeFloatProjectionResult
 }
@@ -110,6 +112,107 @@ private data class TWNativeRowIndent(val left: Int, val right: Int)
 internal fun nativeFloatColumnProjection(source: SpannedString, paint: TextPaint,
     width: Int, outerWidth: Int, gap: Int, height: Int?, bands: List<TWNativeFloatColumnBand>,
     direction: LayoutDirection = LayoutDirection.Ltr,
+    fragmentation: TWParagraphFragmentation? = null,
+    fragmentationRanges: List<TWParagraphFragmentationRange> = emptyList(),
+    strict: Boolean = false,
+): TWNativeFloatProjectionResult {
+    fun solve(forced: Map<Int, Int>, seed: TWNativeFloatLayoutPacket?) =
+        solveNativeFloatColumns(source, paint, width, outerWidth, gap, height, bands, direction, forced, seed)
+    val text = source.toString()
+    val policies = fragmentation?.let { paragraphFragmentationPolicies(text, it, fragmentationRanges) }
+    val initial = solve(emptyMap(), null)
+    if (policies == null || height == null || initial !is TWNativeFloatProjectionResult.Ready) return initial
+    val starts = sourceParagraphRanges(text).map { it.first }.toIntArray()
+    fun paragraph(offset: Int): Int {
+        val index = starts.binarySearch(offset)
+        return starts[if (index >= 0) index else -index - 2]
+    }
+    var forced = emptyMap<Int, Int>()
+    var current = initial.projection
+    // Each accepted correction adds an existing native source boundary. It
+    // cannot move the same start endlessly through empty fragmentainers.
+    placement@ while (true) {
+        val rows = current.rows
+        for (boundary in 1 until rows.size) {
+            val before = rows[boundary - 1]
+            val after = rows[boundary]
+            if (before.column == after.column) continue
+            val start = paragraph(before.native.start)
+            if (paragraph(after.native.start) != start) continue
+            val policy = policies.getValue(start)
+            val column = before.column
+            val currentFragment = rows.take(boundary).takeLastWhile {
+                it.column == column && paragraph(it.native.start) == start
+            }
+            val continuation = rows.drop(boundary).takeWhile { paragraph(it.native.start) == start }
+            val hasPriorText = rows.getOrNull(boundary - currentFragment.size - 1)?.column == column
+            val beginsHere = currentFragment.first().native.start == start
+            val canMoveWhole = beginsHere && (hasPriorText || bands.any {
+                it.column == column && it.bottom > it.top && (it.left > 0 || it.right > 0)
+            })
+            var uncertain = false
+            fun trial(offset: Int): TWNativeFloatColumnProjection? {
+                if (offset in forced) return null
+                return when (val probe = solve(forced + (offset to column + 1), current.packet)) {
+                    is TWNativeFloatProjectionResult.Ready -> probe.projection
+                    TWNativeFloatProjectionResult.Unstable -> { uncertain = true; null }
+                    else -> null
+                }
+            }
+            fun accept(offset: Int, replacement: TWNativeFloatColumnProjection) {
+                forced = forced + (offset to column + 1)
+                current = replacement
+            }
+            fun paragraphRows(probe: TWNativeFloatColumnProjection) =
+                probe.rows.filter { paragraph(it.native.start) == start }
+            val whole = if (canMoveWhole && policy.avoidInside) trial(start) else null
+            if (policy.avoidInside) {
+                if (whole != null) {
+                    val moved = paragraphRows(whole)
+                    if (moved.isNotEmpty() && moved.first().column > column && moved.all {
+                            it.column == moved.first().column && it.bottom <= height.toLong()
+                        }) {
+                        accept(start, whole)
+                        continue@placement
+                    }
+                }
+                if (strict) return if (uncertain) TWNativeFloatProjectionResult.Unstable else TWNativeFloatProjectionResult.IllegalBreak
+            }
+            if (currentFragment.size >= policy.orphans && continuation.size >= policy.widows) {
+                if (uncertain) return TWNativeFloatProjectionResult.Unstable
+                continue
+            }
+            for (row in currentFragment.drop(1).asReversed()) {
+                val offset = row.native.start
+                val corrected = trial(offset) ?: continue
+                val revised = paragraphRows(corrected)
+                if (revised.count { it.column == column } >= policy.orphans &&
+                    revised.count { it.column > column } >= policy.widows) {
+                    accept(offset, corrected)
+                    continue@placement
+                }
+            }
+            if (canMoveWhole) {
+                val moved = whole ?: trial(start)
+                if (moved != null) {
+                    val revised = paragraphRows(moved)
+                    if (revised.firstOrNull()?.column?.let { it > column } == true &&
+                        (hasPriorText || revised.all { it.column == revised.first().column && it.bottom <= height.toLong() })) {
+                        accept(start, moved)
+                        continue@placement
+                    }
+                }
+            }
+            if (uncertain) return TWNativeFloatProjectionResult.Unstable
+            if (strict) return TWNativeFloatProjectionResult.IllegalBreak
+        }
+        return TWNativeFloatProjectionResult.Ready(current)
+    }
+}
+
+private fun solveNativeFloatColumns(source: SpannedString, paint: TextPaint,
+    width: Int, outerWidth: Int, gap: Int, height: Int?, bands: List<TWNativeFloatColumnBand>,
+    direction: LayoutDirection, forced: Map<Int, Int>, seed: TWNativeFloatLayoutPacket?,
 ): TWNativeFloatProjectionResult {
     require(width >= 0 && outerWidth >= 0 && gap >= 0 && (height == null || height >= 0))
     if (width == 0) return TWNativeFloatProjectionResult.ZeroWidth
@@ -118,7 +221,12 @@ internal fun nativeFloatColumnProjection(source: SpannedString, paint: TextPaint
         else TextDirectionHeuristics.FIRSTSTRONG_LTR
     val cap = height?.toLong() ?: Long.MAX_VALUE
     val visited = mutableSetOf<List<TWNativeRowIndent>>()
-    var applied = emptyList<TWNativeRowIndent>()
+    var applied = seed?.let { packet ->
+        packet.rows.map { row ->
+            TWNativeRowIndent(packet.leftIndents.getOrElse(row.index) { packet.leftIndents.lastOrNull() ?: 0 },
+                packet.rightIndents.getOrElse(row.index) { packet.rightIndents.lastOrNull() ?: 0 })
+        }
+    }?.dropLastWhile { it.left == 0 && it.right == 0 }.orEmpty()
     while (visited.add(applied)) {
         // StaticLayout repeats the last indent for any additional native rows.
         // An explicit zero tail lets newly wrapped rows be measured before the
@@ -131,7 +239,12 @@ internal fun nativeFloatColumnProjection(source: SpannedString, paint: TextPaint
         val next = mutableListOf<TWNativeRowIndent>()
         var column = 0
         var y = 0L
+        val encountered = mutableSetOf<Int>()
         for (row in packet.rows) {
+            forced[row.start]?.let { target ->
+                encountered += row.start
+                if (target > column) { column = target; y = 0 }
+            }
             val rowHeight = (row.bottom - row.top).toLong()
             while (true) {
                 if (y > 0 && y + rowHeight > cap) { column++; y = 0; continue }
@@ -154,6 +267,7 @@ internal fun nativeFloatColumnProjection(source: SpannedString, paint: TextPaint
         }
         val normalized = next.dropLastWhile { it.left == 0 && it.right == 0 }
         if (normalized == applied) {
+            if (!encountered.containsAll(forced.keys)) return TWNativeFloatProjectionResult.Unstable
             return TWNativeFloatProjectionResult.Ready(TWNativeFloatColumnProjection(packet, placed))
         }
         applied = normalized
