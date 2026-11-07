@@ -209,6 +209,64 @@ class DropShadowTest {
         }
     }
 
+    @Test fun fractionalShadowsKeepOriginalPaintAndReachEarlierOverflow() {
+        val sigma = mutableStateOf(0f)
+        val sourceCanvases = mutableListOf<Boolean>()
+        val widePaint = android.graphics.Paint().apply {
+            val space = android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.EXTENDED_SRGB)
+            setColor(android.graphics.Color.pack(1.25f, .4f, -.1f, 1f, space))
+        }
+        compose.setContent {
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(1f)) {
+                Box(Modifier.width(128.dp).height(64.dp).bg(Color.White).testTag("canvas")) {
+                    val shadows = if (sigma.value == 0f) emptyList() else listOf(
+                        TW.DropShadowLayer(Color.Black, sigma.value, x = 20),
+                        TW.DropShadowLayer(Color.Black, .5f, y = 20),
+                    )
+                    Box(Modifier.width(32.dp).height(48.dp).dropShadow(shadows).drawWithContent {
+                        val canvas = drawContext.canvas.nativeCanvas
+                        sourceCanvases += canvas.isHardwareAccelerated
+                        canvas.drawRect(8f, 0f, 16f, 4f, widePaint)
+                        drawRect(Color.Black, androidx.compose.ui.geometry.Offset(8f, 8f),
+                            androidx.compose.ui.geometry.Size(8f, 16f))
+                        drawRect(Color.Black, androidx.compose.ui.geometry.Offset(60f, 8f),
+                            androidx.compose.ui.geometry.Size(8f, 16f))
+                        drawContent()
+                    })
+                }
+            }
+        }
+
+        for (hardware in listOf(false, true)) {
+            compose.runOnIdle { sigma.value = 0f }
+            fun sample(x: Int, y: Int): Color {
+                compose.runOnIdle { sourceCanvases.clear() }
+                val color = pixel(x, y, hardware)
+                compose.runOnIdle { assertEquals(listOf(hardware), sourceCanvases) }
+                return color
+            }
+            val sourceColor = sample(10, 2)
+            assertTrue(sourceColor != Color.White && sourceColor != Color.Black)
+            assertEquals(Color.Black, sample(10, 12))
+            assertEquals(Color.Black, sample(62, 12))
+            assertEquals(Color.White, sample(27, 12))
+            assertEquals(Color.White, sample(79, 12))
+            assertEquals(Color.White, sample(83, 32))
+
+            val expected = if (hardware) listOf(24, 27, 28) else listOf(25, 27, 29)
+            for ((value, coverage) in listOf(.49f, .5f, .51f).zip(expected)) {
+                compose.runOnIdle { sigma.value = value }
+                val edge = Color(255 - coverage, 255 - coverage, 255 - coverage)
+                assertEquals("Visible source color", sourceColor, sample(10, 2))
+                assertEquals("Original shape", Color.Black, sample(10, 12))
+                assertEquals("Original overflow", Color.Black, sample(62, 12))
+                assertEquals("First shadow", edge, sample(27, 12))
+                assertEquals("Fractional shadow from overflow", edge, sample(79, 12))
+                assertEquals("Second layer shadows the first layer's overflow", Color.Black, sample(83, 32))
+            }
+        }
+    }
+
     @Test fun hardwareDropShadowMatchesTheSoftwareSilhouetteAndBlur() {
         val blur = mutableStateOf(0)
         val recordedHardware = mutableListOf<Boolean>()
