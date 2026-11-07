@@ -40,7 +40,8 @@ import Testing
 /// The independent reference lays out the entire source once: the finite native
 /// exclusion narrows its prefix, and the same native layout continues at full
 /// width. Restarting the source at full width is not an equivalent reference.
-@MainActor @Test func paragraphModernFloatContinuationUsesWholeSourceNativeRows() throws {
+@MainActor @Test(arguments: [2, 3])
+func paragraphModernFloatContinuationUsesWholeSourceNativeRows(prefixRows: Int) throws {
     _ = NSApplication.shared
     let font = NSFont.monospacedSystemFont(ofSize: 16, weight: .regular)
     for height in [AttributedString.LineHeight.exact(points: 36), .multiple(factor: 1.5)] {
@@ -49,13 +50,13 @@ import Testing
             attributes: [.font: font, .paragraphStyle: style, .twNativeModernLineHeight: true,
                          .link: URL(string: "https://example.com/modern-float")!])
         let narrow = ModernFloatContinuationReference(source: source, floatHeight: .greatestFiniteMagnitude)
-        try #require(narrow.rows.count > 3)
-        let prefixHeight = narrow.rows[1].bottom
+        try #require(narrow.rows.count > prefixRows)
+        let prefixHeight = narrow.rows[prefixRows - 1].bottom
         let reference = ModernFloatContinuationReference(source: source, floatHeight: prefixHeight)
-        #expect(Array(reference.rows.prefix(2).map(\.characters)) == Array(narrow.rows.prefix(2).map(\.characters)))
-        try #require(reference.rows.count > 2)
+        #expect(Array(reference.rows.prefix(prefixRows).map(\.characters)) == Array(narrow.rows.prefix(prefixRows).map(\.characters)))
+        try #require(reference.rows.count > prefixRows)
         #expect(reference.rows.map(\.characters).reduce(0) { $0 + $1.length } == source.length)
-        #expect(reference.rows[2].characters.location == NSMaxRange(reference.rows[1].characters))
+        #expect(reference.rows[prefixRows].characters.location == NSMaxRange(reference.rows[prefixRows - 1].characters))
 
         let storage = NSTextStorage(attributedString: source)
         let linked = TWNativeParagraphLayoutManager()
