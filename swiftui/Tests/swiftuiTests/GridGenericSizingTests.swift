@@ -45,6 +45,72 @@ private final class GenericGridSize: Sendable { let value = Mutex<CGSize>(.zero)
     #expect(padded == 30)
     #expect(after == 10)
 }
+
+@MainActor private func compareGridMaximumExterior<Content: View, Reference: View>(
+    _ content: Content, reference: Reference, containerWidth: CGFloat, firstTrack: TW.GridTrack,
+    expectedWidth: CGFloat, caseName: String
+) throws {
+    let marker = Color(.sRGB, red: 0, green: 0, blue: 1, opacity: 1).frame(width: 2, height: 3)
+    let candidate = TWGridLayout(columns: [firstTrack, .fr(1)], rows: [.points(80)]) {
+        content.overlay(alignment: .topTrailing) { marker }
+        Color.clear
+    }.frame(width: containerWidth, height: 80).padding(.horizontal, 40)
+    let native = Color.clear.frame(width: containerWidth, height: 80)
+        .overlay(alignment: .topLeading) { reference.overlay(alignment: .topTrailing) { marker } }
+        .padding(.horizontal, 40)
+    func blueColumns(_ image: CGImage) throws -> [Int] {
+        let data = try #require(image.dataProvider?.data) as Data
+        let start = image.bytesPerRow
+        try #require(start + image.width * 4 <= data.count)
+        return (0..<image.width).filter { x in
+            let index = start + 4 * x
+            return data[index] == 0 && data[index + 1] == 0 && data[index + 2] == 255 && data[index + 3] == 255
+        }
+    }
+    for rtl in [false, true] {
+        let direction: LayoutDirection = rtl ? .rightToLeft : .leftToRight
+        let actual = try renderedImage(candidate.environment(\.layoutDirection, direction))
+        let expected = try renderedImage(native.environment(\.layoutDirection, direction))
+        let observedColumns = try blueColumns(actual)
+        let referenceColumns = try blueColumns(expected)
+        let firstColumn = 40 + Int(rtl ? containerWidth - expectedWidth : expectedWidth - 2)
+        let label = Comment(rawValue: "\(caseName), rtl=\(rtl), actual marker=\(observedColumns), native marker=\(referenceColumns)")
+        #expect(actual.width == expected.width && actual.height == expected.height, label)
+        #expect(referenceColumns == [firstColumn, firstColumn + 1], label)
+        #expect(observedColumns == referenceColumns, label)
+    }
+}
+
+@MainActor @Test func gridMaximumPaintKeepsNativeExteriorPaddingInItsAuthoredOrder() throws {
+    let short = Text(genericGridSource("i", size: 10))
+    try compareGridMaximumExterior(short.maxW(2.5).gridItem(stretchWidth: true).padding(.horizontal, 10),
+        reference: short.frame(width: 10).padding(.horizontal, 10), containerWidth: 100, firstTrack: .fr(1),
+        expectedWidth: 30, caseName: "short native exterior")
+    try compareGridMaximumExterior(short.maxW(2.5).gridItem(stretchWidth: true),
+        reference: short.frame(width: 10), containerWidth: 100, firstTrack: .fr(1),
+        expectedWidth: 10, caseName: "short unpadded")
+    try compareGridMaximumExterior(short.gridItem(stretchWidth: true).maxW(2.5),
+        reference: short.frame(width: 10), containerWidth: 100, firstTrack: .fr(1),
+        expectedWidth: 10, caseName: "short reverse unpadded")
+
+    let long = Text(genericGridSource())
+    let padded = long.frame(width: 10).padding(.horizontal, 10)
+    try compareGridMaximumExterior(long.maxW(2.5).gridItem(stretchWidth: true).padding(.horizontal, 10),
+        reference: padded, containerWidth: 20, firstTrack: .auto, expectedWidth: 30, caseName: "long native exterior")
+    try compareGridMaximumExterior(long.maxW(2.5).padding(.horizontal, 10).gridItem(stretchWidth: true),
+        reference: padded, containerWidth: 20, firstTrack: .auto, expectedWidth: 30, caseName: "long native interior to Grid")
+    try compareGridMaximumExterior(long.gridItem(stretchWidth: true).maxW(2.5).padding(.horizontal, 10),
+        reference: padded, containerWidth: 20, firstTrack: .auto, expectedWidth: 30, caseName: "long reverse native exterior")
+
+    // A utility max-width caps the same border box as utility padding.
+    // The padding itself occupies 20 points, leaving zero content width.
+    let paddingFloor = long.frame(width: 0).padding(.horizontal, 10)
+    try compareGridMaximumExterior(long.maxW(2.5).gridItem(stretchWidth: true).px(2.5),
+        reference: paddingFloor, containerWidth: 20, firstTrack: .auto, expectedWidth: 20, caseName: "long utility exterior")
+    try compareGridMaximumExterior(long.maxW(2.5).px(2.5).gridItem(stretchWidth: true),
+        reference: paddingFloor, containerWidth: 20, firstTrack: .auto, expectedWidth: 20, caseName: "long utility interior to Grid")
+}
+
 private struct GenericGridNativeQueries: Layout {
     let record: GenericGridQueryCapture
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
