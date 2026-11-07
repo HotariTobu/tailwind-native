@@ -15,7 +15,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.HorizontalAlignmentLine
@@ -137,64 +139,87 @@ class NativeDrawOrderCoordinatesTest {
         }
     }
 
-    @Test fun groupedPaintKeepsCanonicalOrderAndSurvivingWritersKeepTheirNativeLayer() {
+    private enum class PaintCase { Replacement, ColorAndImage, AdjacentBorder, ClippedBorder }
+
+    @Test fun latestBackgroundKeepsItsNativeLayer() = comparePaintInterval(PaintCase.Replacement)
+
+    @Test fun independentColorAndImageWritersKeepTheirNativeLayers() = comparePaintInterval(PaintCase.ColorAndImage)
+
+    @Test fun adjacentOwnedPaintKeepsCanonicalOrder() = comparePaintInterval(PaintCase.AdjacentBorder)
+
+    @Test fun nativeLayerClipAppliesToTheLaterOwnedBorder() = comparePaintInterval(PaintCase.ClippedBorder)
+
+    private fun comparePaintInterval(case: PaintCase) {
         val utility = mutableStateOf(false)
-        val scene = mutableStateOf(0)
         val nativeAlpha = Modifier.graphicsLayer {
             alpha = 0.5f
+            clip = case == PaintCase.ClippedBorder
             compositingStrategy = CompositingStrategy.ModulateAlpha
         }
+        val blueImage = if (case == PaintCase.ColorAndImage) {
+            Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).apply {
+                setPixel(0, 0, android.graphics.Color.BLUE)
+            }.asImageBitmap()
+        } else null
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f)) {
                 Box(Modifier.size(80.dp, 64.dp).background(Color.White).testTag("native-draw-order")) {
                     val size = Modifier.size(40.dp)
-                    val paint = when (scene.value) {
-                        0 -> if (utility.value) {
+                    val paint = when (case) {
+                        PaintCase.Replacement -> if (utility.value) {
                             size.bg(Color.Red).then(nativeAlpha).bg(Color.Blue)
                         } else {
                             size.then(nativeAlpha).background(Color.Blue)
                         }
-                        1 -> if (utility.value) {
+                        PaintCase.ColorAndImage -> if (utility.value) {
+                            size.bg(Color.Red).then(nativeAlpha).bgImage(checkNotNull(blueImage),
+                                size = TW.BackgroundSize.Fraction(1f, 1f), repeat = TW.BackgroundRepeat.NoRepeat,
+                                filterQuality = FilterQuality.None)
+                        } else {
+                            size.background(Color.Red).then(nativeAlpha).background(Color.Blue)
+                        }
+                        PaintCase.AdjacentBorder -> if (utility.value) {
+                            size.borderT(Color.Blue, width = 4f).then(Modifier.bg(Color.Red))
+                        } else {
+                            size.background(Color.Red).drawBehind { drawRect(Color.Blue, size = Size(40f, 4f)) }
+                        }
+                        PaintCase.ClippedBorder -> if (utility.value) {
                             size.bg(Color.Red).then(nativeAlpha).borderT(Color.Blue, width = 4f)
                         } else {
                             size.background(Color.Red).padding(top = 4.dp).then(nativeAlpha).drawBehind {
                                 drawRect(Color.Blue, Offset(0f, -4f), Size(40f, 4f))
                             }
                         }
-                        else -> if (utility.value) {
-                            size.borderT(Color.Blue, width = 4f).then(Modifier.bg(Color.Red))
-                        } else {
-                            size.background(Color.Red).drawBehind { drawRect(Color.Blue, size = Size(40f, 4f)) }
-                        }
                     }
                     Box(paint)
                 }
             }
         }
-        for (variant in 0..2) {
-            compose.runOnIdle { scene.value = variant; utility.value = false }
-            val reference = pixels()
-            val top = reference[2 * 80 + 20]
-            val middle = reference[20 * 80 + 20]
-            when (variant) {
-                0 -> {
-                    assertEquals(255, android.graphics.Color.blue(middle))
-                    assertTrue(android.graphics.Color.red(middle) in 1..254)
-                }
-                1 -> {
-                    assertEquals(android.graphics.Color.RED, middle)
-                    assertTrue(android.graphics.Color.blue(top) in 1..254)
-                    assertTrue(android.graphics.Color.red(top) in 1..254)
-                }
-                else -> {
-                    assertEquals(android.graphics.Color.RED, middle)
-                    assertEquals(android.graphics.Color.BLUE, top)
-                }
+        val reference = pixels()
+        val top = reference[2 * 80 + 20]
+        val middle = reference[20 * 80 + 20]
+        println("NATIVE_DRAW_ORDER_REFERENCE $case top=${top.toUInt().toString(16)} middle=${middle.toUInt().toString(16)}")
+        when (case) {
+            PaintCase.Replacement -> {
+                assertEquals(255, android.graphics.Color.blue(middle))
+                assertTrue(android.graphics.Color.red(middle) in 1..254)
             }
-            assertEquals(android.graphics.Color.WHITE, reference[50 * 80 + 50])
-            compose.runOnIdle { utility.value = true }
-            assertArrayEquals("native paint interval case $variant", reference, pixels())
+            PaintCase.ColorAndImage -> {
+                assertTrue(android.graphics.Color.red(middle) in 1..254)
+                assertTrue(android.graphics.Color.blue(middle) in 1..254)
+                assertEquals(0, android.graphics.Color.green(middle))
+            }
+            PaintCase.AdjacentBorder -> {
+                assertEquals(android.graphics.Color.RED, middle)
+                assertEquals(android.graphics.Color.BLUE, top)
+            }
+            PaintCase.ClippedBorder -> {
+                assertEquals(android.graphics.Color.RED, middle)
+                assertEquals(android.graphics.Color.RED, top)
+            }
         }
+        assertEquals(android.graphics.Color.WHITE, reference[50 * 80 + 50])
+        compose.runOnIdle { utility.value = true }
+        assertArrayEquals("native paint interval $case", reference, pixels())
     }
-
 }
