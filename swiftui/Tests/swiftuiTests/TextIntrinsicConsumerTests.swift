@@ -61,6 +61,71 @@ private struct SourceConsumerNativeProposal: Layout {
     #expect(try sourceFlexSize(Text(source).textIntrinsic(source).w(2.5).basis(0)) == sourceFlexSize(Text(source).w(2.5).basis(0)))
     #expect(try sourceFlexSize(Text(source).textIntrinsic(source), direction: .column) == sourceFlexSize(Text(source), direction: .column))
 }
+
+private struct SourceConsumerNativeStage: Layout {
+    let childOffer: ProposedViewSize
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        CGSize(width: 20, height: 80)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews[0].place(at: bounds.origin, anchor: .topLeading, proposal: childOffer)
+    }
+}
+
+@MainActor private func sourceConsumerPixels<Content: View>(_ content: Content, rtl: Bool) throws -> Data {
+    let image = try renderedImage(content.padding(.horizontal, 100).padding(.bottom, 80)
+        .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight))
+    #expect(image.width == 220 && image.height == 160)
+    return try #require(image.dataProvider?.data) as Data
+}
+
+@MainActor @Test func explicitSourceFlexMaximumPaintsTheOriginalTextInTheAllocatedWidth() throws {
+    let source = consumerSource()
+    let text = Text(source)
+    let styled = text.textIntrinsic(source).maxW(5).basis(0)
+    let observedSize = try sourceFlexSize(styled)
+    let rawSize = try sourceNativeProposalSize(text, width: 20)
+    let actual = TWFlex(items: .start) { styled }.frame(width: 20, height: 80)
+    let raw = SourceConsumerNativeStage(childOffer: ProposedViewSize(width: 20, height: nil)) { text }
+    let framed = SourceConsumerNativeStage(childOffer: .unspecified) { text.frame(width: 20) }
+    for rtl in [false, true] {
+        let actualPixels = try sourceConsumerPixels(actual, rtl: rtl)
+        let rawPixels = try sourceConsumerPixels(raw, rtl: rtl)
+        let framedPixels = try sourceConsumerPixels(framed, rtl: rtl)
+        let matchesRaw = actualPixels == rawPixels
+        let matchesFrame = actualPixels == framedPixels
+        print("FLEX_SOURCE_MAX", "rtl", rtl, "actual", observedSize, "native raw", rawSize,
+              "raw raster", matchesRaw, "fixed frame raster", matchesFrame)
+        #expect(rawPixels.contains { $0 != 0 })
+        #expect(matchesRaw || matchesFrame, "rtl=\(rtl), actual=\(observedSize), native raw=\(rawSize)")
+    }
+}
+
+@MainActor @Test func explicitSourceFlexColumnPaintMatchesTheIndependentNativeText() throws {
+    let source = consumerSource()
+    let text = Text(source)
+    let styled = text.textIntrinsic(source)
+    let observedSize = try sourceFlexSize(styled, direction: .column)
+    let rawSize = try sourceFlexSize(text, direction: .column)
+    let actual = TWFlex(direction: .column, items: .start) { styled }.frame(width: 20, height: 80)
+    let rawFlex = TWFlex(direction: .column, items: .start) { text }.frame(width: 20, height: 80)
+    let native = SourceConsumerNativeStage(childOffer: .unspecified) { text }
+    for rtl in [false, true] {
+        let actualPixels = try sourceConsumerPixels(actual, rtl: rtl)
+        let rawFlexPixels = try sourceConsumerPixels(rawFlex, rtl: rtl)
+        let nativePixels = try sourceConsumerPixels(native, rtl: rtl)
+        let rawMatchesNative = rawFlexPixels == nativePixels
+        let sourceMatchesNative = actualPixels == nativePixels
+        print("FLEX_SOURCE_COLUMN", "rtl", rtl, "actual", observedSize, "raw Flex", rawSize,
+              "raw raster", rawMatchesNative, "source raster", sourceMatchesNative)
+        #expect(nativePixels.contains { $0 != 0 })
+        #expect(rawMatchesNative, "independent native control, rtl=\(rtl)")
+        #expect(sourceMatchesNative, "rtl=\(rtl), source=\(observedSize), raw Flex=\(rawSize)")
+    }
+}
+
 @MainActor @Test func explicitSourceTableAutoMinimumHonorsNativePaddingAndClipping() throws {
     let source = consumerSource()
     let minimum = try authoredWordWidth(source)
