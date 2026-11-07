@@ -526,7 +526,9 @@ extension NativeControlTests {
                     try await settle()
                     print("PADDING_RESIZE_HARD_BOUNDARY", label.rawValue, "initial", initialBox,
                           "after", state.measured.size, "frame", state.nativeFrame, "control", scroll.bounds.size)
-                    let dragged = state.measured.size == CGSize(width: initialBox.width + 20, height: initialBox.height)
+                    // AppKit's synthesized drag resolves subpoint locations.
+                    let dragged = abs(state.measured.width - initialBox.width - 20) < 1
+                        && state.measured.height == initialBox.height
                     #expect(dragged, label)
                     matchedDrag = matchedDrag && dragged
                     try #require(state.nativeFrame == CGSize(width: 100, height: 80), label)
