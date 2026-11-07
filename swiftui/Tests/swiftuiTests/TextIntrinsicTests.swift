@@ -89,6 +89,7 @@ import Observation
 @MainActor @Observable private final class SourceIntrinsicState {
     var active = true
     var text = "Alpha beta"
+    var overflowWrap = TW.OverflowWrap.normal
     var width: CGFloat = 0
 }
 @MainActor @Test func sourceIntrinsicFeedsNativeGridAndTableAutoMinima() throws {
@@ -228,7 +229,7 @@ private struct SourceIntrinsicInputScene: View {
     var body: some View {
         TWGridLayout(columns: [.auto], rows: [.points(40)]) {
             TextField("Input", text: $state.text).textFieldStyle(.plain)
-                .textIntrinsic(intrinsicSource(state.text), state.active)
+                .textIntrinsic(intrinsicSource(state.text), overflowWrap: state.overflowWrap, state.active)
                 .font(.system(size: 20, design: .monospaced)).gridItem(stretchWidth: true)
         }.frame(width: 180, height: 40)
     }
@@ -255,14 +256,17 @@ extension NativeControlTests {
         editor.setMarkedText("入力", selectedRange: NSRange(location: 2, length: 0), replacementRange: NSRange(location: 1, length: 2))
         let marked = editor.markedRange(), selection = editor.selectedRange(), original = editor.string
         try #require(editor.hasMarkedText())
-        for active in [false, true, false] {
-            state.active = active; host.layoutSubtreeIfNeeded()
-            try await Task.sleep(for: .milliseconds(60))
-            #expect(sourceIntrinsicField(host) === field)
-            #expect(field.currentEditor() === editor && window.firstResponder === editor)
-            #expect(editor.hasMarkedText() && editor.markedRange() == marked)
-            #expect(editor.selectedRange() == selection && editor.string == original)
-            #expect(field.accessibilityRole() == role && field.isEditable && field.isSelectable)
+        for policy in [TW.OverflowWrap.normal, .breakWord, .anywhere] {
+            for active in [false, true, false] {
+                state.overflowWrap = policy
+                state.active = active; host.layoutSubtreeIfNeeded()
+                try await Task.sleep(for: .milliseconds(60))
+                #expect(sourceIntrinsicField(host) === field)
+                #expect(field.currentEditor() === editor && window.firstResponder === editor)
+                #expect(editor.hasMarkedText() && editor.markedRange() == marked)
+                #expect(editor.selectedRange() == selection && editor.string == original)
+                #expect(field.accessibilityRole() == role && field.isEditable && field.isSelectable)
+            }
         }
         editor.unmarkText(); editor.insertText("!", replacementRange: editor.selectedRange())
         try #require(window.makeFirstResponder(nil))

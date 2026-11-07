@@ -87,8 +87,8 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
     fun updateFlow(value: TWParagraphColumnFlow, paints: List<TWParagraphColumnPaintFragment> = paragraphColumnPaintFragments(value)) {
         if (flow === value && paintFragments === paints) return
         paintFragments = paints
-        val previousText = flow.layout.layoutInput.text
-        val currentText = value.layout.layoutInput.text
+        val previousText = flow.displayedText
+        val currentText = value.displayedText
         val displayTextChanged = previousText.text != currentText.text
         val sourceReplaced = (flow.whitespaceMapping?.original ?: previousText.text) !=
             (value.whitespaceMapping?.original ?: currentText.text)
@@ -133,7 +133,7 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
     }
     override fun onInitializeAccessibilityNodeInfo(info: android.view.accessibility.AccessibilityNodeInfo) {
         super.onInitializeAccessibilityNodeInfo(info)
-        info.text = accessibleLinks.text(flow.layout.layoutInput.text)
+        info.text = accessibleLinks.text(flow.displayedText)
         info.isEditable = false
         info.setTextSelection(if (selectionDefined) selection.start else -1, if (selectionDefined) selection.end else -1)
         if (android.os.Build.VERSION.SDK_INT >= 33) info.isTextSelectable = true
@@ -150,10 +150,10 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
     }
     override fun onInitializeAccessibilityEvent(event: android.view.accessibility.AccessibilityEvent) {
         super.onInitializeAccessibilityEvent(event)
-        event.text.add(flow.layout.layoutInput.text.text)
+        event.text.add(flow.displayedText.text)
         if (event.eventType == android.view.accessibility.AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED) {
             event.fromIndex = if (selectionDefined) selection.start else -1; event.toIndex = if (selectionDefined) selection.end else -1
-            event.itemCount = flow.layout.layoutInput.text.length
+            event.itemCount = flow.displayedText.length
         }
     }
     override fun performAccessibilityAction(action: Int, args: android.os.Bundle?): Boolean {
@@ -161,7 +161,7 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
         val previous = action == android.view.accessibility.AccessibilityNodeInfo.ACTION_PREVIOUS_AT_MOVEMENT_GRANULARITY
         if (next || previous) {
             val granularity = args?.getInt(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_MOVEMENT_GRANULARITY_INT) ?: return false
-            val current = if (selectionDefined) selection.end else if (next) 0 else flow.layout.layoutInput.text.length
+            val current = if (selectionDefined) selection.end else if (next) 0 else flow.displayedText.length
             val visible = android.graphics.Rect()
             if (!getLocalVisibleRect(visible) && granularity == android.view.accessibility.AccessibilityNodeInfo.MOVEMENT_GRANULARITY_PAGE) return false
             val segment = paragraphColumnTraversal(flow, granularity, current, next, resources.configuration.locales[0],
@@ -170,7 +170,7 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
             val from = segment.start
             val to = segment.end
             val updated = if (args.getBoolean(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_EXTEND_SELECTION_BOOLEAN)) TextRange(if (selectionDefined) selection.start else if (next) from else to, boundary) else TextRange(boundary)
-            if (updated.min >= 0 && updated.max <= flow.layout.layoutInput.text.length) {
+            if (updated.min >= 0 && updated.max <= flow.displayedText.length) {
                 selection = updated
             } else {
                 val changed = selectionDefined
@@ -192,7 +192,7 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
         if (action == android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_SELECTION) {
             val start = args?.getInt(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, -1) ?: -1
             val end = args?.getInt(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, -1) ?: -1
-            if (start !in 0..flow.layout.layoutInput.text.length || end !in 0..flow.layout.layoutInput.text.length) return false
+            if (start !in 0..flow.displayedText.length || end !in 0..flow.displayedText.length) return false
             selection = TextRange(start, end)
             invalidate()
             return true
@@ -208,11 +208,11 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
         if (key != android.view.accessibility.AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY) return
         val start = args?.getInt(android.view.accessibility.AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_START_INDEX, -1) ?: -1
         val length = args?.getInt(android.view.accessibility.AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_LENGTH, -1) ?: -1
-        if (start < 0 || length < 0 || start.toLong() + length > flow.layout.layoutInput.text.length) return
+        if (start < 0 || length < 0 || start.toLong() + length > flow.displayedText.length) return
         val origin = IntArray(2); getLocationOnScreen(origin)
         val rects = Array(length) { index ->
             val offset = start + index
-            val rect = flow.layout.getBoundingBox(offset).translate(flow.lineForOffset(offset).translation)
+            val rect = flow.characterBounds(offset)
             android.graphics.RectF(rect.left + origin[0], rect.top + origin[1], rect.right + origin[0], rect.bottom + origin[1])
         }
         info.extras.putParcelableArray(key, rects)
@@ -230,18 +230,18 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
     val handlePopups = mutableListOf<android.widget.PopupWindow>()
     internal var magnifier: android.widget.Magnifier? = null
     private fun handleRunDirection(offset: Int, start: Boolean): androidx.compose.ui.text.style.ResolvedTextDirection {
-        val character = (if (start) offset else offset - 1).coerceIn(0, (flow.layout.layoutInput.text.length - 1).coerceAtLeast(0))
-        return flow.layout.getBidiRunDirection(character)
+        val character = (if (start) offset else offset - 1).coerceIn(0, (flow.displayedText.length - 1).coerceAtLeast(0))
+        return flow.bidiRunDirection(character)
     }
     internal fun handleAnchor(offset: Int, start: Boolean): Offset {
         val line = flow.lineForOffset(offset)
-        val primary = handleRunDirection(offset, start) == flow.layout.getParagraphDirection(offset)
-        return Offset(flow.layout.getHorizontalPosition(offset, primary), line.nativeBottom) + line.translation
+        val primary = handleRunDirection(offset, start) == flow.paragraphDirection(offset)
+        return Offset(flow.horizontal(offset, primary), line.nativeBottom) + line.translation
     }
     private fun nativeWord(offset: Int): TextRange {
-        val raw = flow.layout.getWordBoundary(offset)
-        val iterator = java.text.BreakIterator.getCharacterInstance(resources.configuration.locales[0]).apply { setText(flow.layout.layoutInput.text.text) }
-        val text = flow.layout.layoutInput.text.text
+        val raw = flow.wordBoundary(offset)
+        val iterator = java.text.BreakIterator.getCharacterInstance(resources.configuration.locales[0]).apply { setText(flow.displayedText.text) }
+        val text = flow.displayedText.text
         if (text.isEmpty()) return TextRange.Zero
         if (raw.collapsed || text.substring(raw.min, raw.max).all { it.isWhitespace() }) {
             val character = offset.coerceAtMost(text.lastIndex)
@@ -250,16 +250,16 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
         }
         val start = if (iterator.isBoundary(raw.min)) raw.min else iterator.preceding(raw.min)
         val end = if (iterator.isBoundary(raw.max)) raw.max else iterator.following(raw.max)
-        return TextRange(start.coerceAtLeast(0), end.coerceAtLeast(start).coerceAtMost(flow.layout.layoutInput.text.length))
+        return TextRange(start.coerceAtLeast(0), end.coerceAtLeast(start).coerceAtMost(flow.displayedText.length))
     }
     private fun runEdge(offset: Int, start: Boolean): Int {
-        val text = flow.layout.layoutInput.text
+        val text = flow.displayedText
         val character = (if (start) offset else offset - 1).coerceIn(0, text.lastIndex)
-        val direction = flow.layout.getBidiRunDirection(character)
+        val direction = flow.bidiRunDirection(character)
         val line = flow.lineForOffset(offset)
         var edge = character
-        if (start) while (edge > line.start && flow.layout.getBidiRunDirection(edge - 1) == direction) edge--
-        else { edge++; while (edge < line.end && flow.layout.getBidiRunDirection(edge) == direction) edge++ }
+        if (start) while (edge > line.start && flow.bidiRunDirection(edge - 1) == direction) edge--
+        else { edge++; while (edge < line.end && flow.bidiRunDirection(edge) == direction) edge++ }
         return edge
     }
     private fun showHandles() {
@@ -300,7 +300,7 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
                                 val start = index == 0
                                 val moving = if (start) selection.min else selection.max
                                 val hit = sourceOffset(pointer + dragOffset - Offset(wordDelta, 0f))
-                                val iterator = java.text.BreakIterator.getCharacterInstance(resources.configuration.locales[0]).apply { setText(flow.layout.layoutInput.text.text) }
+                                val iterator = java.text.BreakIterator.getCharacterInstance(resources.configuration.locales[0]).apply { setText(flow.displayedText.text) }
                                 val crossing = if (start) hit >= fixed else hit <= fixed
                                 var adjusted = hit
                                 if (crossing) {
@@ -365,7 +365,7 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
         override fun onPrepareActionMode(mode: android.view.ActionMode, menu: android.view.Menu) = false
         override fun onActionItemClicked(mode: android.view.ActionMode, item: android.view.MenuItem): Boolean {
             if (item.itemId == android.R.id.selectAll) {
-                selection = TextRange(0, flow.layout.layoutInput.text.length)
+                selection = TextRange(0, flow.displayedText.length)
                 showHandles(); mode.invalidateContentRect(); invalidate()
                 return true
             }
@@ -387,17 +387,18 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
     internal var openUri: ((String) -> Unit)? = null
     private val accessibleLinks = TWParagraphLinkAccessibility { activateLinkAnnotation(it) }
     internal fun activateLink(point: Offset): Boolean {
-        val text = flow.layout.layoutInput.text
+        val text = flow.displayedText
         val hit = sourceOffset(point)
         val link = text.getLinkAnnotations(0, text.length).firstOrNull { range ->
             listOf(hit, hit - 1).any { offset ->
                 offset >= range.start && offset < range.end &&
-                    flow.layout.getBoundingBox(offset).translate(flow.lineForOffset(offset).translation).contains(point)
+                    flow.characterBounds(offset).contains(point)
             }
         }?.item ?: return false
         return activateLinkAnnotation(link)
     }
     private fun activateLinkAnnotation(link: androidx.compose.ui.text.LinkAnnotation): Boolean {
+        if (flow.nativeText?.activate(link, this) == true) return true
         val listener = link.linkInteractionListener
         if (listener != null) listener.onClick(link)
         else if (link is androidx.compose.ui.text.LinkAnnotation.Url) {
@@ -452,8 +453,8 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
     }
     override fun onKeyShortcut(keyCode: Int, event: android.view.KeyEvent): Boolean {
         if (event.hasModifiers(android.view.KeyEvent.META_CTRL_ON)) {
-            if (keyCode == android.view.KeyEvent.KEYCODE_A && flow.layout.layoutInput.text.isNotEmpty()) {
-                selection = TextRange(0, flow.layout.layoutInput.text.length)
+            if (keyCode == android.view.KeyEvent.KEYCODE_A && flow.displayedText.isNotEmpty()) {
+                selection = TextRange(0, flow.displayedText.length)
                 if (mode != null) { showHandles(); mode?.invalidateContentRect() }
                 invalidate()
                 return true
@@ -488,7 +489,7 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
         val bounds = flow.selection(selection.start, selection.end).map { it.second.getBounds() }
         if (bounds.isEmpty()) {
             if (flow.lines.isEmpty()) return android.graphics.Rect()
-            val caret = flow.caret(selection.end.coerceIn(0, flow.layout.layoutInput.text.length))
+            val caret = flow.caret(selection.end.coerceIn(0, flow.displayedText.length))
             return android.graphics.Rect(kotlin.math.floor(caret.left).toInt(), kotlin.math.floor(caret.top).toInt(), kotlin.math.ceil(caret.right).toInt(), kotlin.math.ceil(caret.bottom).toInt())
         }
         return android.graphics.Rect(kotlin.math.floor(bounds.minOf { it.left }).toInt(), kotlin.math.floor(bounds.minOf { it.top }).toInt(),
@@ -502,6 +503,11 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         if (selectionDefined) flow.selection(selection.start, selection.end).forEach { (_, path) -> canvas.drawPath(path.asAndroidPath(), highlight) }
+        val native = flow.nativeText
+        if (native != null) {
+            native.drawColumns(canvas, flow.lines)
+            return
+        }
         for (fragment in paintFragments) {
             canvas.save()
             canvas.translate(fragment.translation.x, fragment.translation.y)
@@ -532,6 +538,7 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
 /** Full-source draw-only copies retain native shaping context; canonical geometry is never replaced. */
 internal data class TWParagraphColumnPaintFragment(val translation: Offset, val layout: androidx.compose.ui.text.TextLayoutResult)
 internal fun paragraphColumnPaintFragments(flow: TWParagraphColumnFlow): List<TWParagraphColumnPaintFragment> {
+    if (flow.nativeText != null) return emptyList()
     val input = flow.layout.layoutInput
     val measurer = androidx.compose.ui.text.TextMeasurer(input.fontFamilyResolver, input.density, input.layoutDirection, cacheSize = 0)
     val transparent = androidx.compose.ui.text.SpanStyle(color = Color.Transparent, background = Color.Transparent,

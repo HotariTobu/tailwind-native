@@ -54,6 +54,9 @@ internal sealed interface TWResolvedElementRecord {
     data class Decoration(val operation: TWElementDecorationOperation) : TWResolvedElementRecord
     data class Filter(val value: TWElementFilterDeclaration) : TWResolvedElementRecord
     data class Opacity(val alpha: Float) : TWResolvedElementRecord
+    data class Mask(val layers: List<TWElementMaskLayer>) : TWResolvedElementRecord
+    data class ShapeFill(val value: TWElementShapeFill) : TWResolvedElementRecord
+    data class ShapeStroke(val value: TWElementShapeStroke) : TWResolvedElementRecord
 }
 
 private data class TWElementState(
@@ -62,6 +65,9 @@ private data class TWElementState(
     var background: Color? = null,
     var filters: TWElementFilters? = null,
     var opacity: Float = 1f,
+    var mask: List<TWElementMaskLayer> = emptyList(),
+    var shapeFill: TWElementShapeFill? = null,
+    var shapeStroke: TWElementShapeStroke? = null,
     val decorations: MutableList<TWElementDecorationOperation> = mutableListOf(),
 ) {
     constructor(records: List<TWResolvedElementRecord>, direction: LayoutDirection) : this() {
@@ -73,6 +79,9 @@ private data class TWElementState(
                 right = (if (direction == LayoutDirection.Ltr) next.end else next.start) ?: next.right ?: padding.right,
             ) }
             is TWResolvedElementRecord.Opacity -> opacity = record.alpha
+            is TWResolvedElementRecord.Mask -> mask = record.layers
+            is TWResolvedElementRecord.ShapeFill -> shapeFill = record.value
+            is TWResolvedElementRecord.ShapeStroke -> shapeStroke = record.value
             is TWResolvedElementRecord.Filter -> filters = (filters ?: TWElementFilters()).merged(record.value)
             is TWResolvedElementRecord.BorderInsets -> border = record.value
             is TWResolvedElementRecord.BoxSizing -> boxSizing = record.value
@@ -354,7 +363,9 @@ private class TWElementNode(initial: TWResolvedElementRecord) : DelegatingNode()
         // The draw delegate is inside this node's native layout placement. Geometry
         // is in the reported border-box coordinates, while original content draws at zero.
         val origin = geometry.contentBox.topLeft
+        val shapePainter = elementShapePaint(state.shapeFill, state.shapeStroke, geometry.contentBox.size)
         val filterPainter = state.filters?.let { elementFilterPaint(it,painter.paintBounds.translate(-origin)) }
+        val maskPainter = elementMaskPaint(state.mask,geometry.borderBox.translate(-origin))
         val clip = painter.foregroundClip?.let { source ->
             androidx.compose.ui.graphics.Path().apply { addPath(source); translate(-origin) }
         }
@@ -362,16 +373,22 @@ private class TWElementNode(initial: TWResolvedElementRecord) : DelegatingNode()
             alpha = (state.opacity * 255).roundToInt().coerceIn(0,255)
         }
         onDrawWithContent {
+            val foreground = {
+                shapePainter.fill(this)
+                drawContent()
+                shapePainter.stroke(this)
+            }
             val source = {
                 translate(-origin.x,-origin.y) { painter.before(this) }
-                if (clip == null) drawContent() else clipPath(clip) { this@onDrawWithContent.drawContent() }
+                if (clip == null) foreground() else clipPath(clip) { foreground() }
                 translate(-origin.x,-origin.y) { painter.after(this) }
             }
             // CSS groups the complete filtered element before applying own opacity.
             // Caller-authored native draw modifiers remain in their original chain.
             val canvas = drawContext.canvas.nativeCanvas
             val layer = if (opacityPaint.alpha == 255) null else canvas.saveLayer(null,opacityPaint)
-            try { if (filterPainter == null) source() else filterPainter.draw(this,source) }
+            val filtered = { if (filterPainter == null) source() else filterPainter.draw(this,source) }
+            try { if (maskPainter == null) filtered() else maskPainter(filtered) }
             finally { if (layer != null) canvas.restoreToCount(layer) }
         }
     }.foldIn<ModifierNodeElement<*>?>(null) { previous, element ->

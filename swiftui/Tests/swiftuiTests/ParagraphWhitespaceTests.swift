@@ -349,14 +349,22 @@ extension NativeControlTests {
             host.frame = CGRect(x: 0, y: 0, width: 300, height: 180)
             let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false; window.contentView = host
-            let app = NSApplication.shared
-            try #require(app.setActivationPolicy(.regular)); app.activate(); window.makeKeyAndOrderFront(nil)
+            window.makeKeyAndOrderFront(nil)
             defer { window.close() }
+            let app = NSApplication.shared
+            try #require(app.setActivationPolicy(.regular))
+            app.activate()
+            window.makeKeyAndOrderFront(nil)
+            for _ in 0..<100 {
+                if app.isActive && window.isKeyWindow { break }
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            try #require(app.isActive, "The fixture application must be active before native text checks")
+            try #require(window.isKeyWindow, "The fixture window must be key before native text checks")
             @MainActor func find(_ view: NSView) -> TWNativeParagraphColumnsView? {
                 (view as? TWNativeParagraphColumnsView) ?? view.subviews.lazy.compactMap { find($0) }.first
             }
-            try await Task.sleep(for: .milliseconds(80)); host.layoutSubtreeIfNeeded()
-            try #require(app.isActive && window.isKeyWindow)
+            host.layoutSubtreeIfNeeded()
             let native = try #require(find(host)), text = try #require(native.textViews.first)
             let manager = ObjectIdentifier(native.manager), storage = ObjectIdentifier(native.storage)
             try #require(window.makeFirstResponder(text)); text.setSelectedRange((source.string as NSString).range(of: "B"))

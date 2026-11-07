@@ -324,8 +324,10 @@ class TWTableLayout internal constructor(private val columns: Int, private val m
             val measured = if (maximum) measurables[index].maxIntrinsicWidth(Constraints.Infinity) else measurables[index].minIntrinsicWidth(Constraints.Infinity)
             val low = (cell.data.minWidth ?: 0f) * density
             val high = max(low, (cell.data.maxWidth ?: Float.POSITIVE_INFINITY) * density)
-            val natural = measured.toFloat() + if (cell.data.widthFromSizing) 0f else inset.left + inset.right
-            ensureTableSpan(tracks, cell.column, cell.data.columnSpan, max(natural.coerceIn(low, high), cell.data.width?.times(density) ?: 0f) - gap * (cell.data.columnSpan - 1))
+            val insetWidth = inset.left + inset.right
+            val natural = measured.toFloat() + if (cell.data.widthFromSizing) 0f else insetWidth
+            val required = maxOf(natural.coerceIn(low, high), insetWidth, cell.data.width?.times(density) ?: 0f)
+            ensureTableSpan(tracks, cell.column, cell.data.columnSpan, required - gap * (cell.data.columnSpan - 1))
         }
         for (index in tracks.indices) if (columnWidths.getOrNull(index) is TWTableColumn.Points) tracks[index] = max(tracks[index], (columnWidths[index] as TWTableColumn.Points).value * density)
         return ceil((tracks.sum() + extras).toDouble()).toInt()

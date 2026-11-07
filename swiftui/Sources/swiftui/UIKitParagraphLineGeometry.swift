@@ -22,7 +22,7 @@ final class TWUIKitParagraphLineGeometry: NSObject, NSLayoutManagerDelegate {
         override var canBecomeFirstResponder: Bool { false }
     }
 
-    @MainActor init?(source: NSAttributedString, width: CGFloat) {
+    @MainActor init?(source: NSAttributedString, width: CGFloat, exclusionPaths: [UIBezierPath] = []) {
         let full = NSRange(location: 0, length: source.length)
         var inherited = false
         source.enumerateAttribute(.twNativeModernLineHeight, in: full) { value, _, _ in
@@ -31,25 +31,9 @@ final class TWUIKitParagraphLineGeometry: NSObject, NSLayoutManagerDelegate {
         guard inherited else { return nil }
         self.source = NSAttributedString(attributedString: source)
         self.width = width
-        let attributes = source.attributes(at: source.length - 1, effectiveRange: nil)
-        let reference = MetricsView(usingTextLayoutManager: true)
-        reference.frame = CGRect(x: 0, y: 0, width: width, height: 1)
-        reference.isEditable = false
-        reference.isUserInteractionEnabled = false
-        reference.isAccessibilityElement = false
-        reference.accessibilityElementsHidden = true
-        reference.textContainerInset = .zero
+        let reference = Self.modernReference(source, width: width)
         let box = reference.textContainer
-        box.widthTracksTextView = false
-        box.heightTracksTextView = false
-        box.size = CGSize(width: width, height: .greatestFiniteMagnitude)
-        box.lineFragmentPadding = 0
-        reference.font = attributes[.font] as? UIFont
-        reference.attributedText = source
-        // The extra native row inherits typing defaults, even when its source
-        // paragraph contains only a newline and has no drawable glyphs.
-        reference.typingAttributes = attributes
-        reference.layoutIfNeeded()
+        if !exclusionPaths.isEmpty { box.exclusionPaths = exclusionPaths }
         guard let modern = reference.textLayoutManager, let content = modern.textContentManager else { return nil }
         modern.ensureLayout(for: content.documentRange)
         var native: [NSRange: Line] = [:]
@@ -70,6 +54,7 @@ final class TWUIKitParagraphLineGeometry: NSObject, NSLayoutManagerDelegate {
         storage.addLayoutManager(legacy)
         let legacyBox = NSTextContainer(size: box.size)
         legacyBox.lineFragmentPadding = 0
+        legacyBox.exclusionPaths = exclusionPaths
         legacy.addTextContainer(legacyBox)
         legacy.ensureLayout(for: legacyBox)
         var rows: [Line] = []
@@ -87,7 +72,42 @@ final class TWUIKitParagraphLineGeometry: NSObject, NSLayoutManagerDelegate {
             rows.append(row(NSRange(location: source.length, length: 0),
                 height: legacy.extraLineFragmentRect.height, baseline: 0))
         }
-        lines = rows
+        if exclusionPaths.isEmpty {
+            lines = rows
+        } else {
+            // Inherited modern height can change which exclusion edges a row
+            // intersects. Its native source ranges are authoritative; retain
+            // the separate legacy rows only for authored paragraph styles.
+            func isModern(_ range: NSRange) -> Bool {
+                source.attribute(.twNativeModernLineHeight, at: min(range.location, source.length - 1),
+                    effectiveRange: nil) as? Bool == true
+            }
+            lines = (rows.filter { !isModern($0.characters) } + native.values.filter { isModern($0.characters) })
+                .sorted { $0.characters.location < $1.characters.location }
+        }
+    }
+
+    @MainActor static func modernReference(_ source: NSAttributedString, width: CGFloat) -> UITextView {
+        let attributes = source.attributes(at: source.length - 1, effectiveRange: nil)
+        let reference = MetricsView(usingTextLayoutManager: true)
+        reference.frame = CGRect(x: 0, y: 0, width: width, height: 1)
+        reference.isEditable = false
+        reference.isUserInteractionEnabled = false
+        reference.isAccessibilityElement = false
+        reference.accessibilityElementsHidden = true
+        reference.textContainerInset = .zero
+        let box = reference.textContainer
+        box.widthTracksTextView = false
+        box.heightTracksTextView = false
+        box.size = CGSize(width: width, height: .greatestFiniteMagnitude)
+        box.lineFragmentPadding = 0
+        reference.font = attributes[.font] as? UIFont
+        reference.attributedText = source
+        // The extra native row inherits typing defaults, even when its source
+        // paragraph contains only a newline and has no drawable glyphs.
+        reference.typingAttributes = attributes
+        reference.layoutIfNeeded()
+        return reference
     }
 
     func matches(_ source: NSAttributedString, width: CGFloat) -> Bool {
@@ -109,6 +129,29 @@ final class TWUIKitParagraphLineGeometry: NSObject, NSLayoutManagerDelegate {
 /// Apply the native trailing row after the legacy engine creates its extra fragment.
 final class TWUIKitParagraphLayoutManager: NSLayoutManager {
     var nativeLineGeometry: TWUIKitParagraphLineGeometry?
+
+    private let underlines = TWUIKitParagraphUnderlines()
+
+    @MainActor func drawParagraphGlyphs(_ glyphs: NSRange, at origin: CGPoint, selection: NSRange?) {
+        guard nativeLineGeometry != nil, glyphs.length > 0 else {
+            drawGlyphs(forGlyphRange: glyphs, at: origin)
+            return
+        }
+        underlines.begin(manager: self, glyphs: glyphs, selection: selection)
+        defer { underlines.end() }
+        drawGlyphs(forGlyphRange: glyphs, at: origin)
+    }
+
+    override func drawUnderline(forGlyphRange glyphs: NSRange, underlineType type: NSUnderlineStyle,
+        baselineOffset: CGFloat, lineFragmentRect rect: CGRect, lineFragmentGlyphRange line: NSRange,
+        containerOrigin origin: CGPoint) {
+        if Thread.isMainThread {
+            let underlines = underlines
+            if MainActor.assumeIsolated({ underlines.draw(glyphs: glyphs, line: line, rect: rect, origin: origin) }) { return }
+        }
+        super.drawUnderline(forGlyphRange: glyphs, underlineType: type, baselineOffset: baselineOffset,
+            lineFragmentRect: rect, lineFragmentGlyphRange: line, containerOrigin: origin)
+    }
 
     override func setExtraLineFragmentRect(_ rect: CGRect, usedRect: CGRect, textContainer: NSTextContainer) {
         guard let end = textStorage?.length,
@@ -158,7 +201,15 @@ class TWUIKitParagraphTextContainer: NSTextContainer {
         }
         var native = rect
         native.size.height = line.height == 0 ? rect.height : line.height
-        return super.lineFragmentRect(forProposedRect: native, at: index, writingDirection: writingDirection, remaining: remainingRect)
+        let fragment = super.lineFragmentRect(forProposedRect: native, at: index,
+            writingDirection: writingDirection, remaining: remainingRect)
+        // Exclusions may advance a line beyond the logical cap even though
+        // the legacy provisional container itself is unbounded.
+        if !exclusionPaths.isEmpty && fragment.minY > 0 && fragment.minY + line.height > current.height {
+            remainingRect?.pointee = .zero
+            return .zero
+        }
+        return fragment
     }
 }
 #endif

@@ -61,6 +61,7 @@ internal data class TWLayoutData(
     val subgridColumns: SubgridState? = null,
     val sizing: TWSizing? = null,
     val columnFragment: TWColumnFragment? = null,
+    val floatChild: TWFloatChildData? = null,
     val tableCell: TWTableCellData? = null,
     val displayNone: Boolean = false,
 )

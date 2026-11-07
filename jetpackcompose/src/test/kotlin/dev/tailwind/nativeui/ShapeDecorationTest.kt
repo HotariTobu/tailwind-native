@@ -3,6 +3,8 @@ package dev.tailwind.nativeui
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.Canvas as ComposeCanvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -16,6 +18,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shape
@@ -331,6 +335,49 @@ class ShapeDecorationTest {
         }
         compose.onNodeWithTag("input").performTextInput("XX")
         compose.onNodeWithTag("input").assertTextEquals("KXXt")
+    }
+
+    @Test fun laterFillAndStrokeReplaceEarlierPaintAroundTheOriginalNativeContent() {
+        val reference = mutableStateOf(true)
+        val strokeWidth = mutableStateOf(0)
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                Box(Modifier.size(64.dp, 48.dp).background(Color.White).testTag("same-element")) {
+                    val box = Modifier.offset(12.dp, 12.dp).size(40.dp, 24.dp)
+                    if (reference.value) {
+                        ComposeCanvas(box) {
+                            drawRect(Color.Blue.copy(alpha = .5f))
+                            drawRect(Color.Black, Offset(6f, 6f), Size(4f, 4f))
+                            if (strokeWidth.value > 0)
+                                drawRect(Color.Green, style = Stroke(strokeWidth.value.toFloat(), miter = 4f))
+                        }
+                    } else {
+                        Box(box.fill(Color.Red).stroke(Color.Yellow, 8).drawBehind {
+                            drawRect(Color.Black, Offset(6f, 6f), Size(4f, 4f))
+                        }.fill(Color.Blue.copy(alpha = .5f)).stroke(Color.Green, strokeWidth.value))
+                    }
+                }
+            }
+        }
+        fun capture(): IntArray {
+            val bounds = compose.onNodeWithTag("same-element").fetchSemanticsNode().boundsInWindow
+            return compose.runOnIdle {
+                val view = compose.activity.window.decorView
+                val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+                try {
+                    view.draw(Canvas(bitmap))
+                    IntArray(64 * 48).also { bitmap.getPixels(it, 0, 64, bounds.left.toInt(), bounds.top.toInt(), 64, 48) }
+                } finally { bitmap.recycle() }
+            }
+        }
+        for (width in listOf(0, 2, 0)) {
+            compose.runOnIdle { strokeWidth.value = width; reference.value = true }
+            val expected = capture()
+            assertEquals(android.graphics.Color.BLACK, expected[20 * 64 + 20])
+            assertEquals(if (width == 0) android.graphics.Color.WHITE else android.graphics.Color.GREEN, expected[20 * 64 + 11])
+            compose.runOnIdle { reference.value = false }
+            assertArrayEquals("width=$width", expected, capture())
+        }
     }
 
     @Test fun shapePaintChangesKeepTheNativeTextFieldFocusSelectionAndInput() {

@@ -1,5 +1,11 @@
+#if os(macOS) || os(iOS) || os(visionOS)
 #if os(macOS)
 import AppKit
+private typealias TWNativeFloatReservationPath = NSBezierPath
+#else
+import UIKit
+private typealias TWNativeFloatReservationPath = UIBezierPath
+#endif
 
 @MainActor struct TWNativeFloatFragmentationDecision {
     var handled: Bool
@@ -17,7 +23,12 @@ import AppKit
     manager: NSLayoutManager, container: NSTextContainer, strict: Bool,
     prepareGeometry: (@MainActor () -> Bool)? = nil) -> TWNativeFloatFragmentationDecision {
     struct Row { var characters: NSRange; var rect: CGRect; var height: CGFloat }
+    #if os(macOS)
     let originalHeight = container.size.height
+    #else
+    let originalHeight = (container as? TWUIKitParagraphTextContainer)?.logicalHeight ?? container.size.height
+    let uikitManager = manager as? TWUIKitParagraphLayoutManager
+    #endif
     let text = source.string as NSString
     var validGeometry = true
     func decision(respectsPolicy: Bool, referenceHeights: [NSRange: CGFloat],
@@ -40,7 +51,16 @@ import AppKit
         if let prepareGeometry { validGeometry = prepareGeometry() && validGeometry }
         for installed in manager.textContainers { manager.ensureLayout(for: installed) }
     }
-    func height(_ value: CGFloat) { container.size.height = value; reflow() }
+    func setHeight(_ value: CGFloat) {
+        #if os(macOS)
+        container.size.height = value
+        #else
+        if let box = container as? TWUIKitParagraphTextContainer {
+            box.configure(width: container.size.width, height: value, geometry: uikitManager?.nativeLineGeometry)
+        } else { container.size.height = value }
+        #endif
+    }
+    func height(_ value: CGFloat) { setHeight(value); reflow() }
 
     // A native unbounded pass through this exact installed prefix measures the
     // actual character ranges without compressing its last line to a trial cap.
@@ -59,16 +79,21 @@ import AppKit
     let policy = source.attribute(.twParagraphFragmentation, at: paragraph.location, effectiveRange: nil)
         as? TW.ParagraphFragmentation ?? .init()
     let first = initial.firstIndex { text.paragraphRange(for: $0.characters).location == paragraph.location }!
+    #if os(macOS)
     let next = NSTextContainer(size: CGSize(width: container.size.width, height: CGFloat.greatestFiniteMagnitude))
+    #else
+    let next = TWUIKitParagraphTextContainer(size: .zero)
+    next.configure(width: container.size.width, height: .greatestFiniteMagnitude, geometry: uikitManager?.nativeLineGeometry)
+    #endif
     next.lineFragmentPadding = container.lineFragmentPadding
     manager.addTextContainer(next)
     var selectedHeight = originalHeight
     var reserveColumn = false
     let originalPaths = container.exclusionPaths
-    let reservation = NSBezierPath(rect: CGRect(x: 0, y: 0, width: container.size.width, height: originalHeight))
+    let reservation = TWNativeFloatReservationPath(rect: CGRect(x: 0, y: 0, width: container.size.width, height: originalHeight))
     defer {
         container.exclusionPaths = originalPaths + (reserveColumn ? [reservation] : [])
-        container.size.height = selectedHeight
+        setHeight(selectedHeight)
         manager.removeTextContainer(at: manager.textContainers.count - 1)
         reflow()
     }

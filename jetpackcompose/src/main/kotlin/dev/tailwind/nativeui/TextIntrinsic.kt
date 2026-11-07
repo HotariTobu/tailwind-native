@@ -38,7 +38,7 @@ import java.util.Locale
 import kotlin.math.ceil
 
 /** Native Unicode line opportunities, or no optional line opportunities. */
-enum class TWTextIntrinsicWrap { Normal, NoWrap }
+enum class TWTextIntrinsicWrap { Normal, NoWrap, Anywhere }
 
 /** Explicit discretionary hyphens only; dictionary hyphenation is not implemented. */
 enum class TWTextIntrinsicHyphens { None, Manual }
@@ -162,6 +162,7 @@ internal fun sourceMinimumWidth(
 ): Int? {
     val source = input.text
     if (source.isEmpty()) return 0
+    if (wrapping == TWTextIntrinsicWrap.Anywhere) return sourceAnywhereMinimumWidth(input)
     val measurer = TextMeasurer(input.fontFamilyResolver, input.density, input.layoutDirection, cacheSize = 0)
     fun placeholders(start: Int, end: Int): List<AnnotatedString.Range<Placeholder>> =
         input.placeholders.filter { it.start >= start && it.end <= end }.map {
