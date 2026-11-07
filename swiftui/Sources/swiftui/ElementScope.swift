@@ -371,16 +371,22 @@ private struct TWElementLayout: Layout {
         let contentBox = CGRect(x: state.border.left + state.padding.left, y: state.border.top + state.padding.top,
             width: max(0, paddingBox.width - state.padding.horizontal), height: max(0, paddingBox.height - state.padding.vertical))
         context.update(TWElementGeometry(contentBox: contentBox, paddingBox: paddingBox, borderBox: borderBox))
-        let childWidth = child.dimensions(in: measured.1).width
-        child.place(at: CGPoint(x: bounds.minX + nativePlacementX(in: bounds, childWidth: childWidth),
-            y: bounds.minY + state.border.top + state.padding.top), anchor: .topLeading, proposal: measured.1)
+        let offset = nativePlacementOffset(in:bounds,dimensions:child.dimensions(in:measured.1))
+        child.place(at:CGPoint(x:bounds.minX + offset.x,y:bounds.minY + offset.y),
+            anchor:.topLeading,proposal:measured.1)
     }
 
-    private func nativePlacementX(in bounds: CGRect, childWidth: CGFloat) -> CGFloat {
-        let physicalLeft = state.border.left + state.padding.left
+    private func nativePlacementOffset(in bounds: CGRect, dimensions: ViewDimensions) -> CGPoint {
+        // A native frame centers its original child, including a child that
+        // insists on a larger intrinsic size. The owned paint box stays fixed.
+        let contentWidth = max(0,bounds.width - horizontal)
+        let contentHeight = max(0,bounds.height - vertical)
+        let physicalLeft = state.border.left + state.padding.left + (contentWidth - dimensions.width) / 2
+        let top = state.border.top + state.padding.top + (contentHeight - dimensions.height) / 2
         // SwiftUI mirrors custom Layout placement in RTL. The ledger and paint
         // rectangles remain physical; convert only this native placement input.
-        return layoutDirection == .rightToLeft ? bounds.width - physicalLeft - childWidth : physicalLeft
+        let x = layoutDirection == .rightToLeft ? bounds.width - physicalLeft - dimensions.width : physicalLeft
+        return CGPoint(x:x,y:top)
     }
 
     func explicitAlignment(of guide: HorizontalAlignment, in bounds: CGRect, proposal: ProposedViewSize,
@@ -396,7 +402,14 @@ private struct TWElementLayout: Layout {
             if guide == twProjectedTextMinimum { return minimum }
         }
         let dimensions = child.dimensions(in: plan.1)
-        return dimensions[explicit: guide].map { $0 + nativePlacementX(in: bounds, childWidth: dimensions.width) }
+        return dimensions[explicit: guide].map { $0 + nativePlacementOffset(in:bounds,dimensions:dimensions).x }
+    }
+
+    func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize,
+        subviews: Subviews, cache: inout ()) -> CGFloat? {
+        guard let child = subviews.first else { return nil }
+        let dimensions = child.dimensions(in:measured(proposal,child:child).1)
+        return dimensions[explicit:guide].map { $0 + nativePlacementOffset(in:bounds,dimensions:dimensions).y }
     }
 }
 
