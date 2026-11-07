@@ -377,6 +377,9 @@ private enum TWTextSourceStart: AlignmentID {
 private enum TWTextSourceProposal: AlignmentID {
     static func defaultValue(in context: ViewDimensions) -> CGFloat { 0 }
 }
+private enum TWAuthoredTextSourceOffer: AlignmentID {
+    static func defaultValue(in context: ViewDimensions) -> CGFloat { 0 }
+}
 private enum TWTextSourceMinimum: AlignmentID {
     static func defaultValue(in context: ViewDimensions) -> CGFloat { 0 }
 }
@@ -385,6 +388,7 @@ private enum TWAuthoredTextSourceMinimum: AlignmentID {
 }
 let twTextSourceStart = HorizontalAlignment(TWTextSourceStart.self)
 private let twTextSourceProposal = HorizontalAlignment(TWTextSourceProposal.self)
+private let twAuthoredTextSourceOffer = HorizontalAlignment(TWAuthoredTextSourceOffer.self)
 let twTextSourceMinimum = HorizontalAlignment(TWTextSourceMinimum.self)
 private let twAuthoredTextSourceMinimum = HorizontalAlignment(TWAuthoredTextSourceMinimum.self)
 
@@ -402,7 +406,7 @@ func twTextIntrinsicMinimum(_ child: LayoutSubview, includeAutomatic: Bool = fal
     let zero = child.sizeThatFits(ProposedViewSize(width: 0, height: nil)).width
     // Each source distinguishes its own native floor from ancestor padding.
     let requiredGuide = includeAutomatic ? twTextSourceMinimum : twAuthoredTextSourceMinimum
-    func query(_ width: CGFloat) -> (width: CGFloat, source: CGFloat, minimum: CGFloat, authored: Bool)? {
+    func query(_ width: CGFloat) -> (width: CGFloat, source: CGFloat, minimum: CGFloat, authored: Bool, offer: CGFloat?)? {
         let dimensions = child.dimensions(in: ProposedViewSize(width: width, height: nil))
         guard let start = dimensions[explicit: twTextSourceStart],
               let end = dimensions[explicit: twTextSourceProposal],
@@ -410,8 +414,9 @@ func twTextIntrinsicMinimum(_ child: LayoutSubview, includeAutomatic: Bool = fal
         let source = end - start, minimum = minimumEnd - start
         guard dimensions.width.isFinite, dimensions.width >= 0, source.isFinite, minimum.isFinite,
               source >= 0, minimum >= 0 else { return nil }
-        let authored = mountedEnvelope != nil && dimensions[explicit: twAuthoredTextSourceMinimum] == minimumEnd
-        return (dimensions.width, source, minimum, authored)
+        let authored = dimensions[explicit: twAuthoredTextSourceMinimum] == minimumEnd
+        let offer = dimensions[explicit: twAuthoredTextSourceOffer].map { $0 - start }
+        return (dimensions.width, source, minimum, authored, offer)
     }
     guard let initial = query(0), initial.minimum > 0 else { return nil }
     if initial.source >= initial.minimum { return zero }
@@ -421,6 +426,18 @@ func twTextIntrinsicMinimum(_ child: LayoutSubview, includeAutomatic: Bool = fal
        let mounted = query(mountedEnvelope), mounted.authored, mounted.width == mountedEnvelope,
        mounted.minimum == initial.minimum, mounted.source == mounted.minimum {
         return mountedEnvelope
+    }
+    // A native flexible frame can offer its floor while the text returns a
+    // smaller width. Use the actual offer to reconstruct the envelope, then
+    // verify the result through the original frame and source.
+    if initial.authored, let offer = initial.offer, offer.isFinite, offer > initial.source,
+       offer <= initial.width, offer < initial.minimum {
+        let proposal = initial.width + initial.minimum - offer
+        if proposal.isFinite, let next = query(proposal), next.authored,
+           next.width == proposal, next.minimum == initial.minimum,
+           next.offer == next.minimum, next.source == next.minimum {
+            return proposal
+        }
     }
     let firstProposal = max(initial.minimum, initial.width + initial.minimum - initial.source)
     guard firstProposal.isFinite, let first = query(firstProposal) else { return nil }
@@ -460,6 +477,7 @@ struct TWTextIntrinsicProjectionLayout: Layout {
         }
         if guide == twTextSourceStart { return minimum(true).map { _ in 0 } }
         if guide == twTextSourceProposal { return minimum(true) == nil ? nil : dimensions.width }
+        if guide == twAuthoredTextSourceOffer { return minimum(false) == nil ? nil : proposal.width }
         if guide == twTextSourceMinimum { return minimum(true) }
         if guide == twAuthoredTextSourceMinimum { return minimum(false) }
         return dimensions[explicit: guide]
@@ -506,6 +524,7 @@ private struct TWTextIntrinsicLayout: Layout {
         if let packet {
             if guide == twTextSourceStart { return 0 }
             if guide == twTextSourceProposal { return subviews[0].dimensions(in: proposal).width }
+            if guide == twAuthoredTextSourceOffer { return packet.provenance == .authored ? proposal.width : nil }
             if guide == twTextSourceMinimum || (guide == twAuthoredTextSourceMinimum && packet.provenance == .authored) {
                 if packet.provenance == .automatic, subviews[0].sizeThatFits(ProposedViewSize(width: 0, height: proposal.height)).width > 0 { return nil }
                 return measureMinimum(packet,child:subviews[0],height:proposal.height)

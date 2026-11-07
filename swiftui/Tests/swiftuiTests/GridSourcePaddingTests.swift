@@ -188,6 +188,20 @@ private final class GridPaddingSize: Sendable { let value = Mutex<CGSize>(.zero)
         native: native, width: expected, label: "authored minimum inside item")
 }
 
+@MainActor @Test func gridAuthoredLongNativeExpansionOutsideItemMatchesIndependentTextPaint() throws {
+    var source = AttributedString(String(repeating: "W", count: 40))
+    source.font = .system(size: 20, design: .monospaced)
+    let text = Text(source)
+    let wordWidth = try gridNativeIdealWidth(text)
+    try #require(wordWidth > 100)
+    let native = text.frame(width: wordWidth).padding(.horizontal, 10)
+    let expected = try gridNativeIdealWidth(native)
+    try expectGridSourceMinimumPaint(
+        text.textIntrinsic(source).gridItem(stretchWidth: true)
+            .frame(minWidth: 100, maxWidth: .infinity).padding(.horizontal, 10),
+        native: native, width: expected, label: "authored expanding minimum outside item")
+}
+
 @MainActor @Test func gridPaddedSourcePixelsMatchIndependentNativeWordConstraint() throws {
     let source = gridPaddingSource()
     let wordWidth = try gridNativeIdealWidth(Text("Alpha").font(.system(size: 20, design: .monospaced)))
