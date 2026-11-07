@@ -12,6 +12,12 @@ final class TWUIKitParagraphUnderlines {
     }
 
     private static let standardAttachmentClass = ObjectIdentifier(type(of: NSTextAttachment()))
+    private static let transparentAttachmentImage: UIImage = {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = false
+        return UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1), format: format).image { _ in }
+    }()
     private weak var manager: TWUIKitParagraphLayoutManager?
     private var passes: [Pass] = []
     nonisolated init() {}
@@ -86,6 +92,8 @@ final class TWUIKitParagraphUnderlines {
                 valid = false; stop.pointee = true; return
             }
             let geometry = NSTextAttachment()
+            // UIKit draws a placeholder for a bounds-only attachment.
+            geometry.image = Self.transparentAttachmentImage
             geometry.bounds = bounds
             geometry.lineLayoutPadding = attachment.lineLayoutPadding
             geometry.allowsTextAttachmentView = false
