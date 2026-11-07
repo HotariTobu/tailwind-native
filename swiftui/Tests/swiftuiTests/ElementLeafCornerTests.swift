@@ -96,12 +96,13 @@ private struct ElementBrowserCornerShape: Shape {
                 }
                 let down = try event(.leftMouseDown, delay: 0)
                 let up = try event(.leftMouseUp, delay: 0.04)
-                // A SwiftUI gesture needs to see its down before the queued up.
-                // Queue the up so nested AppKit mouse tracking can consume it too.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) {
-                    NSApplication.shared.postEvent(up, atStart: false)
-                }
-                window.sendEvent(down)
+                // A native mouse-down can enter a tracking loop on this
+                // thread. Put the complete pair in AppKit's queue so that
+                // loop can consume the up without another MainActor callback.
+                let application = NSApplication.shared
+                try #require(application.isRunning)
+                application.postEvent(down, atStart: false)
+                application.postEvent(up, atStart: false)
                 try await Task.sleep(for: .milliseconds(90))
             }
 
