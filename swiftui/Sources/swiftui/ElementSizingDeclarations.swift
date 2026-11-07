@@ -79,8 +79,8 @@ struct TWRuntimeResizeSize: Sendable {
 
 extension TWResolvedSizeOptions {
     var runtimeResize: TWRuntimeResizeSize {
-        TWRuntimeResizeSize(width: resizeAxes.contains(.horizontal) ? width : nil,
-            height: resizeAxes.contains(.vertical) ? height : nil)
+        TWRuntimeResizeSize(width: resizeAxes?.contains(.horizontal) == true ? width : nil,
+            height: resizeAxes?.contains(.vertical) == true ? height : nil)
     }
 
     /// The legacy typed native sizing route accumulates only actual wrapper

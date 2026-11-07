@@ -117,6 +117,23 @@ extension TWPreferredSize: TWPaddingSource {
     }
 }
 
+/// A caller's hard frame can sit beneath several owned padding declarations.
+/// Find it through known modifiers while leaving the original value intact.
+private protocol TWPaddingResizeBoundary: View {
+    var twPaddingWrapsNativeFixedFrame: Bool { get }
+}
+extension ModifiedContent: TWPaddingResizeBoundary where Content: View, Modifier: ViewModifier {
+    fileprivate var twPaddingWrapsNativeFixedFrame: Bool {
+        Modifier.self == _FrameLayout.self
+            || (content as? any TWPaddingResizeBoundary)?.twPaddingWrapsNativeFixedFrame == true
+    }
+}
+extension TWPadding: TWPaddingResizeBoundary {
+    fileprivate var twPaddingWrapsNativeFixedFrame: Bool {
+        (content as? any TWPaddingResizeBoundary)?.twPaddingWrapsNativeFixedFrame == true
+    }
+}
+
 struct TWPadding<Content: View>: View, TWPaddingSource, TWSizingSource {
     var content: Content
     var laterElementRecords: [TWResolvedElementRecord] = []
@@ -156,7 +173,12 @@ struct TWPadding<Content: View>: View, TWPaddingSource, TWSizingSource {
     }
     func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
         context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
-        AnyView(twElementAppending(self, [.sizingTransport(TWElementSizingTransport(context: context,
+        if options.resizeAxes != nil && twPaddingWrapsNativeFixedFrame {
+            // Keep Resize outside the fixed frame. The owned padding still
+            // resolves through its original canonical element inside it.
+            return twNativeSizeBoundaryContent(self, options: options, metadata: metadata, context: context)
+        }
+        return AnyView(twElementAppending(self, [.sizingTransport(TWElementSizingTransport(context: context,
             capturesIntrinsicText: options.capturesIntrinsicText, intrinsicSource: options.intrinsicSourceOverride,
             runtimeResize: options.runtimeResize))]))
     }

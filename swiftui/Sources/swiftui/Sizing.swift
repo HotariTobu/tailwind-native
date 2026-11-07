@@ -281,7 +281,8 @@ struct TWResolvedSizeOptions: Sendable {
     var capturesIntrinsicText = false
     var deferredPadding: [TWDeferredPaddingInset] = []
     var elementPresence: TWElementSizeFields = []
-    var resizeAxes: Axis.Set = []
+    // An empty set still identifies the mounted Resize consumer before dragging.
+    var resizeAxes: Axis.Set? = nil
 }
 
 /// Native padding outside each authored size declaration, without allocation state.
@@ -392,8 +393,7 @@ extension ModifiedContent: TWSizingSource where Content: TWSizingSource, Modifie
                 spacer: self is any TWNativeSpacerSource, resetInheritedSizing: false))
         }
         if sizeBoundary {
-            return AnyView(TWNativeSize(content: self, options: options, metadata: metadata, context: context,
-                spacer: self is any TWNativeSpacerSource, resetInheritedSizing: true))
+            return twNativeSizeBoundaryContent(self, options: options, metadata: metadata, context: context)
         }
         var inner = options
         if let padding = nativePaddingInsets {
@@ -741,6 +741,12 @@ struct TWNativeSizingRoot<Source: TWSizingSource>: View, TWSizingSource {
     }
 
     var body: some View { TWPreferredSize(content: self, options: TWSizeOptions()) }
+}
+
+@MainActor func twNativeSizeBoundaryContent<Content: View>(_ content: Content, options: TWResolvedSizeOptions,
+    metadata: TWResolvedSizeOptions, context: TWPreferredSizeContext) -> AnyView {
+    AnyView(TWNativeSize(content: content, options: options, metadata: metadata, context: context,
+        spacer: content is any TWNativeSpacerSource, resetInheritedSizing: true))
 }
 
 private struct TWNativeSize<Content: View>: View {

@@ -156,18 +156,20 @@ private struct TWResizeRenderer<Base: View>: View {
     }
     private var resolved: TWResolvedSizeOptions {
         var value = options
+        var axes: Axis.Set = []
         if let width = state.width {
-            value.resizeAxes.insert(.horizontal)
+            axes.insert(.horizontal)
             value.deferredPadding = twClearingPaddingInsets(value.deferredPadding, fields: .width)
             value.width = min(high.width, max(low.width, width)); value.widthFraction = nil; value.widthMaxContent = false
             value.widthInset += value.widthFractionInset; value.widthFractionInset = 0
         }
         if let height = state.height {
-            value.resizeAxes.insert(.vertical)
+            axes.insert(.vertical)
             value.deferredPadding = twClearingPaddingInsets(value.deferredPadding, fields: .height)
             value.height = min(high.height, max(low.height, height)); value.heightFraction = nil; value.heightMaxContent = false
             value.heightInset += value.heightFractionInset; value.heightFractionInset = 0
         }
+        value.resizeAxes = axes
         return value
     }
     private var resolvedMetadata: TWResolvedSizeOptions {
