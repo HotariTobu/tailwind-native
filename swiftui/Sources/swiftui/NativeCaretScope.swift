@@ -162,7 +162,8 @@ private final class TWNativeCaretMarkerView: TWNativeCaretPlatformView {
     weak var declaration: TWNativeCaretDeclaration?
     #if os(macOS)
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
-    override func isAccessibilityElement() -> Bool { false }
+    // AppKit can ask from the accessibility client's executor.
+    nonisolated override func isAccessibilityElement() -> Bool { false }
     override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); declaration?.registry?.schedule() }
     override func viewDidMoveToSuperview() { super.viewDidMoveToSuperview(); declaration?.registry?.schedule() }
     override func layout() { super.layout(); declaration?.registry?.schedule() }
