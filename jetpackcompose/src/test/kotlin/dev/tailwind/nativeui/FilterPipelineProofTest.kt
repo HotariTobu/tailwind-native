@@ -571,7 +571,10 @@ class FilterPipelineProofTest {
     @OptIn(ExperimentalComposeUiApi::class)
     @Test fun publicFilterListKeepsTheOriginalNativeInputImeAndAccessibility() = nativeInputList(true)
     @OptIn(ExperimentalComposeUiApi::class)
-    private fun nativeInputList(publicApi: Boolean) {
+    @Test fun fractionalShadowListKeepsTheOriginalNativeInputImeAndAccessibility() =
+        nativeInputList(publicApi = true, fractional = true)
+    @OptIn(ExperimentalComposeUiApi::class)
+    private fun nativeInputList(publicApi: Boolean, fractional: Boolean = false) {
         val count = mutableStateOf(0)
         val requester = FocusRequester()
         lateinit var state: TextFieldState
@@ -585,9 +588,13 @@ class FilterPipelineProofTest {
             InterceptPlatformTextInput(interceptor) {
                 producer = remember { Any() }; state = rememberTextFieldState("Kept")
                 BasicTextField(state, Modifier.size(180.dp,80.dp)
-                    .then(if(publicApi) Modifier.blur(1).brightnessPercent(75).dropShadow(shadows.take(count.value).map {
-                        TW.DropShadowLayer(it.color,it.sigma,it.x,it.y)
-                    }) else Modifier.pipelineProof(PipelineRecord(brightness = 75.0,shadows=shadows.take(count.value))))
+                    .then(if(publicApi) {
+                        val filters = if (fractional) Modifier else Modifier.blur(1).brightnessPercent(75)
+                        filters.dropShadow(shadows.take(count.value).mapIndexed { index, shadow ->
+                            val sigma = if (fractional) listOf(.49f, .5f, .51f)[index % 3] else shadow.sigma
+                            TW.DropShadowLayer(shadow.color, sigma, shadow.x, shadow.y)
+                        })
+                    } else Modifier.pipelineProof(PipelineRecord(brightness = 75.0,shadows=shadows.take(count.value))))
                     .focusRequester(requester).testTag("original"))
             }
         } }
