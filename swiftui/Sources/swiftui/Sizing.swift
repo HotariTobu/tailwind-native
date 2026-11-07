@@ -77,6 +77,7 @@ struct TWSizingConfiguration: Equatable, Sendable {
     var width: CGFloat? = nil
     var height: CGFloat? = nil
     var allowsProposalFractionReference = true
+    var clampsGridInlineAllocation = false
 
     func fractionReference(horizontal:Bool, proposal:CGFloat?) -> CGFloat? {
         (horizontal ? width : height) ?? (allowsProposalFractionReference ? proposal : nil)
@@ -519,6 +520,12 @@ struct TWPreferredSize<Content: View>: View, TWSizingSource, TWForEachSizingRoot
     func twSizedGridContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
         context: TWPreferredSizeContext, theme: TW.Theme, cell: TWGridCell) -> AnyView {
         if ownsElementDeclaration {
+            var cell = cell
+            if cell.stretchWidth, metadata.maxWidth != nil, content is any TWTextIntrinsicSource {
+                // The earlier owned box can cap its own inline allocation.
+                // Keep the native caller wrappers outside that allocation.
+                cell.ownedInlineStretchContext = context
+            }
             return twGridItemNativeContent(twElementAppending(self,
                 [.sizingTransport(TWElementSizingTransport(context: context,
                     capturesIntrinsicText:options.capturesIntrinsicText,intrinsicSource:cell.intrinsicSource ?? options.intrinsicSourceOverride,

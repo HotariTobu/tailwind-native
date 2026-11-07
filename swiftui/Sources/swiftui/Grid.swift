@@ -68,6 +68,7 @@ struct TWGridCell: Sendable, Equatable {
     var justifySafe = false
     var alignSafe = false
     var stretchContext: TWPreferredSizeContext? = nil
+    var ownedInlineStretchContext: TWPreferredSizeContext? = nil
     var sourceAware = false
     var intrinsicSource: TWResolvedTextIntrinsicSource? = nil
 }
@@ -239,18 +240,19 @@ private struct TWGridItem: ViewModifier {
     var cell: TWGridCell
     @ViewBuilder func body(content: Content) -> some View {
         let axes = context.axes
+        let nativeInlineStretch = axes.contains(.horizontal) && cell.ownedInlineStretchContext == nil
         let resolved: TWGridCell = { var value = cell; value.stretchContext = context; value.sourceAware = sourceAware; return value }()
         if sourceAware {
             TWTextIntrinsicProjectionLayout(minimum: { minimumContext.minimum(includeAutomatic: $0) }, horizontal: axes.contains(.horizontal)) {
                 TWGridMinimumBridge(context: minimumContext, traitsContext: context) { content }
-                    .frame(minWidth: axes.contains(.horizontal) ? 0 : nil, maxWidth: axes.contains(.horizontal) ? .infinity : nil,
+                    .frame(minWidth: nativeInlineStretch ? 0 : nil, maxWidth: nativeInlineStretch ? .infinity : nil,
                            minHeight: axes.contains(.vertical) ? 0 : nil, maxHeight: axes.contains(.vertical) ? .infinity : nil, alignment: .topLeading)
             }
                 .layoutValue(key: TWGridCellKey.self, value: resolved)
                 .layoutValue(key: TWFractionContextKey.self, value: context)
                 .layoutValue(key: TWTextIntrinsicContextKey.self, value: context)
         } else {
-            content.frame(minWidth: axes.contains(.horizontal) ? 0 : nil, maxWidth: axes.contains(.horizontal) ? .infinity : nil,
+            content.frame(minWidth: nativeInlineStretch ? 0 : nil, maxWidth: nativeInlineStretch ? .infinity : nil,
                           minHeight: axes.contains(.vertical) ? 0 : nil, maxHeight: axes.contains(.vertical) ? .infinity : nil, alignment: .topLeading)
                 .layoutValue(key: TWGridCellKey.self, value: resolved)
         }
@@ -275,6 +277,21 @@ private func twGridOwnedStretchContext(_ child:LayoutSubview) -> TWPreferredSize
     guard child[TWElementParentLayoutTraitsKey.self]?.gridCell != nil,
           child[TWElementSizingMetadataKey.self] != nil else { return nil }
     return child[TWFractionContextKey.self]
+}
+
+private func twConfigureGridStretch(_ child: LayoutSubview, traits: TWSizingTraits, axes: Axis.Set,
+    width: CGFloat? = nil, height: CGFloat? = nil) {
+    let direct = twGridOwnedStretchContext(child)
+    guard let inline = traits.gridCell?.ownedInlineStretchContext else {
+        direct?.configure(axes, width: width, height: height)
+        return
+    }
+    if direct !== inline {
+        direct?.configure(axes.subtracting(.horizontal), width: width, height: height)
+    }
+    inline.configure(TWSizingConfiguration(
+        axes: direct === inline ? axes : axes.intersection(.horizontal),
+        width: width, height: height, clampsGridInlineAllocation: true))
 }
 
 struct TWGridResolved {
@@ -573,6 +590,7 @@ public struct TWGridLayout: Layout {
             for context in [child[TWPreferredWidthKey.self], child[TWPreferredHeightKey.self], child[TWFractionContextKey.self]] {
                 context?.configure([], width: nil, height: nil)
             }
+            cold.gridCell?.ownedInlineStretchContext?.configure([], width: nil, height: nil)
             // A mounted subgrid's cold role already identifies its query
             // context. Its first intrinsic measurement must come after the
             // parent supplies the inherited track range below; otherwise the
@@ -718,12 +736,12 @@ public struct TWGridLayout: Layout {
             let cellWidth = widths[position.column..<(position.column + item.columnSpan)].reduce(0, +) + distributedGapX * CGFloat(item.columnSpan - 1)
             let traits = TWSizingTraits(subviews[index])
             let stretch = twGridStretchAxes(traits)
-            let measuredWidth = stretch.contains(.horizontal)
+            let measuredWidth = stretch.contains(.horizontal) && traits.gridCell?.ownedInlineStretchContext == nil
                 ? twGridStretchSize(cellWidth,minimum:traits.minWidth,maximum:traits.maxWidth) : cellWidth
             traits.subgridRows?.configure(sizes: Array(repeating: 0, count: item.rowSpan), gap: gapY, rtl: false, intrinsic: true)
             // Inline tracks are now known; wrap the original foreground at
             // its assigned width while block sizing remains intrinsic.
-            twGridOwnedStretchContext(subviews[index])?.configure(stretch.intersection(.horizontal),width:nil,height:nil)
+            twConfigureGridStretch(subviews[index], traits: traits, axes: stretch.intersection(.horizontal))
             let ideal = subviews[index].sizeThatFits(ProposedViewSize(width: measuredWidth, height: nil))
             ideals[index] = ideal.height
             // A zero-height proposal can truncate native Text; block min-content is its fully laid-out height.
@@ -825,15 +843,24 @@ public struct TWGridLayout: Layout {
             // Native wrappers may offer the measured item size again during
             // placement. Its percentages still refer to the selected area,
             // not to that already resolved item size.
-            twGridOwnedStretchContext(child)?.configure(axes,
+            twConfigureGridStretch(child, traits: traits, axes: axes,
                 width:traits.widthFraction != nil ? width : nil,
                 height:traits.heightFraction != nil ? height : nil)
             let cellProposal = ProposedViewSize(
                 // The native Grid envelope can itself stretch to the proposal.
                 // Cap that proposal before it exceeds the owned item's limits.
-                width: axes.contains(.horizontal) ? twGridStretchSize(width,minimum:traits.minWidth,maximum:traits.maxWidth) : width,
+                width: axes.contains(.horizontal) && traits.gridCell?.ownedInlineStretchContext == nil
+                    ? twGridStretchSize(width,minimum:traits.minWidth,maximum:traits.maxWidth) : width,
                 height: axes.contains(.vertical) ? twGridStretchSize(height,minimum:traits.minHeight,maximum:traits.maxHeight) : height)
             let size = child.sizeThatFits(cellProposal)
+            #if DEBUG
+            if let inline = traits.gridCell?.ownedInlineStretchContext,
+               ProcessInfo.processInfo.environment["TW_ELEMENT_DIAGNOSTIC"] == "1" {
+                print("GRID_INLINE_ALLOCATION", "owner", ObjectIdentifier(inline),
+                      "native", traits.gridCell?.stretchContext.map(ObjectIdentifier.init) as Any,
+                      "max", traits.maxWidth as Any, "offer", cellProposal, "measured", size)
+            }
+            #endif
             let rtl = subviews.layoutDirection == .rightToLeft
             let margins = TWSizingTraits(child).autoMargins ?? cell.autoMargins
             let leading = margins.contains(.start) || margins.contains(rtl ? .right : .left)

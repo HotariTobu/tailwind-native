@@ -85,12 +85,14 @@ struct TWForEachSizingSnapshot: Equatable, Sendable {
     init(_ traits: TWSizingTraits) {
         declarations = traits
         declarations.gridCell?.stretchContext = nil
+        declarations.gridCell?.ownedInlineStretchContext = nil
         declarations.subgridRows = nil
         declarations.subgridColumns = nil
     }
     func inheritingContexts(from current: TWSizingTraits) -> TWSizingTraits {
         var value = declarations
         value.gridCell?.stretchContext = current.gridCell?.stretchContext
+        value.gridCell?.ownedInlineStretchContext = current.gridCell?.ownedInlineStretchContext
         value.subgridRows = current.subgridRows
         value.subgridColumns = current.subgridColumns
         value.intrinsicSource = current.intrinsicSource

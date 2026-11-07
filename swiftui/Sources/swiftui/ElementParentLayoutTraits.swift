@@ -67,6 +67,7 @@ struct TWElementParentLayoutTraits: Sendable {
         guard var cell = gridCell else { return nil }
         if let mounted {
             cell.stretchContext = mounted.stretchContext
+            cell.ownedInlineStretchContext = mounted.ownedInlineStretchContext
             cell.sourceAware = mounted.sourceAware
             cell.intrinsicSource = mounted.intrinsicSource ?? cell.intrinsicSource
         }

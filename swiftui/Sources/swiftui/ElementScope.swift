@@ -392,11 +392,12 @@ private struct TWElementLayout: Layout {
         // deliberately omitting this dimension. Only an actual finite offer
         // replaces the authored selected-box size.
         let allocated=configuration.axes.contains(horizontal ? .horizontal:.vertical) && finite(proposal) != nil
+        let localGridBounds = allocated && horizontal && configuration.clampsGridInlineAllocation
         let reference=configuration.fractionReference(horizontal:horizontal,proposal:proposal)
         let declared=allocated ? proposal : fixed ?? fraction.flatMap { value in reference.map { $0 * CGFloat(value) } }
         return TWBoxAxis.resolve(declared: declared,
-            minimum: allocated ? nil : horizontal ? options.minWidth : options.minHeight,
-            maximum: allocated ? nil : horizontal ? options.maxWidth : options.maxHeight,
+            minimum: localGridBounds ? state.borderSizing.minWidth : allocated ? nil : horizontal ? options.minWidth : options.minHeight,
+            maximum: localGridBounds ? state.borderSizing.maxWidth : allocated ? nil : horizontal ? options.maxWidth : options.maxHeight,
             intrinsicContent: intrinsic,
             padding: horizontal ? state.padding.horizontal : state.padding.vertical,
             border: horizontal ? state.border.horizontal : state.border.vertical,
