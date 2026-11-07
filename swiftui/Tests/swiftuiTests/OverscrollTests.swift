@@ -14,6 +14,8 @@ import UIKit
     @Published var noneX = false
     @Published var containY = false
     @Published var autoX = false
+    @Published var indicatorTone: TW.ScrollbarTone?
+    @Published var laterIndicatorTone: TW.ScrollbarTone?
 }
 private struct OverscrollNativeScene: View {
     @ObservedObject var state: OverscrollNativeState
@@ -34,6 +36,8 @@ private struct OverscrollNativeScene: View {
                     .overscrollNone(state.noneX, axes: .horizontal)
                     .overscrollContain(state.containY, axes: .vertical)
                     .overscrollAuto(state.autoX, axes: .horizontal)
+                    .scrollbarTone(state.indicatorTone)
+                    .scrollbarTone(state.laterIndicatorTone)
                     .frame(height: 100)
                     ForEach(0..<20) { Text("Outer \($0)") }
                 }
@@ -175,6 +179,29 @@ private enum OverscrollNativeFailure: Error { case missingNativeControl, focus, 
     record("horizontal declarations removed", inner: axisBaseline.transfers(false, axes: .vertical), outer: initialOuter)
     state.containY = false; try await settle()
     record("axis declarations removed", inner: axisBaseline, outer: initialOuter)
+    let initialTone = inner.indicatorStyle
+    let outerTone = outer.indicatorStyle
+    let siblingTone = sibling.indicatorStyle
+    @MainActor func recordTone(_ label: String, expected: UIScrollView.IndicatorStyle) {
+        record(label, inner: axisBaseline, outer: initialOuter)
+        checks.append(.init(label: "\(label): native indicator tone", passed: inner.indicatorStyle == expected))
+        checks.append(.init(label: "\(label): other indicators unaffected",
+            passed: outer.indicatorStyle == outerTone && sibling.indicatorStyle == siblingTone))
+    }
+    state.indicatorTone = .dark; try await settle()
+    recordTone("dark indicator", expected: .black)
+    state.laterIndicatorTone = .light; try await settle()
+    recordTone("later light indicator", expected: .white)
+    state.laterIndicatorTone = .automatic; try await settle()
+    recordTone("later automatic indicator", expected: .default)
+    state.laterIndicatorTone = nil; try await settle()
+    recordTone("earlier dark indicator restored", expected: .black)
+    state.indicatorTone = nil; try await settle()
+    recordTone("caller indicator restored", expected: initialTone)
+    state.indicatorTone = .dark; try await settle()
+    inner.indicatorStyle = .white
+    state.indicatorTone = nil; try await settle()
+    recordTone("new caller indicator preserved", expected: .white)
     state.none = true; try await settle()
     window.isHidden = true; window.rootViewController = nil
     try await settle()
