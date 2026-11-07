@@ -22,9 +22,9 @@ internal fun TWResolvedElementRecord.canAnchorElementPaint(): Boolean = when (th
 }
 
 /**
- * Resolve each owned channel once. Its surviving declaration selects the native
- * interval; all paints in that interval use the normal CSS decoration painter.
- * Corner geometry is shared by the whole element.
+ * Resolve each owned channel once. Backgrounds use the surviving writer's native
+ * interval. Shadow values replace each other at the first live shadow interval,
+ * preserving its order relative to caller elevation. Corner geometry is shared.
  */
 internal fun elementPaintSlots(
     records: List<TWResolvedElementRecord>,
@@ -32,6 +32,10 @@ internal fun elementPaintSlots(
     direction: LayoutDirection,
 ): List<TWElementPaintSlot> {
     val winners = mutableMapOf<TWPaintChannel, Pair<Int, TWElementDecorationOperation>>()
+    fun replaceShadow(channel: TWPaintChannel, slot: Int, operation: TWElementDecorationOperation) {
+        val firstSlot = winners[channel]?.first ?: slot
+        winners[channel] = firstSlot to operation
+    }
     val allDecorations = mutableListOf<TWElementDecorationOperation>()
     val physicalEdges = listOf(TW.Edge.Top, TW.Edge.Right, TW.Edge.Bottom, TW.Edge.Left)
     val borderSlots = mutableMapOf<Int, Int>()
@@ -56,8 +60,8 @@ internal fun elementPaintSlots(
             is TWElementDecorationOperation.Background,
             is TWElementDecorationOperation.BackgroundColor -> winners[TWPaintChannel.Background] = slot to operation
             is TWElementDecorationOperation.BackgroundLayer -> winners[TWPaintChannel.BackgroundLayer] = slot to operation
-            is TWElementDecorationOperation.OuterShadow -> winners[TWPaintChannel.OuterShadow] = slot to operation
-            is TWElementDecorationOperation.InsetShadow -> winners[TWPaintChannel.InsetShadow] = slot to operation
+            is TWElementDecorationOperation.OuterShadow -> replaceShadow(TWPaintChannel.OuterShadow, slot, operation)
+            is TWElementDecorationOperation.InsetShadow -> replaceShadow(TWPaintChannel.InsetShadow, slot, operation)
             is TWElementDecorationOperation.Overflow -> overflow = if (operation.hidden) slot else null
             is TWElementDecorationOperation.Corners -> Unit
             is TWElementDecorationOperation.Border -> {
