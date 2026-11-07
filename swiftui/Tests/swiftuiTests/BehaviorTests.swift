@@ -2194,6 +2194,21 @@ private struct AbsoluteFractionSwitch: View {
     #expect(try pixel(overflow, x: 5, y: 5)[3] == 0)
 }
 
+@MainActor @Test func gridAutoMarginStretchSizesTheOwnedPaintBoxInEitherOrder() throws {
+    let red = Color(.sRGB,red:1,green:0,blue:0)
+    let text = Text("X").foregroundStyle(.clear)
+    let before = TWGridLayout(columns:1,rows:1) {
+        text.autoMargins([.start,.end]).gridItem(stretchWidth:true,stretchHeight:true).bg(red)
+    }.frame(width:100,height:80)
+    let after = TWGridLayout(columns:1,rows:1) {
+        text.gridItem(stretchWidth:true,stretchHeight:true).autoMargins([.start,.end]).bg(red)
+    }.frame(width:100,height:80)
+    #expect(try pixel(before,x:50,y:75) == [255,0,0,255])
+    #expect(try pixel(after,x:50,y:75) == [255,0,0,255])
+    #expect(try pixel(before,x:10,y:75)[3] == 0)
+    #expect(try pixel(after,x:10,y:75)[3] == 0)
+}
+
 private struct GridStretchLayoutSwitch: View {
     let grid: Bool
     var body: some View {

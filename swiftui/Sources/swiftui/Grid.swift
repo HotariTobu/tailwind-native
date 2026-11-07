@@ -551,7 +551,17 @@ public struct TWGridLayout: Layout {
         for child in allSubviews {
             let traits = TWSizingTraits(child)
             guard traits.absolutePosition == nil else { continue }
-            traits.gridCell?.stretchContext?.configure(twGridStretchAxes(traits), width: nil, height: nil)
+            let axes = twGridStretchAxes(traits)
+            let native = traits.gridCell?.stretchContext
+            native?.configure(axes,width:nil,height:nil)
+            // An owned box and the original Grid frame can have distinct
+            // receivers. Size the box on the same allowed stretch axes rather
+            // than waiting for the native wrapper to expand around it.
+            if child[TWElementParentLayoutTraitsKey.self]?.gridCell != nil,
+               child[TWElementSizingMetadataKey.self] != nil,
+               let owned = child[TWFractionContextKey.self], owned !== native {
+                owned.configure(axes,width:nil,height:nil)
+            }
         }
         // Order changes grid placement, not the caller's native child identities.
         let indices = allSubviews.indices.filter { TWSizingTraits(allSubviews[$0]).absolutePosition == nil }

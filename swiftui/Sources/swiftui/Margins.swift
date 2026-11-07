@@ -53,6 +53,7 @@ struct TWAutoMarginsKey: LayoutValueKey {
 public extension View {
     /// Auto margins resolved by Tailwind Native's Flex and Grid layouts.
     func autoMargins(_ edges: Set<TW.Edge>) -> some View {
-        layoutValue(key: TWAutoMarginsKey.self, value: edges)
+        TWElementDeclaration(content:layoutValue(key:TWAutoMarginsKey.self,value:edges),
+            own:[.layoutTrait(.autoMargins(edges))])
     }
 }
