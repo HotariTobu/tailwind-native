@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BlurMaskFilter
 import android.graphics.Paint
 import androidx.compose.ui.draw.CacheDrawScope
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.CornerRadius
@@ -36,10 +37,13 @@ private fun Outline.shadowPath(spread: Float): Path = Path().apply {
     }
 }
 
+internal data class TWElementBoxShadowPaint(val paint: DrawScope.() -> Unit, val paintBounds: Rect?)
+
 /** Paint-only mask pass. It neither records nor replays the original native foreground. */
 internal fun CacheDrawScope.elementBoxShadowPainter(parameters: TWElementBoxShadowParameters?,
-    shape: Shape, paintSize: Size, inset: Boolean): DrawScope.() -> Unit {
-    if (parameters == null || parameters.layers.isEmpty() || paintSize.width <= 0 || paintSize.height <= 0) return {}
+    shape: Shape, paintSize: Size, inset: Boolean): TWElementBoxShadowPaint {
+    if (parameters == null || parameters.layers.isEmpty() || paintSize.width <= 0 || paintSize.height <= 0)
+        return TWElementBoxShadowPaint({},null)
     val effectiveShape = parameters.radiusOverride?.let { TW.roundedShape(it,it,it,it) } ?: shape
     val outline = effectiveShape.createOutline(paintSize, layoutDirection, this)
     val clip = outline.shadowPath(0f)
@@ -72,10 +76,19 @@ internal fun CacheDrawScope.elementBoxShadowPainter(parameters: TWElementBoxShad
         Triple(bitmap.asImageBitmap(), if (inset) Offset(-padding.toFloat(),-padding.toFloat())
             else offset-Offset(padding.toFloat(),padding.toFloat()),layer.opacity)
     }
-    return {
+    // Derive conservative output bounds from the actual cached masks, rather than
+    // independently repeating their density/blur/spread allocation arithmetic.
+    val bounds=if(inset && masks.isNotEmpty()) Rect(Offset.Zero,paintSize) else masks.fold(null as Rect?) { previous,mask ->
+        val image=mask.first
+        val rect=Rect(mask.second,Size(image.width.toFloat(),image.height.toFloat()))
+        if(previous==null) rect else Rect(minOf(previous.left,rect.left),minOf(previous.top,rect.top),
+            maxOf(previous.right,rect.right),maxOf(previous.bottom,rect.bottom))
+    }
+    val paint: DrawScope.() -> Unit = {
         clipPath(clip, if (inset) ClipOp.Intersect else ClipOp.Difference) {
             for ((mask,offset,opacity) in masks) drawImage(mask,offset,alpha=opacity,
                 colorFilter=ColorFilter.tint(parameters.color))
         }
     }
+    return TWElementBoxShadowPaint(paint,bounds)
 }

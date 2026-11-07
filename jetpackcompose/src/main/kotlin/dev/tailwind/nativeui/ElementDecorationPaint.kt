@@ -19,6 +19,8 @@ import androidx.compose.ui.unit.LayoutDirection
 internal data class TWElementDecorationPaint(
     val before: DrawScope.() -> Unit,
     val foregroundClip: Path?,
+    /** Known owned decoration extent; native foreground overflow is not inferred. */
+    val paintBounds: Rect,
     val after: DrawScope.() -> Unit = {},
 )
 
@@ -63,13 +65,16 @@ internal fun CacheDrawScope.elementDecorationPaint(operations: List<TWElementDec
         .elementPath().apply { translate(padding.topLeft) } else null
     val before: DrawScope.() -> Unit = {
         translate(border.left,border.top) { withElementPaintSize(border.size) {
-            outer()
+            outer.paint(this)
             background()
         } }
-        translate(padding.left,padding.top) { withElementPaintSize(padding.size) { inset() } }
+        translate(padding.left,padding.top) { withElementPaintSize(padding.size) { inset.paint(this) } }
         translate(border.left,border.top) { withElementPaintSize(border.size) { stroke() } }
     }
-    return TWElementDecorationPaint(before,foregroundClip)
+    val shadowBounds=outer.paintBounds?.translate(border.left,border.top)
+    val bounds=if(shadowBounds==null) border else Rect(minOf(border.left,shadowBounds.left),
+        minOf(border.top,shadowBounds.top),maxOf(border.right,shadowBounds.right),maxOf(border.bottom,shadowBounds.bottom))
+    return TWElementDecorationPaint(before,foregroundClip,bounds)
 }
 
 /** Native paint defaults refer to this paint box, never the original content's smaller box. */
