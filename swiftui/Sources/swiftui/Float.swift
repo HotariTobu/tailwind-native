@@ -33,6 +33,7 @@ private final class TWFloatGeometry: Observable, Sendable {
     struct Configuration: Equatable, Sendable {
         var width: CGFloat = 0
         var exclusions: [CGRect] = []
+        var columnPlan: TWNativeParagraphPlan? = nil
     }
     private let storage = Mutex(Configuration())
     private let observation = ObservationRegistrar()
@@ -55,6 +56,21 @@ private final class TWFloatGeometry: Observable, Sendable {
 }
 
 #if os(macOS)
+private struct TWFloatColumnsConfiguration {
+    let count: Int?
+    let preferredWidth: CGFloat?
+    let gap: CGFloat
+    let fill: TW.ColumnFill
+    let displayScale: CGFloat
+}
+
+private struct TWFloatColumnsOptions {
+    let count: Int?
+    let preferredWidth: CGFloat?
+    let gap: CGFloat?
+    let fill: TW.ColumnFill
+}
+
 @MainActor private final class TWTypedFloatOwner: ObservableObject {
     let source = TWImmutableTextSource()
     let geometry = TWFloatGeometry()
@@ -65,10 +81,18 @@ private final class TWFloatGeometry: Observable, Sendable {
     let geometry: TWFloatGeometry
     let direction: LayoutDirection
     let source: NSAttributedString?
+    #if os(macOS)
+    var columns: TWFloatColumnsConfiguration? = nil
+    #endif
     #if !os(macOS)
     let measurer: TWUIKitFloatMeasurer
     #endif
-    private struct Plan { var size: CGSize; var frames: [CGRect]; var exclusions: [CGRect] }
+    private struct Plan {
+        var size: CGSize
+        var frames: [CGRect]
+        var exclusions: [CGRect]
+        var columnPlan: TWNativeParagraphPlan? = nil
+    }
 
     private func paragraphSize(_ source: NSAttributedString, width: CGFloat?, exclusions: [CGRect] = []) -> CGSize {
         #if os(macOS)
@@ -81,6 +105,31 @@ private final class TWFloatGeometry: Observable, Sendable {
 
     private func plan(_ proposal: ProposedViewSize, subviews: Subviews) -> Plan {
         guard let body = subviews.first else { return .init(size: .zero, frames: [], exclusions: []) }
+        #if os(macOS)
+        if let columns, let source {
+            let count = columns.count ?? 1
+            let width = max(0, proposal.width.flatMap { $0.isFinite ? $0 : nil }
+                ?? ((columns.preferredWidth ?? paragraphSize(source, width: nil).width) * CGFloat(count)
+                    + columns.gap * CGFloat(count - 1)))
+            let geometry = twColumnGeometry(width: width, count: columns.count,
+                preferredWidth: columns.preferredWidth, gap: columns.gap)
+            let childProposal = ProposedViewSize(width: geometry.width, height: nil)
+            let children = subviews.dropFirst().map { child in
+                TWFloatColumnChild(size: child.sizeThatFits(childProposal), side: child[TWFloatSideKey.self],
+                    clear: child[TWFloatClearKey.self])
+            }
+            let paragraph = twNativeParagraphPlan(source, proposal: .init(width: width, height: proposal.height),
+                count: columns.count, preferredWidth: columns.preferredWidth, gap: columns.gap, fill: columns.fill,
+                floatChildren: children, direction: direction)
+            let rtl = direction == .rightToLeft
+            let physical = paragraph.physicalBounds(gap: columns.gap, rightToLeft: rtl, displayScale: columns.displayScale)
+            let frames = paragraph.floatPlacements.map { placement in
+                let x = paragraph.columnX(placement.column, gap: columns.gap, rightToLeft: rtl)
+                return placement.frame.offsetBy(dx: x, dy: 0)
+            }
+            return .init(size: paragraph.size, frames: [physical] + frames, exclusions: [], columnPlan: paragraph)
+        }
+        #endif
         let ideal = source.map {
             paragraphSize($0, width: nil).width
         } ?? body.sizeThatFits(.unspecified).width
@@ -131,8 +180,8 @@ private final class TWFloatGeometry: Observable, Sendable {
         plan(proposal, subviews: subviews).size
     }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let result = plan(ProposedViewSize(width: bounds.width, height: nil), subviews: subviews)
-        geometry.configure(.init(width: bounds.width, exclusions: result.exclusions))
+        let result = plan(ProposedViewSize(width: bounds.width, height: proposal.height), subviews: subviews)
+        geometry.configure(.init(width: bounds.width, exclusions: result.exclusions, columnPlan: result.columnPlan))
         for (child, frame) in zip(subviews, result.frames) {
             // Layout placement mirrors semantic horizontal positions in RTL. The solver and
             // native text paths use physical container coordinates.
@@ -153,6 +202,7 @@ private struct TWFloatParagraph: NSViewRepresentable {
     let direction: LayoutDirection
     let displayScale: CGFloat
     let openURL: OpenURLAction
+    var columns: TWFloatColumnsConfiguration? = nil
     final class Coordinator: NSObject, NSTextViewDelegate {
         var openURL: OpenURLAction
         init(_ openURL: OpenURLAction) { self.openURL = openURL }
@@ -167,17 +217,26 @@ private struct TWFloatParagraph: NSViewRepresentable {
     func updateNSView(_ view: TWNativeParagraphColumnsView, context: Context) {
         context.coordinator.openURL = openURL
         view.textDelegate = context.coordinator
-        view.count = 1; view.gap = 0; view.fill = .auto
+        view.count = columns == nil ? 1 : columns?.count
+        view.preferredWidth = columns?.preferredWidth
+        view.gap = columns?.gap ?? 0; view.fill = columns?.fill ?? .auto
         view.rightToLeft = direction == .rightToLeft
         view.displayScale = displayScale
         view.selectable = selectable
         let configuration = geometry.configuration
-        view.floatExclusionRects = configuration.exclusions
-        view.committedPlan = twNativeParagraphPlan(source, proposal: .init(width: configuration.width, height: nil),
-            count: 1, preferredWidth: nil, gap: 0, fill: .auto, exclusionRects: configuration.exclusions)
+        if columns != nil {
+            view.floatExclusionRects = nil
+            view.committedPlan = configuration.columnPlan ?? .init(size: .zero, columnWidth: 0,
+                geometryCount: 0, columnHeights: [], usedRects: [])
+        } else {
+            view.floatExclusionRects = configuration.exclusions
+            view.committedPlan = twNativeParagraphPlan(source, proposal: .init(width: configuration.width, height: nil),
+                count: 1, preferredWidth: nil, gap: 0, fill: .auto, exclusionRects: configuration.exclusions)
+        }
         view.update(source: source, font: font, foreground: foreground)
     }
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: TWNativeParagraphColumnsView, context: Context) -> CGSize? {
+        if columns != nil { return CGSize(width: proposal.width ?? 0, height: proposal.height ?? 0) }
         let exclusions = geometry.configuration.exclusions
         let plan = twNativeParagraphPlan(source, proposal: .init(width: proposal.width, height: nil),
             count: 1, preferredWidth: nil, gap: 0, fill: .auto, exclusionRects: exclusions)
@@ -239,6 +298,9 @@ private struct TWNativeFloatContent<Content: View>: View {
     let source: NSAttributedString
     let selectable: Bool
     let content: Content
+    #if os(macOS)
+    var columnOptions: TWFloatColumnsOptions? = nil
+    #endif
     @Environment(\.self) private var environment
     @Environment(\.font) private var font
     @Environment(\.fontResolutionContext) private var fontContext
@@ -262,10 +324,13 @@ private struct TWNativeFloatContent<Content: View>: View {
         let attributed = twNativeParagraphSource(source, font: nativeFont, foreground: foreground,
             paragraph: paragraph, modernLineHeight: lineHeight != nil)
         #if os(macOS)
-        TWFloatLayout(geometry: owner.geometry, direction: direction, source: attributed) {
+        let columns = columnOptions.map { TWFloatColumnsConfiguration(count: $0.count,
+            preferredWidth: $0.preferredWidth, gap: $0.gap ?? resolved.pointSize, fill: $0.fill,
+            displayScale: displayScale) }
+        TWFloatLayout(geometry: owner.geometry, direction: direction, source: attributed, columns: columns) {
             TWFloatParagraph(source: attributed, font: nativeFont, foreground: foreground,
                 geometry: owner.geometry, selectable: selectable, direction: direction,
-                displayScale: displayScale, openURL: openURL)
+                displayScale: displayScale, openURL: openURL, columns: columns)
             content
         }
         #else
@@ -287,6 +352,21 @@ public extension TW {
     }
 
     #if os(macOS)
+    /// Flow an attributed paragraph and its original floating children through
+    /// native columns. Clear applies to preceding floats in the same column;
+    /// the paragraph keeps one source and one native selection across columns.
+    @MainActor static func float<Content: View>(_ source: NSAttributedString, count: Int?,
+        columnWidth: CGFloat? = nil, columnGap: CGFloat? = nil, fill: ColumnFill = .balance,
+        selectable: Bool = true, fragmentation: ParagraphFragmentation = .init(),
+        fragmentationRanges: [ParagraphFragmentationRange] = [], @ViewBuilder content: () -> Content) -> some View {
+        precondition(count == nil || count! > 0, "Column count must be positive")
+        precondition(columnWidth == nil || (columnWidth!.isFinite && columnWidth! >= 0), "Column width must be finite and nonnegative")
+        precondition(columnGap == nil || (columnGap!.isFinite && columnGap! >= 0), "Column gap must be finite and nonnegative")
+        let styled = twParagraphFragmentationSource(source, policy: fragmentation, ranges: fragmentationRanges)
+        return TWNativeFloatContent(source: NSAttributedString(attributedString: styled), selectable: selectable,
+            content: content(), columnOptions: .init(count: count, preferredWidth: columnWidth, gap: columnGap, fill: fill))
+    }
+
     /// Create a contained float formatting context for original child views and an immutable
     /// Text paragraph. Children precede the paragraph in flow; floatNone restores a child block.
     /// Selection is owned explicitly by this native paragraph, rather than inferred from a

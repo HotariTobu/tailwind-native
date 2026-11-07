@@ -6,8 +6,7 @@ import UIKit
 #endif
 import SwiftUI
 
-@MainActor
-struct TWNativeParagraphPlan {
+struct TWNativeParagraphPlan: Equatable, Sendable {
     var size: CGSize
     var columnWidth: CGFloat
     var geometryCount: Int
@@ -17,18 +16,22 @@ struct TWNativeParagraphPlan {
     /// Native full-width exclusion reservations used to keep text out of a column.
     /// The container retains its real height; zero means unbounded in TextKit.
     var reservedColumns: Set<Int> = []
+    var floatColumnExclusions: [Int: [CGRect]]? = nil
+    var floatPlacements: [TWFloatColumnPlacement] = []
     var columnCount: Int { columnHeights.count }
     func columnRegion(_ index: Int) -> CGRect {
         let logical = CGRect(x: 0, y: 0, width: max(1, columnWidth), height: columnHeights[index]).union(usedRects[index])
         return inkRects.indices.contains(index) ? logical.union(inkRects[index]) : logical
     }
-    func columnFrame(_ index: Int, gap: CGFloat, rightToLeft: Bool) -> CGRect {
+    func columnX(_ index: Int, gap: CGFloat, rightToLeft: Bool) -> CGFloat {
         // Anchor the final resolved column exactly: repeated fractional spacing
         // must not create a one-ULP overflow outside the logical content box.
         let atLogicalEdge = index == geometryCount - 1 && size.width >= gap * CGFloat(geometryCount - 1)
         let leading = atLogicalEdge ? size.width - columnWidth : CGFloat(index) * (columnWidth + gap)
-        let x = rightToLeft ? (atLogicalEdge ? 0 : size.width - columnWidth - leading) : leading
-        return columnRegion(index).offsetBy(dx: x, dy: 0)
+        return rightToLeft ? (atLogicalEdge ? 0 : size.width - columnWidth - leading) : leading
+    }
+    func columnFrame(_ index: Int, gap: CGFloat, rightToLeft: Bool) -> CGRect {
+        columnRegion(index).offsetBy(dx: columnX(index, gap: gap, rightToLeft: rightToLeft), dy: 0)
     }
     static func enclosingPixels(_ raw: CGRect, displayScale: CGFloat) -> CGRect {
         let minX = floor(raw.minX * displayScale) / displayScale
@@ -73,7 +76,8 @@ func twNativeParagraphInkBounds(manager: NSLayoutManager, container: NSTextConta
 @MainActor
 func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewSize,
     count: Int?, preferredWidth: CGFloat?, gap: CGFloat, fill: TW.ColumnFill,
-    whitespace: TW.ParagraphWhitespace? = nil, exclusionRects: [CGRect] = []) -> TWNativeParagraphPlan {
+    whitespace: TW.ParagraphWhitespace? = nil, exclusionRects: [CGRect] = [],
+    floatChildren: [TWFloatColumnChild]? = nil, direction: LayoutDirection = .leftToRight) -> TWNativeParagraphPlan {
     let whitespaceLayout = whitespace == .pre ? TWParagraphWhitespaceLayout(source: source) : nil
     let whitespaceBounds = whitespace.flatMap { $0.wraps ? nil : TWParagraphWhitespaceBounds(source: source, mode: $0) }
     defer { withExtendedLifetime(whitespaceLayout) {} }
@@ -87,7 +91,6 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
     source.enumerateAttribute(.twNativeModernLineHeight, in: NSRange(location: 0, length: source.length)) { marker, _, _ in
         if marker as? Bool == true { modernMetrics = true }
     }
-    let variableNativeMetrics = !exclusionRects.isEmpty
     #endif
     #if os(macOS)
     let cachedLineGeometry = TWNativeParagraphLineGeometry()
@@ -95,7 +98,17 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
     var cachedLineGeometry: TWUIKitParagraphLineGeometry?
     var cachedLineWidth: CGFloat?
     #endif
-    func layout(width: CGFloat, height: CGFloat, limit: Int?, strict: Bool = false) -> (fits: Bool, heights: [CGFloat], height: CGFloat, lineHeight: CGFloat, extraLine: Bool, usedRects: [CGRect], lineHeights: [NSRange: CGFloat], extraLineHeight: CGFloat, inkRects: [CGRect], reservedColumns: Set<Int>) {
+    func layout(width: CGFloat, height: CGFloat, limit: Int?, strict: Bool = false) -> (fits: Bool, heights: [CGFloat], height: CGFloat, lineHeight: CGFloat, extraLine: Bool, usedRects: [CGRect], lineHeights: [NSRange: CGFloat], extraLineHeight: CGFloat, inkRects: [CGRect], reservedColumns: Set<Int>, children: TWFloatColumnChildren) {
+        let children = twFloatColumnChildren(floatChildren ?? [], width: width, height: max(1, height), direction: direction)
+        var exclusions = children.exclusions
+        if !exclusionRects.isEmpty { exclusions[0, default: []].append(contentsOf: exclusionRects) }
+        if source.length == 0 {
+            return (children.count <= (limit ?? children.count) && children.height <= height,
+                [], children.height, 0, false, [], [:], 0, [], [], children)
+        }
+        #if os(macOS)
+        let variableNativeMetrics = !exclusions.isEmpty
+        #endif
         let storage = NSTextStorage(attributedString: source)
         #if os(macOS)
         let manager = TWNativeParagraphLayoutManager()
@@ -144,17 +157,17 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
         var floatReferenceHeights: [NSRange: CGFloat] = [:]
         #endif
         var end = 0
-        var emptyFloatPrefixAllowance = 0
+        var emptyFloatColumnAllowance = 0
         #if os(macOS)
-        let firstBounds = CGRect(x: 0, y: 0, width: max(1, width), height: max(1, height))
-        if variableNativeMetrics && exclusionRects.contains(where: { !$0.intersection(firstBounds).isEmpty }) {
-            emptyFloatPrefixAllowance = 1
-        }
+        let bounds = CGRect(x: 0, y: 0, width: max(1, width), height: max(1, height))
+        emptyFloatColumnAllowance = exclusions.values.filter { paths in
+            paths.contains { !$0.intersection(bounds).isEmpty }
+        }.count
         #endif
         // Character-backed columns advance at least one UTF-16 unit. In
-        // addition to the native trailing row, only the first column can be
-        // empty due to a float: later containers have no exclusion paths.
-        let progressBound = source.length + 1 + emptyFloatPrefixAllowance
+        // addition to the native trailing row, a column with a real float
+        // exclusion may be empty. All remaining containers must advance.
+        let progressBound = source.length + 1 + emptyFloatColumnAllowance
         for _ in 0..<max(1, min(limit ?? progressBound, progressBound)) {
             #if os(macOS)
             let container = NSTextContainer(size: CGSize(width: max(1, width), height: max(1, height)))
@@ -163,15 +176,15 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
             container.configure(width: max(1, width), height: max(0, height), geometry: lineGeometry)
             #endif
             container.lineFragmentPadding = 0
-            if manager.textContainers.isEmpty {
+            if let paths = exclusions[manager.textContainers.count] {
                 let logical = CGRect(x: 0, y: 0, width: max(1, width), height: max(1, height))
                 #if os(macOS)
-                container.exclusionPaths = exclusionRects.compactMap { rect in
+                container.exclusionPaths = paths.compactMap { rect in
                     let clipped = rect.intersection(logical)
                     return clipped.isEmpty ? nil : NSBezierPath(rect: clipped)
                 }
                 #else
-                container.exclusionPaths = exclusionRects.compactMap { rect in
+                container.exclusionPaths = paths.compactMap { rect in
                     let clipped = rect.intersection(logical)
                     return clipped.isEmpty ? nil : UIBezierPath(rect: clipped)
                 }
@@ -285,10 +298,12 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
         }
         let extra = manager.extraLineFragmentTextContainer != nil
         let extraLineHeight = extra ? manager.extraLineFragmentRect.height : 0
+        usedHeight = max(usedHeight, children.height)
         return (end == source.length && preservesLineHeights && respectsFragmentation
+                    && children.count <= (limit ?? children.count)
                     && (!requiresExtraLine || (extra && extraLineHeight >= intrinsicExtraLineHeight))
                     && usedHeight <= height,
-                heights, usedHeight, lineHeight, extra, usedRects, lineHeights, extraLineHeight, inkRects, reservedColumns)
+                heights, usedHeight, lineHeight, extra, usedRects, lineHeights, extraLineHeight, inkRects, reservedColumns, children)
     }
     let idealCount = count ?? 1
     let proposedWidth = proposal.width.flatMap { $0.isFinite ? $0 : nil }
@@ -304,7 +319,7 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
     let width = max(0, proposedWidth
         ?? ((preferredWidth ?? ideal) * CGFloat(idealCount) + gap * CGFloat(idealCount - 1)))
     let geometry = twColumnGeometry(width: width, count: count, preferredWidth: preferredWidth, gap: gap)
-    guard source.length > 0 else { return .init(size: CGSize(width: width, height: 0), columnWidth: geometry.width, geometryCount: geometry.count, columnHeights: [], usedRects: []) }
+    guard source.length > 0 || floatChildren?.isEmpty == false else { return .init(size: CGSize(width: width, height: 0), columnWidth: geometry.width, geometryCount: geometry.count, columnHeights: [], usedRects: []) }
     let full = layout(width: geometry.width, height: CGFloat.greatestFiniteMagnitude, limit: 1)
     requiresExtraLine = full.extraLine
     intrinsicLineHeights = full.lineHeights
@@ -312,7 +327,7 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
     let maximum = proposal.height.flatMap { $0.isFinite ? max(0, $0) : nil }
     var height = max(0, full.height)
     if fill == .balance {
-        var low = max(0, full.lineHeight)
+        var low = max(full.lineHeight, floatChildren?.map(\.size.height).max() ?? 0)
         var high = max(height, low)
         for _ in 0..<24 {
             let middle = (low + high) / 2
@@ -325,7 +340,11 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
     }
     if let maximum { height = min(height, maximum) }
     let flow = layout(width: geometry.width, height: height, limit: nil)
-    return .init(size: CGSize(width: width, height: height), columnWidth: geometry.width, geometryCount: geometry.count, columnHeights: flow.heights, usedRects: flow.usedRects, inkRects: flow.inkRects, reservedColumns: flow.reservedColumns)
+    return .init(size: CGSize(width: width, height: max(height, flow.children.height)),
+        columnWidth: geometry.width, geometryCount: geometry.count, columnHeights: flow.heights,
+        usedRects: flow.usedRects, inkRects: flow.inkRects, reservedColumns: flow.reservedColumns,
+        floatColumnExclusions: floatChildren == nil ? nil : flow.children.exclusions,
+        floatPlacements: flow.children.placements)
 }
 
 #endif
