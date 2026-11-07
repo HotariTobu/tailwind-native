@@ -26,7 +26,10 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextEquals
@@ -37,6 +40,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
@@ -63,17 +67,29 @@ class DropShadowTest {
     }
 
     private var hardwareCapture = false
-    private fun pixel(x: Int, y: Int, hardware: Boolean = hardwareCapture): Color {
+    private fun pixel(
+        x: Int,
+        y: Int,
+        hardware: Boolean = hardwareCapture,
+        sourceCanvases: List<Boolean>? = null,
+    ): Color {
         val bounds = compose.onNodeWithTag("canvas").fetchSemanticsNode().boundsInWindow
         return compose.runOnIdle {
             val view = compose.activity.window.decorView
+            fun draw(canvas: Canvas) {
+                val before = sourceCanvases?.size
+                view.draw(canvas)
+                if (sourceCanvases != null && before != null) {
+                    assertEquals(listOf(hardware), sourceCanvases.subList(before, sourceCanvases.size))
+                }
+            }
             if (hardware) {
                 invalidateDrawingLayers(view)
                 val node = RenderNode("TailwindNative.dropShadow.test")
                 node.setPosition(0, 0, view.width, view.height)
                 val canvas = node.beginRecording()
                 assertTrue(canvas.isHardwareAccelerated)
-                try { view.draw(canvas) } finally { node.endRecording() }
+                try { draw(canvas) } finally { node.endRecording() }
                 val reader = ImageReader.newInstance(view.width, view.height, PixelFormat.RGBA_8888, 1)
                 val renderer = HardwareRenderer()
                 try {
@@ -98,7 +114,7 @@ class DropShadowTest {
             }
             val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
             try {
-                view.draw(Canvas(bitmap))
+                draw(Canvas(bitmap))
                 Color(bitmap.getPixel((bounds.left + x).roundToInt(), (bounds.top + y).roundToInt()))
             } finally { bitmap.recycle() }
         }
@@ -217,20 +233,20 @@ class DropShadowTest {
             setColor(android.graphics.Color.pack(1.25f, .4f, -.1f, 1f, space))
         }
         compose.setContent {
-            CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(1f)) {
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
                 Box(Modifier.width(128.dp).height(64.dp).bg(Color.White).testTag("canvas")) {
                     val shadows = if (sigma.value == 0f) emptyList() else listOf(
                         TW.DropShadowLayer(Color.Black, sigma.value, x = 20),
-                        TW.DropShadowLayer(Color.Black, .5f, y = 20),
+                        TW.DropShadowLayer(Color.Black, y = 20),
                     )
                     Box(Modifier.width(32.dp).height(48.dp).dropShadow(shadows).drawWithContent {
                         val canvas = drawContext.canvas.nativeCanvas
                         sourceCanvases += canvas.isHardwareAccelerated
                         canvas.drawRect(8f, 0f, 16f, 4f, widePaint)
-                        drawRect(Color.Black, androidx.compose.ui.geometry.Offset(8f, 8f),
-                            androidx.compose.ui.geometry.Size(8f, 16f))
-                        drawRect(Color.Black, androidx.compose.ui.geometry.Offset(60f, 8f),
-                            androidx.compose.ui.geometry.Size(8f, 16f))
+                        drawRect(Color.Black, Offset(8f, 8f),
+                            Size(8f, 16f))
+                        drawRect(Color.Black, Offset(60f, 8f),
+                            Size(8f, 16f))
                         drawContent()
                     })
                 }
@@ -239,19 +255,14 @@ class DropShadowTest {
 
         for (hardware in listOf(false, true)) {
             compose.runOnIdle { sigma.value = 0f }
-            fun sample(x: Int, y: Int): Color {
-                compose.runOnIdle { sourceCanvases.clear() }
-                val color = pixel(x, y, hardware)
-                compose.runOnIdle { assertEquals(listOf(hardware), sourceCanvases) }
-                return color
-            }
+            fun sample(x: Int, y: Int): Color = pixel(x, y, hardware, sourceCanvases)
             val sourceColor = sample(10, 2)
             assertTrue(sourceColor != Color.White && sourceColor != Color.Black)
             assertEquals(Color.Black, sample(10, 12))
             assertEquals(Color.Black, sample(62, 12))
             assertEquals(Color.White, sample(27, 12))
             assertEquals(Color.White, sample(79, 12))
-            assertEquals(Color.White, sample(83, 32))
+            assertEquals(Color.White, sample(79, 32))
 
             val expected = if (hardware) listOf(24, 27, 28) else listOf(25, 27, 29)
             for ((value, coverage) in listOf(.49f, .5f, .51f).zip(expected)) {
@@ -262,7 +273,7 @@ class DropShadowTest {
                 assertEquals("Original overflow", Color.Black, sample(62, 12))
                 assertEquals("First shadow", edge, sample(27, 12))
                 assertEquals("Fractional shadow from overflow", edge, sample(79, 12))
-                assertEquals("Second layer shadows the first layer's overflow", Color.Black, sample(83, 32))
+                assertEquals("Second layer shadows the first layer's overflow", edge, sample(79, 32))
             }
         }
     }
