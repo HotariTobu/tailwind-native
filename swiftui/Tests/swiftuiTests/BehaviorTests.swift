@@ -329,9 +329,16 @@ private struct ReactiveMaskScene: View {
 }
 
 @MainActor @Test func physicalLeftPaddingStaysLeftInRTL() throws {
-    let view = Color.red.size(5).pl(3).environment(\.layoutDirection, .rightToLeft)
-    #expect(try pixel(view, x: 2, y: 10)[3] == 0)
-    #expect(try pixel(view, x: 20, y: 10)[3] == 255)
+    for direction in [LayoutDirection.leftToRight, .rightToLeft] {
+        let native = Color.red.frame(width: 8, height: 20)
+            .padding(direction == .leftToRight ? .leading : .trailing, 12)
+            .environment(\.layoutDirection, direction)
+        let reference = try renderedImage(native)
+        #expect(try pixel(image: reference, x: 2, y: 10)[3] == 0)
+        #expect(try pixel(image: reference, x: 17, y: 10)[3] == 255)
+        try expectNativeRaster(Color.red.size(5).pl(3).environment(\.layoutDirection, direction), reference)
+        try expectNativeRaster(Color.red.pl(3).size(5).environment(\.layoutDirection, direction), reference)
+    }
 }
 
 @MainActor @Test func axisScalingUsesPercentAndExplicitOrigin() throws {
@@ -658,11 +665,26 @@ private struct ReactiveMaskScene: View {
 }
 
 @MainActor @Test func invisibleKeepsLayoutAndRemovesDrawing() throws {
-    let hidden = Color.red.size(10).p(2).invisible()
-    let image = try #require(ImageRenderer(content: hidden).cgImage)
-    #expect(image.width == 56 && image.height == 56)
-    #expect(try pixel(hidden, x: 20, y: 20)[3] == 0)
-    #expect(try pixel(Color.red.size(10).invisible(false), x: 20, y: 20)[3] == 255)
+    let native = Color.red.frame(width: 24, height: 24).padding(8)
+    let visible = try renderedImage(native)
+    let hidden = try renderedImage(native.hidden())
+    #expect(visible.width == 40 && visible.height == 40)
+    #expect(try pixel(image: visible, x: 20, y: 20)[3] == 255)
+    #expect(try pixel(image: visible, x: 2, y: 20)[3] == 0)
+    #expect(try pixel(image: hidden, x: 20, y: 20)[3] == 0)
+    try expectNativeRaster(Color.red.size(10).p(2).invisible(), hidden)
+    try expectNativeRaster(Color.red.p(2).size(10).invisible(), hidden)
+    try expectNativeRaster(Color.red.size(10).p(2).invisible(false), visible)
+    try expectNativeRaster(Color.red.p(2).size(10).invisible(false), visible)
+}
+
+@MainActor private func expectNativeRaster<V: View>(_ view: V, _ reference: CGImage,
+    sourceLocation: SourceLocation = #_sourceLocation) throws {
+    let actual = try renderedImage(view)
+    #expect(actual.width == reference.width && actual.height == reference.height, sourceLocation: sourceLocation)
+    let actualPixels = try #require(actual.dataProvider?.data) as Data
+    let expectedPixels = try #require(reference.dataProvider?.data) as Data
+    #expect(actualPixels == expectedPixels, sourceLocation: sourceLocation)
 }
 
 @MainActor @Test func gradientMasksUseAlphaAndPhysicalAngles() throws {
@@ -770,9 +792,16 @@ private struct ReactiveMaskScene: View {
 }
 
 @MainActor @Test func startPaddingFollowsRTL() throws {
-    let view = Color.red.size(5).ps(3).environment(\.layoutDirection, .rightToLeft)
-    #expect(try pixel(view, x: 2, y: 10)[3] == 255)
-    #expect(try pixel(view, x: 30, y: 10)[3] == 0)
+    for direction in [LayoutDirection.leftToRight, .rightToLeft] {
+        let native = Color.red.frame(width: 8, height: 20).padding(.leading, 12)
+            .environment(\.layoutDirection, direction)
+        let reference = try renderedImage(native)
+        let rtl = direction == .rightToLeft
+        #expect(try pixel(image: reference, x: rtl ? 2 : 17, y: 10)[3] == 255)
+        #expect(try pixel(image: reference, x: rtl ? 17 : 2, y: 10)[3] == 0)
+        try expectNativeRaster(Color.red.size(5).ps(3).environment(\.layoutDirection, direction), reference)
+        try expectNativeRaster(Color.red.ps(3).size(5).environment(\.layoutDirection, direction), reference)
+    }
 }
 
 @MainActor @Test func darkVariantUsesLocalColorScheme() throws {
