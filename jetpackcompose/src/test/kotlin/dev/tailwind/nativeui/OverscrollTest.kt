@@ -289,6 +289,78 @@ class OverscrollTest {
         }
     }
 
+    @Test fun nativeDefaultDecayContinuesOnTheInteriorAxisAtADiagonalBoundary() {
+        val horizontal = mutableStateOf<OverscrollBehavior?>(null)
+        lateinit var nativeChild: Scrollable2DState
+        lateinit var nativeParent: Scrollable2DState
+        val start = Offset(300f, 100f)
+        var childPosition = start
+        var parentPosition = Offset.Zero
+        // This test observes actual native decay and nested deltas, not the HWUI stretch pass.
+        compose.runOnUiThread { compose.activity.window.decorView.setLayerType(View.LAYER_TYPE_SOFTWARE, null) }
+        compose.setContent {
+            val native = rememberPlatformOverscrollFactory()
+            CompositionLocalProvider(LocalOverscrollFactory provides remember(native) { TracingFactory(native, trace) }) {
+                val mode = horizontal.value
+                val configuration = mode?.let { TW.overscroll(it, OverscrollBehavior.Auto) }
+                val bare = remember(native) { native.createOverscrollEffect() }
+                nativeParent = rememberScrollable2DState { delta -> parentPosition += delta; delta }
+                nativeChild = rememberScrollable2DState { delta ->
+                    val requested = childPosition + delta
+                    val next = Offset(requested.x.coerceIn(0f, 300f), requested.y.coerceIn(0f, 10_000f))
+                    // Return the incoming axis delta when unclamped to avoid subtractive cancellation.
+                    Offset(
+                        if (next.x == requested.x) delta.x else next.x - childPosition.x,
+                        if (next.y == requested.y) delta.y else next.y - childPosition.y,
+                    ).also { childPosition = next }
+                }
+                Box(Modifier.size(230.dp).scrollable2D(nativeParent)) {
+                    Box(Modifier.size(180.dp).then(configuration?.modifier ?: Modifier)
+                        .testTag("mixed-decay")
+                        .scrollable2D(nativeChild, overscrollEffect = if (mode == null) bare else configuration?.effect))
+                }
+            }
+        }
+        val node = compose.onNodeWithTag("mixed-decay")
+        val id = node.fetchSemanticsNode().id
+        val (child, parent) = compose.runOnIdle { nativeChild to nativeParent }
+        for (mode in listOf(null, OverscrollBehavior.Auto, OverscrollBehavior.Contain, OverscrollBehavior.None)) {
+            compose.runOnIdle {
+                horizontal.value = mode
+                childPosition = start
+                parentPosition = Offset.Zero
+                trace.flingInput.clear()
+            }
+            node.performTouchInput {
+                down(Offset(20f, 20f))
+                repeat(3) { moveBy(Offset(24f, 21f), delayMillis = 16) }
+            }
+            val (heldChild, heldParent) = compose.runOnIdle { childPosition to parentPosition }
+            node.performTouchInput { up() }
+            compose.waitForIdle()
+            compose.runOnIdle {
+                val permitsChain = mode == null || mode == OverscrollBehavior.Auto
+                println("OVERSCROLL_DEFAULT_DECAY mode=$mode heldChild=$heldChild releasedChild=$childPosition " +
+                    "heldParent=$heldParent releasedParent=$parentPosition velocity=${trace.flingInput}")
+                assertSame(child, nativeChild)
+                assertSame(parent, nativeParent)
+                assertEquals(300f, heldChild.x, 0f)
+                assertEquals(300f, childPosition.x, 0f)
+                assertTrue("The real child consumes interior Y during diagonal drag", heldChild.y > start.y)
+                assertTrue("Default native Y decay continues after release for $mode", childPosition.y > heldChild.y)
+                assertEquals(permitsChain, heldParent.x > 0f)
+                assertEquals(permitsChain, parentPosition.x > 0f)
+                assertEquals(0f, parentPosition.y, 0f)
+                if (mode != null) {
+                    assertTrue("The actual default fling reaches the native effect", trace.flingInput.any { it.y > 0f })
+                    assertEquals("None suppresses only boundary X feedback",
+                        mode != OverscrollBehavior.None, trace.flingInput.any { it.x > 0f })
+                }
+            }
+            assertEquals(id, node.fetchSemanticsNode().id)
+        }
+    }
+
     @Test fun modeChangesPreserveNativeEditorConnectionSelectionCompositionAndScrollState() {
         lateinit var input: TextFieldState
         lateinit var scroller: LazyListState
