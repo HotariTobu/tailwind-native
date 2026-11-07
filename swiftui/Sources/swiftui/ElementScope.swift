@@ -388,14 +388,6 @@ private struct TWElementLayout: Layout {
             ? twTextIntrinsicMinimum(child, includeAutomatic: true) : nil
         let nativeMinimum = inherited.intrinsicEnvelopeMinimum ?? inherited.intrinsicMinimum ?? recovered ?? nativeFloor
         let contentMinimum = inherited.intrinsicContentMinimum ?? inherited.intrinsicEnvelopeMinimum ?? inherited.intrinsicMinimum ?? recovered
-        #if DEBUG
-        if ProcessInfo.processInfo.environment["TW_ELEMENT_DIAGNOSTIC"] == "1" {
-            print("ELEMENT_INTRINSIC_SOURCE", "owner", ObjectIdentifier(preferredContext), "nativeFloor", nativeFloor,
-                "packet", inherited.intrinsicSource?.packet as Any, "declaredPacket", options.intrinsicSourceOverride?.packet as Any,
-                "content", inherited.intrinsicContentMinimum as Any, "envelope", inherited.intrinsicEnvelopeMinimum as Any,
-                "preferred", inherited.intrinsicMinimum as Any, "recovered", recovered as Any, "chosenContent", contentMinimum as Any)
-        }
-        #endif
         let borderSizing = state.borderSizing
         let own = borderSizing.traits()
         if state.sizingFields.contains(.width) {

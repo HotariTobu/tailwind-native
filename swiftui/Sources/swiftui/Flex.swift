@@ -320,17 +320,7 @@ struct TWFlexLayout: Layout {
         })
         let sourceMinima: [Int: CGFloat] = horizontal ? Dictionary(uniqueKeysWithValues: indices.compactMap { index in
             let child = subviews[index]
-            let direct = twTextIntrinsicContentMinimum(child)
-            let content = direct ?? twTextIntrinsicMinimum(child,includeAutomatic:true)
-            #if DEBUG
-            if ProcessInfo.processInfo.environment["TW_ELEMENT_DIAGNOSTIC"] == "1" {
-                let declared = TWSizingTraits(child)
-                print("ELEMENT_FLEX_SOURCE_MINIMUM", "owner", child[TWFractionContextKey.self].map(ObjectIdentifier.init) as Any,
-                    "basis", declared.basis as Any, "reference", referenceWidth as Any, "direct", direct as Any,
-                    "chosen",content as Any,"packet",declared.intrinsicSource?.packet as Any,"minW",declared.minWidth as Any)
-            }
-            #endif
-            guard let content else { return nil }
+            guard let content = twTextIntrinsicContentMinimum(child) ?? twTextIntrinsicMinimum(child, includeAutomatic: true) else { return nil }
             let declared = TWSizingTraits(child)
             guard declared.minWidth == nil else { return nil }
             let specified = declared.width ?? declared.widthFraction.flatMap { fraction in referenceWidth.map { $0 * fraction } }
