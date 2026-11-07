@@ -628,8 +628,9 @@ private struct TWElementLayout: Layout {
            let maximum = state.borderSizing.maxWidth,
            let minimum = preferredContext.localTraits.intrinsicEnvelopeMinimum {
             let floor = state.borderSizing.minWidth ?? horizontal
-            let available = min(max(floor, maximum), max(floor, finite(proposal.width) ?? plan.0.width))
-            if let value = twAuthoredTextIntrinsicAlignment(guide, available: available, minimum: minimum),
+            let upper = max(floor, maximum)
+            let available = min(upper, max(floor, finite(proposal.width) ?? plan.0.width))
+            if let value = twAuthoredTextIntrinsicAlignment(guide, available: available, minimum: minimum, maximum: upper),
                twAuthoredTextIntrinsicRequirement(dimensions) != nil {
                 return value
             }

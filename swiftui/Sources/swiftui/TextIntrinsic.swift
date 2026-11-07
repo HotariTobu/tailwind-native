@@ -388,11 +388,15 @@ private enum TWTextSourceMinimum: AlignmentID {
 private enum TWAuthoredTextSourceMinimum: AlignmentID {
     static func defaultValue(in context: ViewDimensions) -> CGFloat { 0 }
 }
+private enum TWAuthoredTextSourceMaximum: AlignmentID {
+    static func defaultValue(in context: ViewDimensions) -> CGFloat { 0 }
+}
 let twTextSourceStart = HorizontalAlignment(TWTextSourceStart.self)
 private let twTextSourceProposal = HorizontalAlignment(TWTextSourceProposal.self)
 private let twAuthoredTextSourceOffer = HorizontalAlignment(TWAuthoredTextSourceOffer.self)
 let twTextSourceMinimum = HorizontalAlignment(TWTextSourceMinimum.self)
 private let twAuthoredTextSourceMinimum = HorizontalAlignment(TWAuthoredTextSourceMinimum.self)
+private let twAuthoredTextSourceMaximum = HorizontalAlignment(TWAuthoredTextSourceMaximum.self)
 
 func twAuthoredTextIntrinsicRequirement(_ dimensions: ViewDimensions) -> CGFloat? {
     guard let start = dimensions[explicit: twTextSourceStart],
@@ -402,21 +406,24 @@ func twAuthoredTextIntrinsicRequirement(_ dimensions: ViewDimensions) -> CGFloat
 }
 
 func twAuthoredTextIntrinsicAlignment(_ guide: HorizontalAlignment, available: CGFloat,
-                                      minimum: CGFloat) -> CGFloat? {
+                                      minimum: CGFloat, maximum: CGFloat) -> CGFloat? {
     if guide == twTextSourceStart { return 0 }
     if guide == twTextSourceProposal { return available }
     if guide == twTextSourceMinimum || guide == twAuthoredTextSourceMinimum { return minimum }
+    if guide == twAuthoredTextSourceMaximum, minimum == maximum { return maximum }
     return nil
 }
 
 /// Reads the source's native response in its own coordinate space. Alignment
 /// coordinates travel through native padding and frames without changing sizing.
 func twTextIntrinsicMinimum(_ child: LayoutSubview, includeAutomatic: Bool = false,
-                            mountedEnvelope: CGFloat? = nil) -> CGFloat? {
+                            mountedEnvelope: CGFloat? = nil,
+                            recordMaximum: ((CGFloat) -> Void)? = nil) -> CGFloat? {
     let zero = child.sizeThatFits(ProposedViewSize(width: 0, height: nil)).width
     // Each source distinguishes its own native floor from ancestor padding.
     let requiredGuide = includeAutomatic ? twTextSourceMinimum : twAuthoredTextSourceMinimum
-    func query(_ width: CGFloat) -> (width: CGFloat, source: CGFloat, minimum: CGFloat, authored: Bool, offer: CGFloat?)? {
+    typealias Measurement = (width: CGFloat, source: CGFloat, minimum: CGFloat, authored: Bool, offer: CGFloat?, atMaximum: Bool)
+    func query(_ width: CGFloat) -> Measurement? {
         let dimensions = child.dimensions(in: ProposedViewSize(width: width, height: nil))
         guard let start = dimensions[explicit: twTextSourceStart],
               let end = dimensions[explicit: twTextSourceProposal],
@@ -426,16 +433,26 @@ func twTextIntrinsicMinimum(_ child: LayoutSubview, includeAutomatic: Bool = fal
               source >= 0, minimum >= 0 else { return nil }
         let authored = dimensions[explicit: twAuthoredTextSourceMinimum] == minimumEnd
         let offer = dimensions[explicit: twAuthoredTextSourceOffer].map { $0 - start }
-        return (dimensions.width, source, minimum, authored, offer)
+        let atMaximum = recordMaximum != nil && source == minimum
+            && dimensions[explicit: twAuthoredTextSourceMaximum] == minimumEnd
+        return (dimensions.width, source, minimum, authored, offer, atMaximum)
+    }
+    func resolved(_ measurement: Measurement, width: CGFloat) -> CGFloat {
+        // This is the native outer response at the selected box's own cap.
+        // Ancestor padding remains in that response.
+        if measurement.atMaximum, width == measurement.width, width >= measurement.minimum {
+            recordMaximum?(width)
+        }
+        return width
     }
     guard let initial = query(0), initial.minimum > 0 else { return nil }
-    if initial.source >= initial.minimum { return zero }
+    if initial.source >= initial.minimum { return resolved(initial, width: zero) }
     // Verify the measured Grid envelope in the mounted authored source's
     // coordinates, including any padding hidden by a zero-width response.
     if initial.authored, let mountedEnvelope, mountedEnvelope.isFinite, mountedEnvelope > zero,
        let mounted = query(mountedEnvelope), mounted.authored, mounted.width == mountedEnvelope,
        mounted.minimum == initial.minimum, mounted.source == mounted.minimum {
-        return mountedEnvelope
+        return resolved(mounted, width: mountedEnvelope)
     }
     // A native flexible frame can offer its floor while the text returns a
     // smaller width. Use the actual offer to reconstruct the envelope, then
@@ -446,16 +463,16 @@ func twTextIntrinsicMinimum(_ child: LayoutSubview, includeAutomatic: Bool = fal
         if proposal.isFinite, let next = query(proposal), next.authored,
            next.width == proposal, next.minimum == initial.minimum,
            next.offer == next.minimum, next.source == next.minimum {
-            return proposal
+            return resolved(next, width: proposal)
         }
     }
     let firstProposal = max(initial.minimum, initial.width + initial.minimum - initial.source)
     guard firstProposal.isFinite, let first = query(firstProposal) else { return nil }
-    if first.source >= first.minimum { return max(zero, first.width) }
+    if first.source >= first.minimum { return resolved(first, width: max(zero, first.width)) }
     let nextProposal = firstProposal + first.minimum - first.source
     guard nextProposal.isFinite, nextProposal > firstProposal,
           let next = query(nextProposal) else { return nil }
-    if next.source >= next.minimum { return max(zero, next.width) }
+    if next.source >= next.minimum { return resolved(next, width: max(zero, next.width)) }
     if next.source == first.source, next.width == first.width {
         return max(zero, next.width)
     }

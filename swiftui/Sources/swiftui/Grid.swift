@@ -526,6 +526,7 @@ public struct TWGridLayout: Layout {
         var verticalGap: CGFloat
         var indices: [Int]
         var items: [TWGridCell]
+        var inlineMaximums: [CGFloat?]
         var columnOffset: Int
         var rowOffset: Int
         var explicitColumns: Int
@@ -669,6 +670,7 @@ public struct TWGridLayout: Layout {
         var fixed = definitions.map { $0.base }
         let factors = definitions.map { $0.factor }
         let intrinsic = definitions.map { $0.isIntrinsic }
+        var inlineMaximums = Array<CGFloat?>(repeating: nil, count: items.count)
         let columnValues: [TWSubgridContribution] = subviews.indices.flatMap { index in
             let start = placement.cells[index].column
             let span = items[index].columnSpan
@@ -692,9 +694,12 @@ public struct TWGridLayout: Layout {
             let cyclicSource = traits.widthFraction.flatMap { _ in
                 traits.intrinsicContentMinimum.map { traits.intrinsicEnvelopeMinimum ?? $0 }
             }
+            let recordMaximum: ((CGFloat) -> Void)? = traits.maxWidth != nil && traits.gridCell?.ownedInlineStretchContext == nil
+                ? { inlineMaximums[index] = $0 } : nil
             let minimum = twProjectedTextIntrinsicMinimum(subviews[index]) ?? cyclicSource ?? (traits.hasWidth ? measuredMinimum
                 : twTextIntrinsicMinimum(subviews[index], includeAutomatic: true,
-                                         mountedEnvelope: traits.intrinsicEnvelopeMinimum) ?? measuredMinimum)
+                                         mountedEnvelope: traits.intrinsicEnvelopeMinimum,
+                                         recordMaximum: recordMaximum) ?? measuredMinimum)
             let minimumContribution = traits.hasWidth && traits.widthFraction == nil ? minimum : traits.minWidth
             return [TWSubgridContribution(range: range, minimum: minimum, maximum: maximum, minimumContribution: minimumContribution)]
         }
@@ -743,7 +748,7 @@ public struct TWGridLayout: Layout {
             let traits = TWSizingTraits(subviews[index])
             let stretch = twGridStretchAxes(traits)
             let measuredWidth = stretch.contains(.horizontal) && traits.gridCell?.ownedInlineStretchContext == nil
-                ? twGridStretchSize(cellWidth,minimum:traits.minWidth,maximum:traits.maxWidth) : cellWidth
+                ? twGridStretchSize(cellWidth,minimum:traits.minWidth,maximum:inlineMaximums[index] ?? traits.maxWidth) : cellWidth
             traits.subgridRows?.configure(sizes: Array(repeating: 0, count: item.rowSpan), gap: gapY, rtl: false, intrinsic: true)
             // Inline tracks are now known; wrap the original foreground at
             // its assigned width while block sizing remains intrinsic.
@@ -823,7 +828,8 @@ public struct TWGridLayout: Layout {
         return Geometry(placement: placement, columnWidths: widths, rowHeights: heights,
                         size: CGSize(width: width, height: height), horizontalStart: horizontal.start, verticalStart: vertical.start,
                         horizontalGap: distributedGapX, verticalGap: gapY + vertical.gap,
-                        indices: indices, items: resolved.items, columnOffset: resolved.columnOffset, rowOffset: resolved.rowOffset,
+                        indices: indices, items: resolved.items, inlineMaximums: inlineMaximums,
+                        columnOffset: resolved.columnOffset, rowOffset: resolved.rowOffset,
                         explicitColumns: columns, explicitRows: rows)
     }
 
@@ -856,7 +862,7 @@ public struct TWGridLayout: Layout {
                 // The native Grid envelope can itself stretch to the proposal.
                 // Cap that proposal before it exceeds the owned item's limits.
                 width: axes.contains(.horizontal) && traits.gridCell?.ownedInlineStretchContext == nil
-                    ? twGridStretchSize(width,minimum:traits.minWidth,maximum:traits.maxWidth) : width,
+                    ? twGridStretchSize(width,minimum:traits.minWidth,maximum:grid.inlineMaximums[index] ?? traits.maxWidth) : width,
                 height: axes.contains(.vertical) ? twGridStretchSize(height,minimum:traits.minHeight,maximum:traits.maxHeight) : height)
             let size = child.sizeThatFits(cellProposal)
             #if DEBUG
