@@ -54,6 +54,7 @@ internal sealed interface TWResolvedElementRecord {
     data class Decoration(val operation: TWElementDecorationOperation) : TWResolvedElementRecord
     data class Filter(val value: TWElementFilterDeclaration) : TWResolvedElementRecord
     data class Opacity(val alpha: Float) : TWResolvedElementRecord
+    data class Mask(val layers: List<TWElementMaskLayer>) : TWResolvedElementRecord
 }
 
 private data class TWElementState(
@@ -62,6 +63,7 @@ private data class TWElementState(
     var background: Color? = null,
     var filters: TWElementFilters? = null,
     var opacity: Float = 1f,
+    var mask: List<TWElementMaskLayer> = emptyList(),
     val decorations: MutableList<TWElementDecorationOperation> = mutableListOf(),
 ) {
     constructor(records: List<TWResolvedElementRecord>, direction: LayoutDirection) : this() {
@@ -73,6 +75,7 @@ private data class TWElementState(
                 right = (if (direction == LayoutDirection.Ltr) next.end else next.start) ?: next.right ?: padding.right,
             ) }
             is TWResolvedElementRecord.Opacity -> opacity = record.alpha
+            is TWResolvedElementRecord.Mask -> mask = record.layers
             is TWResolvedElementRecord.Filter -> filters = (filters ?: TWElementFilters()).merged(record.value)
             is TWResolvedElementRecord.BorderInsets -> border = record.value
             is TWResolvedElementRecord.BoxSizing -> boxSizing = record.value
@@ -355,6 +358,7 @@ private class TWElementNode(initial: TWResolvedElementRecord) : DelegatingNode()
         // is in the reported border-box coordinates, while original content draws at zero.
         val origin = geometry.contentBox.topLeft
         val filterPainter = state.filters?.let { elementFilterPaint(it,painter.paintBounds.translate(-origin)) }
+        val maskPainter = elementMaskPaint(state.mask,geometry.borderBox.translate(-origin))
         val clip = painter.foregroundClip?.let { source ->
             androidx.compose.ui.graphics.Path().apply { addPath(source); translate(-origin) }
         }
@@ -371,7 +375,8 @@ private class TWElementNode(initial: TWResolvedElementRecord) : DelegatingNode()
             // Caller-authored native draw modifiers remain in their original chain.
             val canvas = drawContext.canvas.nativeCanvas
             val layer = if (opacityPaint.alpha == 255) null else canvas.saveLayer(null,opacityPaint)
-            try { if (filterPainter == null) source() else filterPainter.draw(this,source) }
+            val filtered = { if (filterPainter == null) source() else filterPainter.draw(this,source) }
+            try { if (maskPainter == null) filtered() else maskPainter(filtered) }
             finally { if (layer != null) canvas.restoreToCount(layer) }
         }
     }.foldIn<ModifierNodeElement<*>?>(null) { previous, element ->
