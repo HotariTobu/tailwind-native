@@ -115,10 +115,17 @@ private struct TWTableCellView<Content: View>: View, TWSizingSource {
         // the cell again would force a second width inside the resolved border box.
         var native = options
         native.width = nil; native.minWidth = nil; native.maxWidth = nil
-        let source: any TWSizingSource = (content as? any TWSizingSource)
-            ?? TWPreferredSize(content: content, options: TWSizeOptions())
-        return AnyView(TWTableMeasuredCellContent(content: source.twSizedContent(native, metadata: metadata, context: context, theme: theme),
-            cell: resolved, context: context, alignment: alignment))
+        let source = content as? any TWSizingSource
+        let mounted: AnyView
+        if source == nil, (content as? any TWElementDeclarationSource)?.twHasElementScope == true {
+            // The cell layout already proposes the allocated width. An empty
+            // sizing carrier would make the inner element report the entire track.
+            mounted = AnyView(content)
+        } else {
+            let sizing = source ?? TWPreferredSize(content: content, options: TWSizeOptions())
+            mounted = sizing.twSizedContent(native, metadata: metadata, context: context, theme: theme)
+        }
+        return AnyView(TWTableMeasuredCellContent(content: mounted, cell: resolved, context: context, alignment: alignment))
     }
     var body: some View {
         TWPreferredSize(content: self, options: TWSizeOptions())
