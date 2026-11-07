@@ -7,6 +7,8 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.createFontFamilyResolver
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
@@ -100,5 +102,43 @@ class OverflowWrapTest {
         assertEquals(nativeInteriorAdvance, record.minimum, 0f)
         assertEquals("WWWWWWWWi", source.text)
         assertEquals(listOf(AnnotatedString.Range(ParagraphStyle(lineHeight = 28.sp), 8, 9)), source.paragraphStyles)
+    }
+
+    @Test fun anywhereIntrinsicKeepsTheRtlCombiningClusterInItsOwnNativeLine() {
+        val measurer = TextMeasurer(createFontFamilyResolver(RuntimeEnvironment.getApplication()), Density(1f), LayoutDirection.Rtl)
+        val style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 20.sp)
+        val source = AnnotatedString.Builder("ש\u05c1".repeat(4) + "W".repeat(12)).apply {
+            addStyle(ParagraphStyle(textDirection = TextDirection.Rtl, textAlign = TextAlign.Right), 0, 8)
+            addStyle(ParagraphStyle(textDirection = TextDirection.Ltr, textAlign = TextAlign.Left), 8, length)
+        }.toAnnotatedString()
+        val native = measurer.measure(source, style, softWrap = false, overflow = TextOverflow.Visible)
+        assertEquals(2, native.lineCount)
+        assertEquals(8, native.getLineStart(1))
+        val leading = native.getHorizontalPosition(6, true)
+        val expected = leading - native.getLineLeft(0)
+        assertTrue(expected > 0f)
+        assertTrue(native.getLineLeft(0) > native.getLineLeft(1))
+        val edge = requireNotNull(sourceAnywhereIntrinsicRecord(native.layoutInput)).graphemes.single { it.start == 6 }
+        assertEquals(8, edge.end)
+        assertEquals(expected, edge.advance, 0f)
+    }
+
+    @Test fun anywhereIntrinsicKeepsSplitTerminalClusterWidthsOnTheirNativeLines() {
+        val measurer = TextMeasurer(createFontFamilyResolver(RuntimeEnvironment.getApplication()), Density(1f), LayoutDirection.Ltr)
+        val style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 20.sp)
+        val source = AnnotatedString.Builder("WWWWWWe\u0301").apply {
+            addStyle(ParagraphStyle(lineHeight = 28.sp), 7, 8)
+        }.toAnnotatedString()
+        val native = measurer.measure(source, style, softWrap = false, overflow = TextOverflow.Visible)
+        assertEquals(2, native.lineCount)
+        assertEquals(7, native.getLineStart(1))
+        val leading = native.getHorizontalPosition(6, true)
+        val expected = maxOf(native.getLineRight(0) - leading, native.getLineRight(1) - native.getLineLeft(1))
+        assertTrue(expected > 0f)
+        assertTrue(leading - native.getLineLeft(1) > expected)
+        val edge = requireNotNull(sourceAnywhereIntrinsicRecord(native.layoutInput)).graphemes.last()
+        assertEquals(6, edge.start)
+        assertEquals(source.length, edge.end)
+        assertEquals(expected, edge.advance, 0f)
     }
 }
