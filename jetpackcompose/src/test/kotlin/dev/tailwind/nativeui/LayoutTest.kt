@@ -4672,11 +4672,15 @@ class LayoutTest {
         assertEquals(32.dp, third.top - first.top)
     }
 
-    @Test fun paddingAndSizingAffectLayout() {
+    @Test fun fixedSizeIncludesPaddingByDefaultAndExcludesItWithContentBox() {
         compose.setContent {
-            Box(Modifier.testTag("box").p(2).w(10).h(5))
+            Column {
+                Box(Modifier.testTag("borderBox").p(2).w(10).h(5))
+                Box(Modifier.testTag("contentBox").p(2).w(10).h(5).boxContent())
+            }
         }
-        compose.onNodeWithTag("box").assertWidthIsEqualTo(56.dp).assertHeightIsEqualTo(36.dp)
+        compose.onNodeWithTag("borderBox").assertWidthIsEqualTo(40.dp).assertHeightIsEqualTo(20.dp)
+        compose.onNodeWithTag("contentBox").assertWidthIsEqualTo(56.dp).assertHeightIsEqualTo(36.dp)
     }
 
     @Test fun rowGapAffectsLayout() {
