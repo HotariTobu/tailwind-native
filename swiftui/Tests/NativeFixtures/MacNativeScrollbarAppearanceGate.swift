@@ -69,8 +69,8 @@ private struct MacNativeScrollbarAppearanceGate: App {
                let scroll = marker.enclosingScrollView,
                let window = marker.window,
                window.isKeyWindow, NSApp.isActive,
-               scroll.documentRect.width > scroll.contentSize.width,
-               scroll.documentRect.height > scroll.contentSize.height,
+               scroll.contentView.documentRect.width > scroll.contentSize.width,
+               scroll.contentView.documentRect.height > scroll.contentSize.height,
                scroll.verticalScroller != nil, scroll.horizontalScroller != nil {
                 return (scroll, window)
             }
