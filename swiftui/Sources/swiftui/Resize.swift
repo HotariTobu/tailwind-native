@@ -118,6 +118,7 @@ extension TWPadding: TWResizeSource where Content: TWResizeSource {
         var stripped = TWPadding<TWResizeStripped<Content>>(content: TWResizeStripped(source: content), edges: edges, length: length)
         stripped.later = later
         stripped.paddingID = paddingID
+        stripped.laterElementRecords = laterElementRecords
         return stripped.twSizedContent(options, metadata: metadata, context: context, theme: theme)
     }
 }
