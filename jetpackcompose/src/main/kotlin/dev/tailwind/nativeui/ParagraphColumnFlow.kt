@@ -19,30 +19,41 @@ internal data class TWParagraphColumnLine(
 )
 
 internal class TWParagraphColumnFlow(
-    val layout: TextLayoutResult,
+    layout: TextLayoutResult?,
     val width: Int,
     val geometry: TWColumnGeometry,
     val run: TWColumnRun,
     val lines: List<TWParagraphColumnLine>,
     val whitespaceMapping: TWParagraphWhitespaceMapping? = null,
     val physicalBounds: Rect? = null,
+    val nativeSource: TWNativeSpannedParagraph? = null,
 ) {
-    fun lineForOffset(offset: Int): TWParagraphColumnLine = lines[layout.getLineForOffset(offset)]
+    private val composeLayout = layout
+    val layout: TextLayoutResult get() = checkNotNull(composeLayout) { "Original Spanned source uses its native geometry packet" }
+    val displayedText: AnnotatedString get() = nativeSource?.annotated ?: layout.layoutInput.text
+    fun wordBoundary(offset: Int) = nativeSource?.wordBoundary(offset) ?: layout.getWordBoundary(offset)
+    fun lineForOffset(offset: Int): TWParagraphColumnLine = lines[nativeSource?.lineForOffset(offset) ?: layout.getLineForOffset(offset)]
+    fun lineForVerticalPosition(y: Float): Int = nativeSource?.nativeLayout?.getLineForVertical(y.toInt()) ?: layout.getLineForVerticalPosition(y)
+    fun paragraphDirection(offset: Int) = nativeSource?.paragraphDirection(offset) ?: layout.getParagraphDirection(offset)
+    fun bidiRunDirection(offset: Int) = nativeSource?.direction(offset) ?: layout.getBidiRunDirection(offset)
+    fun horizontal(offset: Int, primary: Boolean) = nativeSource?.horizontal(offset, primary) ?: layout.getHorizontalPosition(offset, primary)
+    fun characterBounds(offset: Int): Rect = (nativeSource?.characterBounds(offset) ?: layout.getBoundingBox(offset)).translate(lineForOffset(offset).translation)
 
-    fun caret(offset: Int): Rect = layout.getCursorRect(offset).translate(lineForOffset(offset).translation)
+    fun caret(offset: Int): Rect = (nativeSource?.caret(offset) ?: layout.getCursorRect(offset)).translate(lineForOffset(offset).translation)
 
     fun offsetAt(position: Offset, line: TWParagraphColumnLine): Int =
-        layout.getOffsetForPosition(position - line.translation).coerceIn(line.start, line.end)
+        nativeSource?.offset(line.index, position.x - line.translation.x)
+            ?: layout.getOffsetForPosition(position - line.translation).coerceIn(line.start, line.end)
 
     /** Native selection paths partitioned by line ranges, translated without re-shaping. */
     fun selection(start: Int, end: Int): List<Pair<TWParagraphColumnLine, Path>> {
-        require(start in 0..layout.layoutInput.text.length && end in 0..layout.layoutInput.text.length)
+        require(start in 0..displayedText.length && end in 0..displayedText.length)
         val low = minOf(start, end)
         val high = maxOf(start, end)
         return lines.mapNotNull { line ->
             val from = maxOf(low, line.start)
             val to = minOf(high, line.end)
-            if (from >= to) null else line to layout.getPathForRange(from, to).apply { translate(line.translation) }
+            if (from >= to) null else line to (nativeSource?.selection(line.index, from, to) ?: layout.getPathForRange(from, to)).apply { translate(line.translation) }
         }
     }
 }

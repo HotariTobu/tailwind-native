@@ -9,7 +9,7 @@ import java.util.Locale
 /** Reading segments use the original source and continuous native layout, including soft wraps. */
 internal fun paragraphColumnTraversal(flow: TWParagraphColumnFlow, granularity: Int, offset: Int,
     forward: Boolean, locale: Locale, pageHeight: Int): TextRange? {
-    val text = flow.layout.layoutInput.text.text
+    val text = flow.displayedText.text
     if (text.isEmpty() || (forward && offset >= text.length) || (!forward && offset <= 0)) return null
     val cursor = offset.coerceIn(0, text.length)
     fun range(start: Int, end: Int): TextRange? = if (start >= 0 && end >= 0 && start != end) TextRange(start, end) else null
@@ -48,24 +48,24 @@ internal fun paragraphColumnTraversal(flow: TWParagraphColumnFlow, granularity: 
             return range(text.lastIndexOf('\n', end - 1) + 1, end)
         }
     }
-    val layout = flow.layout
     fun edge(line: Int, start: Boolean): Int {
-        val rtl = layout.getParagraphDirection(layout.getLineStart(line)) == ResolvedTextDirection.Rtl
-        return if (start != rtl) layout.getLineStart(line) else layout.getLineEnd(line) - 1
+        val row = flow.lines[line]
+        val rtl = flow.paragraphDirection(row.start) == ResolvedTextDirection.Rtl
+        return if (start != rtl) row.start else row.end - 1
     }
-    val currentLine = layout.getLineForOffset(cursor)
+    val currentLine = flow.lineForOffset(cursor).index
     if (granularity == AccessibilityNodeInfo.MOVEMENT_GRANULARITY_LINE) {
         val line = if (forward) currentLine + if (edge(currentLine, true) == cursor) 0 else 1
             else currentLine - if (edge(currentLine, false) + 1 == cursor) 0 else 1
-        return if (line in 0 until layout.lineCount) range(edge(line, true), edge(line, false) + 1) else null
+        return if (line in 0 until flow.lines.size) range(edge(line, true), edge(line, false) + 1) else null
     }
     if (granularity == AccessibilityNodeInfo.MOVEMENT_GRANULARITY_PAGE && pageHeight > 0) {
-        val y = layout.getLineTop(currentLine) + if (forward) pageHeight else -pageHeight
+        val y = flow.lines[currentLine].nativeTop + if (forward) pageHeight else -pageHeight
         if (forward) {
-            val line = if (y < layout.getLineTop(layout.lineCount - 1)) layout.getLineForVerticalPosition(y) - 1 else layout.lineCount - 1
+            val line = if (y < flow.lines.last().nativeTop) flow.lineForVerticalPosition(y) - 1 else flow.lines.size - 1
             return if (line >= 0) range(cursor, edge(line, false) + 1) else null
         }
-        var line = if (y > 0) layout.getLineForVerticalPosition(y) else 0
+        var line = if (y > 0) flow.lineForVerticalPosition(y) else 0
         if (cursor == text.length && line < currentLine) line++
         return range(edge(line, true), cursor)
     }
