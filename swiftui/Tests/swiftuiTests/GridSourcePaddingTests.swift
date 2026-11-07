@@ -95,9 +95,11 @@ private final class GridPaddingSize: Sendable { let value = Mutex<CGSize>(.zero)
         (AnyView(text.maxW(2.5).gridItem(stretchWidth: true).padding(.horizontal, 10)), AnyView(native.frame(width: 10).padding(.horizontal, 10))),
         (AnyView(text.gridItem(stretchWidth: true).frame(maxWidth: 10).padding(.horizontal, 10)), AnyView(native.frame(width: 10).padding(.horizontal, 10))),
         (AnyView(text.gridItem(stretchWidth: true).maxW(2.5).padding(.horizontal, 10)), AnyView(native.frame(width: 10).padding(.horizontal, 10))),
-        (AnyView(text.maxW(2.5).gridItem(stretchWidth: true).px(2.5)), AnyView(native.frame(maxWidth: 10).padding(.horizontal, 10))),
-        (AnyView(text.gridItem(stretchWidth: true).maxW(2.5).px(2.5)), AnyView(native.frame(maxWidth: 10).padding(.horizontal, 10))),
-        (AnyView(text.gridItem(stretchWidth: true).padding(.horizontal, 10).maxW(7.5)), AnyView(native.padding(.horizontal, 10).frame(maxWidth: 30))),
+        // The selected border box cannot be narrower than its own padding.
+        (AnyView(text.maxW(2.5).gridItem(stretchWidth: true).px(2.5)), AnyView(native.frame(width: 0).padding(.horizontal, 10))),
+        (AnyView(text.gridItem(stretchWidth: true).maxW(2.5).px(2.5)), AnyView(native.frame(width: 0).padding(.horizontal, 10))),
+        // A native wrapper outside the earlier owned box keeps its exterior padding.
+        (AnyView(text.gridItem(stretchWidth: true).padding(.horizontal, 10).maxW(7.5)), AnyView(native.frame(width: 30).padding(.horizontal, 10))),
         (AnyView(text.gridItem(stretchWidth: true).px(2.5).maxW(7.5)), AnyView(native.padding(.horizontal, 10).frame(maxWidth: 30))),
         (AnyView(text.frame(minWidth: 100).gridItem(stretchWidth: true).padding(.horizontal, 10)), AnyView(native.frame(width: 100).padding(.horizontal, 10))),
         (AnyView(text.frame(minWidth: 100, maxWidth: .infinity).gridItem(stretchWidth: true).padding(.horizontal, 10)), AnyView(native.frame(width: 100).padding(.horizontal, 10)))
@@ -200,6 +202,95 @@ private final class GridPaddingSize: Sendable { let value = Mutex<CGSize>(.zero)
         text.textIntrinsic(source).gridItem(stretchWidth: true)
             .frame(minWidth: 100, maxWidth: .infinity).padding(.horizontal, 10),
         native: native, width: expected, label: "authored expanding minimum outside item")
+}
+
+@MainActor @Test func gridAuthoredUtilityCapsMatchTheirNativeBoxGeometry() throws {
+    let source = gridPaddingSource()
+    let native = Text(source)
+    let text = native.textIntrinsic(source)
+    let paddedCap = native.frame(width: 10).padding(.horizontal, 10)
+    let paddingFloor = native.frame(width: 0).padding(.horizontal, 10)
+    let outerNativePadding = native.frame(width: 30).padding(.horizontal, 10)
+    func check<V: View, R: View>(_ item: V, native: R, _ order: String) throws {
+        try expectGridNativeFrameTrack(item, native: native, label: Comment(rawValue: order))
+    }
+    try check(text.maxW(2.5).gridItem(stretchWidth: true).padding(.horizontal, 10),
+        native: paddedCap, "utility cap inside Grid item, exterior native padding")
+    try check(text.gridItem(stretchWidth: true).maxW(2.5).padding(.horizontal, 10),
+        native: paddedCap, "utility cap outside Grid item, exterior native padding")
+    try check(text.maxW(2.5).gridItem(stretchWidth: true).px(2.5),
+        native: paddingFloor, "utility cap inside Grid item, owned border-box padding floor")
+    try check(text.gridItem(stretchWidth: true).maxW(2.5).px(2.5),
+        native: paddingFloor, "utility cap outside Grid item, owned border-box padding floor")
+    try check(text.gridItem(stretchWidth: true).padding(.horizontal, 10).maxW(7.5),
+        native: outerNativePadding, "later utility cap, exterior native padding")
+    try check(text.gridItem(stretchWidth: true).px(2.5).maxW(7.5),
+        native: paddedCap, "later utility cap, owned border-box padding")
+    try check(text.gridItem(stretchWidth: true).maxW(2.5).px(2.5).boxContent(),
+        native: paddedCap, "content-box utility cap, owned padding outside selected width")
+}
+
+@MainActor @Test func gridAuthoredUtilityCapCellPaintPreservesExteriorNativePadding() throws {
+    let source = gridPaddingSource()
+    let native = Text(source)
+    let text = native.textIntrinsic(source)
+    let marker = Color(.sRGB, red: 0, green: 0, blue: 1, opacity: 1).frame(width: 2, height: 3)
+    let viewport: CGFloat = 20
+    let exterior: CGFloat = 64
+
+    func markerColumns(_ image: CGImage) throws -> [Int] {
+        let data = try #require(image.dataProvider?.data) as Data
+        let row = image.bytesPerRow
+        try #require(row + image.width * 4 <= data.count)
+        return (0..<image.width).filter { x in
+            let i = row + 4 * x
+            return data[i] == 0 && data[i + 1] == 0 && data[i + 2] == 255 && data[i + 3] == 255
+        }
+    }
+
+    func check<V: View, R: View>(_ item: V, native reference: R, _ order: String) throws {
+        let width = try gridNativeIdealWidth(reference)
+        let control = Color.clear.frame(width: viewport, height: 80)
+            .overlay(alignment: .topLeading) { reference.overlay(alignment: .topTrailing) { marker } }
+            .padding(.trailing, exterior)
+        let expected = try renderedImage(control)
+        let expectedColumns = try markerColumns(expected)
+        #expect(expectedColumns == [Int(width) - 2, Int(width) - 1], "\(order)")
+
+        func compare<I: View>(_ child: I, erased: Bool) throws {
+            let history = Mutex<[CGFloat]>([])
+            func render<C: View>(_ candidate: C, observesGeometry: Bool) throws {
+                let grid = TWGridLayout(columns: [.auto, .fr(1)], rows: [.points(80)]) {
+                    candidate.overlay(alignment: .topTrailing) { marker }
+                    Color.clear
+                }.frame(width: viewport, height: 80).padding(.trailing, exterior)
+                let actual = try renderedImage(grid)
+                let actualColumns = try markerColumns(actual)
+                let samples = history.withLock { $0 }
+                let label = Comment(rawValue: "\(order), erased=\(erased), observer=\(observesGeometry), callback widths=\(samples), cell marker=\(actualColumns), native=\(expectedColumns)")
+                #expect(actual.width == expected.width && actual.height == expected.height, label)
+                #expect(actualColumns == expectedColumns, label)
+            }
+            try render(child, observesGeometry: false)
+            try render(child.background {
+                GeometryReader { geometry in
+                    Color.clear.onGeometryChange(for: CGSize.self, of: { _ in geometry.size }) { size in
+                        history.withLock { $0.append(size.width) }
+                    }
+                }
+            }, observesGeometry: true)
+        }
+        try compare(item, erased: false)
+        try compare(AnyView(item), erased: true)
+    }
+
+    let paddedTen = native.frame(width: 10).padding(.horizontal, 10)
+    try check(text.maxW(2.5).gridItem(stretchWidth: true).padding(.horizontal, 10),
+        native: paddedTen, "utility cap before Grid item")
+    try check(text.gridItem(stretchWidth: true).maxW(2.5).padding(.horizontal, 10),
+        native: paddedTen, "utility cap after Grid item")
+    try check(text.gridItem(stretchWidth: true).padding(.horizontal, 10).maxW(7.5),
+        native: native.frame(width: 30).padding(.horizontal, 10), "utility cap after exterior padding")
 }
 
 @MainActor @Test func gridPaddedSourcePixelsMatchIndependentNativeWordConstraint() throws {
