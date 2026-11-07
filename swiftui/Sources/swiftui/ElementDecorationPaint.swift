@@ -66,6 +66,7 @@ func twElementDecorationContour(_ rect: CGRect, corners: [TW.Radius], insets: TW
 struct TWElementOverflowShape: Shape {
     let corners: [TW.Radius]
     let border: TWBoxInsets
+    var layoutDirectionBehavior: LayoutDirectionBehavior { .fixed }
 
     func path(in rect: CGRect) -> Path {
         twElementDecorationContour(rect, corners: corners, insets: border)
