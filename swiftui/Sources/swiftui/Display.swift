@@ -1,11 +1,18 @@
 import SwiftUI
 
 private struct TWDisplayContainerKey: ContainerValueKey { static let defaultValue: Bool? = nil }
-private struct TWDisplayLayoutKey: LayoutValueKey { static let defaultValue: Bool? = nil }
-private extension ContainerValues {
+struct TWDisplayLayoutKey: LayoutValueKey { static let defaultValue: Bool? = nil }
+extension ContainerValues {
     var twDisplayNone: Bool? {
         get { self[TWDisplayContainerKey.self] }
         set { self[TWDisplayContainerKey.self] = newValue }
+    }
+}
+
+extension View {
+    func twPublishingDisplay(_ hidden: Bool?) -> some View {
+        layoutValue(key: TWDisplayLayoutKey.self, value: hidden)
+            .containerValue(\.twDisplayNone, hidden)
     }
 }
 
@@ -30,8 +37,7 @@ public struct TWDisplayModifier: ViewModifier {
     fileprivate let hidden: Bool
     public func body(content: Content) -> some View {
         content.invisible(hidden)
-            .layoutValue(key: TWDisplayLayoutKey.self, value: hidden)
-            .containerValue(\.twDisplayNone, hidden)
+            .twPublishingDisplay(hidden)
     }
 }
 

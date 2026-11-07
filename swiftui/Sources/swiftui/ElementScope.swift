@@ -199,6 +199,7 @@ struct TWElementScope<Content: View>: View, TWElementDeclarationSource {
             TWElementNativeBox(content:child,state:state,capturedNativeZ:nativeZ,nativeSpacer:nativeSpacer,
                 parentRoles:parentRoles,acceptsProjectedRow:count == 1,
                 initialPreferredContext:count == 1 ? state.sizingTransport?.context : nil)
+                .twPublishingDisplay(child[_LayoutTrait<TWDisplayLayoutKey>.self])
                 .containerValue(\.twTableCell, child[_LayoutTrait<TWTableCellKey>.self])
         }.transformPreference(TWElementBackgroundScopePreference.self) { scopes in
             for scope in state.backgroundRelays { scopes[scope] = state.decoration.corners }

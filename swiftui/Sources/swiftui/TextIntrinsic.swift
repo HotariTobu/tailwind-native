@@ -484,6 +484,7 @@ private struct TWTextIntrinsicLeaf: View {
     var body: some View {
         let context = content.containerValues.twNativeSizingContext ?? (single ? sharedContext : owner.context)
         TWTextIntrinsicLayout(packet:packet,context:context,nativePaddingWidth:nativePaddingWidth) { content }
+            .twPublishingDisplay(content.containerValues.twDisplayNone)
             .layoutValue(key: TWTextIntrinsicMetricsKey.self, value: packet)
             .layoutValue(key: TWFractionContextKey.self, value: context)
             .layoutValue(key: TWTextIntrinsicContextKey.self, value: context)
