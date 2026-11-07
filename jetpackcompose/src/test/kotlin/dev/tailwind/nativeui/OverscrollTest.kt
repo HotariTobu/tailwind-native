@@ -28,8 +28,14 @@ import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.OverscrollEffect
 import androidx.compose.foundation.OverscrollFactory
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.FlingBehavior
+import androidx.compose.foundation.gestures.ScrollScope
+import androidx.compose.foundation.gestures.Scrollable2DState
+import androidx.compose.foundation.gestures.rememberScrollable2DState
+import androidx.compose.foundation.gestures.scrollable2D
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -43,12 +49,15 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -60,6 +69,7 @@ import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.platform.ViewRootForTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -89,20 +99,35 @@ class OverscrollTest {
     private lateinit var profile: Overscroll
     private val trace = Trace()
 
-    private class Trace { var scrollCalls = 0; var leftover = 0f; var flingCalls = 0 }
+    private class Trace {
+        var scrollCalls = 0
+        var leftover = 0f
+        var flingCalls = 0
+        val scrollInput = mutableListOf<Offset>()
+        val scrollRemainder = mutableListOf<Offset>()
+        val flingInput = mutableListOf<Velocity>()
+        val flingRemainder = mutableListOf<Velocity>()
+    }
     private class TracingEffect(private val native: OverscrollEffect, private val trace: Trace) : OverscrollEffect {
         override val node: DelegatableNode get() = native.node
         override val isInProgress: Boolean get() = native.isInProgress
         override fun applyToScroll(delta: Offset, source: NestedScrollSource, performScroll: (Offset) -> Offset): Offset {
             trace.scrollCalls++
-            val result = native.applyToScroll(delta, source) { available ->
-                performScroll(available).also { trace.leftover += abs(available.y - it.y) }
+            trace.scrollInput += delta
+            return native.applyToScroll(delta, source) { available ->
+                performScroll(available).also {
+                    val remainder = available - it
+                    trace.leftover += abs(remainder.y)
+                    trace.scrollRemainder += remainder
+                }
             }
-            return result
         }
         override suspend fun applyToFling(velocity: Velocity, performFling: suspend (Velocity) -> Velocity) {
             trace.flingCalls++
-            native.applyToFling(velocity, performFling)
+            trace.flingInput += velocity
+            native.applyToFling(velocity) { available ->
+                performFling(available).also { trace.flingRemainder += available - it }
+            }
         }
     }
     private data class TracingFactory(val native: OverscrollFactory, val trace: Trace) : OverscrollFactory {
@@ -179,6 +204,91 @@ class OverscrollTest {
         }
     }
 
+    @Test fun nativeDiagonalScrollChainsAndFeedsBackPerAxisWithoutReplacingItsState() {
+        val horizontal = mutableStateOf(OverscrollBehavior.Auto)
+        val vertical = mutableStateOf(OverscrollBehavior.Contain)
+        lateinit var nativeChild: Scrollable2DState
+        lateinit var nativeParent: Scrollable2DState
+        var childPosition = Offset(300f, 300f)
+        var parentPosition = Offset.Zero
+        val parentFling = mutableListOf<Velocity>()
+        val parentObserver = object : NestedScrollConnection {
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                parentFling += available
+                return Velocity.Zero
+            }
+        }
+        val passFling = object : FlingBehavior {
+            override suspend fun ScrollScope.performFling(initialVelocity: Float): Float = initialVelocity
+        }
+        val consumeFling = object : FlingBehavior {
+            override suspend fun ScrollScope.performFling(initialVelocity: Float): Float = 0f
+        }
+        compose.setContent {
+            val native = rememberPlatformOverscrollFactory()
+            CompositionLocalProvider(LocalOverscrollFactory provides remember(native) { TracingFactory(native, trace) }) {
+                val config = TW.overscroll(horizontal.value, vertical.value, active.value)
+                SideEffect { profile = config }
+                nativeParent = rememberScrollable2DState { delta -> parentPosition += delta; delta }
+                nativeChild = rememberScrollable2DState { delta ->
+                    val next = Offset((childPosition.x + delta.x).coerceIn(0f, 300f), (childPosition.y + delta.y).coerceIn(0f, 300f))
+                    (next - childPosition).also { childPosition = next }
+                }
+                Box(Modifier.size(220.dp).scrollable2D(nativeParent, flingBehavior = consumeFling).nestedScroll(parentObserver)) {
+                    Box(Modifier.size(160.dp).then(config.modifier).testTag("axisChild")
+                        .scrollable2D(nativeChild, overscrollEffect = config.effect, flingBehavior = passFling))
+                }
+            }
+        }
+        val first = compose.runOnIdle { nativeChild to nativeParent }
+        data class Case(val x: OverscrollBehavior, val y: OverscrollBehavior, val enabled: Boolean = true)
+        var previousMask: Pair<Boolean, Boolean>? = null
+        var previousNode: DelegatableNode? = null
+        for (case in listOf(Case(OverscrollBehavior.Auto, OverscrollBehavior.Contain),
+            Case(OverscrollBehavior.Contain, OverscrollBehavior.Auto), Case(OverscrollBehavior.None, OverscrollBehavior.Auto), Case(OverscrollBehavior.Contain, OverscrollBehavior.None),
+            Case(OverscrollBehavior.None, OverscrollBehavior.Contain), Case(OverscrollBehavior.None, OverscrollBehavior.None, false))) {
+            compose.runOnIdle {
+                horizontal.value = case.x; vertical.value = case.y; active.value = case.enabled
+                parentPosition = Offset.Zero
+                parentFling.clear(); trace.scrollInput.clear(); trace.scrollRemainder.clear()
+                trace.flingInput.clear(); trace.flingRemainder.clear()
+            }
+            compose.onNodeWithTag("axisChild").performTouchInput {
+                down(Offset(18f, 18f))
+                repeat(3) { moveBy(Offset(22f, 22f), delayMillis = 16) }
+                up()
+            }
+            compose.runOnIdle {
+                assertSame(first.first, nativeChild)
+                assertSame(first.second, nativeParent)
+                assertEquals(Offset(300f, 300f), childPosition)
+                val x = if (case.enabled) case.x else OverscrollBehavior.Auto
+                val y = if (case.enabled) case.y else OverscrollBehavior.Auto
+                val mask = (x != OverscrollBehavior.None) to (y != OverscrollBehavior.None)
+                val node = requireNotNull(profile.effect).node
+                previousMask?.let {
+                    if (it == mask) assertSame("Keep native feedback with the same allowed edges", previousNode, node)
+                    else assertNotSame("Replace native feedback when the allowed edges change", previousNode, node)
+                }
+                previousMask = mask
+                previousNode = node
+                assertEquals("Parent drag x: $case", x == OverscrollBehavior.Auto, parentPosition.x > 0f)
+                assertEquals("Parent drag y: $case", y == OverscrollBehavior.Auto, parentPosition.y > 0f)
+                assertTrue("Native fling must reach the ancestor observer: $case", parentFling.isNotEmpty())
+                assertEquals("Parent fling x: $case", x == OverscrollBehavior.Auto, parentFling.any { it.x > 0f })
+                assertEquals("Parent fling y: $case", y == OverscrollBehavior.Auto, parentFling.any { it.y > 0f })
+                assertEquals("Effect input x: $case", x != OverscrollBehavior.None, trace.scrollInput.any { it.x > 0f })
+                assertEquals("Effect input y: $case", y != OverscrollBehavior.None, trace.scrollInput.any { it.y > 0f })
+                assertEquals("Effect pull x: $case", x == OverscrollBehavior.Contain, trace.scrollRemainder.any { it.x > 0f })
+                assertEquals("Effect pull y: $case", y == OverscrollBehavior.Contain, trace.scrollRemainder.any { it.y > 0f })
+                assertEquals("Effect velocity x: $case", x != OverscrollBehavior.None, trace.flingInput.any { it.x > 0f })
+                assertEquals("Effect velocity y: $case", y != OverscrollBehavior.None, trace.flingInput.any { it.y > 0f })
+                assertEquals("Effect remaining velocity x: $case", x == OverscrollBehavior.Contain, trace.flingRemainder.any { it.x > 0f })
+                assertEquals("Effect remaining velocity y: $case", y == OverscrollBehavior.Contain, trace.flingRemainder.any { it.y > 0f })
+            }
+        }
+    }
+
     @Test fun modeChangesPreserveNativeEditorConnectionSelectionCompositionAndScrollState() {
         lateinit var input: TextFieldState
         lateinit var scroller: LazyListState
@@ -248,6 +358,61 @@ class OverscrollTest {
             } finally { image.close() }
         } finally {
             renderer.setContentRoot(null); node.discardDisplayList(); renderer.destroy(); reader.close()
+        }
+    }
+
+    // The identical unwrapped native effect also stalls SDK 37 HWUI with this hardware scene.
+    // The native diagonal gesture and effect ownership test above runs on both SDKs.
+    @Config(sdk = [31])
+    @Test fun horizontalNoneKeepsVerticalNativeStretchPixels() = checkAxisStretchPixels(allowX = false)
+
+    @Config(sdk = [31])
+    @Test fun verticalNoneKeepsHorizontalNativeStretchPixels() = checkAxisStretchPixels(allowX = true)
+
+    private fun checkAxisStretchPixels(allowX: Boolean) {
+        compose.setContent {
+            val configuration = TW.overscroll(
+                horizontal = if (allowX) OverscrollBehavior.Contain else OverscrollBehavior.None,
+                vertical = if (allowX) OverscrollBehavior.None else OverscrollBehavior.Contain,
+            )
+            profile = configuration
+            Box(Modifier.size(200.dp, 120.dp).background(Color.White).then(configuration.modifier)
+                .overscroll(requireNotNull(configuration.effect)).testTag("axisPixels")) {
+                Column {
+                    Row {
+                        Box(Modifier.size(60.dp, 30.dp).background(Color.Red))
+                        Box(Modifier.size(80.dp, 30.dp).background(Color.Blue))
+                    }
+                    Box(Modifier.size(130.dp, 30.dp).background(Color.Green))
+                }
+            }
+        }
+        compose.onNodeWithTag("axisPixels").fetchSemanticsNode()
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread { capture().recycle() }
+        compose.mainClock.advanceTimeByFrame()
+        compose.runOnUiThread {
+            val baseline = capture()
+            val effect = requireNotNull(profile.effect)
+            val allowed = if (allowX) Offset(65f, 0f) else Offset(0f, 65f)
+            val forbidden = if (allowX) Offset(0f, 65f) else Offset(65f, 0f)
+            try {
+                var dispatched = Offset.Zero
+                effect.applyToScroll(forbidden, NestedScrollSource.UserInput) { dispatched = it; Offset.Zero }
+                assertEquals(forbidden, dispatched)
+                assertTrue("Forbidden edge must have no stretch", !effect.isInProgress)
+                val clean = capture()
+                try { assertTrue("Forbidden native stretch must leave pixels identical", baseline.sameAs(clean)) }
+                finally { clean.recycle() }
+                effect.applyToScroll(allowed, NestedScrollSource.UserInput) { Offset.Zero }
+                assertTrue("Permitted native edge must stretch", effect.isInProgress)
+                val stretched = capture()
+                try { assertTrue("Permitted stretch must change the real pixels", !baseline.sameAs(stretched)) }
+                finally { stretched.recycle() }
+            } finally {
+                baseline.recycle()
+                effect.applyToScroll(-allowed * 100f, NestedScrollSource.SideEffect) { it }
+            }
         }
     }
 
