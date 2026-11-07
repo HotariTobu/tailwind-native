@@ -55,7 +55,7 @@ extension ModifiedContent: TWElementLeafProjectionSource where Content: TWElemen
             return AnyView(TWCornerReplacedContent(content: self, declarations: corners))
         }
         guard let control = content.twFramedElementControl(corners) else { return nil }
-        return AnyView(ModifiedContent(content: control, modifier: modifier))
+        return AnyView(ModifiedContent<AnyView, Modifier>(content: control, modifier: modifier))
     }
 }
 
