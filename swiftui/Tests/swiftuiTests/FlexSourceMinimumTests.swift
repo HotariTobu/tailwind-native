@@ -103,8 +103,13 @@ private struct FlexSourceTraceLayout: Layout {
     #expect(beforeTraits.helper == expected)
     #expect(afterTraits.helper == expected)
     #expect(observedBeforeTraits.helper == expected)
-    #expect(beforePreferredTraits.preferred == 100)
-    #expect(afterPreferredTraits.preferred == 114)
+    // textIntrinsic is the first owned scope in both forms. The later native
+    // padding stays outside the original width frame, even if w is written
+    // after the padding. Measure that envelope with native SwiftUI alone.
+    let nativePreferred = try renderedImage(Text(source).frame(width:100).padding(.horizontal,7))
+    #expect(nativePreferred.width == 114)
+    #expect(beforePreferredTraits.preferred == CGFloat(nativePreferred.width))
+    #expect(afterPreferredTraits.preferred == CGFloat(nativePreferred.width))
     #expect(before == expected)
     #expect(after == expected)
 }
