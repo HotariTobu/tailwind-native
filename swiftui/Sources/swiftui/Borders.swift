@@ -43,11 +43,7 @@ public extension View {
 
     func outline(_ color: Color, width: CGFloat = 1, offset: CGFloat = 0,
                  radius: TW.Radius = .none, style: TW.LineStyle = .solid) -> some View {
-        precondition(width.isFinite && width >= 0 && offset.isFinite, "Invalid outline width or offset")
-        return overlay {
-            TWOutlineShape(radius: radius, width: width, offset: offset, style: style)
-                .fill(color).allowsHitTesting(false)
-        }
+        twElementOutline(.color(color), width: width, offset: offset, radius: radius, style: style)
     }
 
     func ring(_ color: Color, width: CGFloat = 1, inset: Bool = false,
@@ -60,7 +56,7 @@ public extension View {
     }
 }
 
-private struct TWOutlineShape: Shape {
+struct TWOutlineShape: Shape {
     let radius: TW.Radius
     var width: CGFloat
     var offset: CGFloat

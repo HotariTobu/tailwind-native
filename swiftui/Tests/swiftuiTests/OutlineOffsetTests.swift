@@ -50,6 +50,40 @@ private struct OutlineTransitionScene: View {
 }
 
 @MainActor struct OutlineOffsetTests {
+    private func expectRaster<Actual: View, Reference: View>(_ actual: Actual, _ reference: Reference) throws {
+        let result = try renderedImage(actual.padding(12).background(.white))
+        let expected = try renderedImage(reference.padding(12).background(.white))
+        #expect(result.width == expected.width && result.height == expected.height)
+        #expect(try #require(result.dataProvider?.data) as Data == #require(expected.dataProvider?.data) as Data)
+    }
+
+    @Test func latestOutlineReplacesOrClearsEarlierColorAndThemeDeclarations() throws {
+        let red = Color(.sRGB, red: 1, green: 0, blue: 0)
+        let blue = Color(.sRGB, red: 0, green: 0, blue: 1)
+        let token = TW.ThemeColor("outline", fallback: red)
+        let base = Color.white.frame(width: 40, height: 20)
+        let native = base.overlay { Rectangle().stroke(blue, lineWidth: 2).padding(-3) }
+        try expectRaster(base.outline(red, width: 8, offset: 1).outline(token, width: 2, offset: 2)
+            .theme(colors: ["outline": blue]), native)
+        try expectRaster(base.outline(token, width: 8, offset: 1).outline(blue, width: 2, offset: 2), native)
+        try expectRaster(base.outline(red, width: 8).outline(token, style: .none), base)
+        try expectRaster(base.outline(token, width: 8).outline(blue, style: .none), base)
+    }
+
+    @Test func outlineKeepsNativeFrameOverlayAndClipOutsideTheCanonicalOwner() throws {
+        let red = Color(.sRGB, red: 1, green: 0, blue: 0)
+        let blue = Color(.sRGB, red: 0, green: 0, blue: 1)
+        let marker = Color(.sRGB, red: 0, green: 1, blue: 0).frame(width: 4, height: 8).offset(x: -4)
+        let base = Color.white.frame(width: 40, height: 20)
+        let native = base.overlay { Rectangle().stroke(blue, lineWidth: 2).padding(-3) }
+        let expected = native.overlay(alignment: .leading) { marker }.frame(width: 60, height: 30)
+        let actual = base.outline(red, width: 8).overlay(alignment: .leading) { marker }
+            .frame(width: 60, height: 30).outline(blue, width: 2, offset: 2)
+        try expectRaster(actual, expected)
+        try expectRaster(base.outline(blue, width: 2, offset: 2).overflowHidden(), native)
+        try expectRaster(base.outline(blue, width: 2, offset: 2).overflowHidden().clipped(), base)
+    }
+
     @Test func outlinesAndRingsInterpolateFromZeroOnTheNativeView() async throws {
         _ = NSApplication.shared
         for kind in OutlineTransitionKind.allCases {

@@ -94,21 +94,16 @@ public extension View {
 }
 
 
-private enum TWThemedBorderOperation {
-    case edges(Set<TW.Edge>)
-    case outline(offset: CGFloat, radius: TW.Radius)
-}
-private struct TWThemedBorder: ViewModifier {
+private struct TWThemedRing: ViewModifier {
     @Environment(\.twTheme) private var theme
     let token: TW.ThemeColor
     let width: CGFloat
-    let style: TW.LineStyle
-    let operation: TWThemedBorderOperation
-    @ViewBuilder func body(content: Content) -> some View {
-        let color = theme.color(token)
-        switch operation {
-        case let .edges(edges): content.borderEdges(edges, color, width: width, style: style)
-        case let .outline(offset, radius): content.outline(color, width: width, offset: offset, radius: radius, style: style)
+    let offset: CGFloat
+    let radius: TW.Radius
+    func body(content: Content) -> some View {
+        content.overlay {
+            TWOutlineShape(radius: radius, width: width, offset: offset)
+                .fill(theme.color(token)).allowsHitTesting(false)
         }
     }
 }
@@ -156,10 +151,11 @@ public extension View {
         borderEdges([.top, .bottom], token, width: width, style: style)
     }
     func outline(_ token: TW.ThemeColor, width: CGFloat = 1, offset: CGFloat = 0, radius: TW.Radius = .none, style: TW.LineStyle = .solid) -> some View {
-        modifier(TWThemedBorder(token: token, width: width, style: style, operation: .outline(offset: offset, radius: radius)))
+        twElementOutline(.token(token), width: width, offset: offset, radius: radius, style: style)
     }
     func ring(_ token: TW.ThemeColor, width: CGFloat = 1, inset: Bool = false, radius: TW.Radius = .none) -> some View {
-        outline(token, width: width, offset: inset ? -width : 0, radius: radius)
+        precondition(width.isFinite && width >= 0, "Ring width must be finite and nonnegative")
+        return modifier(TWThemedRing(token: token, width: width, offset: inset ? -width : 0, radius: radius))
     }
 }
 

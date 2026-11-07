@@ -209,12 +209,17 @@ private func twDrawElementBorder(_ decoration: TWElementDecorationState, borderB
 }
 
 /// The layout and native foreground remain a single original value. This hook
-/// supplies only paint beneath it, in the shared owner's canonical coordinates.
+/// supplies paint around it in the shared owner's canonical coordinates.
 @MainActor func twElementPaint<Content: View>(content: Content, state: TWElementState,
     geometryContext: TWElementGeometryContext, fallbackBackground: Color? = nil) -> some View {
     content.background {
         TWElementDecorationCanvas(decoration: state.decoration, geometryContext: geometryContext,
             fallbackBackground: fallbackBackground)
+    }.overlay {
+        if let outline = state.decoration.outline {
+            TWOutlineShape(radius: outline.radius, width: outline.width, offset: outline.offset, style: outline.style)
+                .fill(outline.color).allowsHitTesting(false).accessibilityHidden(true)
+        }
     }
 }
 
