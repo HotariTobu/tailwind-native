@@ -57,6 +57,12 @@ extension NativeControlTests {
                     .sorted { $0.convert($0.bounds, to: host).midX < $1.convert($1.bounds, to: host).midX }
             }
             @MainActor func filters(_ view: NSView) -> [ObjectIdentifier] { view.contentFilters.map(ObjectIdentifier.init) }
+            @MainActor func bias(_ filter: CIFilter?) throws -> CIVector {
+                let filter = try #require(filter)
+                let key = "inputBiasVector"
+                try #require(filter.name == "CIColorMatrix" && filter.inputKeys.contains(key))
+                return try #require(filter.value(forKey: key) as? CIVector)
+            }
 
             try await settle()
             let originals = spinners()
@@ -64,10 +70,12 @@ extension NativeControlTests {
             try #require(originals.allSatisfy { $0.isIndeterminate && $0.style == .spinning })
             let roles = originals.map { $0.accessibilityRole() }
             let layers = originals.map { $0.layer }
+            try #require(layers.allSatisfy { $0 != nil })
             try #require(roles[0] != nil && roles.allSatisfy { $0 == roles[0] })
             let stock = originals[0], first = originals[1], second = originals[2]
             let caller = CIFilter.colorMatrix()
             first.contentFilters.append(caller)
+            try #require(first.contentFilters.contains { $0 === caller })
             let stockFilters = filters(stock), firstFilters = filters(first), secondFilters = filters(second)
 
             state.active = true
@@ -76,8 +84,8 @@ extension NativeControlTests {
             try #require(filters(stock) == stockFilters)
             try #require(filters(first).dropLast() == firstFilters[...])
             try #require(filters(second).dropLast() == secondFilters[...])
-            let red = try #require((first.contentFilters.last as? any CIColorMatrix)?.biasVector)
-            let green = try #require((second.contentFilters.last as? any CIColorMatrix)?.biasVector)
+            let red = try bias(first.contentFilters.last)
+            let green = try bias(second.contentFilters.last)
             try #require(red.x == 1 && red.y == 0 && red.z == 0)
             try #require(green.x == 0 && green.y == 1 && green.z == 0)
             try #require(zip(originals, layers).allSatisfy { $0.0.layer === $0.1 })
