@@ -37,7 +37,7 @@ extension TextEditor: TWNativeCornerProjectionSource {
     func twProjectNativeCorners(_ declarations: [TWCornerDeclaration]) -> some View { TWCornerReplacedContent(content: self, declarations: declarations) }
 }
 #endif
-private struct TWCornerReplacedContent<Content: View>: View {
+struct TWCornerReplacedContent<Content: View>: View {
     @Environment(\.layoutDirection) private var direction
     let content: Content
     let declarations: [TWCornerDeclaration]

@@ -100,6 +100,26 @@ private struct ElementLeafBitmap {
         }
     }
 
+    @Test func framedNativeControlCornerLeavesNativeOverlayPaintUnclipped() throws {
+        let field = TextField("Field", text: .constant("Original")).textFieldStyle(.roundedBorder)
+        let marker = Color(.sRGB, red: 0, green: 0, blue: 1).frame(width: 8, height: 8)
+        let framed = field.frame(width: 100, height: 100)
+        let reference = framed.clipShape(ElementBrowserCornerShape())
+            .overlay(alignment: .topLeading) { marker }
+        let actuals = [
+            AnyView(framed.overlay(alignment: .topLeading) { marker }.roundedTL(80.0)),
+            AnyView(field.overlay(alignment: .topLeading) { marker }
+                .frame(width: 100, height: 100, alignment: .topLeading).roundedTL(80.0)),
+        ]
+        let expected = try pixel(reference, x: 3, y: 3)
+        #expect(expected == [0, 0, 255, 255])
+        for actual in actuals {
+            let raster = try renderedImage(actual)
+            #expect(raster.width == 100 && raster.height == 100)
+            #expect(try pixel(image: raster, x: 3, y: 3) == expected)
+        }
+    }
+
     @Test func primitiveAndNativeFieldContentShapeUsesActualEventsWithTheBrowserCornerBoundary() async throws {
         try await withNativeApplication(testName: "primitiveAndNativeFieldContentShapeUsesActualEventsWithTheBrowserCornerBoundary") {
             let pixels = try renderedImage(Color.black.frame(width: 100, height: 100))

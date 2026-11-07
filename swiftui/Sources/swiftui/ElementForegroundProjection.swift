@@ -5,7 +5,28 @@ import SwiftUI
 @MainActor protocol TWElementLeafProjectionSource: View {
     associatedtype ElementLeaf: View
     func twElementLeaf(_ corners: [TWCornerDeclaration]) -> ElementLeaf
+    func twFramedElementControl(_ corners: [TWCornerDeclaration]) -> AnyView?
 }
+extension TWElementLeafProjectionSource {
+    func twFramedElementControl(_ corners: [TWCornerDeclaration]) -> AnyView? { nil }
+}
+
+// Only native control geometry and styling may move inside the clip.
+// In particular, overlay and background modifiers do not adopt this marker.
+private protocol TWElementControlGeometry {}
+extension _FrameLayout: TWElementControlGeometry {}
+extension _FlexFrameLayout: TWElementControlGeometry {}
+extension _EnvironmentKeyWritingModifier: TWElementControlGeometry {}
+
+private protocol TWElementUnpaintedNativeControl {}
+#if os(macOS) || os(iOS) || os(visionOS)
+extension TextField: TWElementUnpaintedNativeControl {}
+extension SecureField: TWElementUnpaintedNativeControl {}
+extension TextEditor: TWElementUnpaintedNativeControl {}
+#endif
+extension ModifiedContent: TWElementUnpaintedNativeControl
+    where Content: TWElementUnpaintedNativeControl, Modifier: TWElementControlGeometry {}
+
 extension Color: TWElementLeafProjectionSource {
     func twElementLeaf(_ corners: [TWCornerDeclaration]) -> some View { twProjectNativeCorners(corners) }
 }
@@ -26,6 +47,15 @@ extension TextEditor: TWElementLeafProjectionSource {
 extension ModifiedContent: TWElementLeafProjectionSource where Content: TWElementLeafProjectionSource, Modifier: ViewModifier {
     func twElementLeaf(_ corners: [TWCornerDeclaration]) -> ModifiedContent<Content.ElementLeaf, Modifier> {
         ModifiedContent<Content.ElementLeaf, Modifier>(content: content.twElementLeaf(corners), modifier: modifier)
+    }
+
+    func twFramedElementControl(_ corners: [TWCornerDeclaration]) -> AnyView? {
+        if (Modifier.self == _FrameLayout.self || Modifier.self == _FlexFrameLayout.self),
+           content is any TWElementUnpaintedNativeControl {
+            return AnyView(TWCornerReplacedContent(content: self, declarations: corners))
+        }
+        guard let control = content.twFramedElementControl(corners) else { return nil }
+        return AnyView(ModifiedContent(content: control, modifier: modifier))
     }
 }
 
@@ -51,7 +81,9 @@ private func twElementPhysicalCornerDeclarations(_ corners: [TW.Radius]) -> [TWC
 
 @MainActor private func twProjectedElementLeaf<Source: TWElementLeafProjectionSource>(_ source: Source,
     decoration: TWElementDecorationState, intrinsic: TWResolvedTextIntrinsicSource?) -> AnyView {
-    twNativeTextIntrinsicContent(source.twElementLeaf(twElementPhysicalCornerDeclarations(decoration.corners)), source: intrinsic)
+    let corners = twElementPhysicalCornerDeclarations(decoration.corners)
+    if let control = source.twFramedElementControl(corners) { return control }
+    return twNativeTextIntrinsicContent(source.twElementLeaf(corners), source: intrinsic)
 }
 
 /// Call before Group(subviews:) erases the concrete native source. Both routes
