@@ -688,7 +688,8 @@ public struct TWGridLayout: Layout {
                 traits.intrinsicContentMinimum.map { traits.intrinsicEnvelopeMinimum ?? $0 }
             }
             let minimum = twProjectedTextIntrinsicMinimum(subviews[index]) ?? cyclicSource ?? (traits.hasWidth ? measuredMinimum
-                : twTextIntrinsicMinimum(subviews[index], includeAutomatic: true) ?? measuredMinimum)
+                : twTextIntrinsicMinimum(subviews[index], includeAutomatic: true,
+                                         mountedEnvelope: traits.intrinsicEnvelopeMinimum) ?? measuredMinimum)
             let minimumContribution = traits.hasWidth && traits.widthFraction == nil ? minimum : traits.minWidth
             return [TWSubgridContribution(range: range, minimum: minimum, maximum: maximum, minimumContribution: minimumContribution)]
         }

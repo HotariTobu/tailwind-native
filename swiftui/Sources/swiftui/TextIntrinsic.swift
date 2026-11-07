@@ -350,11 +350,12 @@ private let twAuthoredTextSourceMinimum = HorizontalAlignment(TWAuthoredTextSour
 
 /// Reads the source's native response in its own coordinate space. Alignment
 /// coordinates travel through native padding and frames without changing sizing.
-func twTextIntrinsicMinimum(_ child: LayoutSubview, includeAutomatic: Bool = false) -> CGFloat? {
+func twTextIntrinsicMinimum(_ child: LayoutSubview, includeAutomatic: Bool = false,
+                            mountedEnvelope: CGFloat? = nil) -> CGFloat? {
     let zero = child.sizeThatFits(ProposedViewSize(width: 0, height: nil)).width
     // Each source distinguishes its own native floor from ancestor padding.
     let requiredGuide = includeAutomatic ? twTextSourceMinimum : twAuthoredTextSourceMinimum
-    func query(_ width: CGFloat) -> (width: CGFloat, source: CGFloat, minimum: CGFloat)? {
+    func query(_ width: CGFloat) -> (width: CGFloat, source: CGFloat, minimum: CGFloat, authored: Bool)? {
         let dimensions = child.dimensions(in: ProposedViewSize(width: width, height: nil))
         guard let start = dimensions[explicit: twTextSourceStart],
               let end = dimensions[explicit: twTextSourceProposal],
@@ -362,10 +363,18 @@ func twTextIntrinsicMinimum(_ child: LayoutSubview, includeAutomatic: Bool = fal
         let source = end - start, minimum = minimumEnd - start
         guard dimensions.width.isFinite, dimensions.width >= 0, source.isFinite, minimum.isFinite,
               source >= 0, minimum >= 0 else { return nil }
-        return (dimensions.width, source, minimum)
+        let authored = mountedEnvelope != nil && dimensions[explicit: twAuthoredTextSourceMinimum] == minimumEnd
+        return (dimensions.width, source, minimum, authored)
     }
     guard let initial = query(0), initial.minimum > 0 else { return nil }
     if initial.source >= initial.minimum { return zero }
+    // Verify the measured Grid envelope in the mounted authored source's
+    // coordinates, including any padding hidden by a zero-width response.
+    if initial.authored, let mountedEnvelope, mountedEnvelope.isFinite, mountedEnvelope > zero,
+       let mounted = query(mountedEnvelope), mounted.authored, mounted.width == mountedEnvelope,
+       mounted.minimum == initial.minimum, mounted.source == mounted.minimum {
+        return mountedEnvelope
+    }
     let firstProposal = max(initial.minimum, initial.width + initial.minimum - initial.source)
     guard firstProposal.isFinite, let first = query(firstProposal) else { return nil }
     if first.source >= first.minimum { return max(zero, first.width) }
