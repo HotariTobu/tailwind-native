@@ -115,11 +115,6 @@ class NativeBorderHostCalibrationTest {
         }
         val plain=capture().first
         val captures=(1..3).map { value -> compose.runOnIdle { mode.value=value };capture() }
-        for((pixels,context) in captures) {
-            assertFalse("Independent paint must actually render",pixels.contentEquals(plain))
-            assertEquals(android.graphics.Color.RED,pixels[20*40+20])
-            assertEquals("Original foreground executes once",1,context.size)
-        }
         fun differences(a:IntArray,b:IntArray):JSONObject {
             val changed=a.indices.filter { a[it]!=b[it] }
             return JSONObject(mapOf("count" to changed.size,"samples" to JSONArray(changed.take(20).map {
@@ -135,5 +130,11 @@ class NativeBorderHostCalibrationTest {
             "productForeground" to captures[2].second))
         File("/tmp/tw-native-border-host-calibration-${Build.VERSION.SDK_INT}.json").writeText(report.toString(2))
         println(report.toString())
+        for((index,capture) in captures.withIndex()) {
+            val (pixels,context)=capture
+            assertFalse("Independent paint must actually render mode=${index+1}",pixels.contentEquals(plain))
+            assertEquals(android.graphics.Color.RED,pixels[20*40+20])
+            assertEquals("Original foreground executes once mode=${index+1}",1,context.size)
+        }
     }
 }
