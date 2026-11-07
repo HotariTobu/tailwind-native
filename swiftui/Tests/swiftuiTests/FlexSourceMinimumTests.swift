@@ -118,6 +118,15 @@ private struct FlexSourceTraceLayout: Layout {
     #expect(inside.preferred == 100)
     #expect(outside.helper == expected)
     #expect(inside.helper == expected)
+    for direction in [LayoutDirection.leftToRight,.rightToLeft] {
+        let native = try renderedImage(Text(source).padding(.horizontal,7).frame(width:100,height:80)
+            .environment(\.layoutDirection,direction))
+        let candidate = try renderedImage(Text(source).padding(.horizontal,7).textIntrinsic(source).w(25).h(20)
+            .environment(\.layoutDirection,direction))
+        #expect(native.width == 100 && native.height == 80)
+        #expect(candidate.width == native.width && candidate.height == native.height)
+        #expect(try #require(candidate.dataProvider?.data) as Data == #require(native.dataProvider?.data) as Data)
+    }
 }
 @MainActor @Test func flexDeclaredMinContentSizeResolvesPercentageAfterItsIntrinsicContribution() throws {
     let source = flexSource()

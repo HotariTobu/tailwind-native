@@ -173,6 +173,22 @@ protocol TWTextIntrinsicSource: View {}
 extension ModifiedContent: TWTextIntrinsicSource where Content: TWTextIntrinsicSource, Modifier: ViewModifier {}
 extension TWPreferredSize: TWTextIntrinsicSource where Content: TWTextIntrinsicSource {}
 
+/// Only a known original native Text and its explicit native padding expose
+/// this inset. An opaque renderer keeps its normal measurement path.
+private protocol TWTextIntrinsicPaddingSource: View {
+    var twIntrinsicNativePaddingWidth: CGFloat? { get }
+}
+extension Text: TWTextIntrinsicPaddingSource {
+    fileprivate var twIntrinsicNativePaddingWidth: CGFloat? { 0 }
+}
+extension ModifiedContent: TWTextIntrinsicPaddingSource where Content:TWTextIntrinsicPaddingSource, Modifier:ViewModifier {
+    fileprivate var twIntrinsicNativePaddingWidth: CGFloat? {
+        guard !twIsNativeSizeBoundary(modifier), let inherited = content.twIntrinsicNativePaddingWidth else { return nil }
+        if let explicit = twExplicitNativePaddingInsets(modifier) { return inherited + explicit.width }
+        return Modifier.Body.self == Never.self ? inherited : nil
+    }
+}
+
 private struct TWTextIntrinsicView<Content: View>: View, TWTextIntrinsicSource {
     var content: Content
     let intrinsic: TWTextIntrinsicModifier
@@ -346,6 +362,14 @@ struct TWTextIntrinsicProjectionLayout: Layout {
 private struct TWTextIntrinsicLayout: Layout {
     let packet: TWTextIntrinsicPacket?
     let context: TWPreferredSizeContext
+    let nativePaddingWidth: CGFloat
+
+    private func measureMinimum(_ packet:TWTextIntrinsicPacket, child:LayoutSubview, height:CGFloat?) -> CGFloat {
+        // The packet is in glyph coordinates. Give the unchanged padded
+        // native foreground enough room to offer that width to its Text.
+        let width = max(0,packet.metrics.minimum + nativePaddingWidth)
+        return child.sizeThatFits(ProposedViewSize(width:width,height:height)).width
+    }
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let native = subviews[0].sizeThatFits(proposal)
         var traits = TWSizingTraits(subviews[0])
@@ -353,7 +377,7 @@ private struct TWTextIntrinsicLayout: Layout {
         if !traits.projectsIntrinsicWidth {
             let floor = subviews[0].sizeThatFits(ProposedViewSize(width: 0, height: nil)).width
             let minimum = packet.map { value in
-                value.provenance == .automatic && floor > 0 ? floor : max(floor, subviews[0].sizeThatFits(ProposedViewSize(width: value.metrics.minimum, height: nil)).width)
+                value.provenance == .automatic && floor > 0 ? floor : max(floor,measureMinimum(value,child:subviews[0],height:nil))
             } ?? floor
             traits.intrinsicMinimum = minimum > 0 ? minimum : nil
             traits.intrinsicEnvelopeMinimum = minimum > 0 ? minimum : nil
@@ -373,7 +397,7 @@ private struct TWTextIntrinsicLayout: Layout {
             if guide == twTextSourceProposal { return subviews[0].dimensions(in: proposal).width }
             if guide == twTextSourceMinimum || (guide == twAuthoredTextSourceMinimum && packet.provenance == .authored) {
                 if packet.provenance == .automatic, subviews[0].sizeThatFits(ProposedViewSize(width: 0, height: proposal.height)).width > 0 { return nil }
-                return subviews[0].sizeThatFits(ProposedViewSize(width: packet.metrics.minimum, height: proposal.height)).width
+                return measureMinimum(packet,child:subviews[0],height:proposal.height)
             }
         }
         return subviews[0].dimensions(in: proposal)[explicit: guide]
@@ -391,10 +415,11 @@ private struct TWTextIntrinsicLeaf: View {
     let packet: TWTextIntrinsicPacket?
     let sharedContext: TWPreferredSizeContext
     let single: Bool
+    let nativePaddingWidth: CGFloat
     @StateObject private var owner = TWTextIntrinsicOwner()
     var body: some View {
         let context = content.containerValues.twNativeSizingContext ?? (single ? sharedContext : owner.context)
-        TWTextIntrinsicLayout(packet: packet, context: context) { content }
+        TWTextIntrinsicLayout(packet:packet,context:context,nativePaddingWidth:nativePaddingWidth) { content }
             .layoutValue(key: TWTextIntrinsicMetricsKey.self, value: packet)
             .layoutValue(key: TWFractionContextKey.self, value: context)
             .layoutValue(key: TWTextIntrinsicContextKey.self, value: context)
@@ -402,11 +427,12 @@ private struct TWTextIntrinsicLeaf: View {
     }
 }
 @MainActor func twTextIntrinsicContent<Content: View>(_ content: Content, metrics: TWTextIntrinsicMetrics?,
-                                                        context: TWPreferredSizeContext, automatic: Bool = false) -> some View {
+    context:TWPreferredSizeContext,automatic:Bool = false,nativePaddingWidth:CGFloat = 0) -> some View {
     let packet = metrics.map { TWTextIntrinsicPacket(metrics: $0, provenance: automatic ? .automatic : .authored) }
     return Group(subviews: content) { subviews in
         ForEach(subviews) { child in
-            TWTextIntrinsicLeaf(content: child, packet: packet, sharedContext: context, single: subviews.count == 1)
+            TWTextIntrinsicLeaf(content:child,packet:packet,sharedContext:context,single:subviews.count == 1,
+                nativePaddingWidth:nativePaddingWidth)
         }
     }
 }
@@ -418,10 +444,11 @@ private struct TWTextIntrinsicModifier: ViewModifier {
     let wrapping: TW.TextIntrinsicWrap
     let hyphens: TW.TextIntrinsicHyphens
     let active: Bool
+    let nativePaddingWidth: CGFloat
     func body(content: Content) -> some View {
         let metrics = active ? twTextIntrinsicMetrics(twTextIntrinsicAttributedString(source, environment: environment),
             locale: environment.locale, wrapping: wrapping, hyphens: hyphens) : nil
-        twTextIntrinsicContent(content, metrics: metrics, context: owner.context)
+        twTextIntrinsicContent(content,metrics:metrics,context:owner.context,nativePaddingWidth:nativePaddingWidth)
     }
 }
 public extension View {
@@ -430,7 +457,9 @@ public extension View {
     /// This does not rewrite characters or text wrapping.
     func textIntrinsic(_ source: AttributedString, wrapping: TW.TextIntrinsicWrap = .normal,
                        hyphens: TW.TextIntrinsicHyphens = .manual, _ active: Bool = true) -> some View {
-        TWTextIntrinsicView(content: self, intrinsic: TWTextIntrinsicModifier(source: source, wrapping: wrapping, hyphens: hyphens, active: active)).twAdmittingElementScope()
+        let inset = (self as? any TWTextIntrinsicPaddingSource)?.twIntrinsicNativePaddingWidth ?? 0
+        return TWTextIntrinsicView(content:self,intrinsic:TWTextIntrinsicModifier(source:source,wrapping:wrapping,
+            hyphens:hyphens,active:active,nativePaddingWidth:inset)).twAdmittingElementScope()
     }
     /// Uses the source-aware minimum-content width of the original native view.
     func wMin(_ source: AttributedString, wrapping: TW.TextIntrinsicWrap = .normal,
