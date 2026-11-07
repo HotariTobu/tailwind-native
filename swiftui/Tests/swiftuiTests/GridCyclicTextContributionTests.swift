@@ -117,11 +117,99 @@ private final class CyclicTextSizes: Sendable {
             let capReference = try cyclicTrack(Color.clear.frame(width: 100.1).padding(.horizontal, inset), key: "cap-reference.\(fraction).\(inset)")
             let actualMin = try cyclicTrack(minimum, key: "min.\(fraction).\(inset)")
             let actualCap = try cyclicTrack(capped, key: "cap.\(fraction).\(inset)")
-            #expect(actualMin == minReference)
-            #expect(actualCap == capReference)
+            #expect(actualMin == minReference, "fraction=\(fraction), inset=\(inset)")
+            #expect(actualCap == capReference, "fraction=\(fraction), inset=\(inset)")
         }
     }
 }
+
+private final class CyclicNativeMarkerBounds: Sendable {
+    let rect = Mutex<CGRect?>(nil)
+}
+private struct CyclicNativeMarker: View {
+    let space: String
+    let bounds: CyclicNativeMarkerBounds
+    var body: some View {
+        Color(.sRGB, red: 0, green: 0, blue: 1, opacity: 1)
+            .frame(width: 4, height: 4)
+            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(space)) }) { value in
+                bounds.rect.withLock { $0 = value }
+            }
+    }
+}
+
+@MainActor private func cyclicUnroundedNativeWidth<Content: View>(_ content: Content) throws -> CGFloat {
+    let sizes = CyclicTextSizes()
+    let rendered = try renderedImage(content.onGeometryChange(for: CGSize.self, of: { $0.size }) { size in
+        sizes.item.withLock { $0 = size }
+    })
+    let width = sizes.item.withLock { $0.width }
+    try #require(width > 0 && rendered.width == Int(ceil(width)))
+    return width
+}
+
+private func cyclicBlueScanline(_ image: CGImage, row: Int) throws -> [UInt8] {
+    let bytes = try #require(image.dataProvider?.data) as Data
+    try #require(row >= 0 && row < image.height)
+    let start = row * image.bytesPerRow
+    try #require(start + image.width * 4 <= bytes.count)
+    return (0..<image.width).map { bytes[start + 4 * $0 + 2] }
+}
+
+@MainActor private func requireCyclicNativeMarker<Child: View>(_ child: Child, kind: String,
+    fraction: Double, inset: CGFloat, contentWidth: CGFloat, expectedTrack: CGFloat) throws {
+    let exterior: CGFloat = 560
+    let space = "cyclic-native-frame-track-paint"
+    for rtl in [false, true] {
+        let direction: LayoutDirection = rtl ? .rightToLeft : .leftToRight
+        let actualBounds = CyclicNativeMarkerBounds(), nativeBounds = CyclicNativeMarkerBounds()
+        let candidate = TWGridLayout(columns: [.auto, .fr(1)], rows: [.points(80)]) {
+            child
+            // An overlay does not change the zero-width track's contribution.
+            Color.clear.overlay(alignment: .bottomLeading) {
+                CyclicNativeMarker(space: space, bounds: actualBounds)
+            }
+        }.frame(width: 20, height: 80).padding(.horizontal, exterior)
+            .coordinateSpace(name: space).environment(\.layoutDirection, direction)
+        let native = Color.clear.frame(width: 20, height: 80).overlay(alignment: .bottomLeading) {
+            CyclicNativeMarker(space: space, bounds: nativeBounds).padding(.leading, expectedTrack)
+        }.padding(.horizontal, exterior)
+            .coordinateSpace(name: space).environment(\.layoutDirection, direction)
+        let rendered = try renderedImage(candidate)
+        let reference = try renderedImage(native)
+        let expected = try #require(nativeBounds.rect.withLock { $0 })
+        let observed = actualBounds.rect.withLock { $0 }
+        let label = Comment(rawValue: "\(kind), fraction=\(fraction), inset=\(inset), rtl=\(rtl), unrounded word=\(contentWidth), expectedTrack=\(expectedTrack), nativeMarker=\(expected), actualMarker=\(observed as Any)")
+        let x = exterior + (rtl ? 20 - expectedTrack - 4 : expectedTrack)
+        #expect(abs(expected.minX - x) < 0.0000001 && expected.minY == 76 && expected.size == CGSize(width: 4, height: 4), label)
+        #expect(rendered.width == reference.width && rendered.height == reference.height, label)
+        #expect(observed.map { abs($0.minX - expected.minX) < 0.0000001 && $0.minY == expected.minY && $0.size == expected.size } == true, label)
+        let expectedBlue = try cyclicBlueScanline(reference, row: 78)
+        let actualBlue = try cyclicBlueScanline(rendered, row: 78)
+        #expect(expectedBlue.filter { $0 == 255 }.count >= 3, label)
+        #expect(actualBlue == expectedBlue, label)
+    }
+}
+
+@MainActor @Test func cyclicNativeTextFrameMinAndCapMatchNativeTrackMarkerPaint() throws {
+    var source = AttributedString(String(repeating: "W", count: 40))
+    source.font = .system(size: 20, design: .monospaced)
+    let text = Text(source)
+    let contentWidth = try cyclicUnroundedNativeWidth(text.fixedSize(horizontal: true, vertical: true))
+    for fraction: Double in [0, 0.5, 1] {
+        for inset: CGFloat in [0.1, 1 / 3, 7.25] {
+            let minimum = text.wFraction(fraction).frame(minWidth: 100.1)
+                .textIntrinsic(source).gridItem(stretchWidth: true).padding(.horizontal, inset)
+            let capped = text.wFraction(fraction).frame(maxWidth: 100.1)
+                .textIntrinsic(source).gridItem(stretchWidth: true).padding(.horizontal, inset)
+            try requireCyclicNativeMarker(minimum, kind: "minimum", fraction: fraction, inset: inset,
+                contentWidth: contentWidth, expectedTrack: contentWidth + 2 * inset)
+            try requireCyclicNativeMarker(capped, kind: "maximum", fraction: fraction, inset: inset,
+                contentWidth: contentWidth, expectedTrack: 100.1 + 2 * inset)
+        }
+    }
+}
+
 private final class SharedSourceResult: Sendable { let values = Mutex<[CGFloat?]>([]) }
 private struct SharedSourceQuery: Layout {
     let result: SharedSourceResult
