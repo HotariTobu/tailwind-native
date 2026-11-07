@@ -115,6 +115,68 @@ private struct OutlineTransitionScene: View {
         try expectRaster(ring, native)
     }
 
+    @Test func outerRingFollowsTheFinalAsymmetricCornersUnlessRadiusIsExplicit() throws {
+        let red = Color(.sRGB, red: 1, green: 0, blue: 0)
+        let base = Color.clear.w(10).h(6)
+        for enabled in [true, false, true] {
+            let view = base.roundedTL(3).ring(red, width: 4)
+                .roundedTL(enabled ? 12.0 : 0).roundedBR(8.0)
+            let image = try renderedImage(view.padding(12))
+            #expect(image.width == 64 && image.height == 48)
+            let samples = [(-3, -3, !enabled), (1, 2, enabled), (-2, 9, true), (41, -2, true), (42, 26, false)]
+            for (x, y, painted) in samples {
+                // TL spreads a radius-12 quarter circle to radius 16, BR a
+                // radius-8 quarter circle to radius 12. Other corners are sharp.
+                let rgba = try pixel(image: image, x: x + 12, y: y + 12)
+                #expect(rgba == (painted ? [255, 0, 0, 255] : [0, 0, 0, 0]),
+                        Comment(rawValue: "enabled=\(enabled), pixel=\(x),\(y)"))
+            }
+        }
+        let overridden = try renderedImage(base.roundedTL(12.0).ring(red, width: 4, radius: .none).padding(12))
+        #expect(try pixel(image: overridden, x: 9, y: 9) == [255, 0, 0, 255])
+        #expect(try pixel(image: overridden, x: 13, y: 14) == [0, 0, 0, 0])
+    }
+
+    @Test func insetRingStartsAtTheAsymmetricPaddingEdge() throws {
+        let blue = Color(.sRGB, red: 0, green: 0, blue: 1)
+        let view = Color.clear.w(10).h(6).ring(blue, width: 4, inset: true)
+            .borderL(.clear, width: 6).borderT(.clear, width: 4).roundedTL(12.0).roundedBR(8.0)
+        let image = try renderedImage(view.padding(12))
+        #expect(image.width == 64 && image.height == 48)
+        // The left/top border moves the padding edge to (6, 4). Its TL
+        // ellipse has radii (6, 8); the contracted hole starts at (10, 8).
+        for (x, y, painted) in [(2, 12, false), (20, 2, false), (6, 4, false),
+                               (9, 6, true), (6, 12, true), (20, 4, true), (12, 9, false)] {
+            let rgba = try pixel(image: image, x: x + 12, y: y + 12)
+            #expect(rgba == (painted ? [0, 0, 255, 255] : [0, 0, 0, 0]),
+                    Comment(rawValue: "pixel=\(x),\(y)"))
+        }
+    }
+
+    @Test func roundedRingsMatchChromeBorderAndDirectionSamples() throws {
+        let red = Color(.sRGB, red: 1, green: 0, blue: 0)
+        let blue = Color(.sRGB, red: 0, green: 0, blue: 1)
+        let green = Color(.sRGB, red: 0, green: 1, blue: 0)
+        let box = Color.clear.w(18).h(14).bg(green).roundedSS(24.0).roundedBR(9.0)
+            .ring(red, width: 6).ring(blue, width: 6, inset: true)
+        // Flat interior samples from Chrome's zero-blur box-shadow raster.
+        let ltr = try renderedImage(box.padding(12).background(.white))
+        let rtl = try renderedImage(box.environment(\.layoutDirection, .rightToLeft).padding(12).background(.white))
+        let bordered = try renderedImage(box.borderT(.black, width: 3).borderR(.black, width: 8)
+            .borderB(.black, width: 7).borderL(.black, width: 5).padding(12).background(.white))
+        #expect(try pixel(image: ltr, x: 9, y: 9) == [255, 255, 255, 255])
+        #expect(try pixel(image: rtl, x: 9, y: 9) == [255, 0, 0, 255])
+        #expect(try pixel(image: ltr, x: 22, y: 22) == [0, 0, 255, 255])
+        #expect(try pixel(image: rtl, x: 22, y: 22) == [0, 255, 0, 255])
+        for (x, y, rgba) in [(30, 1, [0, 0, 0, 255]), (30, 4, [0, 0, 255, 255]),
+                             (30, 7, [0, 0, 255, 255]), (30, 10, [0, 255, 0, 255]),
+                             (1, 32, [0, 0, 0, 255]), (5, 32, [0, 0, 255, 255]),
+                             (8, 32, [0, 0, 255, 255]), (12, 32, [0, 255, 0, 255])] {
+            #expect(try pixel(image: bordered, x: x + 12, y: y + 12) == rgba.map(UInt8.init),
+                    Comment(rawValue: "bordered pixel=\(x),\(y)"))
+        }
+    }
+
     @Test func outlinesAndRingsInterpolateFromZeroOnTheNativeView() async throws {
         _ = NSApplication.shared
         for kind in OutlineTransitionKind.allCases {
