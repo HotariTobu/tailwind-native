@@ -73,11 +73,7 @@ struct TWUIKitSliderAccent<Content: View>: View {
 
     private func resolvedTint(_ color: Color.Resolved, traits: UITraitCollection) -> UIColor? {
         if color.opacity == 1 { return UIColor(cgColor: color.cgColor) }
-        let canvas = UIColor.systemBackground.resolvedColor(with: traits)
-        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0
-        guard canvas.getRed(&red, green: &green, blue: &blue, alpha: nil) else { return nil }
-        let mixed = twSliderAccentRGB(color, canvas: (red, green, blue))
-        return UIColor(red: mixed.0, green: mixed.1, blue: mixed.2, alpha: 1)
+        return twUIKitAccentColor(color, traits: traits)
     }
 
     isolated deinit { restore() }
