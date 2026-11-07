@@ -86,6 +86,29 @@ import Testing
         try expectPixels(actual, matching: reference, at: [(11, 11), (13, 30), (19, 19), (30, 30)])
     }
 
+    @Test func overflowDoesNotMirrorResolvedPhysicalPaddingEdgesInRTL() throws {
+        let original = ZStack { blue.frame(width: 80, height: 60) }.frame(width: 40, height: 24)
+        let box = original.w(10).h(6).borderT(.clear, width: 4).borderR(.clear, width: 2)
+            .borderB(.clear, width: 1).borderL(.clear, width: 6).roundedSS(12.0)
+        for direction in [LayoutDirection.leftToRight, .rightToLeft] {
+            let clipped = try renderedImage(box.overflowHidden().environment(\.layoutDirection, direction)
+                .padding(12).background(.white))
+            let unclipped = try renderedImage(box.environment(\.layoutDirection, direction)
+                .padding(12).background(.white))
+            let rtl = direction == .rightToLeft
+            // Padding edge [6,38) × [4,23). The logical top corner is
+            // rounded at the left in LTR and at the right in RTL.
+            for (x, y, paintsBlue) in [(2, 12, false), (39, 12, false), (6, 12, true), (37, 12, true),
+                                       (6, 4, rtl), (37, 4, !rtl), (20, 2, false), (20, 22, true)] {
+                let candidate = try pixel(image: clipped, x: x + 12, y: y + 12)
+                let positive = try pixel(image: unclipped, x: x + 12, y: y + 12)
+                let expected: [UInt8] = paintsBlue ? [0, 0, 255, 255] : [255, 255, 255, 255]
+                #expect(positive == [0, 0, 255, 255])
+                #expect(candidate == expected, Comment(rawValue: "direction=\(direction), pixel=\(x),\(y)"))
+            }
+        }
+    }
+
     @Test func unequalSolidBorderColorsKeepTheirPhysicalEdges() throws {
         let green = Color(.sRGB, red: 0, green: 1, blue: 0, opacity: 1)
         let content = ZStack { blue.frame(width: 40, height: 40) }
