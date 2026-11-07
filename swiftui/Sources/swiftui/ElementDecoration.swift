@@ -146,6 +146,8 @@ func twElementRecordsAcrossNativeGeometry(_ records: [TWResolvedElementRecord], 
                 value.outerNativePadding.height += padding.height
             }
             return .sizingTransport(value)
+        case .nativeFieldMaxContentWidth where sizeBoundary:
+            return nil
         case let .backgroundConsumer(scope, _) where lastBackground != nil:
             return index == lastBackground ? .backgroundRelay(scope) : nil
         default:

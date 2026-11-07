@@ -61,6 +61,7 @@ enum TWResolvedElementRecord {
     case sizing(TWElementSizingDeclaration)
     case sizingTransport(TWElementSizingTransport)
     case authoredTextIntrinsic(TWResolvedTextIntrinsicSource)
+    case nativeFieldMaxContentWidth(CGFloat)
     case padding([TWResolvedPadding])
     case boxSizing(TW.BoxSizing)
     case borderInsets(TWBoxInsets)
@@ -79,6 +80,7 @@ struct TWElementState {
     var sizingTransport: TWElementSizingTransport?
     var projectionToken: UUID?
     var intrinsicText = false
+    var nativeFieldMaxContentWidth: CGFloat?
     let originalNativeTextDeclaration: Bool
     var padding = TWBoxInsets()
     var border = TWBoxInsets()
@@ -112,6 +114,8 @@ struct TWElementState {
                 sizing.intrinsicSourceOverride = source
                 sizing.capturesIntrinsicText = true
                 intrinsicText = true
+            case let .nativeFieldMaxContentWidth(width):
+                nativeFieldMaxContentWidth = width
             case let .padding(values):
                 for value in values {
                     switch value.side {
@@ -208,7 +212,8 @@ struct TWElementScope<Content: View>: View, TWElementDeclarationSource {
         let sharesLeafRoles = content is any TWElementTransparentCollectionLeaves
         // A transparent Group gives each original native leaf a separate element.
         // Containers remain one leaf; their descendants are never inspected.
-        twElementOriginalLeaves(content:twElementOriginalForeground(content, decoration:state.decoration,
+        let original = twFieldSizingElementForeground(content, state: state)
+        twElementOriginalLeaves(content:twElementOriginalForeground(original, decoration:state.decoration,
             intrinsic:intrinsic)) { child, nativeZ, count in
             // Read the library's layout value while the original mounted
             // Grid modifier is still this leaf, before inserting our Layout.
@@ -364,6 +369,7 @@ private struct TWElementLayoutState: Sendable {
     let boxSizing: TW.BoxSizing
     let intrinsicText: Bool
     let usesNativeTextBlockSize: Bool
+    let nativeFieldMaxContentWidth: CGFloat?
     let outerNativePadding: CGSize
     var parentSizing: TWResolvedSizeOptions { borderSizing.enclosingNativePadding(outerNativePadding) }
     #if DEBUG
@@ -376,6 +382,7 @@ private struct TWElementLayoutState: Sendable {
         usesNativeTextBlockSize = state.originalNativeTextDeclaration
             && state.padding.vertical == 0 && state.border.vertical == 0
             && state.sizingFields.intersection([.height, .minHeight, .maxHeight]).isEmpty
+        nativeFieldMaxContentWidth = state.sizing.widthMaxContent ? state.nativeFieldMaxContentWidth : nil
         outerNativePadding = state.outerNativePadding
         #if DEBUG
         declarationContextID = state.preferredContext.map(ObjectIdentifier.init)
@@ -485,14 +492,15 @@ private struct TWElementLayout: Layout {
         let definiteY=(configuration.axes.contains(.vertical) && height != nil) || options.height != nil
             || (options.heightFraction != nil && configuration.fractionReference(horizontal:false,proposal:height) != nil)
         let offered = ProposedViewSize(
-            width: definiteX ? x.content : options.widthMaxContent ? nil : width.map { max(0, $0 - horizontal) },
+            width: definiteX ? x.content : options.widthMaxContent ? state.nativeFieldMaxContentWidth
+                : width.map { max(0, $0 - horizontal) },
             height: definiteY ? y.content : options.heightMaxContent ? nil : height.map { max(0, $0 - vertical) })
         let native = child.sizeThatFits(offered)
         let intrinsicX: CGFloat
         if options.widthMinContent {
             intrinsicX = twDeclaredNativeMinContentWidth(child,minimum:options.widthMinContentMinimum ?? 0,
                 height:offered.height)
-        } else { intrinsicX = native.width }
+        } else { intrinsicX = state.nativeFieldMaxContentWidth ?? native.width }
         let finalX = axis(width,horizontal:true,intrinsic:intrinsicX,configuration:config)
         let finalProposal = contentProposal(proposal,
             resolved: ProposedViewSize(width: finalX.content, height: offered.height), configuration: config)
@@ -527,7 +535,9 @@ private struct TWElementLayout: Layout {
         if state.sizingFields.contains(.maxHeight) { inherited.maxHeight = own.maxHeight }
         let preferred: CGFloat
         if let fixed = borderSizing.width { preferred = fixed }
-        else if options.widthMaxContent { preferred = child.sizeThatFits(.unspecified).width + horizontal }
+        else if options.widthMaxContent {
+            preferred = (state.nativeFieldMaxContentWidth ?? child.sizeThatFits(.unspecified).width) + horizontal
+        }
         else { preferred = (minContentWidth ?? nativeMinimum) + horizontal }
         let low = borderSizing.minWidth ?? horizontal
         let high = max(low, borderSizing.maxWidth ?? .infinity)

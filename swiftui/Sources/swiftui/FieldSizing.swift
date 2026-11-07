@@ -176,6 +176,7 @@ private struct TWFieldSizingView<Content: View>: View, TWSizingSource, TWTextInt
     var declared: TWResolvedSizeOptions? = nil
     var suppliedContext: TWPreferredSizeContext? = nil
     var nativeSizing: TWFieldSizingNativeOptions? = nil
+    var elementBounds: TWElementSizingDeclaration? = nil
     @StateObject private var own = TWFieldSizingOwner()
     @Environment(\.twFieldSizingOwner) private var inherited
     var twSizeOptions: TWSizeOptions { (content as? any TWSizingSource)?.twSizeOptions ?? TWSizeOptions() }
@@ -185,8 +186,9 @@ private struct TWFieldSizingView<Content: View>: View, TWSizingSource, TWTextInt
     func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
                         context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
         AnyView(TWFieldSizingView(content: content, mode: mode, active: active,
-            declared: metadata, suppliedContext: context,
-            nativeSizing: TWFieldSizingNativeOptions(options: options, metadata: metadata, theme: theme)))
+            declared: elementBounds?.applying(to: metadata) ?? metadata, suppliedContext: context,
+            nativeSizing: TWFieldSizingNativeOptions(options: options, metadata: metadata, theme: theme),
+            elementBounds: elementBounds))
     }
     @ViewBuilder var body: some View {
         Group(subviews: content) { subviews in
@@ -237,15 +239,18 @@ private struct TWFieldSizingNativeContent<Content: View>: View {
     let context: TWPreferredSizeContext
     let usesContent: Bool
     var body: some View {
+        var nativeContent = content
         var options = sizing.options
         #if os(macOS) || os(iOS) || os(visionOS)
         // A native TextEditor reports zero for an unspecified width. Its actual
         // TextKit preference supplies this query without changing the declaration.
         if usesContent && options.widthMaxContent, let snapshot = owner.snapshot {
-            options.width = snapshot.size(width: nil).width
+            let width = snapshot.size(width: nil).width
+            options.width = width
+            nativeContent = twElementAppending(content, [.nativeFieldMaxContentWidth(width)])
         }
         #endif
-        return TWPreferredSize(content: content, options: TWSizeOptions())
+        return TWPreferredSize(content: nativeContent, options: TWSizeOptions())
             .twSizedContent(options, metadata: sizing.metadata, context: context, theme: sizing.theme)
     }
 }
@@ -381,9 +386,34 @@ extension TWFieldSizingView: TWElementDeclarationSource {
 extension TWFieldSizingView: TWElementLeafProjectionSource where Content: TWElementLeafProjectionSource {
     func twElementLeaf(_ corners: [TWCornerDeclaration]) -> TWFieldSizingView<Content.ElementLeaf> {
         var copy = TWFieldSizingView<Content.ElementLeaf>(content: content.twElementLeaf(corners), mode: mode, active: active,
-            declared: declared, suppliedContext: suppliedContext, nativeSizing: nativeSizing)
+            declared: declared, suppliedContext: suppliedContext, nativeSizing: nativeSizing, elementBounds: elementBounds)
         copy._own = _own
         copy._inherited = _inherited
         return copy
     }
+}
+
+@MainActor private protocol TWElementFieldBoundsConsumer: View {
+    func twApplyingFieldBounds(_ declaration: TWElementSizingDeclaration) -> Self
+}
+
+extension TWFieldSizingView: TWElementFieldBoundsConsumer {
+    fileprivate func twApplyingFieldBounds(_ declaration: TWElementSizingDeclaration) -> Self {
+        var copy = self
+        copy.elementBounds = declaration
+        return copy
+    }
+}
+
+@MainActor func twFieldSizingElementForeground<Content: View>(_ content: Content, state: TWElementState) -> Content {
+    guard let field = content as? any TWElementFieldBoundsConsumer else { return content }
+    var fields = state.sizingFields
+    // The original editor still supplies the intrinsic keywords. Only
+    // definite bounds are constraints on its measurement.
+    if state.sizing.widthMinContent || state.sizing.widthMaxContent { fields.remove(.width) }
+    if state.sizing.heightMaxContent { fields.remove(.height) }
+    guard !fields.isEmpty else { return content }
+    let contentBounds = state.borderSizing.insetting(width: state.padding.horizontal + state.border.horizontal,
+        height: state.padding.vertical + state.border.vertical)
+    return field.twApplyingFieldBounds(TWElementSizingDeclaration(contentBounds, fields: fields)) as! Content
 }
