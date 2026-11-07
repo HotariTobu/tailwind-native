@@ -52,7 +52,10 @@ private struct SourceConsumerNativeProposal: Layout {
     #expect(try sourceFlexSize(Text(source).textIntrinsic(source).basis(0)).width == minimum)
     #expect(try sourceFlexSize(Text(source).textIntrinsic(source).padding(.horizontal, 7).basis(0)).width == minimum + 14)
     #expect(try sourceFlexSize(Text(source).textIntrinsic(source).minW(0).basis(0)).width == 0)
-    #expect(try sourceFlexSize(Text(source).textIntrinsic(source).maxW(5).basis(0)) == sourceNativeProposalSize(Text(source), width: 20))
+    let capped = try sourceFlexSize(Text(source).textIntrinsic(source).maxW(5).basis(0))
+    let native = try sourceNativeProposalSize(Text(source), width: 20)
+    #expect(capped == CGSize(width: 20, height: native.height))
+    #expect(native.height == 168)
     #expect(try sourceFlexSize(Text(source).textIntrinsic(source, false).basis(0)) == sourceFlexSize(Text(source).basis(0)))
 }
 @MainActor @Test func explicitSourceFlexDoesNotOverridePreferredWidthOrVerticalNativeSizing() throws {
@@ -99,7 +102,7 @@ private struct SourceConsumerNativeStage: Layout {
         print("FLEX_SOURCE_MAX", "rtl", rtl, "actual", observedSize, "native raw", rawSize,
               "raw raster", matchesRaw, "fixed frame raster", matchesFrame)
         #expect(rawPixels.contains { $0 != 0 })
-        #expect(matchesRaw || matchesFrame, "rtl=\(rtl), actual=\(observedSize), native raw=\(rawSize)")
+        #expect(matchesFrame, "rtl=\(rtl), actual=\(observedSize), native raw=\(rawSize)")
     }
 }
 
@@ -110,8 +113,12 @@ private struct SourceConsumerNativeStage: Layout {
     let observedSize = try sourceFlexSize(styled, direction: .column)
     let rawSize = try sourceFlexSize(text, direction: .column)
     let actual = TWFlex(direction: .column, items: .start) { styled }.frame(width: 20, height: 80)
+    let authoredHeight = TWFlex(direction: .column, items: .start) { styled.h(10) }.frame(width: 20, height: 80)
     let rawFlex = TWFlex(direction: .column, items: .start) { text }.frame(width: 20, height: 80)
     let native = SourceConsumerNativeStage(childOffer: .unspecified) { text }
+    let nativeHeight = SourceConsumerNativeStage(childOffer: .unspecified) { text.frame(height: 40) }
+    #expect(observedSize == CGSize(width: 95, height: 24))
+    #expect(try sourceFlexSize(styled.h(10), direction: .column).height == 40)
     for rtl in [false, true] {
         let actualPixels = try sourceConsumerPixels(actual, rtl: rtl)
         let rawFlexPixels = try sourceConsumerPixels(rawFlex, rtl: rtl)
@@ -123,6 +130,7 @@ private struct SourceConsumerNativeStage: Layout {
         #expect(nativePixels.contains { $0 != 0 })
         #expect(rawMatchesNative, "independent native control, rtl=\(rtl)")
         #expect(sourceMatchesNative, "rtl=\(rtl), source=\(observedSize), raw Flex=\(rawSize)")
+        #expect(try sourceConsumerPixels(authoredHeight, rtl: rtl) == sourceConsumerPixels(nativeHeight, rtl: rtl))
     }
 }
 
