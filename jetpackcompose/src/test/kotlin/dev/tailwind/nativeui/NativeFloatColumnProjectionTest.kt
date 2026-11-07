@@ -48,22 +48,29 @@ class NativeFloatColumnProjectionTest {
         val width = 120
         val gap = 10
         val clear = 28
-        val cap = 54
+        val reference = StaticLayout.Builder.obtain(source, 0, source.length, TextPaint().apply { set(paint) }, width)
+            .setAlignment(Layout.Alignment.ALIGN_NORMAL).setIncludePad(false).setUseLineSpacingFromFallbacks(true)
+            .setIndents(intArrayOf(width / 2, 0), null).build()
+        assertTrue(reference.lineCount > 1)
+        val nextTop = reference.getLineTop(1)
+        val continuationHeight = reference.height - nextTop
+        // The original cap54 cannot hold the actual native continuation with
+        // its final attachment. Choose a cap from the independent native
+        // rows, then prove exactly one narrow row fits after clearance.
+        assertTrue("Native continuation is $continuationHeight px", continuationHeight > 54)
+        val cap = maxOf(clear + reference.getLineBottom(0), continuationHeight)
+        assertTrue(clear + reference.getLineBottom(1) > cap)
         val result = nativeFloatColumnProjection(source, paint, width, width * 2 + gap, gap, cap, listOf(
             TWNativeFloatColumnBand(0, 0, clear, left = width),
             TWNativeFloatColumnBand(0, clear, cap, left = width / 2),
         )) as TWNativeFloatProjectionResult.Ready
         val projected = result.projection
-        val reference = StaticLayout.Builder.obtain(source, 0, source.length, TextPaint().apply { set(paint) }, width)
-            .setAlignment(Layout.Alignment.ALIGN_NORMAL).setIncludePad(false).setUseLineSpacingFromFallbacks(true)
-            .setIndents(intArrayOf(width / 2, 0), null).build()
         assertSame(source, projected.packet.source)
         assertSame(attachment, projected.packet.source.getSpans(raw.lastIndex, raw.length, ReplacementSpan::class.java).single())
         assertSame(link, projected.packet.source.getSpans(0, 2, URLSpan::class.java).single())
         assertEquals(raw, projected.rows.joinToString("") { raw.substring(it.native.start, it.native.end) })
         assertEquals(reference.lineCount, projected.rows.size)
         assertEquals(2, projected.columns)
-        val nextTop = reference.getLineTop(1)
         projected.rows.forEach { row ->
             val index = row.native.index
             assertEquals(reference.getLineStart(index), row.native.start)
