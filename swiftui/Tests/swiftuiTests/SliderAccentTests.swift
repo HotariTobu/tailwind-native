@@ -34,6 +34,21 @@ private struct SliderAccentScene: View {
     }
 }
 
+@MainActor private final class SliderLocalAppearanceState: ObservableObject {
+    @Published var scheme = ColorScheme.light
+}
+
+private struct SliderLocalAppearanceScene: View {
+    @ObservedObject var state: SliderLocalAppearanceState
+
+    var body: some View {
+        Slider(value: .constant(0.5)) { Text("Local appearance") }
+            .accent(Color.primary.opacity(0.5))
+            .environment(\.colorScheme, state.scheme)
+            .frame(width: 180, height: 80)
+    }
+}
+
 @MainActor private func scopedAccentSliders(_ view: NSView) -> [NSSlider] {
     (view as? NSSlider).map { [$0] } ?? view.subviews.flatMap(scopedAccentSliders)
 }
@@ -69,6 +84,59 @@ private func scopedAccentAX(_ pid: Int32) -> (Int32, [String: [Double]]) {
 }
 
 extension NativeControlTests {
+    @Test func sliderAccentResolvesDynamicColorInItsLocalAppearance() async throws {
+        try await withNativeApplication(testName: "sliderAccentResolvesDynamicColorInItsLocalAppearance") {
+            let state = SliderLocalAppearanceState()
+            let host = NSHostingView(rootView: SliderLocalAppearanceScene(state: state))
+            let window = NSWindow(contentRect: CGRect(x: 80, y: 80, width: 180, height: 80),
+                styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.appearance = NSAppearance(named: .aqua)
+            window.contentView = host
+            defer { window.close() }
+            NSApplication.shared.activate()
+            window.makeKeyAndOrderFront(nil)
+
+            @MainActor func settle() async throws {
+                try await Task.sleep(for: .milliseconds(100))
+                host.layoutSubtreeIfNeeded()
+                host.displayIfNeeded()
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            @MainActor func expected(_ scheme: ColorScheme) throws -> [CGFloat] {
+                var environment = EnvironmentValues()
+                environment.colorScheme = scheme
+                let source = Color.primary.opacity(0.5).resolve(in: environment)
+                let appearance = try #require(NSAppearance(named: scheme == .dark ? .darkAqua : .aqua))
+                var canvas: NSColor?
+                appearance.performAsCurrentDrawingAppearance {
+                    canvas = NSColor.textBackgroundColor.usingColorSpace(.extendedSRGB)
+                }
+                let background = try #require(canvas)
+                let alpha = CGFloat(source.opacity)
+                return [CGFloat(source.red) * alpha + background.redComponent * (1 - alpha),
+                    CGFloat(source.green) * alpha + background.greenComponent * (1 - alpha),
+                    CGFloat(source.blue) * alpha + background.blueComponent * (1 - alpha), 1]
+            }
+
+            try await settle()
+            try #require(window.isKeyWindow)
+            let sliders = scopedAccentSliders(host)
+            try #require(sliders.count == 1)
+            let original = sliders[0]
+            let cell = try #require(original.cell)
+            let light = try expected(.light), dark = try expected(.dark)
+            try #require(light != dark)
+            for (scheme, color) in [(ColorScheme.light, light), (.dark, dark), (.light, light)] {
+                state.scheme = scheme
+                try await settle()
+                try #require(window.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .aqua)
+                try #require(scopedAccentSliders(host).first === original && original.cell === cell)
+                try #require(sliderAccentColor(original.trackFillColor) == color)
+            }
+        }
+    }
+
     @Test func sliderAccentRestoresNativeTintAndDoesNotOwnItsNeighbor() async throws {
         try await withNativeApplication(testName: "sliderAccentRestoresNativeTintAndDoesNotOwnItsNeighbor") {
             let state = SliderAccentState()

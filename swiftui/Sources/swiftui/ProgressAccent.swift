@@ -106,7 +106,7 @@ public struct TWCircularProgressAccent<Label: View, CurrentValueLabel: View>: Vi
     guard let resolved = value.resolve(in: environment, theme: theme) else { return nil }
     if resolved.opacity == 1 { return Color(cgColor: resolved.cgColor) }
     #if os(macOS)
-    let canvas = twAppKitAccentCanvas(in: environment)
+    let canvas = twAppKitAccentCanvas(colorScheme: environment.colorScheme, contrast: environment.colorSchemeContrast)
     let mixed = twAccentRGB(resolved, canvas: (canvas.redComponent, canvas.greenComponent, canvas.blueComponent))
     return Color(.sRGB, red: mixed.0, green: mixed.1, blue: mixed.2)
     #else

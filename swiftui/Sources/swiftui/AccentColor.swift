@@ -29,9 +29,9 @@ func twAccentRGB(_ color: Color.Resolved, canvas: (CGFloat, CGFloat, CGFloat)) -
 }
 
 #if os(macOS)
-@MainActor func twAppKitAccentCanvas(in environment: EnvironmentValues) -> NSColor {
-    let dark = environment.colorScheme == .dark
-    let increased = environment.colorSchemeContrast == .increased
+@MainActor func twAppKitAccentCanvas(colorScheme: ColorScheme, contrast: ColorSchemeContrast) -> NSColor {
+    let dark = colorScheme == .dark
+    let increased = contrast == .increased
     let appearance: NSAppearance.Name = switch (dark, increased) {
     case (false, false): .aqua
     case (true, false): .darkAqua

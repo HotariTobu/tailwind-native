@@ -19,6 +19,8 @@ public struct TWSliderAccent<Label: View, ValueLabel: View>: View {
     private var value: TWAccentValue
     @Environment(\.self) private var environment
     #if os(macOS)
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
     @StateObject private var scope = TWSliderAccentScope()
     #endif
 
@@ -45,13 +47,13 @@ public struct TWSliderAccent<Label: View, ValueLabel: View>: View {
         return result
     }
 
-    private var resolvedColor: Color.Resolved? { value.resolve(in: environment) }
-
     #if os(macOS)
     private var color: NSColor? {
-        guard let resolved = resolvedColor else { return nil }
+        var currentEnvironment = environment
+        currentEnvironment.colorScheme = colorScheme
+        guard let resolved = value.resolve(in: currentEnvironment) else { return nil }
         if resolved.opacity == 1 { return NSColor(cgColor: resolved.cgColor) }
-        let canvas = twAppKitAccentCanvas(in: environment)
+        let canvas = twAppKitAccentCanvas(colorScheme: colorScheme, contrast: contrast)
         let mixed = twAccentRGB(resolved, canvas: (canvas.redComponent, canvas.greenComponent, canvas.blueComponent))
         return NSColor(colorSpace: .extendedSRGB, components: [mixed.0, mixed.1, mixed.2, 1], count: 4)
     }
@@ -64,7 +66,7 @@ public struct TWSliderAccent<Label: View, ValueLabel: View>: View {
             .background(TWSliderAccentMarker(scope: scope, start: true, color: color))
             .overlay(TWSliderAccentMarker(scope: scope, start: false, color: color).allowsHitTesting(false))
         #else
-        TWUIKitSliderAccent(content: slider, color: resolvedColor)
+        TWUIKitSliderAccent(content: slider, color: value.resolve(in: environment))
         #endif
     }
 }
