@@ -1271,6 +1271,39 @@ private struct ReactiveMaskScene: View {
     let actual = try pixel(fallback, x: 1, y: 10)
     #expect(abs(Int(actual[0]) - 128) <= 1 && abs(Int(actual[1]) - 128) <= 1 && actual[2] == 255)
 }
+
+@MainActor @Test func themedBordersPreserveNativeContentAndUseTailwindBorderBoxSizing() throws {
+    let red = Color(.sRGB, red: 1, green: 0, blue: 0)
+    let blue = Color(.sRGB, red: 0, green: 0, blue: 1)
+    let token = TW.ThemeColor("edge", fallback: blue).opacityPercent(50)
+    for color in [red, blue] {
+        let theme = color == red ? ["edge": color] : [:]
+        let nativeFrame = Color.yellow.frame(width: 20, height: 20)
+        let stroke = color.opacity(0.5)
+        let larger = try renderedImage(nativeFrame.padding(4).background(stroke).background(.white))
+        let fixed = try renderedImage(Color.yellow.frame(width: 12, height: 12)
+            .padding(4).background(stroke).background(.white))
+        #expect(larger.width == 28 && larger.height == 28)
+        #expect(fixed.width == 20 && fixed.height == 20)
+        try expectNativeRaster(nativeFrame.border(token, width: 4).theme(colors: theme).background(.white), larger)
+        try expectNativeRaster(Color.yellow.size(5).border(token, width: 4)
+            .theme(colors: theme).background(.white), fixed)
+        for direction in [LayoutDirection.leftToRight, .rightToLeft] {
+            let side = try renderedImage(HStack(spacing: 0) {
+                stroke.frame(width: 4, height: 20)
+                nativeFrame
+            }.environment(\.layoutDirection, direction).background(.white))
+            try expectNativeRaster(nativeFrame.borderS(token, width: 4).theme(colors: theme)
+                .environment(\.layoutDirection, direction).background(.white), side)
+        }
+        let overlay = try pixel(Color.white.frame(width: 20, height: 20)
+            .overlay(Rectangle().strokeBorder(stroke, lineWidth: 4)), x: 1, y: 10)
+        #expect(try pixel(Color.white.frame(width: 20, height: 20).ring(token, width: 4, inset: true)
+            .theme(colors: theme), x: 1, y: 10) == overlay)
+        #expect(try pixel(Color.white.frame(width: 20, height: 20).outline(token, width: 4).padding(8)
+            .background(.white).theme(colors: theme), x: 6, y: 18) == overlay)
+    }
+}
 #endif
 
 
@@ -1537,6 +1570,61 @@ private struct ReactiveMaskScene: View {
     }
     let single = Color.white.frame(width: 20, height: 20).divideX(red, index: 0, count: 1, width: 4)
     #expect(try pixel(single, x: 18, y: 10) == [255, 255, 255, 255])
+}
+
+@MainActor @Test func dividerTracksMatchNativeBandsAndPreserveOpaqueChildren() throws {
+    let red = Color(.sRGB, red: 1, green: 0, blue: 0)
+    let token = TW.ThemeColor("divider", fallback: .black).opacityPercent(50)
+    for direction in [LayoutDirection.leftToRight, .rightToLeft] {
+        for reverse in [false, true] { for explicitSize in [false, true] {
+            for style in [TW.LineStyle.solid, .none] {
+                let row = HStack(spacing: 0) {
+                    ForEach(0..<3) { index in
+                        if explicitSize {
+                            Color.white.size(5).divideX(token, index: index, count: 3,
+                                width: 4, reverse: reverse, style: style)
+                        } else {
+                            Color.white.frame(width: 20, height: 20).divideX(token, index: index, count: 3,
+                                width: 4, reverse: reverse, style: style)
+                        }
+                    }
+                }.environment(\.layoutDirection, direction).theme(colors: ["divider": red]).background(.white)
+                let column = VStack(spacing: 0) {
+                    ForEach(0..<3) { index in
+                        if explicitSize {
+                            Color.white.size(5).divideY(red, index: index, count: 3,
+                                width: 4, reverse: reverse, style: style)
+                        } else {
+                            Color.white.frame(width: 20, height: 20).divideY(red, index: index, count: 3,
+                                width: 4, reverse: reverse, style: style)
+                        }
+                    }
+                }
+                let nativeRow = HStack(spacing: 0) {
+                    ForEach(0..<3) { index in
+                        let stripe = index < 2 && style == .solid
+                        HStack(spacing: 0) {
+                            if stripe && reverse { red.opacity(0.5).frame(width: 4, height: 20) }
+                            Color.white.frame(width: stripe && explicitSize ? 16 : 20, height: 20)
+                            if stripe && !reverse { red.opacity(0.5).frame(width: 4, height: 20) }
+                        }
+                    }
+                }.environment(\.layoutDirection, direction).background(.white)
+                let nativeColumn = VStack(spacing: 0) {
+                    ForEach(0..<3) { index in
+                        let stripe = index < 2 && style == .solid
+                        VStack(spacing: 0) {
+                            if stripe && reverse { red.frame(width: 20, height: 4) }
+                            Color.white.frame(width: 20, height: stripe && explicitSize ? 16 : 20)
+                            if stripe && !reverse { red.frame(width: 20, height: 4) }
+                        }
+                    }
+                }
+                try expectNativeRaster(row, renderedImage(nativeRow))
+                try expectNativeRaster(column, renderedImage(nativeColumn))
+            }
+        } }
+    }
 }
 #endif
 
@@ -2594,6 +2682,40 @@ private struct GridSpanPlanningScene: View {
         #expect(try pixel(solid, x: 24, y: 2)[2] == 0)
         #expect(try pixel(solid, x: 24, y: 22)[2] == 255)
         #expect(try pixel(solid, x: 24, y: 22)[0] == 0)
+    }
+}
+
+@MainActor @Test func blockBorderBandsMatchIndependentNativeGeometry() throws {
+    let red = Color(.sRGB, red: 1, green: 0, blue: 0)
+    let blue = Color(.sRGB, red: 0, green: 0, blue: 1)
+    for direction in [LayoutDirection.leftToRight, .rightToLeft] {
+        for explicitSize in [false, true] { for style in [TW.LineStyle.solid, .double, .none] {
+            let contentHeight: CGFloat = explicitSize && style != .none ? 15 : 24
+            let native = VStack(spacing: 0) {
+                if style == .solid { red.frame(height: 6) }
+                if style == .double {
+                    red.frame(height: 2)
+                    Color.clear.frame(height: 2)
+                    red.frame(height: 2)
+                }
+                Color.yellow.frame(height: contentHeight)
+                if style == .solid { blue.frame(height: 3) }
+                if style == .double {
+                    blue.frame(height: 1)
+                    Color.clear.frame(height: 1)
+                    blue.frame(height: 1)
+                }
+            }.frame(width: 48).background(.white)
+            func withBorders<V: View>(_ content: V) -> some View {
+                content.borderBS(TW.ThemeColor("start", fallback: .blue), width: 6, style: style)
+                    .borderBE(TW.ThemeColor("end", fallback: .red), width: 3, style: style)
+                    .theme(colors: ["start": red, "end": blue]).environment(\.layoutDirection, direction)
+                    .background(.white)
+            }
+            let reference = try renderedImage(native)
+            if explicitSize { try expectNativeRaster(withBorders(Color.yellow.w(12).h(6)), reference) }
+            else { try expectNativeRaster(withBorders(Color.yellow.frame(width: 48, height: 24)), reference) }
+        } }
     }
 }
 #endif
