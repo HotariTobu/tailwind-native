@@ -11,6 +11,9 @@ import UIKit
     @Published var none = false
     @Published var auto = false
     @Published var outer = false
+    @Published var noneX = false
+    @Published var containY = false
+    @Published var autoX = false
 }
 private struct OverscrollNativeScene: View {
     @ObservedObject var state: OverscrollNativeState
@@ -28,6 +31,9 @@ private struct OverscrollNativeScene: View {
                     .overscrollContain(state.contain)
                     .overscrollNone(state.none)
                     .overscrollAuto(state.auto)
+                    .overscrollNone(state.noneX, axes: .horizontal)
+                    .overscrollContain(state.containY, axes: .vertical)
+                    .overscrollAuto(state.autoX, axes: .horizontal)
                     .frame(height: 100)
                     ForEach(0..<20) { Text("Outer \($0)") }
                 }
@@ -42,8 +48,18 @@ private struct OverscrollNativeFlags: Equatable, CustomStringConvertible {
         x = scroll.transfersHorizontalScrollingToParent; y = scroll.transfersVerticalScrollingToParent
         bounceX = scroll.bouncesHorizontally; bounceY = scroll.bouncesVertically
     }
-    func transfers(_ value: Bool) -> Self { var copy = self; copy.x = value; copy.y = value; return copy }
-    func bounces(_ value: Bool) -> Self { var copy = self; copy.bounceX = value; copy.bounceY = value; return copy }
+    func transfers(_ value: Bool, axes: Axis.Set = [.horizontal, .vertical]) -> Self {
+        var copy = self
+        if axes.contains(.horizontal) { copy.x = value }
+        if axes.contains(.vertical) { copy.y = value }
+        return copy
+    }
+    func bounces(_ value: Bool, axes: Axis.Set = [.horizontal, .vertical]) -> Self {
+        var copy = self
+        if axes.contains(.horizontal) { copy.bounceX = value }
+        if axes.contains(.vertical) { copy.bounceY = value }
+        return copy
+    }
     var description: String { "transfer=(\(x),\(y)) bounce=(\(bounceX),\(bounceY))" }
 }
 private struct OverscrollInputSnapshot: Equatable {
@@ -141,10 +157,28 @@ private enum OverscrollNativeFailure: Error { case missingNativeControl, focus, 
     record("none over external values", inner: external.transfers(false).bounces(false), outer: initialOuter)
     state.none = false; try await settle()
     record("external native values restored", inner: external, outer: initialOuter)
+    inner.transfersHorizontalScrollingToParent = true
+    inner.transfersVerticalScrollingToParent = true
+    inner.bouncesHorizontally = true
+    inner.bouncesVertically = true
+    let axisBaseline = OverscrollNativeFlags(inner)
+    state.noneX = true; try await settle()
+    record("horizontal none", inner: axisBaseline.transfers(false, axes: .horizontal).bounces(false, axes: .horizontal),
+        outer: initialOuter)
+    state.containY = true; try await settle()
+    record("horizontal none and vertical contain", inner: axisBaseline.transfers(false).bounces(false, axes: .horizontal),
+        outer: initialOuter)
+    state.autoX = true; try await settle()
+    record("horizontal auto restores horizontal bounce", inner: axisBaseline.transfers(false, axes: .vertical),
+        outer: initialOuter)
+    state.autoX = false; state.noneX = false; try await settle()
+    record("horizontal declarations removed", inner: axisBaseline.transfers(false, axes: .vertical), outer: initialOuter)
+    state.containY = false; try await settle()
+    record("axis declarations removed", inner: axisBaseline, outer: initialOuter)
     state.none = true; try await settle()
     window.isHidden = true; window.rootViewController = nil
     try await settle()
-    checks.append(OverscrollNativeCheck(label: "detaching restores the native scroll view", passed: OverscrollNativeFlags(inner) == external))
+    checks.append(OverscrollNativeCheck(label: "detaching restores the native scroll view", passed: OverscrollNativeFlags(inner) == axisBaseline))
     return checks
 }
 

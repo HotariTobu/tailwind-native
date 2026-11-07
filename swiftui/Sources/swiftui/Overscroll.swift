@@ -7,53 +7,45 @@ import ObjectiveC
 private enum TWOverscrollBehavior { case auto, contain, none }
 
 public extension View {
-    func overscrollAuto(_ active: Bool = true) -> some View { modifier(TWOverscrollModifier(behavior: .auto, active: active)) }
-    func overscrollContain(_ active: Bool = true) -> some View { modifier(TWOverscrollModifier(behavior: .contain, active: active)) }
-    func overscrollNone(_ active: Bool = true) -> some View { modifier(TWOverscrollModifier(behavior: .none, active: active)) }
+    func overscrollAuto(_ active: Bool = true, axes: Axis.Set = [.horizontal, .vertical]) -> some View {
+        modifier(TWOverscrollModifier(behavior: .auto, active: active, axes: axes))
+    }
+    func overscrollContain(_ active: Bool = true, axes: Axis.Set = [.horizontal, .vertical]) -> some View {
+        modifier(TWOverscrollModifier(behavior: .contain, active: active, axes: axes))
+    }
+    func overscrollNone(_ active: Bool = true, axes: Axis.Set = [.horizontal, .vertical]) -> some View {
+        modifier(TWOverscrollModifier(behavior: .none, active: active, axes: axes))
+    }
 }
 
 private struct TWOverscrollModifier: ViewModifier {
     let behavior: TWOverscrollBehavior
     let active: Bool
+    let axes: Axis.Set
     @StateObject private var owner = TWOverscrollOwner()
     func body(content: Content) -> some View {
-        content.background(TWOverscrollMarkerReader(owner: owner, front: false, behavior: active ? behavior : nil))
-            .overlay(TWOverscrollMarkerReader(owner: owner, front: true, behavior: active ? behavior : nil))
+        let behavior = active && !axes.isEmpty ? self.behavior : nil
+        content.background(TWOverscrollMarkerReader(owner: owner, front: false, behavior: behavior, axes: axes))
+            .overlay(TWOverscrollMarkerReader(owner: owner, front: true, behavior: behavior, axes: axes))
     }
 }
 
 @MainActor private var twOverscrollCoordinatorKey: UInt8 = 0
 
-@MainActor private struct TWOverscrollState {
-    var horizontalTransfer: Bool
-    var verticalTransfer: Bool
-    var horizontalBounce: Bool
-    var verticalBounce: Bool
-    init(_ scroll: UIScrollView) {
-        horizontalTransfer = scroll.transfersHorizontalScrollingToParent
-        verticalTransfer = scroll.transfersVerticalScrollingToParent
-        horizontalBounce = scroll.bouncesHorizontally
-        verticalBounce = scroll.bouncesVertically
-    }
-    func apply(to scroll: UIScrollView) {
-        if scroll.transfersHorizontalScrollingToParent != horizontalTransfer { scroll.transfersHorizontalScrollingToParent = horizontalTransfer }
-        if scroll.transfersVerticalScrollingToParent != verticalTransfer { scroll.transfersVerticalScrollingToParent = verticalTransfer }
-        if scroll.bouncesHorizontally != horizontalBounce { scroll.bouncesHorizontally = horizontalBounce }
-        if scroll.bouncesVertically != verticalBounce { scroll.bouncesVertically = verticalBounce }
-    }
-    mutating func inheritExternal(_ current: Self, installed: Self) {
-        if current.horizontalTransfer != installed.horizontalTransfer { horizontalTransfer = current.horizontalTransfer }
-        if current.verticalTransfer != installed.verticalTransfer { verticalTransfer = current.verticalTransfer }
-        if current.horizontalBounce != installed.horizontalBounce { horizontalBounce = current.horizontalBounce }
-        if current.verticalBounce != installed.verticalBounce { verticalBounce = current.verticalBounce }
-    }
-    func restoring(_ baseline: Self, installed: Self, bounces: Bool) -> Self {
-        var result = self
-        if horizontalTransfer == installed.horizontalTransfer { result.horizontalTransfer = baseline.horizontalTransfer }
-        if verticalTransfer == installed.verticalTransfer { result.verticalTransfer = baseline.verticalTransfer }
-        if bounces && horizontalBounce == installed.horizontalBounce { result.horizontalBounce = baseline.horizontalBounce }
-        if bounces && verticalBounce == installed.verticalBounce { result.verticalBounce = baseline.verticalBounce }
-        return result
+private struct TWOverscrollSetting {
+    private var previous: Bool?
+    private var installed: Bool?
+
+    mutating func resolve(current: Bool, desired: Bool?) -> Bool {
+        if let desired {
+            if installed != current { previous = current }
+            installed = desired
+            return desired
+        }
+        let restored = installed == current ? previous ?? current : current
+        previous = nil
+        installed = nil
+        return restored
     }
 }
 
@@ -66,9 +58,10 @@ private struct TWOverscrollModifier: ViewModifier {
 @MainActor private final class TWOverscrollCoordinator {
     weak var scroll: UIScrollView?
     private var entries: [ObjectIdentifier: TWOverscrollEntry] = [:]
-    private var baseline: TWOverscrollState?
-    private var installed: TWOverscrollState?
-    private var ownsBounces = false
+    private var horizontalTransfer = TWOverscrollSetting()
+    private var verticalTransfer = TWOverscrollSetting()
+    private var horizontalBounce = TWOverscrollSetting()
+    private var verticalBounce = TWOverscrollSetting()
     init(_ scroll: UIScrollView) { self.scroll = scroll }
     func update(_ owner: TWOverscrollOwner) {
         entries[ObjectIdentifier(owner)] = TWOverscrollEntry(owner)
@@ -81,40 +74,30 @@ private struct TWOverscrollModifier: ViewModifier {
     private func apply() {
         guard let scroll else { return }
         entries = entries.filter { $0.value.owner != nil }
-        let styles = entries.values.compactMap { entry -> (TWOverscrollBehavior, [Int])? in
+        let styles = entries.values.compactMap { entry -> (behavior: TWOverscrollBehavior, axes: Axis.Set, path: [Int])? in
             guard let owner = entry.owner, let behavior = owner.behavior,
                   owner.scopedScrollView() === scroll, let path = owner.backPath() else { return nil }
-            return (behavior, path)
+            return (behavior, owner.axes, path)
+        }.sorted { $0.path.lexicographicallyPrecedes($1.path) }
+        let horizontal = styles.first { $0.axes.contains(.horizontal) }?.behavior
+        let vertical = styles.first { $0.axes.contains(.vertical) }?.behavior
+        Self.apply(\UIScrollView.transfersHorizontalScrollingToParent, on: scroll,
+            setting: &horizontalTransfer, desired: horizontal.map { $0 == .auto })
+        Self.apply(\UIScrollView.transfersVerticalScrollingToParent, on: scroll,
+            setting: &verticalTransfer, desired: vertical.map { $0 == .auto })
+        Self.apply(\UIScrollView.bouncesHorizontally, on: scroll,
+            setting: &horizontalBounce, desired: horizontal == TWOverscrollBehavior.none ? false : nil)
+        Self.apply(\UIScrollView.bouncesVertically, on: scroll,
+            setting: &verticalBounce, desired: vertical == TWOverscrollBehavior.none ? false : nil)
+        if entries.isEmpty, objc_getAssociatedObject(scroll, &twOverscrollCoordinatorKey) as? TWOverscrollCoordinator === self {
+            objc_setAssociatedObject(scroll, &twOverscrollCoordinatorKey, nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         }
-        guard let style = styles.min(by: { $0.1.lexicographicallyPrecedes($1.1) }) else {
-            if let baseline, let installed { TWOverscrollState(scroll).restoring(baseline, installed: installed, bounces: ownsBounces).apply(to: scroll) }
-            baseline = nil; installed = nil; ownsBounces = false
-            if entries.isEmpty, objc_getAssociatedObject(scroll, &twOverscrollCoordinatorKey) as? TWOverscrollCoordinator === self {
-                objc_setAssociatedObject(scroll, &twOverscrollCoordinatorKey, nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-            }
-            return
-        }
-        let current = TWOverscrollState(scroll)
-        var saved = baseline ?? current
-        if let installed { saved.inheritExternal(current, installed: installed) }
-        var desired = current
-        desired.horizontalTransfer = style.0 == .auto
-        desired.verticalTransfer = style.0 == .auto
-        if style.0 == .none {
-            if !ownsBounces {
-                saved.horizontalBounce = current.horizontalBounce
-                saved.verticalBounce = current.verticalBounce
-            }
-            desired.horizontalBounce = false; desired.verticalBounce = false
-        } else if ownsBounces, let installed {
-            let restored = current.restoring(saved, installed: installed, bounces: true)
-            desired.horizontalBounce = restored.horizontalBounce
-            desired.verticalBounce = restored.verticalBounce
-        }
-        baseline = saved
-        ownsBounces = style.0 == .none
-        desired.apply(to: scroll)
-        installed = desired
+    }
+    private static func apply(_ key: ReferenceWritableKeyPath<UIScrollView, Bool>, on scroll: UIScrollView,
+        setting: inout TWOverscrollSetting, desired: Bool?) {
+        let current = scroll[keyPath: key]
+        let resolved = setting.resolve(current: current, desired: desired)
+        if resolved != current { scroll[keyPath: key] = resolved }
     }
 }
 
@@ -123,6 +106,7 @@ private struct TWOverscrollModifier: ViewModifier {
     weak var front: TWOverscrollMarker?
     weak var coordinator: TWOverscrollCoordinator?
     var behavior: TWOverscrollBehavior?
+    var axes: Axis.Set = []
     private var scheduled = false
     isolated deinit { coordinator?.remove(ObjectIdentifier(self)) }
 
@@ -170,6 +154,7 @@ private struct TWOverscrollMarkerReader: UIViewRepresentable {
     let owner: TWOverscrollOwner
     let front: Bool
     let behavior: TWOverscrollBehavior?
+    let axes: Axis.Set
     func makeUIView(context: Context) -> TWOverscrollMarker {
         let view = TWOverscrollMarker()
         view.owner = owner
@@ -181,6 +166,7 @@ private struct TWOverscrollMarkerReader: UIViewRepresentable {
     }
     func updateUIView(_ view: TWOverscrollMarker, context: Context) {
         owner.behavior = behavior
+        owner.axes = axes
         owner.schedule()
     }
     static func dismantleUIView(_ view: TWOverscrollMarker, coordinator: ()) {
