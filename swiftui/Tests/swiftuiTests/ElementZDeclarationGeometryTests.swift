@@ -70,7 +70,13 @@ private struct NativeZEnvelopeReference: Layout {
         try compare(red.z(20).zAuto(), nativeValue: 0,label:"own20-explicitAuto0")
         try compare(red.z(1).p(0).z(2), nativeValue: 2,label:"own1-padding0-own2")
         try compare(red.z(1).opacityPercent(100).z(2), nativeValue: 2,label:"own1-opacity100-own2")
-        try compare(red.z(1).zIndex(99).z(2), nativeValue: 99,label:"own1-nativeOuter99-own2")
+        // Real native two-writer chains retain the inner value. Preserve the
+        // caller's outer writer in the reference rather than replacing both
+        // native writers with one zIndex(99).
+        let sibling = Color.blue.frame(width:20,height:20).zIndex(10)
+        try matches(ZStack { red.z(1).zIndex(99).z(2); sibling },
+            ZStack { NativeZEnvelopeReference { red }.zIndex(2).zIndex(99); sibling },
+            width:20,height:20,diagnostic:"own1-nativeOuter99-own2 vs native layout inner2 outer99")
         try compare(red.zIndex(99).z(1).z(2), nativeValue: 2,label:"nativeInner99-own1-own2")
     }
 
