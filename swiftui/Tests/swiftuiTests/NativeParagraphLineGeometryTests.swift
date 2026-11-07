@@ -80,6 +80,7 @@ func paragraphModernFloatContinuationUsesWholeSourceNativeRows(prefixRows: Int, 
         linked.nativeLineGeometry = geometry
         linked.delegate = geometry
         for box in [first, next] { linked.ensureLayout(for: box) }
+        #expect(geometry.prepareContinuation(source: source, storage: storage, manager: linked))
         var ranges: [NSRange] = []
         for box in [first, next] {
             linked.enumerateLineFragments(forGlyphRange: linked.glyphRange(for: box)) { rect, _, _, glyphs, _ in
