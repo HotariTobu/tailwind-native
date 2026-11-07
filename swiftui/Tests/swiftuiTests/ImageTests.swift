@@ -161,7 +161,18 @@ private struct ImagePositionScene: View {
     let beyond = source.objectFit(.cover, position: .init(x: 1.5)).size(10).bg(.white).p(2)
     #expect(try pixel(beyond, x: 13, y: 28) == [255, 255, 0, 255])
     #expect(try pixel(beyond, x: 38, y: 28) == [255, 255, 255, 255])
-    #expect(try pixel(beyond, x: 2, y: 28)[3] == 0)
+    // A 40pt border box leaves 24pt for the object after 8pt of padding on each side.
+    let native = GeometryReader { _ in
+        source.resizable().frame(width: 48, height: 24).position(x: -12, y: 12)
+    }.frame(width: 24, height: 24).clipped().padding(8).background(.white)
+    let actual = try renderedImage(beyond)
+    let expected = try renderedImage(native)
+    #expect(actual.width == 40 && actual.height == 40)
+    #expect(try pixel(image: expected, x: 2, y: 28) == [255, 255, 255, 255])
+    #expect(try pixel(image: expected, x: 13, y: 28) == [255, 255, 0, 255])
+    let actualPixels = try #require(actual.dataProvider?.data) as Data
+    let expectedPixels = try #require(expected.dataProvider?.data) as Data
+    #expect(actualPixels == expectedPixels)
     let top = source.objectFit(.contain, position: .top).size(10).bg(.white)
     let bottom = source.objectFit(.contain, position: .bottom).size(10).bg(.white)
     #expect(try pixel(top, x: 5, y: 2) == [255, 0, 0, 255])
