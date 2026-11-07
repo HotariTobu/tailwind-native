@@ -6,12 +6,13 @@ import androidx.compose.ui.unit.LayoutDirection
 internal data class TWElementPaintSlot(
     val index: Int,
     val decorations: List<TWElementDecorationOperation>,
+    val borderSides: Set<Int>,
     val shapeFill: Boolean,
     val shapeStroke: Boolean,
 )
 
 private enum class TWPaintChannel {
-    Background, BackgroundLayer, OuterShadow, InsetShadow, BorderTop, BorderRight, BorderBottom, BorderLeft,
+    Background, BackgroundLayer, OuterShadow, InsetShadow,
 }
 
 internal fun TWResolvedElementRecord.canAnchorElementPaint(): Boolean = when (this) {
@@ -33,8 +34,7 @@ internal fun elementPaintSlots(
     val winners = mutableMapOf<TWPaintChannel, Pair<Int, TWElementDecorationOperation>>()
     val allDecorations = mutableListOf<TWElementDecorationOperation>()
     val physicalEdges = listOf(TW.Edge.Top, TW.Edge.Right, TW.Edge.Bottom, TW.Edge.Left)
-    val borderChannels = listOf(TWPaintChannel.BorderTop, TWPaintChannel.BorderRight,
-        TWPaintChannel.BorderBottom, TWPaintChannel.BorderLeft)
+    val borderSlots = mutableMapOf<Int, Int>()
     var anchor: Int? = null
     var fill: Int? = null
     var stroke: Int? = null
@@ -67,8 +67,7 @@ internal fun elementPaintSlots(
                         TW.Edge.End -> if (direction == LayoutDirection.Ltr) TW.Edge.Right else TW.Edge.Left
                         else -> edge
                     }
-                    val channel = borderChannels[physicalEdges.indexOf(physical)]
-                    winners[channel] = slot to operation.copy(edges = setOf(physical), radius = null)
+                    borderSlots[physicalEdges.indexOf(physical)] = slot
                 }
             }
         }
@@ -80,13 +79,19 @@ internal fun elementPaintSlots(
         TWElementDecorationOperation.Corners(setOf(corner), radius)
     }
     val decorationsBySlot = winners.values.groupBy({ it.first }, { it.second })
-    val slots = (decorationsBySlot.keys + listOfNotNull(fill, stroke, overflow)).sorted()
+    val bordersBySlot = borderSlots.entries.groupBy({ it.value }, { it.key })
+    val borders = allDecorations.filterIsInstance<TWElementDecorationOperation.Border>()
+        .map { it.copy(radius = null) }
+    val slots = (decorationsBySlot.keys + bordersBySlot.keys + listOfNotNull(fill, stroke, overflow)).sorted()
     // Foreground clipping is applied after the last owned decoration so it never
     // clips an outer shadow or border belonging to this same element.
     val clipSlot = if (overflow != null) slots.lastOrNull() else null
     return slots.map { index ->
+        val borderSides = bordersBySlot[index].orEmpty().toSet()
+        // Each slot paints only its sides using the element's complete border contour.
         val decorations = cornerOperations + decorationsBySlot[index].orEmpty() +
+            borders.takeIf { borderSides.isNotEmpty() }.orEmpty() +
             if (index == clipSlot) listOf(TWElementDecorationOperation.Overflow(true)) else emptyList()
-        TWElementPaintSlot(index, decorations, index == fill, index == stroke)
+        TWElementPaintSlot(index, decorations, borderSides, index == fill, index == stroke)
     }
 }

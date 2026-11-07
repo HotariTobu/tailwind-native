@@ -31,7 +31,7 @@ private fun Outline.elementPath(): Path = Path().also { path -> when (this) {
 } }
 
 internal fun CacheDrawScope.elementDecorationPaint(operations: List<TWElementDecorationOperation>,
-    geometry: TWElementGeometry, coordinates: LayoutCoordinates?): TWElementDecorationPaint {
+    geometry: TWElementGeometry, coordinates: LayoutCoordinates?, borderSides: Set<Int>? = null): TWElementDecorationPaint {
     val state = operations.resolveElementDecorations(layoutDirection)
     val border = geometry.borderBox
     val padding = geometry.paddingBox
@@ -60,7 +60,7 @@ internal fun CacheDrawScope.elementDecorationPaint(operations: List<TWElementDec
     val background=elementBackgroundPainter(state.backgroundLayer,state.background,shape,localGeometry,coordinates,border.topLeft)
     val outer = elementBoxShadowPainter(state.outerShadow,shape,border.size,false)
     val inset = elementBoxShadowPainter(state.insetShadow,paddingShape,padding.size,true)
-    val stroke = sideBorderPainter(state.border,shape,border.size)
+    val stroke = sideBorderPainter(state.border,shape,border.size,borderSides)
     val foregroundClip = if (state.overflowHidden) paddingShape.createOutline(padding.size,layoutDirection,this)
         .elementPath().apply { translate(padding.topLeft) } else null
     val before: DrawScope.() -> Unit = {

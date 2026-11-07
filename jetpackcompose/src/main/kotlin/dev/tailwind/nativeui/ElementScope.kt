@@ -417,7 +417,7 @@ private class TWElementNode(initial: TWResolvedElementRecord) : DelegatingNode()
             Rect(0f, 0f, size.width, size.height), Rect(0f, 0f, size.width, size.height))
         val origin = if (isOwner) ownerGeometry.contentBox.topLeft else Offset.Zero
         val painter = if (slot != null && geometry != null) {
-            elementDecorationPaint(slot.decorations, geometry, requireLayoutCoordinates())
+            elementDecorationPaint(slot.decorations, geometry, requireLayoutCoordinates(), slot.borderSides)
         } else null
         val shapePainter = if (slot != null && geometry != null && (slot.shapeFill || slot.shapeStroke)) {
             elementShapePaint(state.shapeFill.takeIf { slot.shapeFill }, state.shapeStroke.takeIf { slot.shapeStroke },

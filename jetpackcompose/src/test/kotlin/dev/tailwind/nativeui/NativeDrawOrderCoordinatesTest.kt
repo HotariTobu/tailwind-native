@@ -67,6 +67,39 @@ private fun Modifier.markPaintOrigin(): Modifier = layout { measurable, constrai
 class NativeDrawOrderCoordinatesTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
+    @Test fun identityLayerBetweenBorderSidesPreservesTheSharedCorner() {
+        val split = mutableStateOf(false)
+        val uniform = mutableStateOf(false)
+        val style = mutableStateOf(TW.LineStyle.Solid)
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                Box(Modifier.size(80.dp, 64.dp).background(Color.White).testTag("native-draw-order")) {
+                    val boundary = if (split.value) Modifier.graphicsLayer { } else Modifier
+                    val red = Color.Red.copy(alpha = .5f)
+                    val left = if (uniform.value) red else Color.Blue.copy(alpha = .5f)
+                    val otherSides = if (uniform.value) Modifier.borderR(red, 6f, style.value).borderB(red, 6f, style.value)
+                        else Modifier
+                    Box(Modifier.size(40.dp).roundedTL(10)
+                        .borderT(red, 6f, style.value)
+                        .then(boundary)
+                        .borderL(left, 6f, style.value).then(otherSides))
+                }
+            }
+        }
+        for (isUniform in listOf(false, true)) {
+            for (line in listOf(TW.LineStyle.Solid, TW.LineStyle.Dashed, TW.LineStyle.Dotted, TW.LineStyle.Double)) {
+                compose.runOnIdle { uniform.value = isUniform; style.value = line; split.value = false }
+                val reference = pixels()
+                assertTrue(reference.any { android.graphics.Color.red(it) == 255 && android.graphics.Color.blue(it) in 1..254 })
+                if (!isUniform) {
+                    assertTrue(reference.any { android.graphics.Color.blue(it) == 255 && android.graphics.Color.red(it) in 1..254 })
+                }
+                compose.runOnIdle { split.value = true }
+                assertArrayEquals("Shared contour for $line border, uniform=$isUniform", reference, pixels())
+            }
+        }
+    }
+
     private fun pixels(): IntArray {
         val bounds = compose.onNodeWithTag("native-draw-order").fetchSemanticsNode().boundsInWindow
         return compose.runOnIdle {

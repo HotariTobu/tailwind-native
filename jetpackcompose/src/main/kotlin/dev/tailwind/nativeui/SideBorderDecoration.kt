@@ -1,5 +1,6 @@
 package dev.tailwind.nativeui
 
+import android.graphics.Region
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.CacheDrawScope
@@ -10,6 +11,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -17,6 +19,9 @@ import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.asComposePath
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -68,7 +73,7 @@ internal data class TWBorderPaddingShape(val outer: Shape, val declarations: Lis
             declarations.resolve(layoutDirection).map { it.pixels(density.density) },1f)
 }
 /** Clip the border ring into corner transition regions; zero-width neighbors own no corner area. */
-private fun sideRegion(index: Int, widths: List<Double>, size: Size): Path {
+private fun sideRegion(index: Int, widths: List<Double>, size: Size, includeInterior: Boolean = false): Path {
     val left=minOf(widths[3],size.width.toDouble()).toFloat()
     val top=minOf(widths[0],size.height.toDouble()).toFloat()
     val right=maxOf(left,(size.width.toDouble()-widths[1]).toFloat())
@@ -80,9 +85,42 @@ private fun sideRegion(index: Int, widths: List<Double>, size: Size): Path {
         else -> listOf(Offset(0f,size.height),Offset.Zero,Offset(left,top),Offset(left,bottom))
     }
     return Path().apply {
-        moveTo(points[0].x,points[0].y); points.drop(1).forEach { lineTo(it.x,it.y) }; close()
+        moveTo(points[0].x,points[0].y)
+        lineTo(points[1].x,points[1].y)
+        lineTo(points[2].x,points[2].y)
+        if (includeInterior) lineTo(size.width / 2, size.height / 2)
+        lineTo(points[3].x,points[3].y)
+        close()
     }
 }
+
+// Partition the shared stroke once by pixel, including pixels exactly on a
+// corner diagonal.
+private fun excludedBorderOwnership(widths: List<Double>, size: Size, selected: Set<Int>): Path {
+    val remaining = Region(0, 0, kotlin.math.ceil(size.width).toInt(), kotlin.math.ceil(size.height).toInt())
+    val owned = Region()
+    val visible = widths.indices.filter { widths[it] > 0 }
+    for (side in visible) {
+        val region = if (side == visible.last()) Region(remaining) else Region().apply {
+            setPath(sideRegion(side, widths, size, includeInterior = true).asAndroidPath(), remaining)
+        }
+        if (side !in selected) owned.op(region, Region.Op.UNION)
+        remaining.op(region, Region.Op.DIFFERENCE)
+    }
+    return owned.boundaryPath.asComposePath()
+}
+
+// Trim the complete stroke after native rasterization so the side boundary
+// cannot alter the stroke's antialiasing or attenuate a translucent corner.
+private inline fun DrawScope.drawOwnedBorder(excluded: Path, draw: () -> Unit) {
+    val canvas = drawContext.canvas.nativeCanvas
+    val layer = canvas.saveLayer(0f, 0f, size.width, size.height, null)
+    try {
+        draw()
+        drawPath(excluded, Color.Black, blendMode = BlendMode.DstOut)
+    } finally { canvas.restoreToCount(layer) }
+}
+
 internal fun Modifier.borderSideStroke(declarations: List<TWBorderSideDeclaration>, shape: Shape): Modifier =
     drawWithCache { sideBorderDrawResult(declarations,shape) }
 
@@ -93,7 +131,8 @@ internal fun CacheDrawScope.sideBorderDrawResult(declarations: List<TWBorderSide
 
 /** Cached geometry only; the common owner draws the original foreground separately. */
 internal fun CacheDrawScope.sideBorderPainter(declarations: List<TWBorderSideDeclaration>, shape: Shape,
-    paintSize: Size): DrawScope.() -> Unit {
+    paintSize: Size, activeSides: Set<Int>? = null): DrawScope.() -> Unit {
+    if (activeSides?.isEmpty() == true) return {}
     val size = paintSize
     val sides=declarations.resolve(layoutDirection)
     val widths=sides.map { it.pixels(density) }
@@ -109,6 +148,9 @@ internal fun CacheDrawScope.sideBorderPainter(declarations: List<TWBorderSideDec
             else -> null
         }
         val clip = outer.path()
+        val region = activeSides?.takeIf { it.size < sides.size }?.let { selected ->
+            excludedBorderOwnership(widths, size, selected)
+        }
         val bands = if (uniform.style == TW.LineStyle.Double) {
             listOf(insetOutline(outer, size, widths, 1f / 6) to Stroke(width / 3),
                 insetOutline(outer, size, widths, 5f / 6) to Stroke(width / 3))
@@ -118,9 +160,12 @@ internal fun CacheDrawScope.sideBorderPainter(declarations: List<TWBorderSideDec
         }
         return {
             // Full rounded strokes already describe the band. A second inner clip changes native edge coverage.
-            clipPath(clip) {
-                for ((outline, stroke) in bands) drawOutline(outline, uniform.color, style = stroke)
+            fun drawBands() {
+                clipPath(clip) {
+                    for ((outline, stroke) in bands) drawOutline(outline, uniform.color, style = stroke)
+                }
             }
+            if (region == null) drawBands() else drawOwnedBorder(region) { drawBands() }
         }
     }
     fun ring(start: Float,end: Float) = Path().apply {
@@ -146,21 +191,31 @@ internal fun CacheDrawScope.sideBorderPainter(declarations: List<TWBorderSideDec
     val farthestSquared=listOf(Offset.Zero,Offset(size.width,0f),Offset(0f,size.height),Offset(size.width,size.height)).maxOf {
         val x=it.x.toDouble()-firstDot.x;val y=it.y.toDouble()-firstDot.y;x*x+y*y
     }
+    fun sameStroke(i: Int, j: Int): Boolean {
+        val side = sides[i]
+        return sides[j].color == side.color && sides[j].style == side.style &&
+            (side.style == TW.LineStyle.Solid || side.style == TW.LineStyle.Double || widths[j] == widths[i])
+    }
+    val firstVisible = widths.indexOfFirst { it > 0 }
+    val oneStroke = activeSides != null && firstVisible >= 0 &&
+        widths.indices.all { widths[it] == 0.0 || sameStroke(firstVisible, it) }
     val regions=(0..3).map { if(widths[it]>0.0) sideRegion(it,widths,size) else null }
     val painted = mutableSetOf<Int>()
     val groups = mutableListOf<Triple<Path?,TWBorderSide,Double>>()
     for (i in 0..3) {
-        if (i in painted) continue
+        if (i in painted || activeSides != null && i !in activeSides) continue
         var region=regions[i] ?: continue
         val side=sides[i]; val width=widths[i]
         val members=mutableSetOf(i)
         painted.add(i)
-        for (j in i+1..3) if (regions[j] != null && sides[j].color == side.color && sides[j].style == side.style &&
-            ((side.style == TW.LineStyle.Solid || side.style == TW.LineStyle.Double) || widths[j] == width)) {
+        for (j in i+1..3) if ((activeSides == null || j in activeSides) &&
+            regions[j] != null && sameStroke(i, j)) {
             region=Path.combine(PathOperation.Union,region,regions[j]!!)
             painted.add(j); members.add(j)
         }
-        groups.add(Triple(if (members.size==regions.count { it!=null }) null else region,side,width))
+        val clip = if (members.size==regions.count { it!=null }) null
+            else if (oneStroke) excludedBorderOwnership(widths, size, members) else region
+        groups.add(Triple(clip,side,width))
     }
     return {
         for ((region,side,width) in groups) {
@@ -205,7 +260,11 @@ internal fun CacheDrawScope.sideBorderPainter(declarations: List<TWBorderSideDec
                     }
                 }
             }
-            if (region == null) paint() else clipPath(region) { paint() }
+            when {
+                region == null -> paint()
+                oneStroke -> drawOwnedBorder(region) { paint() }
+                else -> clipPath(region) { paint() }
+            }
         }
     }
 }
