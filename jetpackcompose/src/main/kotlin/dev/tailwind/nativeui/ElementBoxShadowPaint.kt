@@ -14,10 +14,12 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asAndroidPath
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toColorLong
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
@@ -73,8 +75,15 @@ internal fun CacheDrawScope.elementBoxShadowPainter(parameters: TWElementBoxShad
             if (sigma > 0) maskFilter = BlurMaskFilter(max(.001f,(sigma-.5f)/.57735f),BlurMaskFilter.Blur.NORMAL)
         }
         android.graphics.Canvas(bitmap).drawPath(path,paint)
-        Triple(bitmap.asImageBitmap(), if (inset) Offset(-padding.toFloat(),-padding.toFloat())
-            else offset-Offset(padding.toFloat(),padding.toFloat()),layer.opacity)
+        val alpha = bitmap.extractAlpha().apply { density = Bitmap.DENSITY_NONE }
+        bitmap.recycle()
+        val tint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            // A native color long preserves extended RGB when the mask is drawn to an F16 canvas.
+            setColor(parameters.color.copy(alpha = parameters.color.alpha * layer.opacity)
+                .convert(ColorSpaces.ExtendedSrgb).toColorLong())
+        }
+        Triple(alpha, if (inset) Offset(-padding.toFloat(),-padding.toFloat())
+            else offset-Offset(padding.toFloat(),padding.toFloat()),tint)
     }
     // Derive conservative output bounds from the actual cached masks, rather than
     // independently repeating their density/blur/spread allocation arithmetic.
@@ -86,8 +95,9 @@ internal fun CacheDrawScope.elementBoxShadowPainter(parameters: TWElementBoxShad
     }
     val paint: DrawScope.() -> Unit = {
         clipPath(clip, if (inset) ClipOp.Intersect else ClipOp.Difference) {
-            for ((mask,offset,opacity) in masks) drawImage(mask,offset,alpha=opacity,
-                colorFilter=ColorFilter.tint(parameters.color))
+            drawIntoCanvas { canvas ->
+                for ((mask, offset, tint) in masks) canvas.nativeCanvas.drawBitmap(mask, offset.x, offset.y, tint)
+            }
         }
     }
     return TWElementBoxShadowPaint(paint,bounds)
