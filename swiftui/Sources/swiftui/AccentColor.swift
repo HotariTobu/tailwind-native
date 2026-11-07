@@ -11,10 +11,10 @@ enum TWAccentValue {
     case token(TW.ThemeColor)
     case automatic
 
-    func resolve(in environment: EnvironmentValues) -> Color.Resolved? {
+    func resolve(in environment: EnvironmentValues, theme: TW.Theme? = nil) -> Color.Resolved? {
         switch self {
         case let .color(color): color.resolve(in: environment)
-        case let .token(token): environment.twTheme.color(token).resolve(in: environment)
+        case let .token(token): (theme ?? environment.twTheme).color(token).resolve(in: environment)
         case .automatic: nil
         }
     }

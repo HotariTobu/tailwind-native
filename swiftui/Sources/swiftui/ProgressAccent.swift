@@ -19,6 +19,7 @@ public struct TWLinearProgressAccent<Label: View, CurrentValueLabel: View>: View
     private let progress: ProgressView<Label, CurrentValueLabel>
     private var value: TWAccentValue
     @Environment(\.self) private var environment
+    @Environment(\.twTheme) private var theme
 
     fileprivate init(progress: ProgressView<Label, CurrentValueLabel>, value: TWAccentValue) {
         self.progress = progress
@@ -44,7 +45,7 @@ public struct TWLinearProgressAccent<Label: View, CurrentValueLabel: View>: View
     }
 
     private var tint: Color? {
-        guard let resolved = value.resolve(in: environment) else { return nil }
+        guard let resolved = value.resolve(in: environment, theme: theme) else { return nil }
         if resolved.opacity == 1 { return Color(cgColor: resolved.cgColor) }
         #if os(macOS)
         let canvas = twAppKitAccentCanvas(in: environment)
