@@ -80,7 +80,7 @@ final class TWNativeParagraphLineGeometry: NSObject, NSLayoutManagerDelegate {
         for paths in exclusionPaths {
             let shapes = paths.map(Exclusion.init)
             if complete.contains(where: { $0.exclusions == shapes }) { continue }
-            if let existing = cached.first(where: { $0.width == width && $0.padding == padding &&
+            if let existing = cached.first(where: { $0.containerID == nil && $0.width == width && $0.padding == padding &&
                 $0.exclusions == shapes && $0.source.isEqual(to: source) }) {
                 complete.append(Snapshot(source: existing.source, storageID: storageID, styleEpoch: existing.styleEpoch,
                     width: width, padding: padding, lines: existing.lines, exclusions: shapes))

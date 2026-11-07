@@ -16,11 +16,11 @@ import Testing
     let box = NSTextContainer(size: CGSize(width: 120, height: CGFloat.greatestFiniteMagnitude))
     var rows: [Row] = []
 
-    init(source: NSAttributedString, floatHeight: CGFloat) {
+    init(source: NSAttributedString, floatHeight: CGFloat, floatWidth: CGFloat = 60) {
         content.addTextLayoutManager(manager)
         box.lineFragmentPadding = 0
         if floatHeight > 0 {
-            box.exclusionPaths = [NSBezierPath(rect: CGRect(x: 0, y: 0, width: 60, height: floatHeight))]
+            box.exclusionPaths = [NSBezierPath(rect: CGRect(x: 0, y: 0, width: floatWidth, height: floatHeight))]
         }
         manager.textContainer = box
         content.textStorage?.setAttributedString(source)
@@ -36,6 +36,60 @@ import Testing
             }
             return true
         }
+    }
+}
+
+@MainActor @Test(arguments: [false, true])
+func paragraphModernFloatPolicyUsesNativeContinuation(keep: Bool) throws {
+    _ = NSApplication.shared
+    let font = NSFont.monospacedSystemFont(ofSize: 16, weight: .regular)
+    for height in [AttributedString.LineHeight.exact(points: 36), .multiple(factor: 1.5)] {
+        let style = try #require(TWEditorParagraphResolver().resolve(.default, font: font, height: height))
+        let source = twParagraphFragmentationSource(NSAttributedString(string: "aa bb cc dd ee ff gg hh ii jj",
+            attributes: [.font: font, .paragraphStyle: style, .twNativeModernLineHeight: true,
+                         .link: URL(string: "https://example.com/modern-policy")!]),
+            policy: .init(avoidInside: keep), ranges: [])
+        let wide = ModernFloatContinuationReference(source: source, floatHeight: 0)
+        try #require(wide.rows.count == 3)
+        let cap = try #require(wide.rows.last).bottom
+        let narrow = ModernFloatContinuationReference(source: source, floatHeight: cap * 2)
+        try #require(narrow.rows.count == 5)
+        let cut = keep ? cap : narrow.rows[1].bottom
+        let reference = ModernFloatContinuationReference(source: source, floatHeight: cut,
+            floatWidth: keep ? 120 : 60)
+        #expect(reference.rows.count == (keep ? 3 : 4))
+        #expect(reference.rows.map(\.characters).reduce(0) { $0 + $1.length } == source.length)
+        let plan = twNativeParagraphPlan(source, proposal: .init(width: 250, height: cap), count: 2,
+            preferredWidth: nil, gap: 10, fill: .auto,
+            exclusionRects: [CGRect(x: 0, y: 0, width: 60, height: cap * 2)])
+        #expect(plan.columnCount == 2)
+        #expect(plan.reservedColumns == (keep ? [0] : []))
+        #expect(plan.columnHeights.first == cut)
+        let native = TWNativeParagraphColumnsView(frame: CGRect(x: 0, y: 0, width: 250, height: cap))
+        native.count = 2; native.gap = 10; native.fill = .auto
+        native.floatExclusionRects = [CGRect(x: 0, y: 0, width: 60, height: cap * 2)]
+        native.committedPlan = plan
+        native.update(source: source, font: font)
+        native.layout()
+        let geometry = try #require(native.manager.delegate as? TWNativeParagraphLineGeometry)
+        #expect(geometry.unmatchedLines.isEmpty)
+        var actual: [NSRange] = []
+        var columns: [Int] = []
+        for (index, box) in native.manager.textContainers.enumerated() {
+            native.manager.enumerateLineFragments(forGlyphRange: native.manager.glyphRange(for: box)) { rect, _, _, row, _ in
+                let characters = native.manager.characterRange(forGlyphRange: row, actualGlyphRange: nil)
+                actual.append(characters); columns.append(index)
+                guard let expected = reference.rows.first(where: { $0.characters == characters }) else {
+                    Issue.record("No independent modern native policy row at \(characters)"); return
+                }
+                #expect(rect.height == expected.height)
+                #expect(native.manager.location(forGlyphAt: row.location).y == expected.baseline)
+                #expect(geometry.line(at: characters.location, manager: native.manager, container: box)?.characters == characters)
+            }
+        }
+        #expect(columns == (keep ? [1, 1, 1] : [0, 0, 1, 1]))
+        #expect(actual == reference.rows.map(\.characters))
+        #expect(native.storage.string == source.string)
     }
 }
 
@@ -74,6 +128,7 @@ func paragraphModernFloatContinuationUsesWholeSourceNativeRows(prefixRows: Int, 
         let next = NSTextContainer(size: CGSize(width: 120, height: CGFloat.greatestFiniteMagnitude))
         for box in [first, next] { box.lineFragmentPadding = 0; linked.addTextContainer(box) }
         first.exclusionPaths = [NSBezierPath(rect: CGRect(x: 0, y: 0, width: 60, height: prefixHeight))]
+        let originalPaths = first.exclusionPaths
         geometry.prepare(source: source, storage: storage, width: 120, padding: 0,
             exclusionPaths: [first.exclusionPaths, next.exclusionPaths])
         linked.typesetter = TWNativeParagraphTypesetter(geometry: geometry)
@@ -99,6 +154,8 @@ func paragraphModernFloatContinuationUsesWholeSourceNativeRows(prefixRows: Int, 
         #expect(geometry.unmatchedLines.isEmpty)
         #expect(linked.textStorage === storage && storage.isEqual(to: source))
         #expect(linked.textContainers[0] === first && linked.textContainers[1] === next)
+        #expect(first.exclusionPaths.count == originalPaths.count)
+        #expect(zip(first.exclusionPaths, originalPaths).allSatisfy { $0.0 === $0.1 })
     }
 }
 
