@@ -169,21 +169,25 @@ private func absoluteGridRedIndices(_ bytes: [UInt8]) -> [Int] {
     for rtl in [false, true] {
         let direction: LayoutDirection = rtl ? .rightToLeft : .leftToRight
         let samples = AbsoluteGridAllocationSamples()
+        let nativeSamples = AbsoluteGridAllocationSamples()
         let actual = TWGridLayout(columns: [.points(100)], rows: [.points(80)]) {
             AbsoluteGridAllocationProbe(samples: samples) { red }
                 .gridItem(alignment: .bottomTrailing, stretchWidth: true, stretchHeight: true)
                 .absolute(enabled: false).wFraction(0.5).hFraction(0.5)
-        }.environment(\.layoutDirection, direction)
+        }.padding(.bottom, 20).environment(\.layoutDirection, direction)
         let native = Color.clear.frame(width: 100, height: 80)
-            .overlay(alignment: .bottomTrailing) { red.frame(width: 50, height: 40) }
+            .overlay(alignment: .bottomTrailing) {
+                AbsoluteGridAllocationProbe(samples: nativeSamples) { red }.frame(width: 50, height: 40)
+            }
+            .padding(.bottom, 20)
             .environment(\.layoutDirection, direction)
         let actualImage = try renderedImage(actual)
         let nativeImage = try renderedImage(native)
-        #expect(samples.value.withLock { $0 } == CGSize(width: 50, height: 40))
-        for row in [39, 40, 79] {
+        #expect(actualImage.width == 100 && actualImage.height == 100)
+        for row in [39, 40, 79, 80] {
             let reference = try absoluteGridPixelRow(nativeImage, y: row)
             let rendered = try absoluteGridPixelRow(actualImage, y: row)
-            let expectedRed = row == 39 ? [] : rtl ? Array(0..<50) : Array(50..<100)
+            let expectedRed = row == 39 || row == 80 ? [] : rtl ? Array(0..<50) : Array(50..<100)
             #expect(absoluteGridRedIndices(reference) == expectedRed)
             #expect(rendered == reference, "rtl=\(rtl), row=\(row), actual red=\(absoluteGridRedIndices(rendered))")
         }

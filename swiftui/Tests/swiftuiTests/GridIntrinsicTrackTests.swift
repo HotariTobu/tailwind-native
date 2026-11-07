@@ -131,6 +131,50 @@ private struct GridNativeIntrinsicContract: Layout {
         }
     }
 }
+
+@MainActor @Test func gridSpanningFitContentCapsKeepNativePaintedTracks() throws {
+    let red = Color(.sRGB, red: 1, green: 0, blue: 0, opacity: 1)
+    let blue = Color(.sRGB, red: 0, green: 0, blue: 1, opacity: 1)
+    for offered: CGFloat? in [100, nil] {
+        for minimum in [20.0, 100.0] {
+            for rtl in [false, true] {
+                let direction: LayoutDirection = rtl ? .rightToLeft : .leftToRight
+                let fit: CGFloat = minimum == 100 ? 50 : 20
+                let samples = GridIntrinsicSamples()
+                let grid = TWGridLayout(columns: [.fitContent(20), .auto], rows: [.points(20), .points(20)], justifyContent: .start) {
+                    GridNativeIntrinsicContract(minimum: minimum, maximum: 100) { Color.clear }
+                        .gridItem(row: 1, column: 1, columnSpan: 2)
+                    GridIntrinsicProbe(name: "fit", samples: samples) { red }.gridItem(row: 2, column: 1, stretchWidth: true)
+                    GridIntrinsicProbe(name: "auto", samples: samples) { blue }.gridItem(row: 2, column: 2, stretchWidth: true)
+                }.frame(width: offered).environment(\.layoutDirection, direction)
+                let reference = VStack(spacing: 0) {
+                    Color.clear.frame(width: 100, height: 20)
+                    HStack(spacing: 0) {
+                        red.frame(width: fit, height: 20)
+                        blue.frame(width: 100 - fit, height: 20)
+                    }
+                }.environment(\.layoutDirection, direction)
+                let actual = try renderedImage(grid)
+                let native = try renderedImage(reference)
+                let label = Comment(rawValue: "offered=\(offered as Any), minimum=\(minimum), rtl=\(rtl), callbacks fit=\(samples.size("fit") as Any) auto=\(samples.size("auto") as Any)")
+                #expect(actual.width == native.width && actual.height == native.height, label)
+                let split = rtl ? 100 - Int(fit) : Int(fit)
+                let expectedRed: [UInt8] = [255, 0, 0, 255]
+                let expectedBlue: [UInt8] = [0, 0, 255, 255]
+                for x in [0, split - 1, split, 99] {
+                    let swatch = x < split ? (rtl ? expectedBlue : expectedRed) : (rtl ? expectedRed : expectedBlue)
+                    #expect(try pixel(image: native, x: x, y: 20) == swatch, label)
+                    for y in [19, 20, 39] {
+                        let painted = try pixel(image: actual, x: x, y: y)
+                        let expected = try pixel(image: native, x: x, y: y)
+                        #expect(painted == expected, label)
+                    }
+                }
+            }
+        }
+    }
+}
+
 @MainActor @Test func gridSpanningRowsUseTheirDeclaredNativeBlockMinimumAndMaximum() throws {
     for offered: CGFloat? in [100, nil] {
         for minimum in [20.0, 100.0] {
