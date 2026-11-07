@@ -109,6 +109,24 @@ import Testing
         }
     }
 
+    @Test func asymmetricOverflowMatchesTheChromeRoundedPaddingClip() throws {
+        let green = Color(.sRGB, red: 0, green: 1, blue: 0)
+        let original = ZStack { green.frame(width: 96, height: 80) }.frame(width: 72, height: 56)
+        let box = original.w(18).h(14).borderT(.black, width: 3).borderR(.black, width: 8)
+            .borderB(.black, width: 7).borderL(.black, width: 5)
+            .roundedSS(24.0).roundedBR(9.0).overflowHidden()
+        let ltr = try renderedImage(box.padding(12).background(.white))
+        let rtl = try renderedImage(box.environment(\.layoutDirection, .rightToLeft).padding(12).background(.white))
+        let samples: [(Int, Int, [UInt8])] = [(5, 32, [0, 255, 0, 255]), (63, 32, [0, 255, 0, 255]),
+            (1, 32, [0, 0, 0, 255]), (64, 32, [0, 0, 0, 255]), (61, 10, [0, 0, 0, 255]), (68, 5, [255, 255, 255, 255])]
+        for (x, y, expected) in samples {
+            let actual = try pixel(image: rtl, x: x + 12, y: y + 12)
+            #expect(actual == expected, Comment(rawValue: "RTL Chrome sample=\(x),\(y)"))
+        }
+        #expect(try pixel(image: ltr, x: 80, y: 17) == [0, 0, 0, 255])
+        #expect(try pixel(image: ltr, x: 14, y: 14) == [255, 255, 255, 255])
+    }
+
     @Test func unequalSolidBorderColorsKeepTheirPhysicalEdges() throws {
         let green = Color(.sRGB, red: 0, green: 1, blue: 0, opacity: 1)
         let content = ZStack { blue.frame(width: 40, height: 40) }
