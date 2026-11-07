@@ -99,13 +99,37 @@ func twDrawElementBorder(_ decoration: TWElementDecorationState, borderBox: CGRe
     let widths = decoration.effectiveBorderWidths
     let outer = twElementDecorationContour(borderBox, corners: decoration.corners)
     let inner = twElementDecorationContour(borderBox, corners: decoration.corners, insets: widths)
-    let ring = outer.subtracting(inner)
     let innerBox = CGRect(x: borderBox.minX + widths.left, y: borderBox.minY + widths.top,
         width: max(0, borderBox.width - widths.horizontal), height: max(0, borderBox.height - widths.vertical))
+    let sides = TWElementBorderSide.allCases.filter { decoration.borders[$0.rawValue].effectiveWidth > 0 }
+    guard !sides.isEmpty else { return }
+    if sides.allSatisfy({ decoration.borders[$0.rawValue].style == .solid }) {
+        // Preserve the original curves in the clip and draw each color once
+        // across its adjoining side regions.
+        var band = outer
+        band.addPath(inner)
+        var drawing = context
+        drawing.clip(to: band, style: FillStyle(eoFill: true))
+        var regions: [(color: Color, path: Path)] = []
+        for side in sides {
+            let color = decoration.borders[side.rawValue].color
+            let region = twElementBorderSideRegion(side, outer: borderBox, inner: innerBox)
+            if let index = regions.firstIndex(where: { $0.color == color }) {
+                regions[index].path.addPath(region)
+            } else {
+                regions.append((color, region))
+            }
+        }
+        for region in regions {
+            drawing.fill(region.path, with: .color(region.color))
+        }
+        return
+    }
+
+    let ring = outer.subtracting(inner)
     var paints: [(color: Color, path: Path)] = []
-    for side in TWElementBorderSide.allCases {
+    for side in sides {
         let edge = decoration.borders[side.rawValue]
-        guard edge.effectiveWidth > 0 else { continue }
         let sideRegion = twElementBorderSideRegion(side, outer: borderBox, inner: innerBox)
         let path: Path
         switch edge.style {

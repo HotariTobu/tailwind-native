@@ -78,12 +78,36 @@ import Testing
             .background(Circle().fill(red)).padding(10).background(.white))
         let borderBoxClip = try renderedImage(content.clipShape(Circle())
             .background(Circle().fill(red)).padding(10).background(.white))
-        let actual = try renderedImage(content.size(10).border(red, width: 6).rounded(.full)
+        let actual = try renderedImage(content.size(10).border(red, width: 6, style: .solid).rounded(.full)
             .overflowHidden().padding(10).background(.white))
 
         #expect(try pixel(image: reference, x: 13, y: 30) == [255, 0, 0, 255])
         #expect(try pixel(image: borderBoxClip, x: 13, y: 30) == [0, 0, 255, 255])
         try expectPixels(actual, matching: reference, at: [(11, 11), (13, 30), (19, 19), (30, 30)])
+    }
+
+    @Test func unequalSolidBorderColorsKeepTheirPhysicalEdges() throws {
+        let green = Color(.sRGB, red: 0, green: 1, blue: 0, opacity: 1)
+        let content = ZStack { blue.frame(width: 40, height: 40) }
+            .frame(width: 40, height: 40)
+        let reference = try renderedImage(ZStack {
+            Circle().fill(green)
+            HStack(spacing: 0) {
+                red.frame(width: 6)
+                Color.clear
+                red.frame(width: 6)
+            }.clipShape(Circle())
+            content.clipShape(Ellipse().size(width: 28, height: 34).offset(x: 6, y: 3))
+        }.frame(width: 40, height: 40).padding(10).background(.white))
+        let actual = try renderedImage(content.size(10)
+            .borderEdges([.left, .right], red, width: 6, style: .solid)
+            .borderEdges([.top, .bottom], green, width: 3, style: .solid)
+            .rounded(.full).overflowHidden().padding(10).background(.white))
+
+        #expect(try pixel(image: reference, x: 13, y: 30) == [255, 0, 0, 255])
+        #expect(try pixel(image: reference, x: 30, y: 11) == [0, 255, 0, 255])
+        #expect(try pixel(image: reference, x: 30, y: 30) == [0, 0, 255, 255])
+        try expectPixels(actual, matching: reference, at: [(11, 11), (13, 30), (46, 30), (30, 11), (30, 48), (30, 30)])
     }
 
     private var red: Color { Color(.sRGB, red: 1, green: 0, blue: 0, opacity: 1) }
