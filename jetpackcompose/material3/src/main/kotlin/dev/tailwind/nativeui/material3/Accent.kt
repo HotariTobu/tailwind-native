@@ -75,6 +75,19 @@ fun linearProgressAccent(
     canvas: Color = MaterialTheme.colorScheme.background,
 ): Color = if (active && color.isSpecified) color.overCanvas(canvas) else original
 
+/**
+ * Resolves the `color` argument of the original Material 3 CircularProgressIndicator.
+ * Inactive or unspecified accents return [original], including any caller-provided color.
+ * [canvas] is the opaque background used to resolve translucent accents.
+ */
+@Composable
+fun circularProgressAccent(
+    color: Color,
+    active: Boolean = true,
+    original: Color = ProgressIndicatorDefaults.circularColor,
+    canvas: Color = MaterialTheme.colorScheme.background,
+): Color = if (active && color.isSpecified) color.overCanvas(canvas) else original
+
 private const val MinimumIndicatorContrast = 3.0
 
 private fun Color.overCanvas(canvas: Color): Color {

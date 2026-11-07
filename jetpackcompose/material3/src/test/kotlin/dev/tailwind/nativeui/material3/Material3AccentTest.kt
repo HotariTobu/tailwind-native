@@ -15,6 +15,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProgressIndicatorDefaults
@@ -44,6 +45,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -418,6 +420,120 @@ class Material3AccentTest {
         compose.mainClock.advanceTimeBy(64)
         assertEquals(id, node.fetchSemanticsNode().id)
         assertTrue(pixels("target-indeterminate").contentEquals(pixels("reference-indeterminate")))
+    }
+
+    private enum class CircularAccentPhase { Default, Active, InactiveCustom, Unspecified, CustomCanvas }
+
+    @Test fun determinateCircularProgressKeepsNativeRangeAndPaintAcrossAccents() {
+        val phase = mutableStateOf(CircularAccentPhase.Default)
+        val progress = mutableStateOf(.25f)
+        val original = Color(0xFF8A5147)
+        val customCanvasExpected = Color(0xFFFF8080)
+        compose.setContent {
+            MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF157DC1), background = Color.Black)) {
+                Row(Modifier.background(Color.Black)) {
+                    val accent = when (phase.value) {
+                        CircularAccentPhase.Default -> circularProgressAccent(source, active = false)
+                        CircularAccentPhase.Active -> circularProgressAccent(source)
+                        CircularAccentPhase.InactiveCustom -> circularProgressAccent(source, active = false,
+                            original = original, canvas = Color.Unspecified)
+                        CircularAccentPhase.Unspecified -> circularProgressAccent(Color.Unspecified,
+                            original = original, canvas = Color.Unspecified)
+                        CircularAccentPhase.CustomCanvas -> circularProgressAccent(source, canvas = Color.Red)
+                    }
+                    val nativeColor = when (phase.value) {
+                        CircularAccentPhase.Default -> ProgressIndicatorDefaults.circularColor
+                        CircularAccentPhase.Active -> expected
+                        CircularAccentPhase.InactiveCustom, CircularAccentPhase.Unspecified -> original
+                        CircularAccentPhase.CustomCanvas -> customCanvasExpected
+                    }
+                    CircularProgressIndicator(
+                        progress = { progress.value }, modifier = Modifier.testTag("target-circular"),
+                        color = accent, trackColor = callerInactive, strokeWidth = 5.dp,
+                    )
+                    CircularProgressIndicator(
+                        progress = { progress.value }, modifier = Modifier.testTag("reference-circular"),
+                        color = nativeColor, trackColor = callerInactive, strokeWidth = 5.dp,
+                    )
+                }
+            }
+        }
+        val target = compose.onNodeWithTag("target-circular")
+        val reference = compose.onNodeWithTag("reference-circular")
+        val originalId = target.fetchSemanticsNode().id
+        val phases = listOf(
+            CircularAccentPhase.Default to .25f,
+            CircularAccentPhase.Active to .65f,
+            CircularAccentPhase.InactiveCustom to .4f,
+            CircularAccentPhase.Unspecified to .8f,
+            CircularAccentPhase.CustomCanvas to .55f,
+            CircularAccentPhase.Default to .25f,
+        )
+        for ((accentPhase, value) in phases) {
+            compose.runOnIdle { phase.value = accentPhase; progress.value = value }
+            val node = target.fetchSemanticsNode()
+            val nativeNode = reference.fetchSemanticsNode()
+            assertEquals(originalId, node.id)
+            val nativeRange = nativeNode.config[SemanticsProperties.ProgressBarRangeInfo]
+            assertEquals(ProgressBarRangeInfo(value, 0f..1f), nativeRange)
+            assertEquals(nativeRange, node.config[SemanticsProperties.ProgressBarRangeInfo])
+            val native = pixels("reference-circular")
+            val nativeColor = when (accentPhase) {
+                CircularAccentPhase.Default -> Color(0xFF157DC1)
+                CircularAccentPhase.Active -> expected
+                CircularAccentPhase.InactiveCustom, CircularAccentPhase.Unspecified -> original
+                CircularAccentPhase.CustomCanvas -> customCanvasExpected
+            }
+            assertTrue("Native indicator paints its progress color for $accentPhase", native.contains(nativeColor.toArgb()))
+            assertTrue("Native indicator paints its track for $accentPhase", native.contains(callerInactive.toArgb()))
+            assertArrayEquals("Determinate circular progress $accentPhase", native, pixels("target-circular"))
+        }
+    }
+
+    @Test fun indeterminateCircularProgressKeepsNativePhaseAndSemantics() {
+        val active = mutableStateOf(false)
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            MaterialTheme(colorScheme = lightColorScheme(background = Color.Black)) {
+                Row(Modifier.background(Color.Black)) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.testTag("target-circular-indeterminate"),
+                        color = circularProgressAccent(source, active.value), trackColor = callerInactive,
+                    )
+                    CircularProgressIndicator(
+                        modifier = Modifier.testTag("reference-circular-indeterminate"),
+                        color = if (active.value) expected else ProgressIndicatorDefaults.circularColor,
+                        trackColor = callerInactive,
+                    )
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(128)
+        val target = compose.onNodeWithTag("target-circular-indeterminate")
+        val reference = compose.onNodeWithTag("reference-circular-indeterminate")
+        val originalId = target.fetchSemanticsNode().id
+        fun compareNativeFrame(): IntArray {
+            val node = target.fetchSemanticsNode()
+            assertEquals(originalId, node.id)
+            val nativeRange = reference.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
+            assertEquals(ProgressBarRangeInfo.Indeterminate, nativeRange)
+            assertEquals(nativeRange, node.config[SemanticsProperties.ProgressBarRangeInfo])
+            val native = pixels("reference-circular-indeterminate")
+            val actual = pixels("target-circular-indeterminate")
+            assertArrayEquals(native, actual)
+            return actual
+        }
+        compareNativeFrame()
+        compose.runOnIdle { active.value = true }
+        compose.mainClock.advanceTimeBy(160)
+        val first = compareNativeFrame()
+        assertTrue(first.contains(expected.toArgb()))
+        compose.mainClock.advanceTimeBy(160)
+        val second = compareNativeFrame()
+        assertTrue("The original circular indicator advances", !first.contentEquals(second))
+        compose.runOnIdle { active.value = false }
+        compose.mainClock.advanceTimeBy(64)
+        compareNativeFrame()
     }
 
 }
