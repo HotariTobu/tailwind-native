@@ -88,7 +88,7 @@ struct TWElementState {
         return sizingTransport.outerNativePadding
     }
 
-    init(_ records: [TWResolvedElementRecord]) {
+    init(_ records: [TWResolvedElementRecord], originalGridText:Bool = false) {
         for record in records {
             switch record {
             case let .sizing(next):
@@ -120,6 +120,7 @@ struct TWElementState {
                 if case .border = operation { border = decoration.effectiveBorderWidths }
             }
         }
+        if originalGridText && parentLayoutTraits.gridCell != nil { intrinsicText = true }
     }
 }
 
@@ -164,7 +165,10 @@ struct TWElementScope<Content: View>: View, TWElementDeclarationSource {
         var copy = self; copy.records += records; return copy
     }
     var body: some View {
-        let state = TWElementState(records)
+        // A Text-specific gridItem captures its immutable native source before
+        // later sizing erases the wrapper type. Recover from that original
+        // typed leaf, not from a descendant or its rendered body.
+        let state = TWElementState(records,originalGridText:content is any TWTextIntrinsicSource)
         let nativeSpacer = content is any TWNativeSpacerSource
         // A transparent Group gives each original native leaf a separate element.
         // Containers remain one leaf; their descendants are never inspected.
