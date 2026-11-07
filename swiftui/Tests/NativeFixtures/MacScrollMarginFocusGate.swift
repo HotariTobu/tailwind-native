@@ -247,10 +247,20 @@ private enum MarginGateFailure: Error { case failed(String) }
         fflush(stdout); exit(0)
     } catch { print("FAIL \(error)"); fflush(stdout); exit(1) }
 }
+@MainActor private final class MarginGateApplicationDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        print("BOOT owned application launched windows=\(NSApp.windows.count)")
+        for window in NSApp.windows {
+            print("BOOT owned window visible=\(window.isVisible) miniaturized=\(window.isMiniaturized) key=\(window.isKeyWindow) frame=\(window.frame)")
+        }
+    }
+}
 @main private struct MacScrollMarginFocusGate: App {
+    @NSApplicationDelegateAdaptor(MarginGateApplicationDelegate.self) private var delegate
     @State private var source = MarginGateState()
     init() {
         setbuf(stdout, nil)
+        print("BOOT owned fixture init")
         DispatchQueue.global().asyncAfter(deadline: .now() + 20) { print("FAIL watchdog"); exit(2) }
     }
     var body: some Scene {
@@ -259,6 +269,8 @@ private enum MarginGateFailure: Error { case failed(String) }
                 heldMount: CommandLine.arguments.contains("--mount-held"),
                 nativeAutoreveal: CommandLine.arguments.contains("--native-autoreveal"))
         }.defaultSize(width: 300, height: 180)
+            .defaultLaunchBehavior(.presented)
+            .restorationBehavior(.disabled)
     }
 }
 #endif
