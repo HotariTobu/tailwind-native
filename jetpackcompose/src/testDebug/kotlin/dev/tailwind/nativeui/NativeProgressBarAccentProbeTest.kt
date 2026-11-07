@@ -1,5 +1,6 @@
 package dev.tailwind.nativeui
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
@@ -10,11 +11,17 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.drawable.AnimatedVectorDrawable
 import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.DrawableContainer
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.ScaleDrawable
+import android.graphics.drawable.VectorDrawable
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.view.ContextThemeWrapper
+import android.view.View
 import android.widget.ProgressBar
 import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.activity.ComponentActivity
@@ -26,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
@@ -35,8 +43,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [31, 37])
@@ -67,11 +77,11 @@ class NativeProgressBarAccentProbeTest {
         return try { attrs.getColor(0, Color.TRANSPARENT) } finally { attrs.recycle() }
     }
 
-    private fun ProgressBar.pixels(): IntArray {
+    private fun ProgressBar.pixels(background: Int = backdrop): IntArray {
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         return try {
             val canvas = Canvas(bitmap)
-            canvas.drawColor(backdrop)
+            canvas.drawColor(background)
             draw(canvas)
             IntArray(width * height).also { bitmap.getPixels(it, 0, width, 0, 0, width, height) }
         } finally { bitmap.recycle() }
@@ -356,4 +366,220 @@ class NativeProgressBarAccentProbeTest {
             assertNull(secondary.colorFilter)
         }
     }
+    private fun circular(context: Context, nativeAccent: Boolean = false) = ProgressBar(
+        ContextThemeWrapper(context, android.R.style.Theme_Material_Light_NoActionBar).apply {
+            if (nativeAccent) theme.applyStyle(R.style.TwProgressProbeAccent, true)
+        },
+    ).apply {
+        min = 10
+        max = 100
+        contentDescription = "Native circular loading"
+        setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+    }
+
+    private fun ProgressBar.circularLeaves(): Triple<DrawableContainer, AnimatedVectorDrawable, VectorDrawable> {
+        val root = indeterminateDrawable as DrawableContainer
+        val state = root.constantState as DrawableContainer.DrawableContainerState
+        val children = (0 until state.childCount).map(state::getChild)
+        assertEquals(2, children.size)
+        val animated = children.filterIsInstance<AnimatedVectorDrawable>().single()
+        val still = children.filterIsInstance<VectorDrawable>().single()
+        assertSame(this, root.callback)
+        assertSame(root, animated.callback)
+        assertSame(root, still.callback)
+        assertSame(root, currentDrawable)
+        return Triple(root, animated, still)
+    }
+
+    private fun ProgressBar.assertCircularAccessibility(reference: ProgressBar) {
+        val node = createAccessibilityNodeInfo()
+        val native = reference.createAccessibilityNodeInfo()
+        assertEquals("android.widget.ProgressBar", node.className.toString())
+        assertEquals("Native circular loading", node.contentDescription.toString())
+        assertEquals(native.stateDescription, node.stateDescription)
+        assertEquals(native.isEnabled, node.isEnabled)
+        fun range(info: android.view.accessibility.AccessibilityNodeInfo) =
+            info.rangeInfo?.let { listOf(it.type, it.min, it.max, it.current) }
+        assertEquals(range(native), range(node))
+    }
+
+    @Test fun stockCircularRetainsItsPlatformSelectorAndStaticMotionFallback() {
+        lateinit var stock: ProgressBar
+        lateinit var reference: ProgressBar
+        lateinit var nativeTint: ProgressBar
+        lateinit var target: ProgressBar
+        compose.setContent {
+            Column {
+                AndroidView(factory = { circular(it).also { bar -> stock = bar } }, modifier = Modifier.size(56.dp))
+                AndroidView(factory = { circular(it, nativeAccent = true).also { bar -> reference = bar } }, modifier = Modifier.size(56.dp))
+                AndroidView(factory = { circular(it).also { bar -> nativeTint = bar } }, modifier = Modifier.size(56.dp))
+                AndroidView(factory = { circular(it).also { bar -> target = bar } }, modifier = Modifier.size(56.dp))
+            }
+        }
+        compose.runOnIdle {
+            val (root, animated, still) = target.circularLeaves()
+            val (stockRoot, stockAnimated, stockStill) = stock.circularLeaves()
+            val (refRoot, refAnimated, refStill) = reference.circularLeaves()
+            val (tintRoot, _, _) = nativeTint.circularLeaves()
+            assertTrue(ValueAnimator.areAnimatorsEnabled())
+            assertSame(animated, root.current)
+            assertSame(stockAnimated, stockRoot.current)
+            assertSame(refAnimated, refRoot.current)
+            assertNull(target.progressDrawable)
+            target.progress = 77
+            target.isIndeterminate = false
+            assertTrue("Stock circular widget is indeterminate-only", target.isIndeterminate)
+            assertEquals(stock.progress, target.progress)
+            target.assertCircularAccessibility(stock)
+            val animatedOriginal = animated.colorFilter
+            val staticOriginal = still.colorFilter
+            val foreignFilter = stockAnimated.colorFilter
+            target.accent(ComposeColor(accent), stockAnimated)
+            assertSame("A foreign circular animated child is never styled", foreignFilter, stockAnimated.colorFilter)
+            assertSame(animatedOriginal, animated.colorFilter)
+            val lease = target.accent(ComposeColor(accent), animated)
+            val installed = animated.colorFilter as BlendModeColorFilter
+            assertNotSame(animatedOriginal, installed)
+            assertSame("Original animated and still leaves receive one accent", installed, still.colorFilter)
+            assertEquals(accent, installed.color)
+            try {
+                ProgressMotionScale.set(0f)
+                assertFalse(ValueAnimator.areAnimatorsEnabled())
+                for (drawable in listOf(root, stockRoot, refRoot, tintRoot)) {
+                    drawable.state = intArrayOf(android.R.attr.state_enabled, android.R.attr.state_selected)
+                    drawable.alpha = 127
+                }
+                assertSame(still, root.current)
+                assertSame(stockStill, stockRoot.current)
+                assertSame(refStill, refRoot.current)
+                val stockPixels = stock.pixels()
+                val expected = reference.pixels()
+                assertTrue("Independent actual native fallback draws ink", expected.any { it != backdrop })
+                assertTrue("Independent fallback paint uses the requested tint", !stockPixels.contentEquals(expected))
+                nativeTint.indeterminateTintList = ColorStateList.valueOf(accent)
+                val actual = target.pixels()
+                val nativeTintPixels = nativeTint.pixels()
+                val changed = actual.indices.count { actual[it] != expected[it] }
+                val maxDelta = actual.indices.maxOf { i ->
+                    (listOf(0, 8, 16, 24)).maxOf { shift ->
+                        kotlin.math.abs((actual[i] ushr shift and 255) - (expected[i] ushr shift and 255))
+                    }
+                }
+                println("CIRCULAR_STATIC_ORACLE sdk=${Build.VERSION.SDK_INT} themedDelta=$maxDelta changed=$changed " +
+                    "explicitTintMatch=${actual.contentEquals(nativeTintPixels)}")
+                assertArrayEquals("Native tint operation on independent stock static selector", nativeTintPixels, actual)
+                assertArrayEquals("Theme fill and filtered paint preserve exact alpha coverage",
+                    reference.pixels(Color.TRANSPARENT).map(Color::alpha).toIntArray(),
+                    target.pixels(Color.TRANSPARENT).map(Color::alpha).toIntArray())
+                assertTrue("Theme fill vs native tint channel quantization", maxDelta <= 1)
+                assertEquals(127, root.alpha)
+                assertSame(root, target.indeterminateDrawable)
+                target.assertCircularAccessibility(stock)
+                println("CIRCULAR_STATIC sdk=${Build.VERSION.SDK_INT} wrapper=${root.javaClass.name} " +
+                    "static=${still.javaClass.name} animated=${animated.javaClass.name} nativeInk=${expected.count { it != backdrop }}")
+                lease.accentAuto()
+                assertSame(animatedOriginal, animated.colorFilter)
+                assertSame(staticOriginal, still.colorFilter)
+                assertArrayEquals("Exact native static paint after releasing both filters", stockPixels, target.pixels())
+
+                val outside = BlendModeColorFilter(Color.BLUE, BlendMode.SRC_IN)
+                still.colorFilter = outside
+                lease.accent(ComposeColor(accent))
+                assertNotSame(outside, still.colorFilter)
+                lease.accentAuto()
+                assertSame("Restore caller filter after update", outside, still.colorFilter)
+                lease.accent(ComposeColor(accent))
+                val newerOutside = BlendModeColorFilter(Color.MAGENTA, BlendMode.SRC_IN)
+                still.colorFilter = newerOutside
+                lease.accentAuto()
+                assertSame("An outside write after styling remains in place", newerOutside, still.colorFilter)
+                assertSame(animatedOriginal, animated.colorFilter)
+                still.colorFilter = staticOriginal
+            } finally {
+                ProgressMotionScale.set(1f)
+            }
+        }
+    }
+
+    @Test fun stockCircularOriginalAnimatedVectorMatchesLiveNativeTintFrames() {
+        lateinit var stock: ProgressBar
+        lateinit var reference: ProgressBar
+        lateinit var updatedReference: ProgressBar
+        val updatedInk = Color.BLUE
+        lateinit var target: ProgressBar
+        compose.setContent {
+            Column {
+                AndroidView(factory = { circular(it).also { bar -> stock = bar } }, modifier = Modifier.size(56.dp))
+                AndroidView(factory = { circular(it, nativeAccent = true).also { bar -> reference = bar } }, modifier = Modifier.size(56.dp))
+                AndroidView(factory = { circular(it).also { bar ->
+                    bar.indeterminateTintList = ColorStateList.valueOf(updatedInk)
+                    updatedReference = bar
+                } }, modifier = Modifier.size(56.dp))
+                AndroidView(factory = { circular(it).also { bar -> target = bar } }, modifier = Modifier.size(56.dp))
+            }
+        }
+        val samples = mutableListOf<IntArray>()
+        var failure: Throwable? = null
+        compose.runOnUiThread {
+            val (root, animated, _) = target.circularLeaves()
+            val original = animated.colorFilter
+            val lease = target.accent(ComposeColor(accent), animated)
+            val installed = animated.colorFilter as BlendModeColorFilter
+            assertNotSame(original, installed)
+            assertEquals(accent, installed.color)
+            for (bar in listOf(target, reference, updatedReference, stock)) {
+                val (wrapper, leaf, _) = bar.circularLeaves()
+                bar.visibility = View.INVISIBLE
+                bar.visibility = View.VISIBLE
+                wrapper.alpha = 127
+                leaf.reset()
+                bar.pixels()
+                bar.pixels()
+            }
+            val start = SystemClock.uptimeMillis()
+            val handler = Handler(Looper.getMainLooper())
+            for (time in listOf(160L, 320L, 480L)) {
+                handler.postAtTime({
+                    try {
+                        val oracle = when (time) {
+                            160L -> reference
+                            320L -> {
+                                lease.accent(ComposeColor(updatedInk))
+                                assertEquals(updatedInk, (animated.colorFilter as BlendModeColorFilter).color)
+                                updatedReference
+                            }
+                            else -> {
+                                lease.accentAuto()
+                                assertSame(original, animated.colorFilter)
+                                stock
+                            }
+                        }
+                        val expected = oracle.pixels()
+                        val (_, referenceVector, _) = oracle.circularLeaves()
+                        assertTrue("Running native reference frame must have visible ink", expected.any { it != backdrop })
+                        assertTrue("Original native animation is running", animated.isRunning && referenceVector.isRunning)
+                        assertSame(root, target.indeterminateDrawable)
+                        assertSame(animated, root.current)
+                        assertArrayEquals("Matched running circular frame after color update or reset", expected, target.pixels())
+                        samples.add(stock.pixels(Color.TRANSPARENT).map(Color::alpha).toIntArray())
+                        target.assertCircularAccessibility(oracle)
+                        println("CIRCULAR_FRAME sdk=${Build.VERSION.SDK_INT} elapsed=${SystemClock.uptimeMillis() - start} " +
+                            "ink=${expected.count { it != backdrop }} alpha=${root.alpha}")
+                    } catch (error: Throwable) {
+                        if (failure == null) failure = error
+                    } finally {
+                        if (time == 480L) lease.accentAuto()
+                    }
+                }, start + time)
+            }
+        }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+        compose.runOnIdle {
+            failure?.let { throw it }
+            assertEquals(3, samples.size)
+            assertTrue("Original circular frame geometry evolves", !samples[0].contentEquals(samples[1]))
+            assertTrue("Original circular frame geometry keeps evolving", !samples[1].contentEquals(samples[2]))
+        }
+    }
+
 }
