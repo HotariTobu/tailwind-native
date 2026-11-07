@@ -475,29 +475,43 @@ private struct ReactiveMaskScene: View {
 
 @MainActor @Test func edgeBorderStylesRespectEveryEdgeAndRTL() throws {
     let red = Color(.sRGB, red: 1, green: 0, blue: 0, opacity: 1)
+    let ink: [UInt8] = [255, 0, 0, 255]
+    let background: [UInt8] = [255, 255, 255, 255]
     for direction in [LayoutDirection.leftToRight, .rightToLeft] {
         for edge in [TW.Edge.top, .bottom, .left, .right, .start, .end] {
+            let horizontal = edge == .top || edge == .bottom
+            let leading = edge == .top || edge == .left
+                || edge == .start && direction == .leftToRight
+                || edge == .end && direction == .rightToLeft
+            let last = horizontal ? 39 : 79
+            let along = 1..<(horizontal ? 79 : 39)
             for style in [TW.LineStyle.solid, .dashed, .dotted, .double, .none] {
-                let image = try #require(ImageRenderer(content: Color.white.w(20).h(10)
+                let image = try #require(ImageRenderer(content: Color.clear.w(20).h(10).bg(.white)
                     .borderEdges([edge], red, width: 6, style: style)
                     .environment(\.layoutDirection, direction)).cgImage)
-                let horizontal = edge == .top || edge == .bottom
-                let left = edge == .left || edge == .start && direction == .leftToRight || edge == .end && direction == .rightToLeft
-                let across = horizontal ? (edge == .top ? 3 : 37) : (left ? 3 : 77)
-                let samples = try (1..<(horizontal ? 79 : 39)).map { along in
-                    try pixel(image: image, x: horizontal ? along : across, y: horizontal ? across : along)
+                #expect(image.width == 80 && image.height == 40)
+                func scan(depth: Int, opposite: Bool = false) throws -> [[UInt8]] {
+                    let across = leading != opposite ? depth : last - depth
+                    return try along.map {
+                        try pixel(image: image, x: horizontal ? $0 : across, y: horizontal ? across : $0)
+                    }
                 }
-                if style == .solid { #expect(samples.allSatisfy { $0 == [255, 0, 0, 255] }) }
-                else if style == .none || style == .double { #expect(samples.allSatisfy { $0 == [255, 255, 255, 255] }) }
-                else {
-                    #expect(samples.contains([255, 0, 0, 255]))
-                    #expect(samples.contains([255, 255, 255, 255]))
+                let samples = try scan(depth: 3)
+                #expect(try scan(depth: 3, opposite: true).allSatisfy { $0 == background })
+                switch style {
+                case .solid:
+                    #expect(samples.allSatisfy { $0 == ink })
+                case .none:
+                    #expect(samples.allSatisfy { $0 == background })
+                case .double:
+                    #expect(samples.allSatisfy { $0 == background })
+                    #expect(try scan(depth: 1).allSatisfy { $0 == ink })
+                    #expect(try scan(depth: 5).allSatisfy { $0 == ink })
+                case .dashed, .dotted:
+                    #expect(samples.contains(ink))
+                    #expect(samples.contains(background))
                 }
-                let outer = horizontal ? (edge == .top ? 1 : 39) : (left ? 1 : 79)
-                if style == .double {
-                    #expect(try pixel(image: image, x: horizontal ? 20 : outer, y: horizontal ? outer : 20) == [255, 0, 0, 255])
-                }
-                #expect(try pixel(image: image, x: 40, y: 20) == [255, 255, 255, 255])
+                #expect(try pixel(image: image, x: 40, y: 20) == background)
             }
         }
     }
@@ -514,21 +528,52 @@ private struct ReactiveMaskScene: View {
 }
 
 @MainActor @Test func edgeBorderJoinsPreserveTransparencyForAllLineStyles() throws {
+    let ink = Color(.sRGB, red: 1, green: 0, blue: 0, opacity: 0.5)
+    let once = try pixel(ink.frame(width: 12, height: 12).background(.white), x: 6, y: 6)
+    #expect(once[0] == 255 && once[1] < 255 && once[2] < 255 && once[3] == 255)
+    let corner = (0..<12).flatMap { y in (0..<12).map { ($0, y) } }
     for style in [TW.LineStyle.solid, .dashed, .dotted, .double] {
-        let view = Color.white.size(10).borderEdges([.top, .left],
-            Color(.sRGB, red: 1, green: 0, blue: 0, opacity: 0.5), width: 6, style: style)
-        let color = try pixel(view, x: 1, y: 1)
-        #expect(color[0] == 255 && abs(Int(color[1]) - 128) <= 1 && abs(Int(color[2]) - 128) <= 1)
+        let image = try #require(ImageRenderer(content: Color.clear.size(10).bg(.white)
+            .borderEdges([.top, .left], ink, width: 6, style: style)).cgImage)
+        let samples = try corner.map { try pixel(image: image, x: $0.0, y: $0.1) }
+        // Dashes and dots can leave a gap at a particular corner pixel.
+        #expect(samples.contains(once))
+        #expect(samples.allSatisfy {
+            $0[0] == once[0] && $0[1] >= once[1] && $0[2] >= once[2] && $0[3] == once[3]
+        })
+        if style == .solid || style == .double {
+            #expect(try pixel(image: image, x: 1, y: 1) == once)
+        }
     }
 }
 
 @MainActor @Test func dashedAndDottedBordersContainGaps() throws {
     let red = Color(.sRGB, red: 1, green: 0, blue: 0, opacity: 1)
+    let background: [UInt8] = [255, 255, 255, 255]
+    let centerline = Path { path in
+        path.move(to: CGPoint(x: 1, y: 1))
+        path.addLine(to: CGPoint(x: 79, y: 1))
+    }
     for style in [TW.LineStyle.dashed, .dotted] {
-        let view = Color.white.w(20).h(10).border(red, width: 2, style: style)
-        let samples = try (4..<75).map { try pixel(view, x: $0, y: 1) }
-        #expect(samples.contains { $0[0] == 255 && $0[1] < 100 && $0[2] < 100 && $0[3] == 255 })
-        #expect(samples.contains([255, 255, 255, 255]))
+        let dotted = style == .dotted
+        let reference = Canvas { context, _ in
+            context.stroke(centerline, with: .color(red),
+                style: StrokeStyle(lineWidth: 2, lineCap: dotted ? .round : .butt,
+                    dash: dotted ? [0, 4] : [6, 6]))
+        }.frame(width: 80, height: 40).background(.white)
+        let native = try #require(ImageRenderer(content: reference).cgImage)
+        let image = try #require(ImageRenderer(content: Color.clear.w(20).h(10).bg(.white)
+            .border(red, width: 2, style: style)).cgImage)
+        #expect(image.width == native.width && image.height == native.height)
+        let expected = try (4..<76).map { try pixel(image: native, x: $0, y: 1) }
+        let samples = try (4..<76).map { try pixel(image: image, x: $0, y: 1) }
+        let nativePeak = try #require(expected.min(by: { $0[1] < $1[1] }))
+        // A two-pixel round dot is antialiased even at its peak coverage.
+        #expect(nativePeak[0] == 255 && nativePeak[1] < 255 && nativePeak[3] == 255)
+        #expect(expected.contains(background))
+        #expect(samples.contains(background))
+        #expect(samples.min(by: { $0[1] < $1[1] }) == nativePeak)
+        #expect(samples.allSatisfy { $0[0] == 255 && $0[1] == $0[2] && $0[3] == 255 })
     }
 }
 
