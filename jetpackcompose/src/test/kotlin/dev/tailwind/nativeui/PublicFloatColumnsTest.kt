@@ -18,6 +18,7 @@ import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +54,43 @@ class PublicFloatColumnsTest {
         yield(this@descendants)
         val group = this@descendants as? ViewGroup ?: return@sequence
         for (index in 0 until group.childCount) yieldAll(group.getChildAt(index).descendants())
+    }
+
+    @Test fun clearedBlockUsesTheLogicalStartOfItsColumn() {
+        val rtl = mutableStateOf(false)
+        val source = SpannedString("paragraph")
+        val paint = TextPaint().apply { textSize = 16f }
+        var columnOrigin = Offset.Zero
+        var block = Offset.Zero
+        var referenceOrigin = Offset.Zero
+        var reference = Offset.Zero
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f),
+                LocalLayoutDirection provides if (rtl.value) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+                Column {
+                    TW.Float(source, paint, Modifier.requiredSize(250.dp, 120.dp)
+                        .onGloballyPositioned { columnOrigin = it.positionInRoot() },
+                        count = 2, columnGap = 10.dp, fill = TWColumnFill.Auto) {
+                        Box(Modifier.requiredSize(20.dp, 24.dp).floatStart())
+                        Box(Modifier.requiredSize(32.dp, 20.dp).clearBoth()
+                            .onGloballyPositioned { block = it.positionInRoot() })
+                    }
+                    Box(Modifier.requiredSize(120.dp, 20.dp)
+                        .onGloballyPositioned { referenceOrigin = it.positionInRoot() }) {
+                        Box(Modifier.requiredSize(32.dp, 20.dp)
+                            .onGloballyPositioned { reference = it.positionInRoot() })
+                    }
+                }
+            }
+        }
+        for (mirrored in listOf(false, true, false)) {
+            compose.runOnIdle { rtl.value = mirrored }
+            compose.runOnIdle {
+                val columnLeft = if (mirrored) 130f else 0f
+                assertEquals(columnLeft + reference.x - referenceOrigin.x, block.x - columnOrigin.x, 0f)
+                assertEquals(24f, block.y - columnOrigin.y, 0f)
+            }
+        }
     }
 
     @Test fun publicFloatUsesOriginalNativeOwnersForPlacementSelectionLinksAndComposingInput() {
