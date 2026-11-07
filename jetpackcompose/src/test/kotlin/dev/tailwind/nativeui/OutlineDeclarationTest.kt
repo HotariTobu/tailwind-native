@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
@@ -37,13 +38,12 @@ class OutlineDeclarationTest {
 
     @Test fun latestOutlineReplacesAndClearsPaintAcrossNativeDrawing() {
         val phase = mutableStateOf(0)
-        val reference = mutableStateOf(false)
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f)) {
                 TWTheme(colors = mapOf("outline" to Color.Green)) {
-                    Box(Modifier.size(64.dp, 48.dp).background(Color.White).testTag("outlineCanvas")) {
-                        if (reference.value) {
-                            Box(Modifier.size(64.dp, 48.dp).drawBehind {
+                    Row {
+                        Box(Modifier.size(64.dp, 48.dp).background(Color.White).testTag("outlineReference")
+                            .drawBehind {
                                 val (color, gap, width) = when (phase.value) {
                                     1 -> Triple(Color.Green, 4f, 2f)
                                     2 -> Triple(Color.Transparent, 0f, 0f)
@@ -63,7 +63,7 @@ class OutlineDeclarationTest {
                                 }
                                 drawRect(Color.Blue, Offset(14f, 14f), Size(3f, 3f))
                             })
-                        } else {
+                        Box(Modifier.size(64.dp, 48.dp).background(Color.White).testTag("outlineCandidate")) {
                             val declarations = Modifier.outline(Color.Red, width = 4f)
                                 .drawBehind { drawRect(Color.Blue, Offset(2f, 2f), Size(3f, 3f)) }
                                 .variant(phase.value == 1) {
@@ -77,20 +77,19 @@ class OutlineDeclarationTest {
             }
         }
         for (index in listOf(0, 1, 2, 0)) {
-            compose.runOnIdle { phase.value = index; reference.value = true }
-            val expected = pixels()
+            compose.runOnIdle { phase.value = index }
+            val expected = pixels("outlineReference")
             assertEquals(android.graphics.Color.BLUE, expected[15 * 64 + 15])
             assertEquals(if (index == 1) android.graphics.Color.GREEN else android.graphics.Color.WHITE,
                 expected[24 * 64 + 7])
             assertEquals(if (index == 0) android.graphics.Color.RED else android.graphics.Color.WHITE,
                 expected[24 * 64 + 10])
-            compose.runOnIdle { reference.value = false }
-            assertArrayEquals("phase=$index", expected, pixels())
+            assertArrayEquals("phase=$index", expected, pixels("outlineCandidate"))
         }
     }
 
-    private fun pixels(): IntArray {
-        val bounds = compose.onNodeWithTag("outlineCanvas").fetchSemanticsNode().boundsInWindow
+    private fun pixels(tag: String): IntArray {
+        val bounds = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInWindow
         return compose.runOnIdle {
             val view = compose.activity.window.decorView
             val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)

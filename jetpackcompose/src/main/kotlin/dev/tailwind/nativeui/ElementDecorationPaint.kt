@@ -61,6 +61,7 @@ internal fun CacheDrawScope.elementDecorationPaint(operations: List<TWElementDec
     val outer = elementBoxShadowPainter(state.outerShadow,shape,border.size,false)
     val inset = elementBoxShadowPainter(state.insetShadow,paddingShape,padding.size,true)
     val stroke = sideBorderPainter(state.border,shape,border.size,borderSides)
+    val outlinePaint = state.outline?.let { elementOutlinePainter(it, border.size) }
     val foregroundClip = if (state.overflowHidden) paddingShape.createOutline(padding.size,layoutDirection,this)
         .elementPath().apply { translate(padding.topLeft) } else null
     val before: DrawScope.() -> Unit = {
@@ -71,10 +72,14 @@ internal fun CacheDrawScope.elementDecorationPaint(operations: List<TWElementDec
         translate(padding.left,padding.top) { withElementPaintSize(padding.size) { inset.paint(this) } }
         translate(border.left,border.top) { withElementPaintSize(border.size) { stroke() } }
     }
-    val shadowBounds=outer.paintBounds?.translate(border.left,border.top)
-    val bounds=if(shadowBounds==null) border else Rect(minOf(border.left,shadowBounds.left),
-        minOf(border.top,shadowBounds.top),maxOf(border.right,shadowBounds.right),maxOf(border.bottom,shadowBounds.bottom))
-    return TWElementDecorationPaint(before,foregroundClip,bounds)
+    val bounds = listOfNotNull(outer.paintBounds, outlinePaint?.bounds).fold(border) { total, local ->
+        val translated = local.translate(border.left, border.top)
+        Rect(minOf(total.left, translated.left), minOf(total.top, translated.top),
+            maxOf(total.right, translated.right), maxOf(total.bottom, translated.bottom))
+    }
+    return TWElementDecorationPaint(before, foregroundClip, bounds, after = {
+        if (outlinePaint != null) translate(border.left, border.top) { outlinePaint.paint(this) }
+    })
 }
 
 /** Native paint defaults refer to this paint box, never the original content's smaller box. */

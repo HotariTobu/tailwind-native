@@ -11,7 +11,9 @@ import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 
 fun Modifier.borderEdges(edges: Set<TW.Edge>, color: Color, width: Float = 1f,
@@ -42,38 +44,44 @@ fun Modifier.borderY(color: Color, width: Float = 1f, style: TW.LineStyle = TW.L
 fun Modifier.outline(color: Color, width: Float = 1f, offset: Float = 0f,
                      radius: TW.Radius = TW.Radius.None, style: TW.LineStyle = TW.LineStyle.Solid): Modifier {
     require(width.isFinite() && width >= 0 && offset.isFinite()) { "Invalid outline width or offset" }
-    return drawWithCache {
-        val stroke = width * density
-        val corner = radius.resolved(size, density)
-        val offsetX = (offset * density).coerceAtLeast(-size.width / 2)
-        val offsetY = (offset * density).coerceAtLeast(-size.height / 2)
-        val cap = if (style == TW.LineStyle.Dotted) StrokeCap.Round else StrokeCap.Butt
-        val effect = when {
-            stroke == 0f -> null
-            style == TW.LineStyle.Dashed -> PathEffect.dashPathEffect(floatArrayOf(stroke * 3, stroke * 3))
-            style == TW.LineStyle.Dotted -> PathEffect.dashPathEffect(floatArrayOf(0f, stroke * 2))
-            else -> null
-        }
-        onDrawWithContent {
-            drawContent()
-            fun line(expansion: Float, lineWidth: Float) {
-                val x = offsetX + expansion
-                val y = offsetY + expansion
-                val outer = Size(size.width + x * 2, size.height + y * 2)
-                if (outer.width > 0 && outer.height > 0) {
-                    drawRoundRect(color, Offset(-x, -y), outer,
-                        CornerRadius(if (corner == 0f) 0f else (corner + x).coerceAtLeast(0f),
-                            if (corner == 0f) 0f else (corner + y).coerceAtLeast(0f)),
-                        style = Stroke(lineWidth, cap = cap, pathEffect = effect))
-                }
+    return elementDeclaration(TWResolvedElementRecord.Decoration(
+        TWElementDecorationOperation.Outline(color, width, offset, radius, style)))
+}
+
+internal data class TWElementOutlinePaint(val bounds: Rect, val paint: DrawScope.() -> Unit)
+
+internal fun Density.elementOutlinePainter(outline: TWElementDecorationOperation.Outline,
+    box: Size): TWElementOutlinePaint? {
+    val stroke = outline.width * density
+    val style = outline.style
+    if (stroke <= 0f || style == TW.LineStyle.None) return null
+    val corner = outline.radius.resolved(box, density)
+    val offsetX = (outline.offset * density).coerceAtLeast(-box.width / 2)
+    val offsetY = (outline.offset * density).coerceAtLeast(-box.height / 2)
+    val cap = if (style == TW.LineStyle.Dotted) StrokeCap.Round else StrokeCap.Butt
+    val effect = when (style) {
+        TW.LineStyle.Dashed -> PathEffect.dashPathEffect(floatArrayOf(stroke * 3, stroke * 3))
+        TW.LineStyle.Dotted -> PathEffect.dashPathEffect(floatArrayOf(0f, stroke * 2))
+        else -> null
+    }
+    val outerX = offsetX + stroke
+    val outerY = offsetY + stroke
+    return TWElementOutlinePaint(Rect(-outerX, -outerY, box.width + outerX, box.height + outerY)) {
+        fun line(expansion: Float, lineWidth: Float) {
+            val x = offsetX + expansion
+            val y = offsetY + expansion
+            val outer = Size(box.width + x * 2, box.height + y * 2)
+            if (outer.width > 0 && outer.height > 0) {
+                drawRoundRect(outline.color, Offset(-x, -y), outer,
+                    CornerRadius(if (corner == 0f) 0f else (corner + x).coerceAtLeast(0f),
+                        if (corner == 0f) 0f else (corner + y).coerceAtLeast(0f)),
+                    style = Stroke(lineWidth, cap = cap, pathEffect = effect))
             }
-            if (stroke > 0 && style != TW.LineStyle.None) {
-                if (style == TW.LineStyle.Double) {
-                    line(stroke / 6, stroke / 3)
-                    line(stroke * 5 / 6, stroke / 3)
-                } else line(stroke / 2, stroke)
-            }
         }
+        if (style == TW.LineStyle.Double) {
+            line(stroke / 6, stroke / 3)
+            line(stroke * 5 / 6, stroke / 3)
+        } else line(stroke / 2, stroke)
     }
 }
 

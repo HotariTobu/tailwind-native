@@ -12,7 +12,7 @@ internal data class TWElementPaintSlot(
 )
 
 private enum class TWPaintChannel {
-    Background, BackgroundLayer, OuterShadow, InsetShadow,
+    Background, BackgroundLayer, OuterShadow, InsetShadow, Outline,
 }
 
 internal fun TWResolvedElementRecord.canAnchorElementPaint(): Boolean = when (this) {
@@ -32,7 +32,7 @@ internal fun elementPaintSlots(
     direction: LayoutDirection,
 ): List<TWElementPaintSlot> {
     val winners = mutableMapOf<TWPaintChannel, Pair<Int, TWElementDecorationOperation>>()
-    fun replaceShadow(channel: TWPaintChannel, slot: Int, operation: TWElementDecorationOperation) {
+    fun replaceAtFirstSlot(channel: TWPaintChannel, slot: Int, operation: TWElementDecorationOperation) {
         val firstSlot = winners[channel]?.first ?: slot
         winners[channel] = firstSlot to operation
     }
@@ -60,8 +60,10 @@ internal fun elementPaintSlots(
             is TWElementDecorationOperation.Background,
             is TWElementDecorationOperation.BackgroundColor -> winners[TWPaintChannel.Background] = slot to operation
             is TWElementDecorationOperation.BackgroundLayer -> winners[TWPaintChannel.BackgroundLayer] = slot to operation
-            is TWElementDecorationOperation.OuterShadow -> replaceShadow(TWPaintChannel.OuterShadow, slot, operation)
-            is TWElementDecorationOperation.InsetShadow -> replaceShadow(TWPaintChannel.InsetShadow, slot, operation)
+            is TWElementDecorationOperation.OuterShadow -> replaceAtFirstSlot(TWPaintChannel.OuterShadow, slot, operation)
+            is TWElementDecorationOperation.InsetShadow -> replaceAtFirstSlot(TWPaintChannel.InsetShadow, slot, operation)
+            // Preserve the first outline's order relative to native drawing modifiers.
+            is TWElementDecorationOperation.Outline -> replaceAtFirstSlot(TWPaintChannel.Outline, index, operation)
             is TWElementDecorationOperation.Overflow -> overflow = if (operation.hidden) slot else null
             is TWElementDecorationOperation.Corners -> Unit
             is TWElementDecorationOperation.Border -> {
