@@ -131,6 +131,15 @@ private struct AbsoluteGridReceiverProbe: Layout {
         }
     }
 
+    @Test func measuredFlexRolesSurviveANativeObserverAroundTheOriginalText() throws {
+        let text = AttributedString("Alpha beta")
+        let observed = Text(text).textIntrinsic(text).wFraction(0.5).basis(0).selfAlign(.end,safe:true)
+            .onGeometryChange(for:CGSize.self,of:{$0.size}) { _ in }
+        let result = try sample(TWLayoutSizingContent(content:observed))
+        #expect(result.warm.flex.basis == .spacing(0))
+        #expect(result.warm.flex.alignment == .end && result.warm.flex.alignmentSafe == true)
+    }
+
     @Test func mountedSubgridContextsReachParentBeforeMeasurementOnBothSidesOfGridItem() throws {
         let source = TWGridLayout(columns:2,rows:2) { Color.red.w(5).h(5) }
         let before = try sample(source.subgridRows().subgridColumns().gridItem(rowSpan:2,columnSpan:2))

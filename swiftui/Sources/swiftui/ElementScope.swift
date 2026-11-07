@@ -249,7 +249,7 @@ private struct TWElementNativeBox<Content: View>: View {
                 }
         } else {
             TWElementLayout(state:layoutState,context:context,preferredContext:preferred,
-                layoutDirection:layoutDirection) { foreground }
+                parentRoles:parentRoles,layoutDirection:layoutDirection) { foreground }
         }
     }
 }
@@ -309,6 +309,7 @@ private struct TWElementLayout: Layout {
     let state: TWElementLayoutState
     let context: TWElementGeometryContext
     let preferredContext: TWPreferredSizeContext
+    let parentRoles: TWElementParentLayoutTraits?
     let layoutDirection: LayoutDirection
     private var horizontal: CGFloat { state.padding.horizontal + state.border.horizontal }
     private var vertical: CGFloat { state.padding.vertical + state.border.vertical }
@@ -409,7 +410,10 @@ private struct TWElementLayout: Layout {
         inherited.intrinsicMinimum = minimum > 0 ? minimum : nil
         inherited.intrinsicEnvelopeMinimum = minimum > 0 ? minimum : nil
         inherited.intrinsicContentMinimum = contentMinimum.flatMap { $0 > 0 ? $0 + horizontal : nil }
-        preferredContext.inherit(inherited)
+        // A caller-native observer can erase LayoutValue visibility while
+        // preserving this mounted controller. The measured result carries
+        // the same owned roles as the direct first-measurement snapshot.
+        preferredContext.inherit(parentRoles?.applying(to:inherited) ?? inherited)
     }
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard let child = subviews.first else { return .zero }
