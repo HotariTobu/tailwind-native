@@ -701,14 +701,9 @@ private struct TWNativeSize<Content: View>: View {
     let resetInheritedSizing: Bool
     @ViewBuilder var body: some View {
         let configuration = context.configuration
-        if spacer && options.widthFraction == nil && options.heightFraction == nil && !options.widthMaxContent && !options.widthMinContent && !options.heightMaxContent {
-            let horizontal = dimension(options.width, minimum: options.minWidth, maximum: options.maxWidth,
-                allocated: configuration.axes.contains(.horizontal))
-            let vertical = dimension(options.height, minimum: options.minHeight, maximum: options.maxHeight,
-                allocated: configuration.axes.contains(.vertical))
+        if spacer && options.usesNativeScalarSpacerFrame {
             let _ = context.inherit(metadata.traits())
-            content.frame(minWidth: horizontal.minimum, idealWidth: horizontal.ideal, maxWidth: horizontal.maximum,
-                minHeight: vertical.minimum, idealHeight: vertical.ideal, maxHeight: vertical.maximum)
+            twNativeScalarSpacerFrame(content,options:options,configuration:configuration)
         } else {
             Group(subviews: twNativeTextIntrinsicContent(content, source: options.intrinsicSourceOverride)) { subviews in
                 ForEach(subviews) { subview in
@@ -718,12 +713,30 @@ private struct TWNativeSize<Content: View>: View {
             }
         }
     }
-    private func dimension(_ fixed: CGFloat?, minimum: CGFloat?, maximum: CGFloat?, allocated: Bool) -> (minimum: CGFloat?, ideal: CGFloat?, maximum: CGFloat?) {
+}
+
+extension TWResolvedSizeOptions {
+    var usesNativeScalarSpacerFrame: Bool {
+        widthFraction == nil && heightFraction == nil && !widthMaxContent && !widthMinContent && !heightMaxContent
+    }
+}
+
+/// Keep the native Spacer connected to its actual stack axis instead of
+/// inserting an axis-neutral custom Layout between the two.
+@MainActor func twNativeScalarSpacerFrame<Content:View>(_ content: Content,
+    options: TWResolvedSizeOptions, configuration: TWSizingConfiguration) -> some View {
+    func dimension(_ fixed: CGFloat?, minimum: CGFloat?, maximum: CGFloat?, allocated: Bool) -> (minimum: CGFloat?, ideal: CGFloat?, maximum: CGFloat?) {
         let high = maximum.map { max(minimum ?? 0, $0) }
         guard let fixed else { return (minimum, high, high) }
         let preferred = min(high ?? .infinity, max(minimum ?? 0, fixed))
         return allocated ? (0, preferred, .infinity) : (preferred, preferred, preferred)
     }
+    let horizontal = dimension(options.width,minimum:options.minWidth,maximum:options.maxWidth,
+        allocated:configuration.axes.contains(.horizontal))
+    let vertical = dimension(options.height,minimum:options.minHeight,maximum:options.maxHeight,
+        allocated:configuration.axes.contains(.vertical))
+    return content.frame(minWidth:horizontal.minimum,idealWidth:horizontal.ideal,maxWidth:horizontal.maximum,
+        minHeight:vertical.minimum,idealHeight:vertical.ideal,maxHeight:vertical.maximum)
 }
 
 extension TWResolvedSizeOptions {

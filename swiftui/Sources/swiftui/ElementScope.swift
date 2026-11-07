@@ -152,11 +152,12 @@ struct TWElementScope<Content: View>: View, TWElementDeclarationSource {
     }
     var body: some View {
         let state = TWElementState(records)
+        let nativeSpacer = content is any TWNativeSpacerSource
         // A transparent Group gives each original native leaf a separate element.
         // Containers remain one leaf; their descendants are never inspected.
         twElementOriginalLeaves(content:twElementOriginalForeground(content, decoration:state.decoration,
             intrinsic:state.sizing.intrinsicSourceOverride)) { child, nativeZ, count in
-            TWElementNativeBox(content:child,state:state,capturedNativeZ:nativeZ,
+            TWElementNativeBox(content:child,state:state,capturedNativeZ:nativeZ,nativeSpacer:nativeSpacer,
                 initialPreferredContext:count == 1 ? state.sizingTransport?.context : nil)
         }
     }
@@ -166,14 +167,15 @@ private struct TWElementNativeBox<Content: View>: View {
     let content: Content
     let state: TWElementState
     let capturedNativeZ: Double
+    let nativeSpacer: Bool
     @State private var context = TWElementGeometryContext()
     @State private var preferredContext: TWPreferredSizeContext
     @State private var nativeBoundaryContext = TWPreferredSizeContext()
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.twElementSizingReceiver) private var sizingReceiver
-    init(content: Content, state: TWElementState, capturedNativeZ:Double,
+    init(content: Content, state: TWElementState, capturedNativeZ:Double, nativeSpacer:Bool,
          initialPreferredContext: TWPreferredSizeContext?) {
-        self.content = content; self.state = state; self.capturedNativeZ = capturedNativeZ
+        self.content = content; self.state = state; self.capturedNativeZ = capturedNativeZ; self.nativeSpacer = nativeSpacer
         // A declaration's stored view value can be reused at two mounts. Only
         // a mounted native consumer's explicit transport can supply this owner;
         // otherwise create a fresh owner at this original leaf's first mount.
@@ -189,12 +191,7 @@ private struct TWElementNativeBox<Content: View>: View {
             preferred.configure(configuration.axes,width:configuration.width,height:configuration.height)
         }
         let layoutState = TWElementLayoutState(state)
-        let original=TWElementLayout(state: layoutState, context: context, preferredContext:preferred,
-            layoutDirection:layoutDirection) {
-                // The receiver targets this original logical element. An opaque
-                // original component's own descendants start a separate scope.
-                content.environment(\.twElementSizingReceiver,nil)
-            }
+        let original = originalForeground(layoutState,preferred:preferred)
             .containerValue(\.twElementGeometryContext, context)
         let painted = twElementPaint(content: original, state: state, geometryContext: context,
             fallbackBackground: state.background)
@@ -213,6 +210,32 @@ private struct TWElementNativeBox<Content: View>: View {
         #else
         sized
         #endif
+    }
+
+    @ViewBuilder private func originalForeground(_ layoutState: TWElementLayoutState,
+        preferred: TWPreferredSizeContext) -> some View {
+        // The receiver targets this logical element, never the contents of an
+        // opaque original component.
+        let foreground = content.environment(\.twElementSizingReceiver,nil)
+        if nativeSpacer && layoutState.sizing.usesNativeScalarSpacerFrame {
+            let padding = layoutState.padding, border = layoutState.border
+            let left = padding.left + border.left, right = padding.right + border.right
+            let rtl = layoutDirection == .rightToLeft
+            let insets = EdgeInsets(top:padding.top + border.top,leading:rtl ? right:left,
+                bottom:padding.bottom + border.bottom,trailing:rtl ? left:right)
+            let options = layoutState.borderSizing.insetting(width:left + right,
+                height:padding.vertical + border.vertical)
+            let geometryContext = context
+            let _ = preferred.inherit(layoutState.borderSizing.traits())
+            twNativeScalarSpacerFrame(foreground,options:options,configuration:preferred.configuration)
+                .padding(insets)
+                .onGeometryChange(for:CGSize.self,of:{$0.size}) { size in
+                    geometryContext.update(layoutState.geometry(size:size))
+                }
+        } else {
+            TWElementLayout(state:layoutState,context:context,preferredContext:preferred,
+                layoutDirection:layoutDirection) { foreground }
+        }
     }
 }
 
@@ -255,6 +278,15 @@ private struct TWElementLayoutState: Sendable {
         #if DEBUG
         declarationContextID = state.preferredContext.map(ObjectIdentifier.init)
         #endif
+    }
+
+    func geometry(size: CGSize) -> TWElementGeometry {
+        let borderBox = CGRect(origin:.zero,size:size)
+        let paddingBox = CGRect(x:border.left,y:border.top,
+            width:max(0,size.width - border.horizontal),height:max(0,size.height - border.vertical))
+        let contentBox = CGRect(x:border.left + padding.left,y:border.top + padding.top,
+            width:max(0,paddingBox.width - padding.horizontal),height:max(0,paddingBox.height - padding.vertical))
+        return TWElementGeometry(contentBox:contentBox,paddingBox:paddingBox,borderBox:borderBox)
     }
 }
 
@@ -374,12 +406,7 @@ private struct TWElementLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         guard let child = subviews.first else { return }
         let measured = measured(proposal, child: child)
-        let borderBox = CGRect(origin: .zero, size: bounds.size)
-        let paddingBox = CGRect(x: state.border.left, y: state.border.top,
-            width: max(0, bounds.width - state.border.horizontal), height: max(0, bounds.height - state.border.vertical))
-        let contentBox = CGRect(x: state.border.left + state.padding.left, y: state.border.top + state.padding.top,
-            width: max(0, paddingBox.width - state.padding.horizontal), height: max(0, paddingBox.height - state.padding.vertical))
-        context.update(TWElementGeometry(contentBox: contentBox, paddingBox: paddingBox, borderBox: borderBox))
+        context.update(state.geometry(size:bounds.size))
         let offset = nativePlacementOffset(in:bounds,dimensions:child.dimensions(in:measured.1))
         child.place(at:CGPoint(x:bounds.minX + offset.x,y:bounds.minY + offset.y),
             anchor:.topLeading,proposal:measured.1)
