@@ -3,7 +3,6 @@ package dev.tailwind.nativeui
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import kotlin.math.roundToInt
@@ -21,19 +20,7 @@ internal fun Modifier.groupOpacity(alpha: () -> Float): Modifier = drawWithCache
 }
 
 /** Blends this native layer with its backdrop, using Compose's blend modes. */
-fun Modifier.blendMode(mode: BlendMode): Modifier = compositeLayer(mode)
+fun Modifier.blendMode(mode: BlendMode): Modifier = elementDeclaration(TWResolvedElementRecord.Blend(mode))
 
 /** Limits descendant blend modes to this group's own backdrop. */
-fun Modifier.isolate(): Modifier = compositeLayer(BlendMode.SrcOver)
-
-private fun Modifier.compositeLayer(mode: BlendMode): Modifier = drawWithCache {
-    val paint = Paint().apply { blendMode = mode }.asFrameworkPaint()
-    onDrawWithContent {
-        drawIntoCanvas { canvas ->
-            // A null bound uses the existing canvas clip. A layer bounded by the
-            // element's size would incorrectly clip overflowing descendants.
-            val checkpoint = canvas.nativeCanvas.saveLayer(null, paint)
-            try { drawContent() } finally { canvas.nativeCanvas.restoreToCount(checkpoint) }
-        }
-    }
-}
+fun Modifier.isolate(): Modifier = elementDeclaration(TWResolvedElementRecord.Isolate)
