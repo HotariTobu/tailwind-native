@@ -2674,27 +2674,64 @@ private struct GridSpanPlanningScene: View {
 
 #if os(macOS)
 @MainActor @Test func dropShadowRetainsFloatingPointColorInTheSourceAndShadow() throws {
-    let view = Color.clear.frame(width: 20, height: 20).bg(TW.Palette.blue500)
-        .dropShadow(color: TW.Palette.green500, x: 40).padding(.trailing, 40)
-    let source = try floatPixel(view, x: 10, y: 10)
-    let shadow = try floatPixel(view, x: 50, y: 10)
-    #expect(source[2] > 1.04)
-    #expect(shadow[0] < -0.02)
+    let blue = TW.Palette.blue500
+    let green = TW.Palette.green500
+    let original = HStack(spacing: 4) {
+        Color.clear.frame(width: 8, height: 20).bg(blue)
+        Color.clear.frame(width: 8, height: 20).bg(blue).opacity(0.5)
+    }
+    let plain = HStack(spacing: 4) {
+        blue.frame(width: 8, height: 20)
+        blue.frame(width: 8, height: 20).opacity(0.5)
+    }
+    let points = [(4, 10), (10, 10), (16, 10), (44, 10), (50, 10), (56, 10)]
+    let actual = try floatPixels(original.dropShadow(color: green, x: 40).padding(.trailing, 40), at: points)
+    let native = try floatPixels(original.compositingGroup().shadow(color: green, radius: 0, x: 40)
+        .padding(.trailing, 40), at: points)
+    let nativePlain = try floatPixels(plain.compositingGroup().shadow(color: green, radius: 0, x: 40)
+        .padding(.trailing, 40), at: points)
+    #expect(actual == native)
+    #expect(native == nativePlain)
+    #expect(actual[0][2] > 1.04)
+    #expect(actual[3][0] < -0.02)
+    #expect(actual[0][3] == 1 && actual[3][3] == 1)
+    #expect(actual[1] == [0, 0, 0, 0] && actual[4] == [0, 0, 0, 0])
+    #expect(actual[2] == actual[0].map { $0 * 0.5 })
+    #expect(actual[5] == actual[3].map { $0 * 0.5 })
 }
 
 @MainActor private func floatPixel<V: View>(_ view: V, x: Int, y: Int) throws -> [Float] {
+    try floatPixels(view, at: [(x, y)])[0]
+}
+
+@MainActor private func floatPixels<V: View>(_ view: V, at points: [(Int, Int)]) throws -> [[Float]] {
     let renderer = ImageRenderer(content: view)
     renderer.colorMode = .extendedLinear
-    let image = try #require(renderer.cgImage)
     let space = try #require(CGColorSpace(name: CGColorSpace.extendedLinearSRGB))
-    let context = try #require(CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 32,
-        bytesPerRow: image.width * 16, space: space,
-        bitmapInfo: CGBitmapInfo.floatComponents.rawValue | CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue))
-    context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+    var bitmap: CGContext?
+    // Draw into the measured color space. The intermediate cgImage path
+    // color-converts native shadows over Canvas content before readback.
+    renderer.render { size, draw in
+        let width = Int(ceil(size.width)), height = Int(ceil(size.height))
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 32,
+            bytesPerRow: width * 16, space: space,
+            bitmapInfo: CGBitmapInfo.floatComponents.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+                | CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+        context.clear(CGRect(origin: .zero, size: size))
+        draw(context)
+        bitmap = context
+    }
+    let context = try #require(bitmap)
     let data = try #require(context.data?.assumingMemoryBound(to: Float.self))
-    let offset = (y * image.width + x) * 4
-    return Array(UnsafeBufferPointer(start: data + offset, count: 4))
+    let rowStride = context.bytesPerRow / MemoryLayout<Float>.stride
+    return try withExtendedLifetime(context) {
+        try points.map { x, y in
+            try #require(x >= 0 && x < context.width && y >= 0 && y < context.height)
+            return Array(UnsafeBufferPointer(start: data + y * rowStride + x * 4, count: 4))
+        }
+    }
 }
+
 #endif
 
 #if os(macOS)
