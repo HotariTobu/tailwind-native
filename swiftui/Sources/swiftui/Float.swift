@@ -55,7 +55,6 @@ private final class TWFloatGeometry: Observable, Sendable {
     #endif
 }
 
-#if os(macOS)
 private struct TWFloatColumnsConfiguration {
     let count: Int?
     let preferredWidth: CGFloat?
@@ -71,6 +70,7 @@ private struct TWFloatColumnsOptions {
     let fill: TW.ColumnFill
 }
 
+#if os(macOS)
 @MainActor private final class TWTypedFloatOwner: ObservableObject {
     let source = TWImmutableTextSource()
     let geometry = TWFloatGeometry()
@@ -81,9 +81,7 @@ private struct TWFloatColumnsOptions {
     let geometry: TWFloatGeometry
     let direction: LayoutDirection
     let source: NSAttributedString?
-    #if os(macOS)
     var columns: TWFloatColumnsConfiguration? = nil
-    #endif
     #if !os(macOS)
     let measurer: TWUIKitFloatMeasurer
     #endif
@@ -106,7 +104,6 @@ private struct TWFloatColumnsOptions {
 
     private func plan(_ proposal: ProposedViewSize, subviews: Subviews) -> Plan {
         guard let body = subviews.first else { return .init(size: .zero, frames: [], exclusions: []) }
-        #if os(macOS)
         if let columns, let source {
             let count = columns.count ?? 1
             let width = max(0, proposal.width.flatMap { $0.isFinite ? $0 : nil }
@@ -131,7 +128,6 @@ private struct TWFloatColumnsOptions {
             return .init(size: paragraph.size, frames: [physical] + frames, exclusions: [],
                 columnPlan: paragraph, columnChildProposal: childProposal)
         }
-        #endif
         let ideal = source.map {
             paragraphSize($0, width: nil).width
         } ?? body.sizeThatFits(.unspecified).width
@@ -267,6 +263,28 @@ private struct TWFloatParagraph: UIViewRepresentable {
         measurer.size(source: source, width: proposal.width, exclusionRects: geometry.configuration.exclusions)
     }
 }
+
+private struct TWUIKitFloatColumnsParagraph: UIViewRepresentable {
+    let source: NSAttributedString
+    let geometry: TWFloatGeometry
+    let columns: TWFloatColumnsConfiguration
+    let direction: LayoutDirection
+    let selectable: Bool
+    let openURL: OpenURLAction
+
+    func makeUIView(context: Context) -> TWNativeParagraphUIKitView { .init(frame: .zero) }
+    func updateUIView(_ view: TWNativeParagraphUIKitView, context: Context) {
+        view.openURL = { openURL($0) }
+        view.setSelectable(selectable)
+        let plan = geometry.configuration.columnPlan ?? .init(size: .zero, columnWidth: 0,
+            geometryCount: 0, columnHeights: [], usedRects: [])
+        view.update(source: source, plan: plan, gap: columns.gap,
+            rightToLeft: direction == .rightToLeft, displayScale: columns.displayScale)
+    }
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: TWNativeParagraphUIKitView, context: Context) -> CGSize? {
+        CGSize(width: proposal.width ?? 0, height: proposal.height ?? 0)
+    }
+}
 #endif
 
 #if os(macOS)
@@ -303,9 +321,7 @@ private struct TWNativeFloatContent<Content: View>: View {
     let source: NSAttributedString
     let selectable: Bool
     let content: Content
-    #if os(macOS)
     var columnOptions: TWFloatColumnsOptions? = nil
-    #endif
     @Environment(\.self) private var environment
     @Environment(\.font) private var font
     @Environment(\.fontResolutionContext) private var fontContext
@@ -328,10 +344,10 @@ private struct TWNativeFloatContent<Content: View>: View {
         let paragraph = owner.defaults.resolve(font: nativeFont, height: lineHeight, alignment: alignment, direction: direction)
         let attributed = twNativeParagraphSource(source, font: nativeFont, foreground: foreground,
             paragraph: paragraph, modernLineHeight: lineHeight != nil)
-        #if os(macOS)
         let columns = columnOptions.map { TWFloatColumnsConfiguration(count: $0.count,
             preferredWidth: $0.preferredWidth, gap: $0.gap ?? resolved.pointSize, fill: $0.fill,
             displayScale: displayScale) }
+        #if os(macOS)
         TWFloatLayout(geometry: owner.geometry, direction: direction, source: attributed, columns: columns) {
             TWFloatParagraph(source: attributed, font: nativeFont, foreground: foreground,
                 geometry: owner.geometry, selectable: selectable, direction: direction,
@@ -339,9 +355,15 @@ private struct TWNativeFloatContent<Content: View>: View {
             content
         }
         #else
-        TWFloatLayout(geometry: owner.geometry, direction: direction, source: attributed, measurer: owner.measurer) {
-            TWFloatParagraph(source: attributed, geometry: owner.geometry, measurer: owner.measurer,
-                selectable: selectable, openURL: openURL)
+        TWFloatLayout(geometry: owner.geometry, direction: direction, source: attributed,
+            columns: columns, measurer: owner.measurer) {
+            if let columns {
+                TWUIKitFloatColumnsParagraph(source: attributed, geometry: owner.geometry,
+                    columns: columns, direction: direction, selectable: selectable, openURL: openURL)
+            } else {
+                TWFloatParagraph(source: attributed, geometry: owner.geometry, measurer: owner.measurer,
+                    selectable: selectable, openURL: openURL)
+            }
             content
         }
         #endif
@@ -356,7 +378,6 @@ public extension TW {
         TWNativeFloatContent(source: NSAttributedString(attributedString: source), selectable: selectable, content: content())
     }
 
-    #if os(macOS)
     /// Flow an attributed paragraph and its original floating children through
     /// native columns. Clear applies to preceding floats in the same column;
     /// the paragraph keeps one source and one native selection across columns.
@@ -372,6 +393,7 @@ public extension TW {
             content: content(), columnOptions: .init(count: count, preferredWidth: columnWidth, gap: columnGap, fill: fill))
     }
 
+    #if os(macOS)
     /// Create a contained float formatting context for original child views and an immutable
     /// Text paragraph. Children precede the paragraph in flow; floatNone restores a child block.
     /// Selection is owned explicitly by this native paragraph, rather than inferred from a

@@ -14,6 +14,7 @@ final class TWUIKitParagraphCaretGeometry {
     private let view: UITextView
     private var source: NSAttributedString?
     private var width: CGFloat?
+    private var exclusions: [UIBezierPath] = []
     private var rows: [Row] = []
 
     init() {
@@ -29,9 +30,16 @@ final class TWUIKitParagraphCaretGeometry {
     }
 
     func rect(at index: Int, source: NSAttributedString, width: CGFloat,
-        row: NSRange, columnOrigin: CGPoint, rowY: CGFloat) -> CGRect? {
-        if self.source !== source || self.width != width {
+        row: NSRange, columnOrigin: CGPoint, rowY: CGFloat, exclusionPaths: [UIBezierPath] = []) -> CGRect? {
+        if self.source !== source || self.width != width || !twUIKitSameFloatPaths(exclusions, exclusionPaths) {
             view.frame = CGRect(x: 0, y: 0, width: width, height: 1)
+            if !exclusions.isEmpty || !exclusionPaths.isEmpty {
+                let box = view.textContainer
+                box.widthTracksTextView = exclusionPaths.isEmpty
+                box.heightTracksTextView = false
+                box.size = CGSize(width: width, height: CGFloat.greatestFiniteMagnitude)
+                box.exclusionPaths = exclusionPaths
+            }
             view.attributedText = source
             view.typingAttributes = source.length > 0
                 ? source.attributes(at: source.length - 1, effectiveRange: nil) : [:]
@@ -50,6 +58,7 @@ final class TWUIKitParagraphCaretGeometry {
             self.rows = rows
             self.source = source
             self.width = width
+            self.exclusions = exclusionPaths
         }
         guard let measuredRow = rows.first(where: { $0.characters == row }),
               let position = view.position(from: view.beginningOfDocument, offset: index) else { return nil }
