@@ -802,7 +802,12 @@ public struct TWGridLayout: Layout {
             let height = grid.rowHeights[position.row..<(position.row + cell.rowSpan)].reduce(0, +) + grid.verticalGap * CGFloat(cell.rowSpan - 1)
             let traits = TWSizingTraits(child)
             let axes = twGridStretchAxes(traits)
-            twGridOwnedStretchContext(child)?.configure(axes,width:nil,height:nil)
+            // Native wrappers may offer the measured item size again during
+            // placement. Its percentages still refer to the selected area,
+            // not to that already resolved item size.
+            twGridOwnedStretchContext(child)?.configure(axes,
+                width:traits.widthFraction != nil ? width : nil,
+                height:traits.heightFraction != nil ? height : nil)
             let cellProposal = ProposedViewSize(
                 // The native Grid envelope can itself stretch to the proposal.
                 // Cap that proposal before it exceeds the owned item's limits.

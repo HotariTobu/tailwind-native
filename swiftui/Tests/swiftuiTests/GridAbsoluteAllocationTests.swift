@@ -67,7 +67,125 @@ private struct AbsoluteGridAllocationProbe: Layout {
                 content: AbsoluteGridAllocationProbe(samples: samples) { Color.red })
             let image = try #require(ImageRenderer(content: view).cgImage)
             #expect(image.width == Int(width) && image.height == Int(height))
-            #expect(samples.value.withLock { $0 } == CGSize(width: width * (grid ? 0.25 : 0.5), height: height * (grid ? 0.5 : 1)))
+            let placed = samples.value.withLock { $0 }
+            let expected = CGSize(width: width * (grid ? 0.25 : 0.5), height: height * (grid ? 0.5 : 1))
+            #expect(placed == expected, "grid=\(grid), absolute=\(absolute), rtl=\(rtl), container=\(width)×\(height)")
+        }
+    }
+}
+
+private func absoluteGridPixelRow(_ image: CGImage, y: Int) throws -> [UInt8] {
+    let row = try #require(image.cropping(to: CGRect(x: 0, y: y, width: image.width, height: 1)))
+    let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+    let context = try #require(CGContext(data: nil, width: image.width, height: 1, bitsPerComponent: 8,
+        bytesPerRow: image.width * 4, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    context.setBlendMode(.copy)
+    context.draw(row, in: CGRect(x: 0, y: 0, width: image.width, height: 1))
+    let data = try #require(context.data?.assumingMemoryBound(to: UInt8.self))
+    return withExtendedLifetime(context) { Array(UnsafeBufferPointer(start: data, count: image.width * 4)) }
+}
+
+private func absoluteGridRedIndices(_ bytes: [UInt8]) -> [Int] {
+    (0..<(bytes.count / 4)).filter { x in
+        let start = x * 4
+        return bytes[start..<(start + 4)].elementsEqual([255, 0, 0, 255])
+    }
+}
+
+@MainActor @Test func absoluteGridAndFlexRenderNativeHalfAreaAtLogicalInset() throws {
+    let red = Color(.sRGB, red: 1, green: 0, blue: 0, opacity: 1)
+    for grid in [true, false] {
+        for rtl in [false, true] {
+            let state = AbsoluteGridAllocationState()
+            state.grid = grid; state.absolute = true; state.rtl = rtl
+            let areaWidth = grid ? 150.0 : 300.0
+            let areaHeight = grid ? 60.0 : 120.0
+            let expectedWidth = areaWidth / 2
+            let logicalX = (grid ? areaWidth : 0) + 10
+            let reference = Color.clear.frame(width: 300, height: 120)
+                .overlay(alignment: .topLeading) {
+                    red.frame(width: expectedWidth, height: areaHeight)
+                        .padding(.leading, logicalX).padding(.top, 20)
+                }
+                .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
+            let native = try renderedImage(reference)
+            let actual = try renderedImage(AbsoluteGridAllocationScene(state: state, content: red))
+            #expect(actual.width == 300 && actual.height == 120)
+            for y in [19, 21] {
+                let nativeRow = try absoluteGridPixelRow(native, y: y)
+                let actualRow = try absoluteGridPixelRow(actual, y: y)
+                let nativeRed = absoluteGridRedIndices(nativeRow)
+                let actualRed = absoluteGridRedIndices(actualRow)
+                let physicalX = rtl ? 300 - Int(logicalX + expectedWidth) : Int(logicalX)
+                let expectedRed = y == 19 ? [] : Array(physicalX..<(physicalX + Int(expectedWidth)))
+                let label = Comment(rawValue: "grid=\(grid), rtl=\(rtl), y=\(y), actual red=\(actualRed.first as Any)...\(actualRed.last as Any) (\(actualRed.count)), native red=\(nativeRed.first as Any)...\(nativeRed.last as Any) (\(nativeRed.count))")
+                #expect(nativeRed == expectedRed, label)
+                #expect(actualRow == nativeRow, label)
+            }
+        }
+    }
+}
+
+@MainActor @Test func absoluteGridChangingPhasesPaintTheOriginalLayoutAtNativeWidth() throws {
+    let red = Color(.sRGB, red: 1, green: 0, blue: 0, opacity: 1)
+    let state = AbsoluteGridAllocationState()
+    for rtl in [false, true] {
+        for (grid, absolute, width, height) in absoluteGridAllocationCases {
+            state.rtl = rtl; state.grid = grid; state.absolute = absolute
+            state.width = width; state.height = height
+            let expectedWidth = width * (grid ? 0.25 : 0.5)
+            let expectedHeight = height * (grid ? 0.5 : 1)
+            let x = absolute ? (grid ? width / 2 : 0) + 10 : 0
+            let y = absolute ? 20.0 : 0
+            let reference = Color.clear.frame(width: width, height: height)
+                .overlay(alignment: .topLeading) {
+                    red.frame(width: expectedWidth, height: expectedHeight)
+                        .padding(.leading, x).padding(.top, y)
+                }
+                .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
+            let samples = AbsoluteGridAllocationSamples()
+            let native = try renderedImage(reference)
+            let actual = try renderedImage(AbsoluteGridAllocationScene(state: state,
+                content: AbsoluteGridAllocationProbe(samples: samples) { red }))
+            #expect(actual.width == Int(width) && actual.height == Int(height))
+            let physicalX = rtl ? Int(width - x - expectedWidth) : Int(x)
+            let expectedRed = Array(physicalX..<(physicalX + Int(expectedWidth)))
+            for row in [Int(y + 1), min(Int(height) - 1, Int(y + expectedHeight) - 1)] {
+                let nativeRow = try absoluteGridPixelRow(native, y: row)
+                let actualRow = try absoluteGridPixelRow(actual, y: row)
+                let nativeRed = absoluteGridRedIndices(nativeRow)
+                let actualRed = absoluteGridRedIndices(actualRow)
+                let sampled = samples.value.withLock { $0 }
+                let label = Comment(rawValue: "grid=\(grid), absolute=\(absolute), rtl=\(rtl), container=\(width)×\(height), y=\(row), original placement=\(sampled), actual red=\(actualRed.first as Any)...\(actualRed.last as Any) (\(actualRed.count)), native red=\(nativeRed.first as Any)...\(nativeRed.last as Any) (\(nativeRed.count))")
+                #expect(nativeRed == expectedRed, label)
+                #expect(actualRow == nativeRow, label)
+            }
+        }
+    }
+}
+
+@MainActor @Test func gridFlowFractionsKeepBothAxesWhenAlignedToTheEndWithStretchRequested() throws {
+    let red = Color(.sRGB, red: 1, green: 0, blue: 0, opacity: 1)
+    for rtl in [false, true] {
+        let direction: LayoutDirection = rtl ? .rightToLeft : .leftToRight
+        let samples = AbsoluteGridAllocationSamples()
+        let actual = TWGridLayout(columns: [.points(100)], rows: [.points(80)]) {
+            AbsoluteGridAllocationProbe(samples: samples) { red }
+                .gridItem(alignment: .bottomTrailing, stretchWidth: true, stretchHeight: true)
+                .absolute(enabled: false).wFraction(0.5).hFraction(0.5)
+        }.environment(\.layoutDirection, direction)
+        let native = Color.clear.frame(width: 100, height: 80)
+            .overlay(alignment: .bottomTrailing) { red.frame(width: 50, height: 40) }
+            .environment(\.layoutDirection, direction)
+        let actualImage = try renderedImage(actual)
+        let nativeImage = try renderedImage(native)
+        #expect(samples.value.withLock { $0 } == CGSize(width: 50, height: 40))
+        for row in [39, 40, 79] {
+            let reference = try absoluteGridPixelRow(nativeImage, y: row)
+            let rendered = try absoluteGridPixelRow(actualImage, y: row)
+            let expectedRed = row == 39 ? [] : rtl ? Array(0..<50) : Array(50..<100)
+            #expect(absoluteGridRedIndices(reference) == expectedRed)
+            #expect(rendered == reference, "rtl=\(rtl), row=\(row), actual red=\(absoluteGridRedIndices(rendered))")
         }
     }
 }
