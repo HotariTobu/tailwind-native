@@ -2,6 +2,15 @@ import SwiftUI
 import Testing
 @testable import swiftui
 
+private struct NativeZEnvelopeReference: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews[0].sizeThatFits(proposal)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews[0].place(at: bounds.origin, anchor: .topLeading, proposal: proposal)
+    }
+}
+
 @MainActor struct ElementZDeclarationGeometryTests {
     private func image<V: View>(_ view: V) throws -> CGImage {
         let renderer = ImageRenderer(content: view)
@@ -63,5 +72,35 @@ import Testing
         try compare(red.z(1).opacityPercent(100).z(2), nativeValue: 2,label:"own1-opacity100-own2")
         try compare(red.z(1).zIndex(99).z(2), nativeValue: 99,label:"own1-nativeOuter99-own2")
         try compare(red.zIndex(99).z(1).z(2), nativeValue: 2,label:"nativeInner99-own1-own2")
+    }
+
+    @Test func nativeTwoWriterZChainsClassifyTheAuthoredBoundary() throws {
+        let red = Color.red.frame(width: 20, height: 20)
+        func pixels<V:View>(_ candidate:V) throws -> Data {
+            let result = try image(ZStack {
+                candidate
+                Color.blue.frame(width:20,height:20).zIndex(10)
+            }.background(.white))
+            #expect(result.width == 20 && result.height == 20)
+            return try #require(result.dataProvider?.data) as Data
+        }
+        let single99 = try pixels(red.zIndex(99))
+        let single2 = try pixels(red.zIndex(2))
+        try #require(single99 != single2)
+        let redRaw = Array(single99.prefix(4)), blueRaw = Array(single2.prefix(4))
+        try #require(redRaw[0] > 200 && redRaw[2] < 100 && redRaw[3] == 255)
+        try #require(blueRaw[2] > 200 && blueRaw[0] < 100 && blueRaw[3] == 255)
+        func observe<V:View>(_ candidate:V,_ label:String) throws {
+            let actual = try pixels(candidate)
+            print("NATIVE_Z_TWO_WRITERS",label,"actualRaw",Array(actual.prefix(4)),
+                "single99Raw",redRaw,"single2Raw",blueRaw)
+            #expect(actual == single99 || actual == single2)
+        }
+        try observe(red.zIndex(2).zIndex(99),"direct-inner2-outer99")
+        try observe(red.zIndex(99).zIndex(2),"direct-inner99-outer2")
+        try observe(NativeZEnvelopeReference { red }.zIndex(2).zIndex(99),"layout-inner2-outer99")
+        try observe(NativeZEnvelopeReference { red }.zIndex(99).zIndex(2),"layout-inner99-outer2")
+        try observe(NativeZEnvelopeReference { red.zIndex(99) }.zIndex(2),"native99-inside-layout-own2-outside")
+        try observe(Group { NativeZEnvelopeReference { red }.zIndex(2) }.zIndex(99),"group-layout-inner2-outer99")
     }
 }
