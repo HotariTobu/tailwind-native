@@ -1,5 +1,6 @@
 package dev.tailwind.nativeui
 
+import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.graphics.BlurMaskFilter
 import android.graphics.ColorMatrixColorFilter
@@ -185,6 +186,9 @@ internal class TWElementFilterPaint(
 private fun filterRadius(sigma: Float): Float = max(.001f, (sigma - .5f) / .57735f)
 private fun filterBitmap(width: Int, height: Int) = Bitmap.createBitmap(width, height, Bitmap.Config.RGBA_F16,
     true, android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.EXTENDED_SRGB)).apply { density = Bitmap.DENSITY_NONE }
+// HalfFloat lint mistakes raw ByteBuffer serialization for numeric widening,
+// as in Effects.kt: all arithmetic explicitly converts through android.util.Half.
+@SuppressLint("HalfFloat")
 private fun clampColorStage(bitmap: Bitmap) {
     // F16 buffers are premultiplied. Clamp unpremultiplied RGB to [0,1]
     // without quantizing extended source colors before the active function.
