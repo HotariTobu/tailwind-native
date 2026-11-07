@@ -182,6 +182,36 @@ private struct Row {
             }
             state.keep = true; await settle()
             let ordinary = reference(owner.originalSource, modern: false)
+            if CommandLine.arguments.contains("--caret-trace") {
+                let blocked = UIBezierPath(rect: CGRect(x: 0, y: 0, width: 120, height: cap * 2))
+                for pathsBeforeSource in [false, true] {
+                    let stock = UITextView(usingTextLayoutManager: false)
+                    stock.frame = CGRect(x: 0, y: 0, width: 120, height: 1)
+                    stock.textContainerInset = .zero; stock.isEditable = false; stock.isSelectable = true
+                    stock.textContainer.widthTracksTextView = false; stock.textContainer.heightTracksTextView = false
+                    stock.textContainer.size = CGSize(width: 120, height: CGFloat.greatestFiniteMagnitude)
+                    stock.textContainer.lineFragmentPadding = 0
+                    if pathsBeforeSource { stock.textContainer.exclusionPaths = [blocked] }
+                    stock.attributedText = owner.originalSource
+                    stock.typingAttributes = owner.originalSource.attributes(at: owner.originalSource.length - 1, effectiveRange: nil)
+                    if !pathsBeforeSource { stock.textContainer.exclusionPaths = [blocked] }
+                    for mode in ["detached", "fitted", "attached"] {
+                        if mode == "fitted" {
+                            stock.isScrollEnabled = false; stock.contentInsetAdjustmentBehavior = .never
+                            stock.frame.size.height = cap * 3
+                        } else if mode == "attached" {
+                            stock.isUserInteractionEnabled = false; stock.alpha = 0.001
+                            host.view.addSubview(stock)
+                        }
+                        stock.setNeedsLayout(); stock.layoutIfNeeded()
+                        let rows = legacyRows(stock.layoutManager, in: stock.textContainer)
+                        let position = stock.position(from: stock.beginningOfDocument, offset: 1)!
+                        let caret = stock.caretRect(for: position)
+                        print("STOCK_CARET beforeSource=\(pathsBeforeSource) mode=\(mode) caret=\(caret) rows=\(rows.map { ($0.bottom - $0.height, $0.height) }) contentOffset=\(stock.contentOffset) bounds=\(stock.bounds)")
+                    }
+                    stock.removeFromSuperview()
+                }
+            }
             assertKept(legacyRows(ordinary.layoutManager, in: ordinary.textContainer), independent: ordinary, label: "ordinary")
             state.modernHeight = .exact(points: 36); await settle()
             demand(owner.originalSource.attribute(.twNativeModernLineHeight, at: 0, effectiveRange: nil) as? Bool == true, "modern inherited native style not installed")
