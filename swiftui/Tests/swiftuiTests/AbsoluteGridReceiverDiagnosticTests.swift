@@ -5,15 +5,25 @@ import Testing
 @testable import swiftui
 
 private struct AbsoluteGridReceiverSample: Sendable {
+    struct FlexRoles: Sendable {
+        let alignment:TW.Align?, alignmentSafe:Bool?, order:Int?
+        let grow:Double?, shrink:Double?, basis:TW.FlexBasis?
+        init(_ traits:TWSizingTraits) {
+            alignment=traits.alignment; alignmentSafe=traits.alignmentSafe; order=traits.order
+            grow=traits.grow; shrink=traits.shrink; basis=traits.basis
+        }
+    }
     let directAbsolute: Bool
     let effectiveAbsolute: Bool
     let directGridColumn: Int?
     let effectiveGridColumn: Int?
     let hasSizingContext: Bool
     let gridStretchContext: TWPreferredSizeContext?
+    let flex: FlexRoles
 
     init(_ child: LayoutSubview) {
         let traits = TWSizingTraits(child)
+        flex = FlexRoles(traits)
         directAbsolute = child[TWAbsoluteKey.self] != nil
         effectiveAbsolute = traits.absolutePosition != nil
         directGridColumn = child[TWGridCellKey.self]?.column
@@ -89,6 +99,32 @@ private struct AbsoluteGridReceiverProbe: Layout {
             Color.red.absolute(right:0).w(5).absolute(enabled:false)))
         #expect(!result.cold.effectiveAbsolute)
         #expect(!result.warm.effectiveAbsolute)
+    }
+
+    @Test func flexRolesReachTheFirstMeasurementOnBothSidesOfSizing() throws {
+        let source = Color.red
+        let before = try sample(TWLayoutSizingContent(content:
+            source.selfAlign(.end,safe:true).order(3).flex(2,shrink:0,basis:.spacing(7)).w(5)))
+        let after = try sample(TWLayoutSizingContent(content:
+            source.w(5).selfAlign(.end,safe:true).order(3).flex(2,shrink:0,basis:.spacing(7))))
+        for result in [before,after] {
+            for traits in [result.cold.flex,result.warm.flex] {
+                #expect(traits.alignment == .end && traits.alignmentSafe == true)
+                #expect(traits.order == 3 && traits.grow == 2 && traits.shrink == 0)
+                #expect(traits.basis == .spacing(7))
+            }
+        }
+    }
+
+    @Test func laterFlexDefaultsOverrideEarlierValuesAcrossNativeFrame() throws {
+        let authored = Color.red.selfAlign(.center,safe:true).order(3).flex(2,shrink:0,basis:.spacing(7)).w(5)
+        let result = try sample(TWLayoutSizingContent(content: authored.frame(width:200,height:20)
+            .selfAlign(.end).order(0).flexInitial()))
+        for traits in [result.cold.flex,result.warm.flex] {
+            #expect(traits.alignment == .end && traits.alignmentSafe == false)
+            #expect(traits.order == 0 && traits.grow == 0 && traits.shrink == 1)
+            #expect(traits.basis == .auto)
+        }
     }
 }
 #endif

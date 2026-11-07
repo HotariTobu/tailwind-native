@@ -27,11 +27,13 @@ struct TWMaxHeightKey: LayoutValueKey { static let defaultValue: CGFloat? = nil 
 public extension View {
     func grow(_ factor: Double = 1) -> some View {
         precondition(factor.isFinite && factor >= 0, "Flex grow must be finite and nonnegative")
-        return TWLayoutSourceRoot(content: self).layoutValue(key: TWGrowKey.self, value: factor).twAdmittingElementScope()
+        return TWElementDeclaration(content:TWLayoutSourceRoot(content:self).layoutValue(key:TWGrowKey.self,value:factor),
+            own:[.layoutTrait(.grow(factor))])
     }
     func shrink(_ factor: Double = 1) -> some View {
         precondition(factor.isFinite && factor >= 0, "Flex shrink must be finite and nonnegative")
-        return TWLayoutSourceRoot(content: self).layoutValue(key: TWShrinkKey.self, value: factor).twAdmittingElementScope()
+        return TWElementDeclaration(content:TWLayoutSourceRoot(content:self).layoutValue(key:TWShrinkKey.self,value:factor),
+            own:[.layoutTrait(.shrink(factor))])
     }
     func basis(_ value: Double) -> some View { basis(TW.FlexBasis.spacing(value)) }
     func basis(_ value: TW.FlexBasis) -> some View {
@@ -41,7 +43,8 @@ public extension View {
         case .fraction(let fraction):
             precondition(fraction.isFinite && fraction >= 0, "Flex basis fraction must be finite and nonnegative")
         }
-        return TWLayoutSourceRoot(content: self).layoutValue(key: TWBasisKey.self, value: value).twAdmittingElementScope()
+        return TWElementDeclaration(content:TWLayoutSourceRoot(content:self).layoutValue(key:TWBasisKey.self,value:value),
+            own:[.layoutTrait(.basis(value))])
     }
     func flex(_ grow: Double = 1, shrink: Double = 1, basis: TW.FlexBasis = .fraction(0)) -> some View {
         self.grow(grow).shrink(shrink).basis(basis)
@@ -49,9 +52,13 @@ public extension View {
     func flexAuto() -> some View { flex(1, shrink: 1, basis: .auto) }
     func flexInitial() -> some View { flex(0, shrink: 1, basis: .auto) }
     func flexNone() -> some View { flex(0, shrink: 0, basis: .auto) }
-    func order(_ value: Int) -> some View { TWLayoutSourceRoot(content: self).layoutValue(key: TWOrderKey.self, value: value).twAdmittingElementScope() }
+    func order(_ value: Int) -> some View {
+        TWElementDeclaration(content:TWLayoutSourceRoot(content:self).layoutValue(key:TWOrderKey.self,value:value),
+            own:[.layoutTrait(.order(value))])
+    }
     func selfAlign(_ value: TW.Align, safe: Bool = false) -> some View {
-        TWLayoutSourceRoot(content: self).layoutValue(key: TWAlignKey.self, value: value).layoutValue(key: TWAlignSafeKey.self, value: safe).twAdmittingElementScope()
+        TWElementDeclaration(content:TWLayoutSourceRoot(content:self).layoutValue(key:TWAlignKey.self,value:value)
+            .layoutValue(key:TWAlignSafeKey.self,value:safe),own:[.layoutTrait(.selfAlignment(value,safe:safe))])
     }
 }
 
