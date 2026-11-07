@@ -207,9 +207,11 @@ private struct Row {
                         let rows = legacyRows(stock.layoutManager, in: stock.textContainer)
                         let position = stock.position(from: stock.beginningOfDocument, offset: 1)!
                         let caret = stock.caretRect(for: position)
+                        let inputView = (stock as any UITextInput).textInputView ?? stock
+                        let caretInView = inputView.convert(caret, to: stock)
                         let visibleGlyphs = stock.layoutManager.glyphRange(forBoundingRect: stock.bounds, in: stock.textContainer)
                         let visibleCharacters = stock.layoutManager.characterRange(forGlyphRange: visibleGlyphs, actualGlyphRange: nil)
-                        print("STOCK_CARET beforeSource=\(pathsBeforeSource) mode=\(mode) source=\(stock.attributedText.string) caretIndex=1 caret=\(caret) rows=\(rows.map { ($0.characters, $0.bottom - $0.height, $0.height) }) visible=\(visibleCharacters) contentOffset=\(stock.contentOffset) bounds=\(stock.bounds)")
+                        print("STOCK_CARET beforeSource=\(pathsBeforeSource) mode=\(mode) source=\(stock.attributedText.string) caretIndex=1 caret=\(caret) inView=\(caretInView) inputView=\(type(of: inputView)) inputFrame=\(inputView.frame) rows=\(rows.map { ($0.characters, $0.bottom - $0.height, $0.height) }) visible=\(visibleCharacters) contentOffset=\(stock.contentOffset) bounds=\(stock.bounds)")
                     }
                     stock.removeFromSuperview()
                 }
