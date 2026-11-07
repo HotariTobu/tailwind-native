@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -97,6 +98,31 @@ internal fun CacheDrawScope.sideBorderPainter(declarations: List<TWBorderSideDec
     val sides=declarations.resolve(layoutDirection)
     val widths=sides.map { it.pixels(density) }
     val outer=shape.createOutline(size,layoutDirection,this)
+    val uniform = sides.first()
+    val width = widths.first().toFloat()
+    if (outer is Outline.Rounded && width > 0f && width * 2 < minOf(size.width, size.height) &&
+        sides.all { it == uniform } && uniform.style in listOf(TW.LineStyle.Dashed, TW.LineStyle.Dotted, TW.LineStyle.Double)) {
+        val dotted = uniform.style == TW.LineStyle.Dotted
+        val effect = when (uniform.style) {
+            TW.LineStyle.Dashed -> PathEffect.dashPathEffect(floatArrayOf(width * 3, width * 3))
+            TW.LineStyle.Dotted -> PathEffect.dashPathEffect(floatArrayOf(0f, width * 2))
+            else -> null
+        }
+        val clip = outer.path()
+        val bands = if (uniform.style == TW.LineStyle.Double) {
+            listOf(insetOutline(outer, size, widths, 1f / 6) to Stroke(width / 3),
+                insetOutline(outer, size, widths, 5f / 6) to Stroke(width / 3))
+        } else {
+            val cap = if (dotted) StrokeCap.Round else StrokeCap.Butt
+            listOf(insetOutline(outer, size, widths, .5f) to Stroke(width, cap = cap, pathEffect = effect))
+        }
+        return {
+            // Full rounded strokes already describe the band. A second inner clip changes native edge coverage.
+            clipPath(clip) {
+                for ((outline, stroke) in bands) drawOutline(outline, uniform.color, style = stroke)
+            }
+        }
+    }
     fun ring(start: Float,end: Float) = Path().apply {
         fillType=PathFillType.EvenOdd
         addPath(insetOutline(outer,size,widths,start).path())
