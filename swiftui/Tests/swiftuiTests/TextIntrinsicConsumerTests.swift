@@ -117,4 +117,44 @@ private struct DynamicSourceTableMetadataScene: View {
         else { #expect(actual == original) }
     }
 }
+
+@MainActor @Test func sourceTableFallbackMatchesNativeTextInTheSameRenderingEnvironment() async throws {
+    let source = consumerSource()
+    let native = try sourceNativeProposalSize(Text(source), width: 20)
+    let fixedRaw = try sourceTableSize(Text(source), fixed: true)
+    let fixedActive = try sourceTableSize(Text(source).textIntrinsic(source), fixed: true)
+    let fixedInactive = try sourceTableSize(Text(source).textIntrinsic(source, false), fixed: true)
+    #expect(fixedRaw == native, "fixed table native Text")
+    #expect(fixedActive == native, "authored source must not change fixed allocation")
+    #expect(fixedInactive == native, "inactive source must preserve fixed native measurement")
+    let autoRaw = try sourceTableSize(Text(source))
+    let autoInactive = try sourceTableSize(Text(source).textIntrinsic(source, false))
+    #expect(autoInactive == autoRaw, "inactive source with ImageRenderer")
+
+    let state = SourceTableMetadataState()
+    let actual = SourceConsumerSize(), raw = SourceConsumerSize()
+    let subject = NSHostingView(rootView: DynamicSourceTableMetadataScene(state: state, capture: actual))
+    let reference = NSHostingView(rootView: TWTableLayout(columns: 1, width: 20) {
+        Text(source).onGeometryChange(for: CGSize.self, of: { $0.size }) { size in
+            raw.value.withLock { $0 = size }
+        }.tableCell()
+    })
+    let bounds = CGRect(x: 0, y: 0, width: 20, height: 200)
+    reference.frame = bounds
+    subject.frame = bounds
+    let minimum = try authoredWordWidth(source)
+    for active in [true, false, true, false] {
+        state.active = active
+        reference.layoutSubtreeIfNeeded()
+        subject.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(20))
+        reference.layoutSubtreeIfNeeded()
+        subject.layoutSubtreeIfNeeded()
+        let measured = actual.value.withLock { $0 }
+        let control = raw.value.withLock { $0 }
+        try #require(control.width > 0 && control.height > 0)
+        if active { #expect(measured.width == minimum) }
+        else { #expect(measured == control, "inactive hosted source, ImageRenderer native table: \(autoRaw)") }
+    }
+}
 #endif
