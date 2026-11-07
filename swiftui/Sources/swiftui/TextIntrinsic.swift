@@ -206,6 +206,7 @@ extension TWElementDeclaration: TWKnownImmutableTextCarrier where Content:TWKnow
 
 private protocol TWNativeFrameAroundOwnedText: View {
     var twHasNativeFrameAroundOwnedText: Bool { get }
+    var twSeparatesAuthoredTextMinimum: Bool { get }
 }
 extension ModifiedContent: TWNativeFrameAroundOwnedText where Content: TWKnownImmutableTextCarrier, Modifier: ViewModifier {
     fileprivate var twHasNativeFrameAroundOwnedText: Bool {
@@ -213,6 +214,14 @@ extension ModifiedContent: TWNativeFrameAroundOwnedText where Content: TWKnownIm
             && content.twHasKnownImmutableText
             && (content as? any TWElementDeclarationSource)?.twHasElementScope == true
     }
+    fileprivate var twSeparatesAuthoredTextMinimum: Bool {
+        twHasNativeFrameAroundOwnedText
+            && (content as? any TWSizingSource)?.twSizeOptions.width?.isMinContent == true
+    }
+}
+
+@MainActor func twNativeFrameSeparatesAuthoredTextMinimum(_ content: some View) -> Bool {
+    (content as? any TWNativeFrameAroundOwnedText)?.twSeparatesAuthoredTextMinimum == true
 }
 
 protocol TWNativeTextIntrinsicDeclaration: View {}

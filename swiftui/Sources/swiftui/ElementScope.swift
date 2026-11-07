@@ -154,10 +154,21 @@ extension ModifiedContent: TWElementDeclarationSource where Content: View, Modif
         var copy = self
         let boundary = twIsNativeSizeBoundary(modifier)
         let padding = twExplicitNativePaddingGeometry(modifier)
-        let passed = boundary || padding != nil
+        var passed = boundary || padding != nil
             ? twElementRecordsAcrossNativeGeometry(records, sizeBoundary: boundary, padding: padding?.extent,
                 separatesPaint: boundary || padding?.changesGeometry == true)
             : records
+        if let padding, (content as? any TWSizingSource)?.twSizeOptions.width?.isMinContent == true {
+            passed = passed.map { record in
+                guard case let .sizing(declaration) = record, declaration.fields.contains(.width),
+                      let width = declaration.value.width else { return record }
+                var inner = declaration.value
+                inner.width = max(0, width - padding.extent.width)
+                return .sizing(TWElementSizingDeclaration(inner, fields: declaration.fields,
+                    context: declaration.context, projectionToken: declaration.projectionToken,
+                    intrinsicText: declaration.intrinsicText))
+            }
+        }
         copy.content = twElementAppending(content, passed)
         return copy
     }

@@ -550,8 +550,14 @@ struct TWPreferredSize<Content: View>: View, TWSizingSource, TWForEachSizingRoot
     }
     @ViewBuilder var body: some View {
         if ownsElementDeclaration {
-            TWElementDeclaration(content:content,
-                own:[.sizing(elementSizingRecord)],later:laterElementRecords)
+            let record = TWResolvedElementRecord.sizing(elementSizingRecord)
+            Group {
+                if case .points? = own.width, twNativeFrameSeparatesAuthoredTextMinimum(content) {
+                    TWElementScope(content: content, records: [record] + laterElementRecords)
+                } else {
+                    TWElementDeclaration(content: content, own: [record], later: laterElementRecords)
+                }
+            }
                 .background {
                     #if os(macOS) || os(iOS) || os(tvOS) || os(visionOS)
                     if own.usesViewport && !hasViewport {
