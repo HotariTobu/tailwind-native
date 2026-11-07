@@ -19,7 +19,9 @@ import Testing
     init(source: NSAttributedString, floatHeight: CGFloat) {
         content.addTextLayoutManager(manager)
         box.lineFragmentPadding = 0
-        box.exclusionPaths = [NSBezierPath(rect: CGRect(x: 0, y: 0, width: 60, height: floatHeight))]
+        if floatHeight > 0 {
+            box.exclusionPaths = [NSBezierPath(rect: CGRect(x: 0, y: 0, width: 60, height: floatHeight))]
+        }
         manager.textContainer = box
         content.textStorage?.setAttributedString(source)
         manager.ensureLayout(for: content.documentRange)
@@ -40,13 +42,14 @@ import Testing
 /// The independent reference lays out the entire source once: the finite native
 /// exclusion narrows its prefix, and the same native layout continues at full
 /// width. Restarting the source at full width is not an equivalent reference.
-@MainActor @Test(arguments: [2, 3])
-func paragraphModernFloatContinuationUsesWholeSourceNativeRows(prefixRows: Int) throws {
+@MainActor @Test(arguments: [2, 3], ["aa bb cc dd ee ff gg hh ii jj kk ll mm nn",
+    "a bb ccc d eeee ff g hhh ii jjjj k ll mmm n"])
+func paragraphModernFloatContinuationUsesWholeSourceNativeRows(prefixRows: Int, text: String) throws {
     _ = NSApplication.shared
     let font = NSFont.monospacedSystemFont(ofSize: 16, weight: .regular)
     for height in [AttributedString.LineHeight.exact(points: 36), .multiple(factor: 1.5)] {
         let style = try #require(TWEditorParagraphResolver().resolve(.default, font: font, height: height))
-        let source = NSAttributedString(string: "aa bb cc dd ee ff gg hh ii jj kk ll mm nn",
+        let source = NSAttributedString(string: text,
             attributes: [.font: font, .paragraphStyle: style, .twNativeModernLineHeight: true,
                          .link: URL(string: "https://example.com/modern-float")!])
         let narrow = ModernFloatContinuationReference(source: source, floatHeight: .greatestFiniteMagnitude)
@@ -57,6 +60,10 @@ func paragraphModernFloatContinuationUsesWholeSourceNativeRows(prefixRows: Int) 
         try #require(reference.rows.count > prefixRows)
         #expect(reference.rows.map(\.characters).reduce(0) { $0 + $1.length } == source.length)
         #expect(reference.rows[prefixRows].characters.location == NSMaxRange(reference.rows[prefixRows - 1].characters))
+        if prefixRows == 3 {
+            let restarted = ModernFloatContinuationReference(source: source, floatHeight: 0)
+            #expect(!restarted.rows.map(\.characters.location).contains(reference.rows[prefixRows].characters.location))
+        }
 
         let storage = NSTextStorage(attributedString: source)
         let linked = TWNativeParagraphLayoutManager()
