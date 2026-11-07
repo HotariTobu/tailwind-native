@@ -140,7 +140,7 @@ private struct Row {
             let host = UIHostingController(rootView: FloatRoot(state: state))
             let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 500, height: 400))
             self.window = window; window.rootViewController = host; window.makeKeyAndVisible()
-            func settle() async {
+            @MainActor func settle() async {
                 for _ in 0..<5 {
                     host.view.setNeedsLayout(); host.view.layoutIfNeeded()
                     try? await Task.sleep(for: .milliseconds(25))
@@ -159,7 +159,7 @@ private struct Row {
             let start = owner.position(from: owner.beginningOfDocument, offset: 1)!
             let end = owner.position(from: owner.beginningOfDocument, offset: 4)!
             owner.selectedTextRange = owner.textRange(from: start, to: end)
-            func checkIdentity() {
+            @MainActor func checkIdentity() {
                 demand(descendants(host.view).contains { $0 === owner }, "paragraph owner recreated")
                 demand(owner.manager === manager && owner.storage === storage && owner.interaction === interaction, "original native graph lost")
                 demand(storage.string == source.string && storage.attribute(.font, at: 0, effectiveRange: nil) as? UIFont == font
@@ -167,7 +167,7 @@ private struct Row {
                 demand(state.input === input && state.inputCreates == 1, "original native input recreated")
                 demand(owner.selectedTextRange.flatMap { owner.text(in: $0) } == "a b", "native selection changed")
             }
-            func assertKept(_ expected: [Row], independent: UITextView, label: String) {
+            @MainActor func assertKept(_ expected: [Row], independent: UITextView, label: String) {
                 checkIdentity()
                 demand(owner.isFirstResponder, "\(label) native readonly focus lost")
                 let populated = owner.containers.enumerated().filter { manager.glyphRange(for: $0.element).length > 0 }
