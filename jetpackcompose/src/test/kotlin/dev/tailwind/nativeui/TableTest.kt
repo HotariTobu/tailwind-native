@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
@@ -58,6 +59,30 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TableTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun intrinsicTableWidthsRetainTheCellBordersWhenTheContentMaximumIsZero() {
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                Column {
+                    for ((tag, intrinsic) in listOf("minimum" to IntrinsicSize.Min, "maximum" to IntrinsicSize.Max)) {
+                        val table = TW.table(1, borderModel = TWTableBorderModel.Separate)
+                        Layout(content = {
+                            Box(Modifier.height(8.dp).maxW(0).tableCell(borders = TWTableCellBorders(
+                                start = TWTableBorder(width = 9f), end = TWTableBorder(width = 11f))))
+                        }, modifier = Modifier.width(intrinsic).testTag(tag), measurePolicy = table)
+                        Row(Modifier.width(intrinsic).testTag("native-$tag")) {
+                            Box(Modifier.padding(start = 9.dp, end = 11.dp).height(8.dp))
+                        }
+                    }
+                }
+            }
+        }
+        fun width(tag: String) = compose.onNodeWithTag(tag).getUnclippedBoundsInRoot().let { it.right - it.left }
+        for (tag in listOf("minimum", "maximum")) {
+            assertEquals(20.dp, width("native-$tag"))
+            assertEquals(width("native-$tag"), width(tag))
+        }
+    }
 
     @Test fun autoTracksUseEveryRowAndFixedTracksIgnoreLaterRowsAndRespectExplicitColumns() {
         val fixed = mutableStateOf(false)
