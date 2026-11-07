@@ -26,6 +26,50 @@ private final class GridPaddingSize: Sendable { let value = Mutex<CGSize>(.zero)
     CGFloat(try #require(ImageRenderer(content: view).cgImage).width)
 }
 
+@MainActor private func expectGridSourceMinimumPaint<V: View, R: View>(
+    _ item: V, native reference: R, width: CGFloat, label: Comment
+) throws {
+    // Keep the narrow Grid proposal while reserving pixels for visible overflow.
+    let viewport: CGFloat = 20
+    let exterior: CGFloat = 600
+    let grid = TWGridLayout(columns: [.auto, .fr(1)], rows: [.points(80)]) {
+        item
+        Color.clear
+    }.frame(width: viewport, height: 80).padding(.trailing, exterior)
+    let native = reference.frame(width: viewport, height: 80, alignment: .topLeading)
+        .padding(.trailing, exterior)
+    let actualImage = try renderedImage(grid)
+    let nativeImage = try renderedImage(native)
+    #expect(actualImage.width == nativeImage.width && actualImage.height == nativeImage.height, label)
+    let actualPixels = try #require(actualImage.dataProvider?.data) as Data
+    let nativePixels = try #require(nativeImage.dataProvider?.data) as Data
+    #expect(nativePixels.contains { $0 != 0 }, label)
+    #expect(actualPixels == nativePixels, label)
+    let measured = try gridPaddingWidth(item)
+    #expect(measured == width, label)
+}
+
+@MainActor @Test func gridAuthoredSourcePaddingMatchesNativeTextAtTheIndependentWordWidth() throws {
+    let source = gridPaddingSource()
+    let wordWidth = try gridNativeIdealWidth(Text("Alpha").font(.system(size: 20, design: .monospaced)))
+    let text = Text(source)
+    for inset: CGFloat in [10, 100] {
+        let length = Double(inset / 4)
+        let native = text.frame(width: wordWidth).padding(.horizontal, inset)
+        let width = try gridNativeIdealWidth(native)
+        func check<V: View>(_ item: V, _ order: String) throws {
+            try expectGridSourceMinimumPaint(item, native: native, width: width,
+                label: Comment(rawValue: "\(order), inset=\(inset), word=\(wordWidth)"))
+        }
+        try check(text.gridItem(stretchWidth: true).padding(.horizontal, inset), "automatic native outer")
+        try check(text.gridItem(stretchWidth: true).px(length), "automatic utility outer")
+        try check(text.textIntrinsic(source).padding(.horizontal, inset).gridItem(stretchWidth: true), "authored native inner")
+        try check(text.textIntrinsic(source).gridItem(stretchWidth: true).padding(.horizontal, inset), "authored native outer")
+        try check(text.textIntrinsic(source).px(length).gridItem(stretchWidth: true), "authored utility inner")
+        try check(text.textIntrinsic(source).gridItem(stretchWidth: true).px(length), "authored utility outer")
+    }
+}
+
 @MainActor @Test func gridSourceMinimumPreservesNativeAndUtilityPaddingAcrossOwnedFrames() throws {
     let source = gridPaddingSource()
     let word = Text("Alpha").font(.system(size: 20, design: .monospaced))
