@@ -9,6 +9,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -46,6 +47,49 @@ fun SpanStyle.print(transform: @Composable SpanStyle.() -> SpanStyle): SpanStyle
 @Composable
 fun ParagraphStyle.print(transform: @Composable ParagraphStyle.() -> ParagraphStyle): ParagraphStyle =
     variant(LocalTWPrintMode.current) { transform() }
+
+private val LocalTWReduceTransparency = compositionLocalOf { false }
+
+/**
+ * Supplies the app's reduced-transparency preference for [content]. It defaults to no preference
+ * outside the scope. Android window blur availability is separate from this app preference.
+ */
+@Composable
+fun TWTransparencyMode(reduced: Boolean = true, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalTWReduceTransparency provides reduced, content = content)
+}
+
+@Composable
+fun Modifier.transparencyReduce(transform: @Composable Modifier.() -> Modifier): Modifier =
+    variant(LocalTWReduceTransparency.current) { transform() }
+
+@Composable
+fun Modifier.transparencySafe(transform: @Composable Modifier.() -> Modifier): Modifier =
+    variant(!LocalTWReduceTransparency.current) { transform() }
+
+@Composable
+fun TextStyle.transparencyReduce(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
+    variant(LocalTWReduceTransparency.current) { transform() }
+
+@Composable
+fun TextStyle.transparencySafe(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
+    variant(!LocalTWReduceTransparency.current) { transform() }
+
+@Composable
+fun SpanStyle.transparencyReduce(transform: @Composable SpanStyle.() -> SpanStyle): SpanStyle =
+    variant(LocalTWReduceTransparency.current) { transform() }
+
+@Composable
+fun SpanStyle.transparencySafe(transform: @Composable SpanStyle.() -> SpanStyle): SpanStyle =
+    variant(!LocalTWReduceTransparency.current) { transform() }
+
+@Composable
+fun ParagraphStyle.transparencyReduce(transform: @Composable ParagraphStyle.() -> ParagraphStyle): ParagraphStyle =
+    variant(LocalTWReduceTransparency.current) { transform() }
+
+@Composable
+fun ParagraphStyle.transparencySafe(transform: @Composable ParagraphStyle.() -> ParagraphStyle): ParagraphStyle =
+    variant(!LocalTWReduceTransparency.current) { transform() }
 
 /** Supply the same enabled state as the native control; this variant does not disable it. */
 @Composable
