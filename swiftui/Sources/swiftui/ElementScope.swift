@@ -179,7 +179,8 @@ private struct TWElementNativeBox<Content: View>: View {
             let configuration = receiver.configuration
             preferred.configure(configuration.axes,width:configuration.width,height:configuration.height)
         }
-        let original=TWElementLayout(state: state, context: context, preferredContext:preferred,
+        let layoutState = TWElementLayoutState(state)
+        let original=TWElementLayout(state: layoutState, context: context, preferredContext:preferred,
             layoutDirection:layoutDirection) {
                 // The receiver targets this original logical element. An opaque
                 // original component's own descendants start a separate scope.
@@ -188,7 +189,7 @@ private struct TWElementNativeBox<Content: View>: View {
             .containerValue(\.twElementGeometryContext, context)
         let painted = twElementPaint(content: original, state: state, geometryContext: context,
             fallbackBackground: state.background)
-        let sized = twElementPreferredSizeValues(painted,options:state.borderSizing,context:preferred,
+        let sized = twElementPreferredSizeValues(painted,options:layoutState.borderSizing,context:preferred,
             intrinsicText:state.intrinsicText,projectionToken:state.projectionToken)
             // Keep one native modifier in a fixed position for record insertion
             // and removal. Absence restores the original leaf's native trait;
@@ -226,8 +227,30 @@ struct TWElementDeclaration<Content: View>: View, TWElementDeclarationSource {
     }
 }
 
+/// Only immutable sizing data crosses into Layout. Native images, paint
+/// environment, trait state, and renderer payloads remain in the view owner.
+private struct TWElementLayoutState: Sendable {
+    let sizing: TWResolvedSizeOptions
+    let borderSizing: TWResolvedSizeOptions
+    let sizingFields: TWElementSizeFields
+    let padding, border: TWBoxInsets
+    let boxSizing: TW.BoxSizing
+    let intrinsicText: Bool
+    #if DEBUG
+    let declarationContextID: ObjectIdentifier?
+    #endif
+
+    init(_ state: TWElementState) {
+        sizing = state.sizing; borderSizing = state.borderSizing; sizingFields = state.sizingFields
+        padding = state.padding; border = state.border; boxSizing = state.boxSizing; intrinsicText = state.intrinsicText
+        #if DEBUG
+        declarationContextID = state.preferredContext.map(ObjectIdentifier.init)
+        #endif
+    }
+}
+
 private struct TWElementLayout: Layout {
-    let state: TWElementState
+    let state: TWElementLayoutState
     let context: TWElementGeometryContext
     let preferredContext: TWPreferredSizeContext
     let layoutDirection: LayoutDirection
@@ -261,7 +284,7 @@ private struct TWElementLayout: Layout {
         #if DEBUG
         if ProcessInfo.processInfo.environment["TW_ELEMENT_DIAGNOSTIC"] == "1" {
             print("ELEMENT_ALLOCATION_DIAGNOSTIC", "mounted", ObjectIdentifier(preferredContext),
-                "declarationContext", state.preferredContext.map(ObjectIdentifier.init) as Any,
+                "declarationContext", state.declarationContextID as Any,
                 "proposal", proposal, "axes", config.axes, "reference", config.width as Any,
                 "rawFraction", options.widthFraction as Any)
         }
