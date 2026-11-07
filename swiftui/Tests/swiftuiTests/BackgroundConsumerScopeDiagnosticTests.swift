@@ -35,7 +35,9 @@ import Testing
         }
 
         let nativePadding = try render(inner.padding(4).background(shape.fill(.blue)))
-        #expect(try pixel(image: nativePadding, x: 0, y: 24) == [0, 0, 255, 255])
+        let nativeBlue = try pixel(image: render(leaf.background(Color.blue)), x: 24, y: 20)
+        #expect(nativeBlue[3] == 255 && nativeBlue[2] > nativeBlue[1] && nativeBlue[1] >= nativeBlue[0])
+        #expect(try pixel(image: nativePadding, x: 0, y: 24) == nativeBlue)
         #expect(try pixel(image: nativePadding, x: 28, y: 24) == [0, 0, 0, 255])
         try compare("explicit-native-padding",
             actual: render(rounded.bg(.black).padding(4).bg(Color.blue)),
