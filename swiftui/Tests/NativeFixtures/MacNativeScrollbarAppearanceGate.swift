@@ -235,21 +235,27 @@ private struct MacNativeScrollbarAppearanceGate: App {
             try check(scroll.hasVerticalScroller && scroll.hasHorizontalScroller,
                       "Tone changed the caller's visibility")
         }
+        func checkOverlayTone(_ expected: NSScroller.KnobStyle, stage: String) async throws {
+            do {
+                try await ready(stage) {
+                    scroll.scrollerKnobStyle == expected && overlayVertical.knobStyle == expected
+                        && overlayHorizontal.knobStyle == expected
+                }
+            } catch {
+                print("NATIVE_TONE style=\(scroll.scrollerStyle.rawValue) scroll=\(scroll.scrollerKnobStyle.rawValue) vertical=\(overlayVertical.knobStyle.rawValue) horizontal=\(overlayHorizontal.knobStyle.rawValue) expected=\(expected.rawValue)")
+                throw error
+            }
+            try checkOriginalOverlayScrollers()
+        }
         scroll.scrollerKnobStyle = .dark
-        outerTone = .automatic
         tone = .light
-        try await ready("inner overlay tone") {
-            scroll.scrollerKnobStyle == .light && overlayVertical.knobStyle == .light && overlayHorizontal.knobStyle == .light
-        }
-        try checkOriginalOverlayScrollers()
-        tone = nil
-        try await ready("outer overlay tone") { scroll.scrollerKnobStyle == .default }
-        try checkOriginalOverlayScrollers()
+        try await checkOverlayTone(.light, stage: "single overlay tone")
+        outerTone = .automatic
+        try await checkOverlayTone(.default, stage: "last overlay declaration wins")
         outerTone = nil
-        try await ready("restore caller overlay tone") {
-            scroll.scrollerKnobStyle == .dark && overlayVertical.knobStyle == .dark && overlayHorizontal.knobStyle == .dark
-        }
-        try checkOriginalOverlayScrollers()
+        try await checkOverlayTone(.light, stage: "preceding overlay declaration resumes")
+        tone = nil
+        try await checkOverlayTone(.dark, stage: "restore caller overlay tone")
         print("PASS utilities native vertical/horizontal sizing, overlapping owners, tone and caller restoration")
     }
 
