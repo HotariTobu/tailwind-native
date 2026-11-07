@@ -100,6 +100,38 @@ import Testing
     #expect(actual.storage.string == source.string)
 }
 
+@MainActor @Test(arguments: ["", "\n", "\r\n", "\u{2029}"])
+func emptyFirstFloatColumnRetainsTheNativeTrailingRow(text: String) throws {
+    _ = NSApplication.shared
+    let source = twParagraphFragmentationSource(NSAttributedString(string: text,
+        attributes: [.font: NSFont.monospacedSystemFont(ofSize: 16, weight: .regular)]),
+        policy: .init(avoidInside: true), ranges: [])
+    if source.length == 0 {
+        let plan = twNativeParagraphPlan(source, proposal: .init(width: 250, height: 18), count: 2,
+            preferredWidth: nil, gap: 10, fill: .auto, exclusionRects: [CGRect(x: 0, y: 0, width: 120, height: 36)])
+        #expect(plan.columnCount == 0 && plan.reservedColumns.isEmpty && plan.size.height == 0)
+        return
+    }
+    let unbounded = NativeFloatColumnReference(source: source, heights: [CGFloat.greatestFiniteMagnitude])
+    #expect(unbounded.rows.count == 1)
+    let height = try #require(unbounded.rows.first).rect.maxY
+    let expected = NativeFloatColumnReference(source: source, heights: [height, height, height],
+        floatWidth: 120, floatHeight: height * 2)
+    #expect(expected.manager.glyphRange(for: expected.boxes[0]).length == 0)
+    #expect(expected.rows.map(\.column) == [1])
+    try #require(expected.manager.extraLineFragmentTextContainer === expected.boxes[2])
+    let plan = twNativeParagraphPlan(source, proposal: .init(width: 250, height: height), count: 2,
+        preferredWidth: nil, gap: 10, fill: .auto,
+        exclusionRects: [CGRect(x: 0, y: 0, width: 120, height: height * 2)])
+    let actual = NativeFloatColumnReference(source: source, heights: plan.columnHeights,
+        floatWidth: 120, floatHeight: height * 2, reservedColumns: plan.reservedColumns)
+    #expect(plan.columnCount == 3)
+    #expect(actual.rows.map(\.characters) == expected.rows.map(\.characters))
+    #expect(actual.manager.extraLineFragmentTextContainer === actual.boxes.last)
+    #expect(actual.manager.extraLineFragmentRect == expected.manager.extraLineFragmentRect)
+    #expect(actual.storage.string == source.string)
+}
+
 extension NativeControlTests {
     @Test func floatKeepReservationRetainsTheOriginalNativeViewSelectionAndFocus() async throws {
         _ = NSApplication.shared
