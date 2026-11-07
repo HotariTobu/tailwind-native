@@ -99,6 +99,7 @@ class RadiusPaintScopeTest {
     private fun compareOwnedPainter(kind: Int) {
         val actual = mutableStateOf(false)
         val pathReference = mutableStateOf(false)
+        val plainColor = mutableStateOf(false)
         val image = Bitmap.createBitmap(40, 40, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.GREEN) }.asImageBitmap()
         val stops = listOf(0f to Color.Green, 1f to Color.Green)
         compose.setContent {
@@ -108,7 +109,7 @@ class RadiusPaintScopeTest {
                     1 -> Modifier.bgRadial(stops, interpolation = TW.GradientInterpolation.Srgb)
                     2 -> Modifier.bgConic(stops, interpolation = TW.GradientInterpolation.Srgb)
                     3 -> Modifier.bgImage(image)
-                    else -> Modifier.bg(Color.Green, clip = BackgroundBox.Border)
+                    else -> if (plainColor.value) Modifier.bg(Color.Green) else Modifier.bg(Color.Green, clip = BackgroundBox.Border)
                 }
                 Box(Modifier.size(80.dp).background(Color.White).testTag("scope")) {
                     Box(Modifier.offset(20.dp, 20.dp).size(40.dp).then(
@@ -144,7 +145,13 @@ class RadiusPaintScopeTest {
         val report = JSONObject(mapOf("sdk" to Build.VERSION.SDK_INT, "painter" to kind,
             "directNativeFillDifferences" to differences(fillReference), "nativePathMaskDifferences" to differences(pathMaskReference)))
         File("/tmp/tw-radius-owned-painter-${Build.VERSION.SDK_INT}-$kind.json").writeText(report.toString(2))
-        assertArrayEquals("Owned painter kind=$kind equals the independent native path-mask primitive", pathMaskReference, product)
+        if (kind == 4) {
+            // Same full-border contour and color need no image/gradient mask. Both APIs
+            // retain the independent native fill, not its distinct clip-mask quantization.
+            assertArrayEquals("Explicit full-border color matches independent native fill", fillReference, product)
+            compose.runOnIdle { plainColor.value = true }
+            assertArrayEquals("Plain and explicit color APIs paint the same contour", product, pixels())
+        } else assertArrayEquals("Owned painter kind=$kind equals the independent native path-mask primitive", pathMaskReference, product)
     }
     @Test fun linearPaintUsesItsOwnRadiusCurve() = compareOwnedPainter(0)
     @Test fun radialPaintUsesItsOwnRadiusCurve() = compareOwnedPainter(1)

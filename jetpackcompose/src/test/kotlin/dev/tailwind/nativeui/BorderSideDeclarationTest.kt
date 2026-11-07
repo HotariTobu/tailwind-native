@@ -217,6 +217,7 @@ class BorderSideDeclarationTest {
     @Test fun logicalAndPhysicalBorderWidthsDefineTheNativeOverflowPaddingCurve() {
         val actual=mutableStateOf(false)
         val rtl=mutableStateOf(false)
+        val borderAfterChild=mutableStateOf(false)
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f),LocalLayoutDirection provides
                 if(rtl.value)LayoutDirection.Rtl else LayoutDirection.Ltr) {
@@ -239,7 +240,11 @@ class BorderSideDeclarationTest {
                         addRoundRect((outer.createOutline(size,layoutDirection,this@drawWithCache) as Outline.Rounded).roundRect)
                         addRoundRect((inner.createOutline(size,layoutDirection,this@drawWithCache) as Outline.Rounded).roundRect)
                     }
-                    onDrawWithContent { drawContent();drawPath(ring,Color.Red) }
+                    onDrawWithContent {
+                        if(!borderAfterChild.value) drawPath(ring,Color.Red)
+                        drawContent()
+                        if(borderAfterChild.value) drawPath(ring,Color.Red)
+                    }
                 }.clip(inner)
                 val utility=Modifier.bg(Color.Green).rounded(12).roundedSS(8)
                     .border(Color.Red,4f).borderS(Color.Red,8f).borderL(Color.Red,2f).overflowHidden()
@@ -249,8 +254,14 @@ class BorderSideDeclarationTest {
             }
         }
         for(direction in listOf(false,true,false)) {
-            compose.runOnIdle { rtl.value=direction; actual.value=false }
+            compose.runOnIdle { rtl.value=direction; actual.value=false; borderAfterChild.value=false }
             val reference=pixels()
+            // CSS2.2 AppendixE paints the box border before its in-flow child contents.
+            // Exercise both native orders independently so this is not a product mirror.
+            compose.runOnIdle { borderAfterChild.value=true }
+            val nativeAfter=pixels()
+            assertTrue("Native before/after border controls must expose their real edge-layer difference",!reference.contentEquals(nativeAfter))
+            assertTrue("Native child core is blue in both orders",reference[20*40+20]==android.graphics.Color.BLUE && nativeAfter[20*40+20]==android.graphics.Color.BLUE)
             compose.runOnIdle { actual.value=true }
             assertArrayEquals("native border padding curve rtl=$direction",reference,pixels())
         }
