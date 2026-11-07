@@ -5,9 +5,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.platform.testTag
@@ -24,6 +27,9 @@ import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import org.junit.Rule
@@ -31,11 +37,74 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [31, 37])
 class ViewportSizingTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun unmarkedViewportVariantsReadTheMountedNativeWindow() {
+        var nativeSize = IntSize.Zero
+        compose.setContent {
+            nativeSize = LocalWindowInfo.current.containerSize
+            Box(Modifier.fillMaxSize()) {
+                Box(Modifier.w(12).h(6).at(minWidth = 1f) { w(20) }
+                    .portrait { h(10) }.landscape { h(12) }.testTag("nativeViewportVariant"))
+            }
+        }
+        val native = compose.runOnIdle { nativeSize }
+        assertTrue(native.width > 0 && native.height > 0)
+        compose.onNodeWithTag("nativeViewportVariant").assertWidthIsEqualTo(80.dp)
+            .assertHeightIsEqualTo(if (native.height >= native.width) 40.dp else 48.dp)
+    }
+
+    @Test fun liveViewportVariantsKeepOriginalInputAndRespectTheScopedViewportFromFirstMount() {
+        val size = mutableStateOf(IntSize(1536, 1800))
+        val scopedNativeMatches = AtomicInteger()
+        lateinit var input: TextFieldState
+        val info = object : WindowInfo {
+            override val isWindowFocused = true
+            override val containerSize: IntSize get() = size.value
+        }
+        compose.setContent {
+            CompositionLocalProvider(LocalWindowInfo provides info, LocalDensity provides Density(2f)) {
+                Column {
+                    input = rememberTextFieldState("Kept")
+                    BasicTextField(input, Modifier.w(20).h(8)
+                        .at(TW.Breakpoint.Md, until = TW.Breakpoint.Lg) { w(30) }
+                        .below(TW.Breakpoint.Md) { w(25) }
+                        .portrait { h(12) }.landscape { h(16) }.testTag("liveViewportInput"))
+                    Box(Modifier.size(140.dp, 80.dp).queryViewport()) {
+                        Box(Modifier.w(8).h(6)
+                            .at(TW.Breakpoint.Md) { scopedNativeMatches.incrementAndGet(); w(14) }
+                            .at(minWidth = 100f, maxWidth = 200f) { w(12) }
+                            .landscape { h(8) }.testTag("scopedViewportVariant"))
+                    }
+                }
+            }
+        }
+        val field = compose.onNodeWithTag("liveViewportInput")
+        field.performClick().performTextInputSelection(TextRange(1, 3))
+        val original = compose.runOnIdle { input }
+        val fieldId = field.fetchSemanticsNode().id
+        val cases = listOf(Triple(IntSize(1536, 1800), 120, 48), Triple(IntSize(1534, 1200), 100, 64),
+            Triple(IntSize(2046, 1800), 120, 64), Triple(IntSize(2048, 2048), 80, 48))
+        for ((pixels, width, height) in cases) {
+            compose.runOnIdle { size.value = pixels }
+            field.assertWidthIsEqualTo(width.dp).assertHeightIsEqualTo(height.dp)
+                .assertIsFocused().assertTextEquals("Kept")
+            assertEquals(fieldId, field.fetchSemanticsNode().id)
+            compose.runOnIdle {
+                assertSame(original, input)
+                assertEquals(TextRange(1, 3), input.selection)
+                assertEquals(0, scopedNativeMatches.get())
+            }
+            compose.onNodeWithTag("scopedViewportVariant").assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(32.dp)
+        }
+        field.performTextInput("XX")
+        field.assertTextEquals("KXXt")
+    }
 
     @Test fun viewportSizeUpdatesWithoutReplacingTheNativeInput() {
         val size = mutableStateOf(IntSize(200, 120))
