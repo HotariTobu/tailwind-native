@@ -12,7 +12,7 @@ internal data class TWElementPaintSlot(
 )
 
 private enum class TWPaintChannel {
-    Background, BackgroundLayer, OuterShadow, InsetShadow, Outline,
+    Background, BackgroundLayer, OuterShadow, InsetShadow, Outline, OuterRing, InsetRing,
 }
 
 internal fun TWResolvedElementRecord.canAnchorElementPaint(): Boolean = when (this) {
@@ -64,6 +64,8 @@ internal fun elementPaintSlots(
             is TWElementDecorationOperation.InsetShadow -> replaceAtFirstSlot(TWPaintChannel.InsetShadow, slot, operation)
             // Preserve the first outline's order relative to native drawing modifiers.
             is TWElementDecorationOperation.Outline -> replaceAtFirstSlot(TWPaintChannel.Outline, index, operation)
+            is TWElementDecorationOperation.Ring -> replaceAtFirstSlot(
+                if (operation.inset) TWPaintChannel.InsetRing else TWPaintChannel.OuterRing, index, operation)
             is TWElementDecorationOperation.Overflow -> overflow = if (operation.hidden) slot else null
             is TWElementDecorationOperation.Corners -> Unit
             is TWElementDecorationOperation.Border -> {

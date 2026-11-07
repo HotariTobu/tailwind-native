@@ -1,7 +1,6 @@
 package dev.tailwind.nativeui
 
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -48,10 +47,10 @@ fun Modifier.outline(color: Color, width: Float = 1f, offset: Float = 0f,
         TWElementDecorationOperation.Outline(color, width, offset, radius, style)))
 }
 
-internal data class TWElementOutlinePaint(val bounds: Rect, val paint: DrawScope.() -> Unit)
+internal data class TWElementStrokePaint(val bounds: Rect, val paint: DrawScope.() -> Unit)
 
 internal fun Density.elementOutlinePainter(outline: TWElementDecorationOperation.Outline,
-    box: Size): TWElementOutlinePaint? {
+    box: Size): TWElementStrokePaint? {
     val stroke = outline.width * density
     val style = outline.style
     if (stroke <= 0f || style == TW.LineStyle.None) return null
@@ -66,7 +65,7 @@ internal fun Density.elementOutlinePainter(outline: TWElementDecorationOperation
     }
     val outerX = offsetX + stroke
     val outerY = offsetY + stroke
-    return TWElementOutlinePaint(Rect(-outerX, -outerY, box.width + outerX, box.height + outerY)) {
+    return TWElementStrokePaint(Rect(-outerX, -outerY, box.width + outerX, box.height + outerY)) {
         fun line(expansion: Float, lineWidth: Float) {
             val x = offsetX + expansion
             val y = offsetY + expansion
@@ -88,28 +87,29 @@ internal fun Density.elementOutlinePainter(outline: TWElementDecorationOperation
 fun Modifier.ring(color: Color, width: Float = 1f, inset: Boolean = false,
                   radius: TW.Radius = TW.Radius.None): Modifier {
     require(width.isFinite() && width >= 0) { "Ring width must be finite and nonnegative" }
-    return drawWithCache {
-        val stroke = width * density
-        val corner = radius.resolved(size, density)
-        val outerInset = if (inset) 0f else -stroke
-        val innerInset = if (inset) stroke else 0f
-        val path = android.graphics.Path()
-        fun contour(amount: Float, direction: android.graphics.Path.Direction) {
-            if (size.width - 2 * amount > 0 && size.height - 2 * amount > 0) {
-                val r = if (corner == 0f) 0f else (corner - amount).coerceAtLeast(0f)
-                path.addRoundRect(amount, amount, size.width - amount, size.height - amount, r, r, direction)
-            }
-        }
-        if (stroke > 0) {
-            contour(outerInset, android.graphics.Path.Direction.CW)
-            contour(innerInset, android.graphics.Path.Direction.CCW)
-        }
-        val band = path.asComposePath()
-        onDrawWithContent {
-            drawContent()
-            if (stroke > 0) drawPath(band, color)
+    return elementDeclaration(TWResolvedElementRecord.Decoration(
+        TWElementDecorationOperation.Ring(color, width, inset, radius)))
+}
+
+internal fun Density.elementRingPainter(ring: TWElementDecorationOperation.Ring,
+    box: Size): TWElementStrokePaint? {
+    val stroke = ring.width * density
+    if (stroke <= 0f) return null
+    val corner = ring.radius.resolved(box, density)
+    val outerInset = if (ring.inset) 0f else -stroke
+    val innerInset = if (ring.inset) stroke else 0f
+    val path = android.graphics.Path()
+    fun contour(amount: Float, direction: android.graphics.Path.Direction) {
+        if (box.width - 2 * amount > 0 && box.height - 2 * amount > 0) {
+            val r = if (corner == 0f) 0f else (corner - amount).coerceAtLeast(0f)
+            path.addRoundRect(amount, amount, box.width - amount, box.height - amount, r, r, direction)
         }
     }
+    contour(outerInset, android.graphics.Path.Direction.CW)
+    contour(innerInset, android.graphics.Path.Direction.CCW)
+    val band = path.asComposePath()
+    val bounds = Rect(outerInset, outerInset, box.width - outerInset, box.height - outerInset)
+    return TWElementStrokePaint(bounds) { drawPath(band, ring.color) }
 }
 
 internal fun dividerEdges(horizontal: Boolean, index: Int, count: Int, reverse: Boolean): Set<TW.Edge> {

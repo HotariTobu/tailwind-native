@@ -62,6 +62,8 @@ internal fun CacheDrawScope.elementDecorationPaint(operations: List<TWElementDec
     val inset = elementBoxShadowPainter(state.insetShadow,paddingShape,padding.size,true)
     val stroke = sideBorderPainter(state.border,shape,border.size,borderSides)
     val outlinePaint = state.outline?.let { elementOutlinePainter(it, border.size) }
+    val ringPaint = state.outerRing?.let { elementRingPainter(it, border.size) }
+    val insetRingPaint = state.insetRing?.let { elementRingPainter(it, border.size) }
     val foregroundClip = if (state.overflowHidden) paddingShape.createOutline(padding.size,layoutDirection,this)
         .elementPath().apply { translate(padding.topLeft) } else null
     val before: DrawScope.() -> Unit = {
@@ -72,13 +74,16 @@ internal fun CacheDrawScope.elementDecorationPaint(operations: List<TWElementDec
         translate(padding.left,padding.top) { withElementPaintSize(padding.size) { inset.paint(this) } }
         translate(border.left,border.top) { withElementPaintSize(border.size) { stroke() } }
     }
-    val bounds = listOfNotNull(outer.paintBounds, outlinePaint?.bounds).fold(border) { total, local ->
+    val bounds = listOfNotNull(outer.paintBounds, outlinePaint?.bounds, ringPaint?.bounds).fold(border) { total, local ->
         val translated = local.translate(border.left, border.top)
         Rect(minOf(total.left, translated.left), minOf(total.top, translated.top),
             maxOf(total.right, translated.right), maxOf(total.bottom, translated.bottom))
     }
+    val foregroundStrokes = listOfNotNull(outlinePaint, ringPaint, insetRingPaint)
     return TWElementDecorationPaint(before, foregroundClip, bounds, after = {
-        if (outlinePaint != null) translate(border.left, border.top) { outlinePaint.paint(this) }
+        if (foregroundStrokes.isNotEmpty()) translate(border.left, border.top) {
+            for (strokePaint in foregroundStrokes) strokePaint.paint(this)
+        }
     })
 }
 

@@ -16,6 +16,8 @@ internal sealed interface TWElementDecorationOperation {
         val radius: TW.Radius? = null) : TWElementDecorationOperation
     data class Outline(val color: Color, val width: Float, val offset: Float,
         val radius: TW.Radius, val style: TW.LineStyle) : TWElementDecorationOperation
+    data class Ring(val color: Color, val width: Float, val inset: Boolean,
+        val radius: TW.Radius) : TWElementDecorationOperation
     data class OuterShadow(val parameters: TWElementBoxShadowParameters) : TWElementDecorationOperation
     data class InsetShadow(val parameters: TWElementBoxShadowParameters) : TWElementDecorationOperation
     data class Overflow(val hidden: Boolean) : TWElementDecorationOperation
@@ -34,6 +36,8 @@ internal data class TWElementDecorationState(
     val cornerRadii: List<TW.Radius>,
     val border: List<TWBorderSideDeclaration>,
     val outline: TWElementDecorationOperation.Outline?,
+    val outerRing: TWElementDecorationOperation.Ring?,
+    val insetRing: TWElementDecorationOperation.Ring?,
     val outerShadow: TWElementBoxShadowParameters?,
     val insetShadow: TWElementBoxShadowParameters?,
     val overflowHidden: Boolean,
@@ -59,6 +63,8 @@ internal fun List<TWElementDecorationOperation>.resolveElementDecorations(
     val corners = MutableList(4) { TW.Radius.None }
     val border = mutableListOf<TWBorderSideDeclaration>()
     var outline: TWElementDecorationOperation.Outline? = null
+    var outerRing: TWElementDecorationOperation.Ring? = null
+    var insetRing: TWElementDecorationOperation.Ring? = null
     var outer: TWElementBoxShadowParameters? = null
     var inset: TWElementBoxShadowParameters? = null
     var overflow = false
@@ -85,10 +91,12 @@ internal fun List<TWElementDecorationOperation>.resolveElementDecorations(
         }
         is TWElementDecorationOperation.OuterShadow -> outer = operation.parameters
         is TWElementDecorationOperation.Outline -> outline = operation
+        is TWElementDecorationOperation.Ring -> if (operation.inset) insetRing = operation else outerRing = operation
         is TWElementDecorationOperation.InsetShadow -> inset = operation.parameters
         is TWElementDecorationOperation.Overflow -> overflow = operation.hidden
     }
-    return TWElementDecorationState(background, backgroundLayer, corners.toList(), border.toList(), outline, outer, inset, overflow)
+    return TWElementDecorationState(background, backgroundLayer, corners.toList(), border.toList(), outline,
+        outerRing, insetRing, outer, inset, overflow)
 }
 
 /** Same source-order physical/logical field reduction as the native border painter. */
