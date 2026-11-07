@@ -271,13 +271,17 @@ struct TWFlexLayout: Layout {
             #endif
             let positioned = TWSizingTraits(child).absolutePosition != nil
             let axes: Axis.Set = positioned ? [] : (horizontal ? .horizontal : .vertical)
+            // A finite line or item proposal made during placement need not
+            // be the containing block's percentage reference.
+            var configuration = TWSizingConfiguration(axes:axes,width:referenceWidth,height:referenceHeight,
+                allowsProposalFractionReference:false)
             let contexts = [child[TWPreferredWidthKey.self], child[TWPreferredHeightKey.self], child[TWFractionContextKey.self]]
-            for context in contexts { context?.configure(axes, width: referenceWidth, height: referenceHeight) }
+            for context in contexts { context?.configure(configuration) }
             if child[TWFractionContextKey.self] != nil {
                 _ = child.sizeThatFits(proposal(nil, crossLimit))
                 if positioned != (TWSizingTraits(child).absolutePosition != nil) {
-                    let actual: Axis.Set = positioned ? (horizontal ? .horizontal : .vertical) : []
-                    for context in contexts { context?.configure(actual, width: referenceWidth, height: referenceHeight) }
+                    configuration.axes = positioned ? (horizontal ? .horizontal : .vertical) : []
+                    for context in contexts { context?.configure(configuration) }
                     _ = child.sizeThatFits(.unspecified)
                 }
             }

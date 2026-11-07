@@ -76,6 +76,11 @@ struct TWSizingConfiguration: Equatable, Sendable {
     var axes: Axis.Set = []
     var width: CGFloat? = nil
     var height: CGFloat? = nil
+    var allowsProposalFractionReference = true
+
+    func fractionReference(horizontal:Bool, proposal:CGFloat?) -> CGFloat? {
+        (horizontal ? width : height) ?? (allowsProposalFractionReference ? proposal : nil)
+    }
 }
 
 struct TWNativeSizingBounds: Equatable, Sendable {
@@ -109,7 +114,9 @@ final class TWPreferredSizeContext: Observable, Sendable, Equatable {
         return storage.withLock { TWNativeSizingBounds($0.traits) }
     }
     func configure(_ axes: Axis.Set, width: CGFloat?, height: CGFloat?) {
-        let value = TWSizingConfiguration(axes: axes, width: width, height: height)
+        configure(TWSizingConfiguration(axes:axes,width:width,height:height))
+    }
+    func configure(_ value: TWSizingConfiguration) {
         guard storage.withLock({ $0.configuration != value }) else { return }
         observation.withMutation(of: self, keyPath: \.configuration) {
             storage.withLock { $0.configuration = value }
@@ -805,7 +812,7 @@ private struct TWUnifiedSizeLayout: Layout {
             if resetInheritedSizing {
                 inner.configure([], width: nil, height: nil)
             } else {
-                inner.configure(config.axes, width: config.width, height: config.height)
+                inner.configure(config)
             }
         }
         let combined = options

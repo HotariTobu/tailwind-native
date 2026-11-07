@@ -201,7 +201,7 @@ private struct TWElementNativeBox<Content: View>: View {
         let preferred = crossesBoundary ? nativeBoundaryContext : preferredContext
         let _ = sizingReceiver.map { receiver in
             let configuration = crossesBoundary ? TWSizingConfiguration() : receiver.configuration
-            preferred.configure(configuration.axes,width:configuration.width,height:configuration.height)
+            preferred.configure(configuration)
         }
         let layoutState = TWElementLayoutState(state)
         let original = originalForeground(layoutState,preferred:preferred)
@@ -322,7 +322,7 @@ private struct TWElementLayout: Layout {
         // deliberately omitting this dimension. Only an actual finite offer
         // replaces the authored selected-box size.
         let allocated=configuration.axes.contains(horizontal ? .horizontal:.vertical) && finite(proposal) != nil
-        let reference=(horizontal ? configuration.width:configuration.height) ?? proposal
+        let reference=configuration.fractionReference(horizontal:horizontal,proposal:proposal)
         let declared=allocated ? proposal : fixed ?? fraction.flatMap { value in reference.map { $0 * CGFloat(value) } }
         return TWBoxAxis.resolve(declared: declared,
             minimum: allocated ? nil : horizontal ? options.minWidth : options.minHeight,
@@ -348,14 +348,16 @@ private struct TWElementLayout: Layout {
         let gridAllocation = TWSizingTraits(child).gridCell?.stretchContext
         for inner in [child[TWPreferredWidthKey.self], child[TWPreferredHeightKey.self], child[TWFractionContextKey.self]] {
             guard let inner, inner !== preferredContext, inner !== gridAllocation else { continue }
-            inner.configure(config.axes, width: config.width, height: config.height)
+            inner.configure(config)
         }
         let width = finite(proposal.width), height = finite(proposal.height)
         let x = axis(width, horizontal: true, intrinsic: 0)
         let y = axis(height, horizontal: false, intrinsic: 0)
         let configuration=preferredContext.configuration
-        let definiteX=(configuration.axes.contains(.horizontal) && width != nil) || options.width != nil || (options.widthFraction != nil && (configuration.width ?? width) != nil)
-        let definiteY=(configuration.axes.contains(.vertical) && height != nil) || options.height != nil || (options.heightFraction != nil && (configuration.height ?? height) != nil)
+        let definiteX=(configuration.axes.contains(.horizontal) && width != nil) || options.width != nil
+            || (options.widthFraction != nil && configuration.fractionReference(horizontal:true,proposal:width) != nil)
+        let definiteY=(configuration.axes.contains(.vertical) && height != nil) || options.height != nil
+            || (options.heightFraction != nil && configuration.fractionReference(horizontal:false,proposal:height) != nil)
         let offered = ProposedViewSize(
             width: definiteX ? x.content : options.widthMaxContent ? nil : width.map { max(0, $0 - horizontal) },
             height: definiteY ? y.content : options.heightMaxContent ? nil : height.map { max(0, $0 - vertical) })

@@ -146,11 +146,11 @@ private struct TWForEachSizingLeaf: View {
             let next = matches.count == 1 ? matches.first : nil
             if selected?.context !== next?.context {
                 if let previous = selected?.context, let original = priorConfiguration {
-                    previous.configure(original.axes, width: original.width, height: original.height)
+                    previous.configure(original)
                 }
                 priorConfiguration = next?.context.configuration
                 let configuration = registered.configuration
-                next?.context.configure(configuration.axes, width: configuration.width, height: configuration.height)
+                next?.context.configure(configuration)
             }
             registered.inherit(next?.traits ?? TWSizingTraits())
             if next != selected { selected = next }
