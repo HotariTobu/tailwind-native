@@ -3,11 +3,14 @@ package dev.tailwind.nativeui
 import android.graphics.BlendMode
 import android.graphics.BlendModeColorFilter
 import android.graphics.ColorFilter
+import android.graphics.drawable.Animatable
 import android.graphics.drawable.AnimatedVectorDrawable
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.DrawableContainer
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.ScaleDrawable
+import android.graphics.drawable.VectorDrawable
 import android.widget.ProgressBar
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -26,8 +29,11 @@ fun ProgressBar.accent(color: Color, active: Boolean = true): TWProgressBarAccen
 
 /**
  * Also colors the exact [indeterminateDrawable] supplied by the caller, while this view still owns it.
- * Pass the original animated vector from a horizontal progress bar. Later accent declarations on the
- * returned handle retain this selection. Replacing the drawable requires a new explicit declaration.
+ * Pass the original animated vector from a horizontal progress bar or the animated child of a stock
+ * circular progress bar's indeterminate drawable. A supported circular selector keeps choosing
+ * between its original animated and static children; both receive the accent.
+ * Later declarations on the returned handle retain this selection. Replacing the drawable requires
+ * a new explicit declaration.
  */
 fun ProgressBar.accent(color: Color, indeterminateDrawable: AnimatedVectorDrawable, active: Boolean = true): TWProgressBarAccent =
     TWProgressBarAccent(this, indeterminateDrawable).apply {
@@ -77,9 +83,7 @@ private fun ProgressBar.releaseProgressAccent() {
 }
 
 private fun ProgressBar.applyProgressAccent(source: Int, supplied: AnimatedVectorDrawable?) {
-    val determinate = determinateAccentTracks()
-    val nativeVector = supplied?.takeIf { it === indeterminateDrawable && it.callback === this }
-    val tracks: List<Drawable> = if (nativeVector == null) determinate else determinate + nativeVector
+    val tracks = determinateAccentTracks() + indeterminateAccentTracks(supplied)
     if (tracks.isEmpty()) {
         releaseProgressAccent()
         return
@@ -100,6 +104,28 @@ private fun ProgressBar.applyProgressAccent(source: Int, supplied: AnimatedVecto
         entry
     }
     setTag(R.id.tw_progress_bar_accent, ProgressAccentLease(owned, filter, source, canvas))
+}
+
+private fun ProgressBar.indeterminateAccentTracks(supplied: AnimatedVectorDrawable?): List<Drawable> {
+    if (supplied == null) return emptyList()
+    val root = indeterminateDrawable ?: return emptyList()
+    if (root.callback !== this) return emptyList()
+    if (root === supplied) return listOf(supplied)
+    if (!isIndeterminate || progressDrawable != null || root !is DrawableContainer ||
+        root !is Animatable || supplied.callback !== root
+    ) return emptyList()
+
+    // The stock circular indicator keeps a separate static vector for reduced motion.
+    val state = root.constantState as? DrawableContainer.DrawableContainerState ?: return emptyList()
+    if (state.childCount != 2) return emptyList()
+    val first = state.getChild(0)
+    val second = state.getChild(1)
+    val still = when {
+        first === supplied -> second
+        second === supplied -> first
+        else -> return emptyList()
+    }
+    return if (still is VectorDrawable && still.callback === root) listOf(supplied, still) else emptyList()
 }
 
 private fun ProgressBar.determinateAccentTracks(): List<GradientDrawable> {
