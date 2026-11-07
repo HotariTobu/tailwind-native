@@ -8,6 +8,16 @@ public extension TW {
     static func listDecimal(_ itemNumber: Int = 1) -> Text { Text(verbatim: "\(itemNumber).\u{00A0}") }
 }
 
+public extension Text {
+    /// Insert a marker into the first line of this native text paragraph.
+    func listInside(_ marker: Text?) -> Text {
+        guard let marker else { return self }
+        let isolate = Text(verbatim: "\u{2068}")
+        let end = Text(verbatim: "\u{2069}")
+        return Text("\(isolate)\(marker)\(end)\(self)")
+    }
+}
+
 public extension View {
     /// Place a native marker outside the content without reserving layout space.
     /// Apply shared font and color modifiers outside this modifier to style both.

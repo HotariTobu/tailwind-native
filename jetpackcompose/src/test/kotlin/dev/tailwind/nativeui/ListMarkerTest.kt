@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
@@ -19,6 +20,9 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.Bullet
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.ParagraphStyle
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextDirection
@@ -43,6 +47,57 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ListMarkerTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun insideMarkerWrapsWithTheNativeParagraphAndPreservesBodyLinks() {
+        val rtl = mutableStateOf(false)
+        val layouts = mutableMapOf<String, TextLayoutResult>()
+        compose.setContent {
+            val direction = if (rtl.value) TextDirection.Rtl else TextDirection.Ltr
+            val body = if (rtl.value) "אבג דהו זחט יכל מנס" else "Alpha beta gamma delta"
+            val paragraph = ParagraphStyle(textDirection = direction, lineHeight = 22.sp)
+            val link = LinkAnnotation.Url("https://example.invalid/")
+            val original = buildAnnotatedString {
+                append(body)
+                addStyle(paragraph, 0, length)
+                addStyle(SpanStyle(color = Color.Blue), 0, length)
+                addLink(link, 0, 3)
+            }
+            val marker = buildAnnotatedString {
+                append("12.\u00A0")
+                addStyle(SpanStyle(color = Color.Red), 0, length)
+            }
+            val native = buildAnnotatedString {
+                append("\u206812.\u00A0\u2069")
+                append(body)
+                addStyle(paragraph, 0, length)
+                addStyle(SpanStyle(color = Color.Red), 1, 5)
+                addStyle(SpanStyle(color = Color.Blue), 6, length)
+                addLink(link, 6, 9)
+            }
+            Column {
+                for ((tag, text) in listOf("inside" to original.listInside(marker), "native" to native)) {
+                    BasicText(text, Modifier.width(94.dp).testTag(tag), style = TextStyle(fontSize = 18.sp),
+                        onTextLayout = { layouts[tag] = it })
+                }
+            }
+        }
+        for (direction in listOf(false, true)) {
+            compose.runOnIdle { rtl.value = direction }
+            compose.runOnIdle {
+                val actual = layouts.getValue("inside")
+                val native = layouts.getValue("native")
+                val text = actual.layoutInput.text
+                assertTrue(native.lineCount > 1)
+                assertEquals(native.layoutInput.text.text, text.text)
+                assertEquals(native.layoutInput.text.spanStyles, text.spanStyles)
+                assertEquals(native.layoutInput.text.paragraphStyles, text.paragraphStyles)
+                assertEquals(native.layoutInput.text.getLinkAnnotations(0, text.length), text.getLinkAnnotations(0, text.length))
+                assertEquals(native.lineCount, actual.lineCount)
+                assertEquals(native.getLineForOffset(1), actual.getLineForOffset(6))
+                for (index in text.indices) assertEquals(native.getBoundingBox(index), actual.getBoundingBox(index))
+            }
+        }
+    }
 
     @Test fun nativeMarkersChangeOnlyMarkerPixelsAndFollowDirectionFontScaleAndWrapping() {
         val mode = mutableStateOf(0)

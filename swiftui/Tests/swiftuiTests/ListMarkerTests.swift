@@ -6,6 +6,35 @@ import Observation
 #if os(macOS)
 import AppKit
 
+@MainActor @Test func insideMarkerWrapsWithTheOriginalStyledNativeText() throws {
+    for direction in [LayoutDirection.leftToRight, .rightToLeft] {
+        let body = direction == .leftToRight ? "Alpha beta gamma delta" : "אבג דהו זחט יכל מנס"
+        let content = Text(verbatim: body).foregroundColor(.blue)
+        let actual: Text = content.listInside(TW.listDecimal(12).foregroundColor(.red))
+        var nativeMarker = AttributedString("12.\u{00A0}")
+        nativeMarker.foregroundColor = .red
+        var nativeBody = AttributedString(body)
+        nativeBody.foregroundColor = .blue
+        var nativeParagraph = AttributedString("\u{2068}")
+        nativeParagraph.append(nativeMarker)
+        nativeParagraph.append(AttributedString("\u{2069}"))
+        nativeParagraph.append(nativeBody)
+        let reference = Text(nativeParagraph)
+        func image(_ text: Text, width: CGFloat) throws -> CGImage {
+            try renderedImage(text.font(.system(size: 18)).frame(width: width, alignment: .leading)
+                .environment(\.layoutDirection, direction))
+        }
+        let result = try image(actual, width: 94)
+        let expected = try image(reference, width: 94)
+        let singleLine = try image(reference, width: 400)
+        #expect(expected.height > singleLine.height)
+        let resultPixels = try #require(result.dataProvider?.data) as Data
+        let referencePixels = try #require(expected.dataProvider?.data) as Data
+        #expect(result.width == expected.width && result.height == expected.height)
+        #expect(resultPixels == referencePixels)
+    }
+}
+
 @MainActor private func listTestMarker(_ mode: Int) -> Text {
     switch mode {
     case 1: TW.listCircle()
