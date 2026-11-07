@@ -139,7 +139,9 @@ private struct FlexSourceTraceLayout: Layout {
         #expect(outerWidth == minimum)
         let itemAgrees: Bool = itemWidth == CGFloat(expected)
         let nativeAgrees: Bool = nativeWidth == CGFloat(expected)
-        assert(itemAgrees && nativeAgrees, "Strict same-CGFloat equality must match the native reference")
+        // Keep each exact comparison, but allow the package to report all rows.
+        print("FLEX_MIN_CONTENT_NATIVE_REFERENCE", "fraction", fraction, "outer", outerWidth,
+            "minimum", minimum, "item", itemWidth, "native", nativeWidth, "expected", expected)
         #expect(itemAgrees)
         #expect(nativeAgrees)
     }
