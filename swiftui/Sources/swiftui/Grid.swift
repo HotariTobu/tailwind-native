@@ -643,7 +643,13 @@ public struct TWGridLayout: Layout {
             let measuredMinimum = subviews[index].sizeThatFits(ProposedViewSize(width: 0, height: nil)).width
             let maximum = subviews[index].sizeThatFits(.unspecified).width
             let traits = TWSizingTraits(subviews[index])
-            let minimum = twProjectedTextIntrinsicMinimum(subviews[index]) ?? (traits.hasWidth ? measuredMinimum
+            // A cyclic percentage's zero-proposal box width is not its
+            // mounted native text contribution. Use the source's envelope
+            // when its projected guides are unavailable through a carrier.
+            let cyclicSource = traits.widthFraction.flatMap { _ in
+                traits.intrinsicContentMinimum.map { traits.intrinsicEnvelopeMinimum ?? $0 }
+            }
+            let minimum = twProjectedTextIntrinsicMinimum(subviews[index]) ?? cyclicSource ?? (traits.hasWidth ? measuredMinimum
                 : twTextIntrinsicMinimum(subviews[index], includeAutomatic: true) ?? measuredMinimum)
             let minimumContribution = traits.hasWidth && traits.widthFraction == nil ? minimum : traits.minWidth
             return [TWSubgridContribution(range: range, minimum: minimum, maximum: maximum, minimumContribution: minimumContribution)]
