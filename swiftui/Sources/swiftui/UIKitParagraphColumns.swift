@@ -67,6 +67,7 @@
         private(set) var plan: TWNativeParagraphPlan
         private(set) var rightToLeft: Bool
         private(set) var interaction: UITextInteraction!
+        private var selectable = true
         var openURL: ((URL) -> Void)?
         var textInputView: UIView {
             return self
@@ -80,6 +81,8 @@
         private lazy var nativeCaretGeometry = TWUIKitParagraphCaretGeometry()
         private var navigationSource: NSAttributedString?
         private var navigationWidth: CGFloat?
+        private var navigationExclusionPaths: [UIBezierPath] = []
+        private var preparedNavigationPaths: [UIBezierPath] = []
         private var reservationPaths: [ObjectIdentifier: [UIBezierPath]] = [:]
         var selectedTextRange: UITextRange? {
             get { selection }
@@ -110,6 +113,20 @@
             isOpaque = false
         }
         required init?(coder: NSCoder) { nil }
+        func setSelectable(_ enabled: Bool) {
+            guard enabled != selectable else { return }
+            selectable = enabled
+            if enabled {
+                accessibilityTextInputResponder = self
+                interaction.textInput = self
+                addInteraction(interaction)
+            } else {
+                if isFirstResponder { resignFirstResponder() }
+                selectedTextRange = nil
+                accessibilityTextInputResponder = nil
+                removeInteraction(interaction)
+            }
+        }
         private var whitespaceMapping: TWParagraphWhitespaceMapping?
         private var whitespaceLayout: TWParagraphWhitespaceLayout?
         func update(
@@ -172,8 +189,12 @@
                 let key = ObjectIdentifier(container)
                 let previous = reservationPaths[key] ?? []
                 let foreign = container.exclusionPaths.filter { path in !previous.contains { $0 === path } }
-                let paths = newPlan.reservedColumns.contains(index)
-                    ? [UIBezierPath(rect: CGRect(x: 0, y: 0, width: width, height: newPlan.columnHeights[index]))] : []
+                let logical = CGRect(x: 0, y: 0, width: width, height: newPlan.columnHeights[index])
+                var paths = (newPlan.floatColumnExclusions?[index] ?? []).compactMap { rect -> UIBezierPath? in
+                    let clipped = rect.intersection(logical)
+                    return clipped.isEmpty ? nil : UIBezierPath(rect: clipped)
+                }
+                if newPlan.reservedColumns.contains(index) { paths.append(UIBezierPath(rect: logical)) }
                 container.exclusionPaths = foreign + paths
                 let installed = Array(container.exclusionPaths.suffix(paths.count))
                 if installed.isEmpty { reservationPaths.removeValue(forKey: key) } else { reservationPaths[key] = installed }
@@ -181,13 +202,17 @@
             manager.invalidateLayout(
                 forCharacterRange: NSRange(location: 0, length: storage.length), actualCharacterRange: nil)
             for container in containers { manager.ensureLayout(for: container) }
+            if newPlan.floatColumnExclusions != nil || !newPlan.reservedColumns.isEmpty {
+                navigationExclusionPaths = twUIKitPrepareFloatContinuation(source: source, manager: manager,
+                    width: width, baseline: lineGeometry, whitespaceLayout: whitespaceLayout).paths
+            } else { navigationExclusionPaths = [] }
             for container in containers { _ = twNativeParagraphInkBounds(manager: manager, container: container) }
             refreshNativeNavigation()
             if sourceChanged { inputDelegate?.textDidChange(self) }
             inputDelegate?.selectionDidChange(self)
             setNeedsDisplay()
         }
-        override var canBecomeFirstResponder: Bool { true }
+        override var canBecomeFirstResponder: Bool { selectable }
         var hasText: Bool { storage.length > 0 }
         var isEditable: Bool { false }
         func insertText(_ text: String) {}  // Read-only surface rejects all mutations.
@@ -286,9 +311,10 @@
         }
         func caretRect(for position: UITextPosition) -> CGRect {
             guard let i = index(position), let line = line(for: i) else { return .zero }
-            if lineGeometry?.lines.first(where: { $0.characters == line.range })?.modern == true {
+            if manager.nativeLineGeometry?.lines.first(where: { $0.characters == line.range })?.modern == true {
                 return nativeCaretGeometry.rect(at: i, source: originalSource, width: max(1, plan.columnWidth),
-                    row: line.range, columnOrigin: line.origin, rowY: line.rect.minY) ?? .zero
+                    row: line.range, columnOrigin: line.origin, rowY: line.rect.minY,
+                    exclusionPaths: navigationExclusionPaths) ?? .zero
             }
             let native = nativeNavigationView()
             guard let position = native.position(from: native.beginningOfDocument, offset: i) else { return .zero }
@@ -305,7 +331,9 @@
                 }
             }
             guard let rowY else { return .zero }
-            return native.caretRect(for: position).offsetBy(dx: line.origin.x, dy: line.rect.minY - rowY)
+            let caret = navigationExclusionPaths.isEmpty ? native.caretRect(for: position)
+                : twUIKitFloatCaretInReference(native, position: position)
+            return caret.offsetBy(dx: line.origin.x, dy: line.rect.minY - rowY)
         }
         func firstRect(for range: UITextRange) -> CGRect {
             let result = selectionRects(for: range).first?.rect ?? caretRect(for: range.start)
@@ -366,10 +394,22 @@
         private func refreshNativeNavigation() {
             guard let nativeNavigation else { return }
             let source = originalSource, width = max(1, plan.columnWidth)
-            guard navigationSource !== source || navigationWidth != width else { return }
+            guard navigationSource !== source || navigationWidth != width ||
+                    !twUIKitSameFloatPaths(preparedNavigationPaths, navigationExclusionPaths) else { return }
             // The unattached scrolling view has an unbounded text container.
             // It measures UIKit navigation; it never renders or receives input.
             nativeNavigation.frame = CGRect(x: 0, y: 0, width: width, height: 1)
+            if !preparedNavigationPaths.isEmpty || !navigationExclusionPaths.isEmpty {
+                let box = nativeNavigation.textContainer
+                box.widthTracksTextView = navigationExclusionPaths.isEmpty
+                box.heightTracksTextView = false
+                box.size = CGSize(width: width, height: CGFloat.greatestFiniteMagnitude)
+                box.exclusionPaths = navigationExclusionPaths
+                if navigationExclusionPaths.isEmpty {
+                    nativeNavigation.isScrollEnabled = true
+                    nativeNavigation.contentInsetAdjustmentBehavior = .automatic
+                }
+            }
             nativeNavigation.attributedText = source
             nativeNavigation.typingAttributes = source.length > 0
                 ? source.attributes(at: source.length - 1, effectiveRange: nil) : [:]
@@ -377,8 +417,15 @@
                 forCharacterRange: NSRange(location: 0, length: source.length), actualCharacterRange: nil)
             nativeNavigation.layoutIfNeeded()
             nativeNavigation.layoutManager.ensureLayout(for: nativeNavigation.textContainer)
+            if !navigationExclusionPaths.isEmpty {
+                let manager = nativeNavigation.layoutManager
+                let box = nativeNavigation.textContainer
+                let extra = manager.extraLineFragmentTextContainer === box ? manager.extraLineFragmentRect.maxY : 0
+                twUIKitFitFloatReferenceViewport(nativeNavigation, extent: max(manager.usedRect(for: box).maxY, extra))
+            }
             navigationSource = source
             navigationWidth = width
+            preparedNavigationPaths = navigationExclusionPaths
         }
         private func nativeNavigationView() -> TWParagraphNavigationMeasurer {
             if nativeNavigation == nil {

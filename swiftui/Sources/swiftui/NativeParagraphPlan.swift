@@ -86,12 +86,10 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
     var intrinsicExtraLineHeight: CGFloat = 0
     var intrinsicLines: [(range: NSRange, height: CGFloat)] = []
     let nativeString = source.string as NSString
-    #if os(macOS)
     var modernMetrics = false
     source.enumerateAttribute(.twNativeModernLineHeight, in: NSRange(location: 0, length: source.length)) { marker, _, _ in
         if marker as? Bool == true { modernMetrics = true }
     }
-    #endif
     #if os(macOS)
     let cachedLineGeometry = TWNativeParagraphLineGeometry()
     #else
@@ -106,9 +104,7 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
             return (children.count <= (limit ?? children.count) && children.height <= height,
                 [], children.height, 0, false, [], [:], 0, [], [], children)
         }
-        #if os(macOS)
         let variableNativeMetrics = !exclusions.isEmpty
-        #endif
         let storage = NSTextStorage(attributedString: source)
         #if os(macOS)
         let manager = TWNativeParagraphLayoutManager()
@@ -135,15 +131,21 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
         defer { withExtendedLifetime(lineGeometry) {} }
         #endif
         storage.addLayoutManager(manager)
-        #if os(macOS)
         func prepareNativeGeometry() -> Bool {
+            #if os(macOS)
             lineGeometry.prepare(source: source, storage: storage, width: max(1, width), padding: 0,
                 exclusionPaths: manager.textContainers.map(\.exclusionPaths))
+            #endif
             manager.invalidateLayout(forCharacterRange: NSRange(location: 0, length: storage.length), actualCharacterRange: nil)
             for installed in manager.textContainers { manager.ensureLayout(for: installed) }
+            #if os(macOS)
             return lineGeometry.prepareContinuation(source: source, storage: storage, manager: manager)
+            #else
+            guard modernMetrics && variableNativeMetrics else { return true }
+            return twUIKitPrepareFloatContinuation(source: source, manager: manager,
+                width: max(1, width), baseline: lineGeometry, whitespaceLayout: whitespaceLayout).matches
+            #endif
         }
-        #endif
         var heights: [CGFloat] = []
         var usedRects: [CGRect] = []
         var inkRects: [CGRect] = []
@@ -153,17 +155,12 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
         var preservesLineHeights = true
         var respectsFragmentation = true
         var reservedColumns: Set<Int> = []
-        #if os(macOS)
         var floatReferenceHeights: [NSRange: CGFloat] = [:]
-        #endif
         var end = 0
-        var emptyFloatColumnAllowance = 0
-        #if os(macOS)
         let bounds = CGRect(x: 0, y: 0, width: max(1, width), height: max(1, height))
-        emptyFloatColumnAllowance = exclusions.values.filter { paths in
+        let emptyFloatColumnAllowance = exclusions.values.filter { paths in
             paths.contains { !$0.intersection(bounds).isEmpty }
         }.count
-        #endif
         // Character-backed columns advance at least one UTF-16 unit. In
         // addition to the native trailing row, a column with a real float
         // exclusion may be empty. All remaining containers must advance.
@@ -191,21 +188,12 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
                 #endif
             }
             manager.addTextContainer(container)
-            #if os(macOS)
             preservesLineHeights = prepareNativeGeometry() && preservesLineHeights
-            #else
-            manager.invalidateLayout(forCharacterRange: NSRange(location: 0, length: storage.length),
-                actualCharacterRange: nil)
-            // Appending a container can reflow the previous final line. Resolve
-            // the entire installed chain before deciding whether the source fits.
-            for installed in manager.textContainers { manager.ensureLayout(for: installed) }
-            #endif
             // Choose only existing native line boundaries. Reducing the linked
             // container's capacity lets TextKit perform the actual continuation;
             // the source, glyph generator, selection and accessibility remain native.
             var handledNativeFloat = false
             var allowsEmptyFloatColumn = false
-            #if os(macOS)
             if variableNativeMetrics && height != CGFloat.greatestFiniteMagnitude {
                 let refreshGeometry: (@MainActor () -> Bool)?
                 if modernMetrics { refreshGeometry = { prepareNativeGeometry() } }
@@ -220,7 +208,6 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
                 allowsEmptyFloatColumn = decision.allowsEmptyColumn
                 if decision.reservedColumn { reservedColumns.insert(manager.textContainers.count - 1) }
             }
-            #endif
             if !handledNativeFloat && !intrinsicLines.isEmpty {
                 var fragments: [(NSRange, CGRect)] = []
                 manager.enumerateLineFragments(forGlyphRange: manager.glyphRange(for: container)) { rect, _, _, glyphs, _ in
@@ -280,11 +267,7 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
                 if height == CGFloat.greatestFiniteMagnitude { intrinsicLines.append((range, rect.height)) }
                 lineHeights[range] = used.height
                 if !intrinsicLineHeights.isEmpty {
-                    #if os(macOS)
                     let expected = variableNativeMetrics ? (floatReferenceHeights[range] ?? intrinsicLineHeights[range]) : intrinsicLineHeights[range]
-                    #else
-                    let expected = intrinsicLineHeights[range]
-                    #endif
                     preservesLineHeights = preservesLineHeights
                         && expected.map { used.height >= $0 } == true
                 }
