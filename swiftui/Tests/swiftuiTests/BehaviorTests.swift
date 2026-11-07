@@ -776,11 +776,19 @@ private struct ReactiveMaskScene: View {
 }
 
 @MainActor @Test func darkVariantUsesLocalColorScheme() throws {
-    let dark = Color.clear.size(5).dark { view, active in view.bg(active ? .white : .clear) }.bg(TW.Palette.blue500).environment(\.colorScheme, .dark)
-    let light = Color.clear.size(5).dark { view, active in view.bg(active ? .white : .clear) }.bg(TW.Palette.blue500).environment(\.colorScheme, .light)
-    #expect(try pixel(dark, x: 10, y: 10) == [255, 255, 255, 255])
-    let lightPixel = try pixel(light, x: 10, y: 10)
-    #expect(lightPixel == [43, 127, 255, 255])
+    let variant = Color.clear.size(5).bg(TW.Palette.blue500)
+        .dark { view, active in view.bg(active ? .white : TW.Palette.blue500) }
+    let nativeUnderlay = Color.clear.size(5)
+        .dark { view, active in view.bg(active ? .white : .clear) }
+        .background(TW.Palette.blue500)
+    let overridden = variant.bg(TW.Palette.blue500)
+    for scheme in [ColorScheme.dark, .light] {
+        let blue: [UInt8] = [43, 127, 255, 255]
+        let expected = scheme == .dark ? [255, 255, 255, 255] : blue
+        #expect(try pixel(variant.environment(\.colorScheme, scheme), x: 10, y: 10) == expected)
+        #expect(try pixel(nativeUnderlay.environment(\.colorScheme, scheme), x: 10, y: 10) == expected)
+        #expect(try pixel(overridden.environment(\.colorScheme, scheme), x: 10, y: 10) == blue)
+    }
 }
 
 @MainActor @Test func textSizeFollowsMacOSDynamicTypePolicy() throws {
