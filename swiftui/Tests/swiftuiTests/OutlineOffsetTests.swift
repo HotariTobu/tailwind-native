@@ -36,7 +36,7 @@ private struct OutlineTransitionScene: View {
     let kind: OutlineTransitionKind
     let gate: ShapeAnimationGate
     var body: some View {
-        let base = Color.white.frame(width: 40, height: 20)
+        let base = Color.clear.frame(width: 40, height: 20).bg(.white)
         Group {
             switch kind {
             case .outline: base.outline(.black, width: state.amount, offset: state.amount)
@@ -90,11 +90,12 @@ private struct OutlineTransitionScene: View {
         let green = Color(.sRGB, red: 0, green: 1, blue: 0, opacity: 0.5)
         let token = TW.ThemeColor("ring", fallback: red)
         let base = Color.white.frame(width: 40, height: 20)
+        let owned = Color.clear.frame(width: 40, height: 20).bg(.white)
         let nativeOuter = Rectangle().stroke(blue, lineWidth: 2).padding(-1)
         let nativeInset = Rectangle().strokeBorder(green, lineWidth: 2)
         let nativeOutline = Rectangle().stroke(red, lineWidth: 2).padding(-5)
         let native = base.overlay { nativeOuter }.overlay { nativeInset }.overlay { nativeOutline }
-        let rings = base.ring(red, width: 8).ring(red, width: 8, inset: true)
+        let rings = owned.ring(red, width: 8).ring(red, width: 8, inset: true)
             .ring(token, width: 2).ring(green, width: 2, inset: true).outline(red, width: 2, offset: 4)
         try expectRaster(rings.theme(colors: ["ring": blue]), native)
         try expectRaster(rings.ring(red, width: 0).theme(colors: ["ring": blue]),
@@ -110,7 +111,7 @@ private struct OutlineTransitionScene: View {
         let base = Color.white.frame(width: 20, height: 10)
         let marker = Color.black.frame(width: 4, height: 4)
         let native = base.overlay { Rectangle().fill(color) }.overlay { marker }.frame(width: 30, height: 20)
-        let ring = base.ring(.red, width: 2, inset: true).overlay { marker }
+        let ring = Color.clear.frame(width: 20, height: 10).bg(.white).ring(.red, width: 2, inset: true).overlay { marker }
             .frame(width: 30, height: 20).ring(token, width: 20, inset: true).theme(colors: ["ring": color])
         try expectRaster(ring, native)
     }
@@ -177,6 +178,33 @@ private struct OutlineTransitionScene: View {
         }
     }
 
+    @Test func ringsAndShadowsMatchChromeLayeringBelowOriginalForeground() throws {
+        let red = Color(.sRGB, red: 1, green: 0, blue: 0)
+        let blue = Color(.sRGB, red: 0, green: 0, blue: 1)
+        let yellow = Color(.sRGB, red: 1, green: 1, blue: 0)
+        let green = Color(.sRGB, red: 0, green: 1, blue: 0)
+        let magenta = Color(.sRGB, red: 1, green: 0, blue: 1)
+        let original = Color.clear.frame(width: 72, height: 56).overlay(alignment: .topLeading) {
+            Color.black.frame(width: 20, height: 16).offset(x: 18, y: 2)
+        }
+        let view = original.bg(green)
+            .insetShadow(layers: [.init(x: 0, y: 0, blur: 0, spread: 6, opacity: 1)], color: blue)
+            .ring(yellow, width: 10, inset: true)
+            .ring(red, width: 6)
+            .shadow(layers: [.init(x: 0, y: 0, blur: 0, spread: 10, opacity: 1)], color: magenta)
+        let image = try renderedImage(view.padding(12).background(.white))
+        // Flat samples from the equivalent Chrome box-shadow stack and opaque child.
+        let samples: [(Int, Int, [UInt8])] = [
+            (20, 3, [0, 0, 0, 255]), (18, 10, [0, 0, 0, 255]), (16, 3, [0, 0, 255, 255]),
+            (17, 8, [255, 255, 0, 255]), (30, 20, [0, 255, 0, 255]),
+            (40, -3, [255, 0, 0, 255]), (40, -8, [255, 0, 255, 255]), (40, -11, [255, 255, 255, 255]),
+        ]
+        for (x, y, expected) in samples {
+            #expect(try pixel(image: image, x: x + 12, y: y + 12) == expected,
+                    Comment(rawValue: "paint stack pixel=\(x),\(y)"))
+        }
+    }
+
     @Test func outlinesAndRingsInterpolateFromZeroOnTheNativeView() async throws {
         _ = NSApplication.shared
         for kind in OutlineTransitionKind.allCases {
@@ -234,7 +262,7 @@ private struct OutlineTransitionScene: View {
     @Test func oversizedRingsKeepTheirInnerOrOuterPlacementAndPaintAlphaOnce() throws {
         for inset in [false, true] {
             for width: CGFloat in [0, 2, 5, 8, 20] {
-                let renderer = ImageRenderer(content: Color.white.frame(width: 20, height: 10)
+                let renderer = ImageRenderer(content: Color.clear.frame(width: 20, height: 10).bg(.white)
                     .ring(Color(.sRGB, red: 1, green: 0, blue: 0, opacity: 0.5), width: width, inset: inset)
                     .padding(8).background(.white))
                 renderer.scale = 1

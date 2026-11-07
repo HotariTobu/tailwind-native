@@ -471,7 +471,7 @@ private struct ReactiveMaskScene: View {
 
 @MainActor @Test func insetRingAndDoubleBorderPaintSeparateBands() throws {
     let red = Color(.sRGB, red: 1, green: 0, blue: 0, opacity: 1)
-    let ring = Color.white.size(10).ring(red, width: 4, inset: true)
+    let ring = Color.clear.size(10).bg(.white).ring(red, width: 4, inset: true)
     #expect(try pixel(ring, x: 2, y: 20) == [255, 0, 0, 255])
     #expect(try pixel(ring, x: 6, y: 20) == [255, 255, 255, 255])
     let double = Color.clear.size(10).bg(.white).border(red, width: 6, style: .double)
@@ -1276,7 +1276,7 @@ private struct ReactiveMaskScene: View {
         }
         let overlay = try pixel(Color.white.frame(width: 20, height: 20)
             .overlay(Rectangle().strokeBorder(stroke, lineWidth: 4)), x: 1, y: 10)
-        #expect(try pixel(Color.white.frame(width: 20, height: 20).ring(token, width: 4, inset: true)
+        #expect(try pixel(Color.clear.frame(width: 20, height: 20).bg(.white).ring(token, width: 4, inset: true)
             .theme(colors: theme), x: 1, y: 10) == overlay)
         #expect(try pixel(Color.white.frame(width: 20, height: 20).outline(token, width: 4).padding(8)
             .background(.white).theme(colors: theme), x: 6, y: 18) == overlay)

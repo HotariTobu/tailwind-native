@@ -214,11 +214,26 @@ private func twDrawElementBorder(_ decoration: TWElementDecorationState, borderB
 @MainActor func twElementPaint<Content: View>(content: Content, state: TWElementState,
     geometryContext: TWElementGeometryContext, fallbackBackground: Color? = nil) -> some View {
     content.background {
-        TWElementDecorationCanvas(decoration: state.decoration, geometryContext: geometryContext,
-            fallbackBackground: fallbackBackground)
+        let decoration = state.decoration
+        let mainLayers: TWElementDecorationLayers = [.background,
+            decoration.outerRing == nil ? .outerShadow : [],
+            decoration.insetRing == nil ? .insetShadowAndBorder : []]
+        ZStack {
+            if decoration.outerRing != nil, decoration.outerShadow != nil {
+                TWElementDecorationCanvas(decoration: decoration, geometryContext: geometryContext,
+                    fallbackBackground: nil, layers: .outerShadow)
+            }
+            if let ring = decoration.outerRing { twElementRingPaint(ring, decoration: decoration, inset: false) }
+            TWElementDecorationCanvas(decoration: decoration, geometryContext: geometryContext,
+                fallbackBackground: fallbackBackground, layers: mainLayers)
+            if let ring = decoration.insetRing { twElementRingPaint(ring, decoration: decoration, inset: true) }
+            if decoration.insetRing != nil,
+               decoration.insetShadow != nil || decoration.borders.contains(where: { $0.effectiveWidth > 0 }) {
+                TWElementDecorationCanvas(decoration: decoration, geometryContext: geometryContext,
+                    fallbackBackground: nil, layers: .insetShadowAndBorder)
+            }
+        }.allowsHitTesting(false).accessibilityHidden(true)
     }.overlay {
-        if let ring = state.decoration.outerRing { twElementRingPaint(ring, decoration: state.decoration, inset: false) }
-        if let ring = state.decoration.insetRing { twElementRingPaint(ring, decoration: state.decoration, inset: true) }
         if let outline = state.decoration.outline {
             TWOutlineShape(radius: outline.radius, width: outline.width, offset: outline.offset, style: outline.style)
                 .fill(outline.color).allowsHitTesting(false).accessibilityHidden(true)
@@ -258,15 +273,25 @@ private struct TWElementRingShape: Shape {
     }
 }
 
+private struct TWElementDecorationLayers: OptionSet, Sendable {
+    let rawValue: UInt8
+    static let outerShadow = Self(rawValue: 1 << 0)
+    static let background = Self(rawValue: 1 << 1)
+    static let insetShadowAndBorder = Self(rawValue: 1 << 2)
+}
+
 private struct TWElementDecorationCanvas: View, Animatable {
     @Environment(\.twViewportSpace) private var viewport
     @Environment(\.self) private var environment
     let decoration: TWElementDecorationState
     let geometryContext: TWElementGeometryContext
     let fallbackBackground: Color?
+    let layers: TWElementDecorationLayers
     nonisolated var imagePosition: TW.ObjectPosition
-    init(decoration: TWElementDecorationState, geometryContext: TWElementGeometryContext, fallbackBackground: Color?) {
+    init(decoration: TWElementDecorationState, geometryContext: TWElementGeometryContext,
+         fallbackBackground: Color?, layers: TWElementDecorationLayers) {
         self.decoration = decoration; self.geometryContext = geometryContext; self.fallbackBackground = fallbackBackground
+        self.layers = layers
         imagePosition = decoration.backgroundImage?.position ?? .topLeft
     }
     nonisolated var animatableData: AnimatablePair<AnimatablePair<Double, Double>, AnimatablePair<Double, Double>> {
@@ -276,12 +301,13 @@ private struct TWElementDecorationCanvas: View, Animatable {
     }
     var body: some View {
         GeometryReader { proxy in
-            let padding = decoration.outerShadow.map { -twElementOuterShadowPaintBounds($0, borderBox: .zero).minX } ?? 0
+            let shadow = layers.contains(.outerShadow) ? decoration.outerShadow : nil
+            let padding = shadow.map { -twElementOuterShadowPaintBounds($0, borderBox: .zero).minX } ?? 0
             let viewportBounds = viewport.flatMap { proxy.bounds(of: .named($0)) }
             Canvas { context, _ in
                 guard let geometry = geometryContext.geometry else { return }
                 context.translateBy(x: padding, y: padding)
-                if let shadow = decoration.outerShadow {
+                if let shadow {
                     let corners = shadow.radiusOverride.map { Array(repeating: $0, count: 4) } ?? decoration.corners
                     let clip = twElementDecorationContour(geometry.borderBox, corners: corners)
                     let axes = twElementCornerAxes(corners, size: geometry.borderBox.size)
@@ -290,19 +316,19 @@ private struct TWElementDecorationCanvas: View, Animatable {
                             twElementShadowContour(geometry.borderBox, cornerRadii: axes, spread: spread)
                         }), context: &context)
                 }
-                if let color = decoration.background ?? fallbackBackground {
+                if layers.contains(.background), let color = decoration.background ?? fallbackBackground {
                     var drawing = context
                     drawing.clip(to: twElementBackgroundClip(geometry, configuration: decoration.backgroundGeometry,
                         corners: decoration.corners))
                     drawing.fill(Path(geometry.borderBox), with: .color(color))
                 }
-                if var image = decoration.backgroundImage {
+                if layers.contains(.background), var image = decoration.backgroundImage {
                     image.position = imagePosition
                     image.geometry = decoration.backgroundGeometry
                     twDrawElementBackgroundImage(image, geometry: geometry, corners: decoration.corners,
                         viewport: viewportBounds, symbol: context.resolveSymbol(id: 0), context: &context)
                 }
-                if let shadow = decoration.insetShadow {
+                if layers.contains(.insetShadowAndBorder), let shadow = decoration.insetShadow {
                     let corners = shadow.radiusOverride.map { Array(repeating: $0, count: 4) } ?? decoration.corners
                     let widths = decoration.effectiveBorderWidths
                     let clip = twElementDecorationContour(geometry.borderBox, corners: corners, insets: widths)
@@ -312,10 +338,12 @@ private struct TWElementDecorationCanvas: View, Animatable {
                             twElementShadowContour(geometry.paddingBox, cornerRadii: axes, spread: spread)
                         }), context: &context)
                 }
-                twDrawElementBorder(decoration, borderBox: geometry.borderBox,
-                    displayScale: environment.displayScale, context: context)
+                if layers.contains(.insetShadowAndBorder) {
+                    twDrawElementBorder(decoration, borderBox: geometry.borderBox,
+                        displayScale: environment.displayScale, context: context)
+                }
             } symbols: {
-                if let paint = decoration.backgroundImage, case let .image(image) = paint.source {
+                if layers.contains(.background), let paint = decoration.backgroundImage, case let .image(image) = paint.source {
                     image.environment(\.self, paint.environment ?? environment).tag(0)
                 }
             }.frame(width: proxy.size.width + padding * 2, height: proxy.size.height + padding * 2)
