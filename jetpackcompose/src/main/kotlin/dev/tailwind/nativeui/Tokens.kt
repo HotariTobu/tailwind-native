@@ -18,6 +18,14 @@ object TW {
         }
     }
 
+    /** A sequential drop-shadow filter; blur is a Gaussian standard deviation in dp. */
+    data class DropShadowLayer(val color: Color, val blur: Number = 0, val x: Number = 0, val y: Number = 0) {
+        init {
+            require(finiteNumber(blur) >= 0) { "Drop shadow blur must be nonnegative" }
+            nativeFloat(finiteNumber(blur)); nativeFloat(finiteNumber(x)); nativeFloat(finiteNumber(y))
+        }
+    }
+
     enum class DropShadow(val y: Float, val blur: Float, val opacity: Float) {
         None(0f, 0f, 0f), Xs(1f, 1f, .05f), Sm(1f, 2f, .15f), Md(3f, 3f, .12f),
         Lg(4f, 4f, .15f), Xl(9f, 7f, .1f), Xxl(25f, 25f, .15f)

@@ -9,6 +9,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.CacheDrawModifierNode
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.IntrinsicMeasureScope
@@ -51,12 +52,16 @@ internal sealed interface TWResolvedElementRecord {
     data class BorderInsets(val value: TWBoxInsets) : TWResolvedElementRecord
     data class Background(val value: Color) : TWResolvedElementRecord
     data class Decoration(val operation: TWElementDecorationOperation) : TWResolvedElementRecord
+    data class Filter(val value: TWElementFilterDeclaration) : TWResolvedElementRecord
+    data class Opacity(val alpha: Float) : TWResolvedElementRecord
 }
 
 private data class TWElementState(
     var sizing: TWSizing = TWSizing(), var padding: TWBoxInsets = TWBoxInsets(),
     var border: TWBoxInsets = TWBoxInsets(), var boxSizing: TWBoxSizing = TWBoxSizing.Border,
     var background: Color? = null,
+    var filters: TWElementFilters? = null,
+    var opacity: Float = 1f,
     val decorations: MutableList<TWElementDecorationOperation> = mutableListOf(),
 ) {
     constructor(records: List<TWResolvedElementRecord>, direction: LayoutDirection) : this() {
@@ -67,6 +72,8 @@ private data class TWElementState(
                 left = (if (direction == LayoutDirection.Ltr) next.start else next.end) ?: next.left ?: padding.left,
                 right = (if (direction == LayoutDirection.Ltr) next.end else next.start) ?: next.right ?: padding.right,
             ) }
+            is TWResolvedElementRecord.Opacity -> opacity = record.alpha
+            is TWResolvedElementRecord.Filter -> filters = (filters ?: TWElementFilters()).merged(record.value)
             is TWResolvedElementRecord.BorderInsets -> border = record.value
             is TWResolvedElementRecord.BoxSizing -> boxSizing = record.value
             is TWResolvedElementRecord.Background -> {
@@ -347,13 +354,25 @@ private class TWElementNode(initial: TWResolvedElementRecord) : DelegatingNode()
         // The draw delegate is inside this node's native layout placement. Geometry
         // is in the reported border-box coordinates, while original content draws at zero.
         val origin = geometry.contentBox.topLeft
+        val filterPainter = state.filters?.let { elementFilterPaint(it,painter.paintBounds.translate(-origin)) }
         val clip = painter.foregroundClip?.let { source ->
             androidx.compose.ui.graphics.Path().apply { addPath(source); translate(-origin) }
         }
+        val opacityPaint = android.graphics.Paint().apply {
+            alpha = (state.opacity * 255).roundToInt().coerceIn(0,255)
+        }
         onDrawWithContent {
-            translate(-origin.x,-origin.y) { painter.before(this) }
-            if (clip == null) drawContent() else clipPath(clip) { this@onDrawWithContent.drawContent() }
-            translate(-origin.x,-origin.y) { painter.after(this) }
+            val source = {
+                translate(-origin.x,-origin.y) { painter.before(this) }
+                if (clip == null) drawContent() else clipPath(clip) { this@onDrawWithContent.drawContent() }
+                translate(-origin.x,-origin.y) { painter.after(this) }
+            }
+            // CSS groups the complete filtered element before applying own opacity.
+            // Caller-authored native draw modifiers remain in their original chain.
+            val canvas = drawContext.canvas.nativeCanvas
+            val layer = if (opacityPaint.alpha == 255) null else canvas.saveLayer(null,opacityPaint)
+            try { if (filterPainter == null) source() else filterPainter.draw(this,source) }
+            finally { if (layer != null) canvas.restoreToCount(layer) }
         }
     }.foldIn<ModifierNodeElement<*>?>(null) { previous, element ->
         check(previous == null && element is ModifierNodeElement<*>)

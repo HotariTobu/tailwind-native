@@ -172,8 +172,9 @@ class DropShadowTest {
         compose.setContent {
             Box(Modifier.width(100.dp).height(60.dp).bg(Color.White).testTag("canvas")) {
                 Row(Modifier.absoluteOffset(10.dp, 10.dp)
-                    .dropShadow(Color.Blue.copy(alpha = if (chain.value) 1f else .5f), x = 40)
-                    .dropShadow(if (chain.value) Color.Green else Color.Transparent, y = 20)
+                    .dropShadow(listOf(
+                        TW.DropShadowLayer(Color.Blue.copy(alpha = if (chain.value) 1f else .5f),x=40),
+                        TW.DropShadowLayer(if (chain.value) Color.Green else Color.Transparent,y=20)))
                     .width(30.dp).height(10.dp)) {
                     Box(Modifier.width(10.dp).height(10.dp).bg(Color.Red.copy(alpha = if (chain.value) 1f else .5f)))
                     Spacer(Modifier.width(10.dp))
@@ -349,7 +350,7 @@ class DropShadowTest {
         }
     }
 
-    @Test fun colorFiltersIncludeTheBackgroundAndComposeInTheirDeclaredOrder() {
+    @Test fun colorFiltersIncludeTheBackgroundAndComposeInCanonicalOrder() {
         val mode = mutableStateOf(0)
         val afterBackground = mutableStateOf(true)
         fun filter(modifier: Modifier): Modifier = when (mode.value) {
@@ -370,7 +371,7 @@ class DropShadowTest {
             }
         }
         val expected = listOf(0x800000, 0x808080, 0x363636, 0x006d6d, 0x00ffff,
-            0x363636, 0x645945, 0x80ffff, 0x008080)
+            0x363636, 0x645945, 0x80ffff, 0x80ffff)
         for (after in listOf(true, false)) for (index in expected.indices) {
             compose.runOnIdle { afterBackground.value = after; mode.value = index }
             compose.waitForIdle()
