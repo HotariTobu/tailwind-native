@@ -2,6 +2,7 @@
 import AppKit
 import Darwin
 import SwiftUI
+import swiftui
 
 @MainActor
 private final class ScrollbarGateOracle: NSView {
@@ -31,6 +32,11 @@ private struct ScrollbarGateFailure: Error {
 
 @main
 private struct MacNativeScrollbarAppearanceGate: App {
+    @State private var verticalThin = false
+    @State private var bothThin = false
+    @State private var tone: TW.ScrollbarTone?
+    @State private var outerTone: TW.ScrollbarTone?
+
     var body: some Scene {
         WindowGroup {
             ScrollView([.horizontal, .vertical]) {
@@ -40,6 +46,10 @@ private struct MacNativeScrollbarAppearanceGate: App {
                     .background(ScrollbarGateMarker())
             }
             .scrollIndicators(.visible)
+            .scrollbarThin(verticalThin, axes: .vertical)
+            .scrollbarThin(bothThin)
+            .scrollbarTone(tone)
+            .scrollbarTone(outerTone)
             .frame(width: 240, height: 260)
             .task { await run() }
         }
@@ -53,6 +63,7 @@ private struct MacNativeScrollbarAppearanceGate: App {
             NSApp.activate(ignoringOtherApps: true)
             let (scroll, window) = try await nativeScrollView()
             try probe(scroll, window: window)
+            try await probeUtilities(scroll, window: window)
             print("PASS native scrollbar appearance")
             fflush(nil)
             exit(EXIT_SUCCESS)
@@ -153,6 +164,102 @@ private struct MacNativeScrollbarAppearanceGate: App {
             }
             print("NATIVE_SIZE style=\(style.rawValue) regular=\(regular) small=\(small) verticalThin=\(small.width < regular.width) horizontalThin=\(small.height < regular.height)")
         }
+    }
+
+    @MainActor
+    private func probeUtilities(_ scroll: NSScrollView, window: NSWindow) async throws {
+        scroll.scrollerStyle = .legacy
+        scroll.tile()
+        guard let vertical = scroll.verticalScroller, let horizontal = scroll.horizontalScroller else {
+            throw ScrollbarGateFailure(description: "Missing original utility scrollers")
+        }
+        let verticalAction = vertical.action
+        let horizontalAction = horizontal.action
+        let verticalTarget = vertical.target
+        let horizontalTarget = horizontal.target
+
+        func checkOriginalScrollers() throws {
+            try check(ScrollbarGateOracle.mounted?.enclosingScrollView === scroll,
+                      "Utilities replaced the caller's native viewport")
+            try check(scroll.verticalScroller === vertical && scroll.horizontalScroller === horizontal,
+                      "Utilities replaced the original native scrollers")
+            try check(vertical.action == verticalAction && horizontal.action == horizontalAction
+                      && vertical.target === verticalTarget && horizontal.target === horizontalTarget,
+                      "Utilities changed the native scroller actions")
+            try check(scroll.hasVerticalScroller && scroll.hasHorizontalScroller,
+                      "Appearance utilities changed caller visibility")
+        }
+
+        vertical.controlSize = .regular
+        horizontal.controlSize = .regular
+        scroll.tile()
+        let regular = NSSize(width: vertical.frame.width, height: horizontal.frame.height)
+        scroll.contentView.scroll(to: .zero)
+        scroll.reflectScrolledClipView(scroll.contentView)
+
+        verticalThin = true
+        try await ready("vertical thin") { vertical.controlSize == .small }
+        try checkOriginalScrollers()
+        try check(vertical.frame.width < regular.width && horizontal.frame.height == regular.height,
+                  "Vertical thin did not resize only the native vertical scroller")
+        try drag(vertical, in: scroll, window: window)
+        bothThin = true
+        try await ready("both thin") { horizontal.controlSize == .small }
+        try check(horizontal.frame.height < regular.height, "Horizontal thin did not resize the original scroller")
+        bothThin = false
+        try await ready("restore horizontal") { horizontal.controlSize == .regular }
+        try check(vertical.controlSize == .small && horizontal.frame.height == regular.height,
+                  "Removing one width declaration disturbed the other")
+
+        vertical.controlSize = .mini
+        bothThin = true
+        try await ready("reapply thin after caller update") {
+            vertical.controlSize == .small && horizontal.controlSize == .small
+        }
+        verticalThin = false
+        bothThin = false
+        try await ready("restore latest caller sizes") {
+            vertical.controlSize == .mini && horizontal.controlSize == .regular
+        }
+        try checkOriginalScrollers()
+
+        scroll.scrollerStyle = .overlay
+        scroll.tile()
+        guard let overlayVertical = scroll.verticalScroller, let overlayHorizontal = scroll.horizontalScroller else {
+            throw ScrollbarGateFailure(description: "Missing original utility overlay scrollers")
+        }
+        func checkOriginalOverlayScrollers() throws {
+            try check(ScrollbarGateOracle.mounted?.enclosingScrollView === scroll
+                      && scroll.verticalScroller === overlayVertical && scroll.horizontalScroller === overlayHorizontal,
+                      "Tone changed the original overlay viewport or its scrollers")
+            try check(scroll.hasVerticalScroller && scroll.hasHorizontalScroller,
+                      "Tone changed the caller's visibility")
+        }
+        scroll.scrollerKnobStyle = .dark
+        outerTone = .automatic
+        tone = .light
+        try await ready("inner overlay tone") {
+            scroll.scrollerKnobStyle == .light && overlayVertical.knobStyle == .light && overlayHorizontal.knobStyle == .light
+        }
+        try checkOriginalOverlayScrollers()
+        tone = nil
+        try await ready("outer overlay tone") { scroll.scrollerKnobStyle == .default }
+        try checkOriginalOverlayScrollers()
+        outerTone = nil
+        try await ready("restore caller overlay tone") {
+            scroll.scrollerKnobStyle == .dark && overlayVertical.knobStyle == .dark && overlayHorizontal.knobStyle == .dark
+        }
+        try checkOriginalOverlayScrollers()
+        print("PASS utilities native vertical/horizontal sizing, overlapping owners, tone and caller restoration")
+    }
+
+    @MainActor
+    private func ready(_ stage: String, _ predicate: () -> Bool) async throws {
+        for _ in 0..<200 {
+            if predicate() { return }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        throw ScrollbarGateFailure(description: "Native utility stage did not complete: \(stage)")
     }
 
     @MainActor
