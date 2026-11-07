@@ -11,13 +11,20 @@ import AppKit
 
 /// Query continuation in another native container attached to the same full
 /// storage. Narrow-column source ranges cannot predict the wider column's rows.
-/// This path uses ordinary TextKit metrics; modern line-height transfer needs
-/// a continuation-aware modern reference before it can use the same policy.
+/// Modern callers refresh their full-source native graph after every capacity
+/// change, including temporary continuation probes and restored reservations.
 @MainActor func twNativeFloatFragmentationDecision(source: NSAttributedString,
-    manager: NSLayoutManager, container: NSTextContainer, strict: Bool) -> TWNativeFloatFragmentationDecision {
+    manager: NSLayoutManager, container: NSTextContainer, strict: Bool,
+    prepareGeometry: (@MainActor () -> Bool)? = nil) -> TWNativeFloatFragmentationDecision {
     struct Row { var characters: NSRange; var rect: CGRect; var height: CGFloat }
     let originalHeight = container.size.height
     let text = source.string as NSString
+    var validGeometry = true
+    func decision(respectsPolicy: Bool, referenceHeights: [NSRange: CGFloat],
+        reservedColumn: Bool = false, allowsEmptyColumn: Bool = false) -> TWNativeFloatFragmentationDecision {
+        .init(handled: true, respectsPolicy: respectsPolicy && validGeometry,
+            referenceHeights: referenceHeights, reservedColumn: reservedColumn, allowsEmptyColumn: allowsEmptyColumn)
+    }
     func rows(_ target: NSTextContainer) -> [Row] {
         let glyphs = manager.glyphRange(for: target)
         guard glyphs.length > 0 else { return [] }
@@ -30,6 +37,7 @@ import AppKit
     }
     func reflow() {
         manager.textContainerChangedGeometry(container)
+        if let prepareGeometry { validGeometry = prepareGeometry() && validGeometry }
         for installed in manager.textContainers { manager.ensureLayout(for: installed) }
     }
     func height(_ value: CGFloat) { container.size.height = value; reflow() }
@@ -41,12 +49,12 @@ import AppKit
     height(originalHeight)
     let initial = rows(container)
     guard let last = initial.last else {
-        return .init(handled: true, respectsPolicy: true, referenceHeights: reference,
+        return decision(respectsPolicy: true, referenceHeights: reference,
             allowsEmptyColumn: !container.exclusionPaths.isEmpty)
     }
     let paragraph = text.paragraphRange(for: last.characters)
     guard NSMaxRange(last.characters) < NSMaxRange(paragraph) else {
-        return .init(handled: true, respectsPolicy: true, referenceHeights: reference)
+        return decision(respectsPolicy: true, referenceHeights: reference)
     }
     let policy = source.attribute(.twParagraphFragmentation, at: paragraph.location, effectiveRange: nil)
         as? TW.ParagraphFragmentation ?? .init()
@@ -85,12 +93,12 @@ import AppKit
     func moveWholeParagraph() -> TWNativeFloatFragmentationDecision {
         reserveColumn = first == 0
         selectedHeight = first > 0 ? initial[first - 1].rect.maxY : originalHeight
-        return .init(handled: true, respectsPolicy: true, referenceHeights: reference,
+        return decision(respectsPolicy: true, referenceHeights: reference,
             reservedColumn: reserveColumn, allowsEmptyColumn: reserveColumn)
     }
     if policy.avoidInside {
         if wholeFitsNext { return moveWholeParagraph() }
-        if strict { return .init(handled: true, respectsPolicy: false, referenceHeights: reference) }
+        if strict { return decision(respectsPolicy: false, referenceHeights: reference) }
     }
 
     for count in stride(from: initial.count, to: first, by: -1) {
@@ -100,18 +108,18 @@ import AppKit
         let continuation = rows(next).filter { text.paragraphRange(for: $0.characters).location == paragraph.location }
         if let last = current.last, NSMaxRange(last.characters) == NSMaxRange(paragraph), continuation.isEmpty {
             selectedHeight = candidateHeight
-            return .init(handled: true, respectsPolicy: true, referenceHeights: reference)
+            return decision(respectsPolicy: true, referenceHeights: reference)
         }
         if current.count >= policy.orphans && continuation.count >= policy.widows {
             selectedHeight = candidateHeight
-            return .init(handled: true, respectsPolicy: true, referenceHeights: reference)
+            return decision(respectsPolicy: true, referenceHeights: reference)
         }
     }
     if first > 0 {
         selectedHeight = initial[first - 1].rect.maxY
-        return .init(handled: true, respectsPolicy: true, referenceHeights: reference)
+        return decision(respectsPolicy: true, referenceHeights: reference)
     }
     if wholeFitsNext { return moveWholeParagraph() }
-    return .init(handled: true, respectsPolicy: !strict, referenceHeights: reference)
+    return decision(respectsPolicy: !strict, referenceHeights: reference)
 }
 #endif

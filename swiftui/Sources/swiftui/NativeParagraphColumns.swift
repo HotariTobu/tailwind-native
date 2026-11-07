@@ -605,6 +605,7 @@ final class TWNativeParagraphColumnsView: NSView {
         lineGeometry.prepare(source: declaredSource ?? storage, storage: storage, width: max(1, result.columnWidth),
             padding: 0, exclusionPaths: containers.map(\.exclusionPaths))
         if let last = containers.last { manager.ensureLayout(for: last) }
+        lineGeometry.prepareContinuation(source: declaredSource ?? storage, storage: storage, manager: manager)
         for (index, container) in containers.enumerated() {
             textViews[index].nativeInkBounds = twNativeParagraphInkBounds(manager: manager, container: container)
         }

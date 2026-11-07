@@ -58,6 +58,7 @@ final class TWNativeParagraphLineGeometry: NSObject, NSLayoutManagerDelegate {
         let padding: CGFloat
         let lines: [Int: Line]
         let exclusions: [Exclusion]
+        var containerID: ObjectIdentifier? = nil
     }
     private let snapshots = Mutex<[Snapshot]>([])
 
@@ -79,7 +80,7 @@ final class TWNativeParagraphLineGeometry: NSObject, NSLayoutManagerDelegate {
         for paths in exclusionPaths {
             let shapes = paths.map(Exclusion.init)
             if complete.contains(where: { $0.exclusions == shapes }) { continue }
-            if let existing = cached.first(where: { $0.width == width && $0.padding == padding &&
+            if let existing = cached.first(where: { $0.containerID == nil && $0.width == width && $0.padding == padding &&
                 $0.exclusions == shapes && $0.source.isEqual(to: source) }) {
                 complete.append(Snapshot(source: existing.source, storageID: storageID, styleEpoch: existing.styleEpoch,
                     width: width, padding: padding, lines: existing.lines, exclusions: shapes))
@@ -89,6 +90,87 @@ final class TWNativeParagraphLineGeometry: NSObject, NSLayoutManagerDelegate {
             }
         }
         snapshots.withLock { $0 = complete }
+    }
+
+    private struct NativeRow: Equatable {
+        let container: ObjectIdentifier
+        let characters: NSRange
+        let rect: CGRect
+        let baseline: CGFloat
+    }
+
+    /// Measure one full-source modern graph for the actual linked continuation.
+    /// Native exclusion paths and unused capacity separate its vertical bands;
+    /// neither the source nor a paragraph is restarted at a column boundary.
+    @MainActor @discardableResult
+    func prepareContinuation(source: NSAttributedString, storage: NSTextStorage, manager: NSLayoutManager) -> Bool {
+        var modern = false
+        source.enumerateAttribute(.twNativeModernLineHeight, in: NSRange(location: 0, length: source.length)) { value, _, _ in
+            if value as? Bool == true { modern = true }
+        }
+        guard modern else { return true }
+        let boxes = manager.textContainers
+        guard boxes.count > 1, let first = boxes.first,
+              boxes.contains(where: { !$0.exclusionPaths.isEmpty }) else { return true }
+        let width = first.size.width, padding = first.lineFragmentPadding
+        guard boxes.allSatisfy({ $0.size.width == width && $0.lineFragmentPadding == padding }) else { return false }
+        func nativeRows() -> [NativeRow] {
+            var result: [NativeRow] = []
+            for box in boxes {
+                manager.ensureLayout(for: box)
+                let glyphs = manager.glyphRange(for: box)
+                guard glyphs.length > 0 else { continue }
+                manager.enumerateLineFragments(forGlyphRange: glyphs) { rect, _, _, row, _ in
+                    result.append(NativeRow(container: ObjectIdentifier(box),
+                        characters: manager.characterRange(forGlyphRange: row, actualGlyphRange: nil),
+                        rect: rect, baseline: manager.location(forGlyphAt: row.location).y))
+                }
+            }
+            return result
+        }
+        var current = nativeRows()
+        var visited: [[NativeRow]] = []
+        while !visited.contains(current) {
+            visited.append(current)
+            var paths: [NSBezierPath] = []
+            var origin: CGFloat = 0
+            for (index, box) in boxes.enumerated() {
+                let bounds = CGRect(origin: .zero, size: box.size)
+                let mask = CGPath(rect: bounds, transform: nil)
+                for original in box.exclusionPaths {
+                    let clipped = original.cgPath.intersection(mask,
+                        using: original.windingRule == .evenOdd ? .evenOdd : .winding)
+                    let path = NSBezierPath(cgPath: clipped)
+                    path.transform(using: AffineTransform(translationByX: 0, byY: origin))
+                    paths.append(path)
+                }
+                guard index < boxes.count - 1 else { break }
+                // An unbounded prefix cannot define another fragmentainer's
+                // position. Its caller must first impose a native finite cap.
+                guard box.size.height < CGFloat.greatestFiniteMagnitude,
+                      origin <= CGFloat.greatestFiniteMagnitude - box.size.height else { return false }
+                let end = current.filter { $0.container == ObjectIdentifier(box) }.map(\.rect.maxY).max() ?? 0
+                if end < box.size.height {
+                    paths.append(NSBezierPath(rect: CGRect(x: 0, y: origin + end,
+                        width: width, height: box.size.height - end)))
+                }
+                origin += box.size.height
+            }
+            let reference = measure(source: source, storageID: ObjectIdentifier(storage), width: width,
+                padding: padding, paths: paths, shapes: paths.map(Exclusion.init), epoch: 0)
+            let graph = boxes.map { box in
+                Snapshot(source: reference.source, storageID: reference.storageID, styleEpoch: reference.styleEpoch,
+                    width: width, padding: padding, lines: reference.lines,
+                    exclusions: box.exclusionPaths.map(Exclusion.init), containerID: ObjectIdentifier(box))
+            }
+            snapshots.withLock { $0 = graph }
+            unmatchedLineStarts = []; unmatchedLines = []
+            manager.invalidateLayout(forCharacterRange: NSRange(location: 0, length: storage.length), actualCharacterRange: nil)
+            let next = nativeRows()
+            if next == current { return unmatchedLines.isEmpty }
+            current = next
+        }
+        return false
     }
 
     @MainActor private func measure(source: NSAttributedString, storageID: ObjectIdentifier, width: CGFloat,
@@ -144,7 +226,8 @@ final class TWNativeParagraphLineGeometry: NSObject, NSLayoutManagerDelegate {
         let logicalWidth = (container as? TWParagraphWhitespaceContainer)?.logicalWidth ?? container.size.width
         let shapes = container.exclusionPaths.map(Exclusion.init)
         let cached = snapshots.withLock { entries in
-            entries.first { $0.storageID == ObjectIdentifier(storage) && $0.width == logicalWidth &&
+            entries.first { ($0.containerID == nil || $0.containerID == ObjectIdentifier(container)) &&
+                $0.storageID == ObjectIdentifier(storage) && $0.width == logicalWidth &&
                 $0.padding == container.lineFragmentPadding && $0.exclusions == shapes }
         }
         guard cached?.storageID == ObjectIdentifier(storage), cached?.source.string == storage.string,

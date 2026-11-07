@@ -50,16 +50,22 @@ import Testing
     }
 }
 
-@MainActor private func variableFloatSource(_ policy: TW.ParagraphFragmentation) -> NSAttributedString {
-    let original = NSAttributedString(string: "aa bb cc dd ee ff gg hh ii jj",
-        attributes: [.font: NSFont.monospacedSystemFont(ofSize: 16, weight: .regular),
-                     .link: URL(string: "https://example.com/float-source")!])
+@MainActor private func variableFloatSource(_ policy: TW.ParagraphFragmentation, modern: Bool = false) throws -> NSAttributedString {
+    let font = NSFont.monospacedSystemFont(ofSize: 16, weight: .regular)
+    var attributes: [NSAttributedString.Key: Any] = [.font: font,
+        .link: URL(string: "https://example.com/float-source")!]
+    if modern {
+        attributes[.paragraphStyle] = try #require(TWEditorParagraphResolver().resolve(.default,
+            font: font, height: .exact(points: 36)))
+        attributes[.twNativeModernLineHeight] = true
+    }
+    let original = NSAttributedString(string: "aa bb cc dd ee ff gg hh ii jj", attributes: attributes)
     return twParagraphFragmentationSource(original, policy: policy, ranges: [])
 }
 
 @MainActor @Test func floatContinuationWidowsUseActualFullWidthNativeRows() throws {
     _ = NSApplication.shared
-    let source = variableFloatSource(.init())
+    let source = try variableFloatSource(.init())
     let fullWidth = NativeFloatColumnReference(source: source, heights: [CGFloat.greatestFiniteMagnitude])
     #expect(fullWidth.rows.count == 3)
     let height = try #require(fullWidth.rows.last).rect.maxY
@@ -82,7 +88,7 @@ import Testing
 
 @MainActor @Test func floatKeepMovesWholeParagraphToTheWiderNativeContinuation() throws {
     _ = NSApplication.shared
-    let source = variableFloatSource(.init(avoidInside: true))
+    let source = try variableFloatSource(.init(avoidInside: true))
     let fullWidth = NativeFloatColumnReference(source: source, heights: [CGFloat.greatestFiniteMagnitude])
     let height = try #require(fullWidth.rows.last).rect.maxY
     let expected = NativeFloatColumnReference(source: source, heights: [height, height], floatWidth: 60,
@@ -100,11 +106,17 @@ import Testing
     #expect(actual.storage.string == source.string)
 }
 
-@MainActor @Test(arguments: ["", "\n", "\r\n", "\u{2029}"])
-func emptyFirstFloatColumnRetainsTheNativeTrailingRow(text: String) throws {
+@MainActor @Test(arguments: ["", "\n", "\r\n", "\u{2029}"], [false, true])
+func emptyFirstFloatColumnRetainsTheNativeTrailingRow(text: String, modern: Bool) throws {
     _ = NSApplication.shared
-    let source = twParagraphFragmentationSource(NSAttributedString(string: text,
-        attributes: [.font: NSFont.monospacedSystemFont(ofSize: 16, weight: .regular)]),
+    let font = NSFont.monospacedSystemFont(ofSize: 16, weight: .regular)
+    var attributes: [NSAttributedString.Key: Any] = [.font: font]
+    if modern {
+        attributes[.paragraphStyle] = try #require(TWEditorParagraphResolver().resolve(.default,
+            font: font, height: .exact(points: 36)))
+        attributes[.twNativeModernLineHeight] = true
+    }
+    let source = twParagraphFragmentationSource(NSAttributedString(string: text, attributes: attributes),
         policy: .init(avoidInside: true), ranges: [])
     if source.length == 0 {
         let plan = twNativeParagraphPlan(source, proposal: .init(width: 250, height: 18), count: 2,
@@ -130,13 +142,26 @@ func emptyFirstFloatColumnRetainsTheNativeTrailingRow(text: String) throws {
     #expect(actual.manager.extraLineFragmentTextContainer === actual.boxes.last)
     #expect(actual.manager.extraLineFragmentRect == expected.manager.extraLineFragmentRect)
     #expect(actual.storage.string == source.string)
+    if modern {
+        let native = TWNativeParagraphColumnsView(frame: CGRect(x: 0, y: 0, width: 250, height: height))
+        native.count = 2; native.gap = 10; native.fill = .auto
+        native.floatExclusionRects = [CGRect(x: 0, y: 0, width: 120, height: height * 2)]
+        native.committedPlan = plan; native.update(source: source, font: font); native.layout()
+        #expect(native.manager.textContainers.count == 3)
+        #expect(native.manager.glyphRange(for: native.manager.textContainers[0]).length == 0)
+        #expect(native.manager.extraLineFragmentTextContainer === native.manager.textContainers.last)
+        #expect(native.manager.extraLineFragmentRect == expected.manager.extraLineFragmentRect)
+        #expect((native.manager.delegate as? TWNativeParagraphLineGeometry)?.unmatchedLines.isEmpty == true)
+        #expect(native.storage.string == source.string)
+    }
 }
 
 extension NativeControlTests {
-    @Test func floatKeepReservationRetainsTheOriginalNativeViewSelectionAndFocus() async throws {
+    @Test(arguments: [false, true])
+    func floatKeepReservationRetainsTheOriginalNativeViewSelectionAndFocus(modern: Bool) async throws {
         _ = NSApplication.shared
-        let source = variableFloatSource(.init())
-        let kept = variableFloatSource(.init(avoidInside: true))
+        let source = try variableFloatSource(.init(), modern: modern)
+        let kept = try variableFloatSource(.init(avoidInside: true), modern: modern)
         let wide = NativeFloatColumnReference(source: source, heights: [CGFloat.greatestFiniteMagnitude])
         let height = try #require(wide.rows.last).rect.maxY
         let rects = [CGRect(x: 0, y: 0, width: 60, height: height * 2)]
@@ -165,6 +190,7 @@ extension NativeControlTests {
             try await Task.sleep(for: .milliseconds(30))
             native.layoutSubtreeIfNeeded()
             #expect(native.manager === manager && native.storage === storage)
+            #expect((manager.delegate as? TWNativeParagraphLineGeometry)?.unmatchedLines.isEmpty == true)
             #expect(native.textViews.first === original && window.firstResponder === original)
             #expect(original.selectedRange() == selection)
             #expect(storage.string == source.string)
