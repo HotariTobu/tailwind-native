@@ -1,27 +1,15 @@
 package dev.tailwind.nativeui
 
 import android.annotation.SuppressLint
+
 import android.graphics.Bitmap
-import android.graphics.RenderNode
-import android.graphics.RenderEffect
-import android.graphics.Shader
 import android.util.Half
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import androidx.compose.ui.graphics.Canvas
-import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.floor
 import kotlin.math.ceil
 import kotlin.math.exp
 import kotlin.math.roundToInt
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
-import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.PI
@@ -31,61 +19,14 @@ fun Modifier.blur(token: TW.Blur) = blur(token.points)
 fun Modifier.blur(points: Number): Modifier {
     val sigma = nativeFloat(finiteNumber(points))
     require(sigma >= 0) { "Blur radius must be finite and nonnegative" }
-    if (sigma == 0f) return this
-    return Modifier.drawWithCache {
-        val blurPixels = sigma * density
-        val padding = ceil(blurPixels * 4).toInt()
-        var cachedBounds: android.graphics.Rect? = null
-        var bitmap: Bitmap? = null
-        var node: RenderNode? = null
-        onDrawWithContent {
-            val original = drawContext.canvas
-            val clip = original.nativeCanvas.clipBounds
-            val bounds = android.graphics.Rect(floor(min(0f, clip.left.toFloat())).toInt() - padding,
-                floor(min(0f, clip.top.toFloat())).toInt() - padding,
-                ceil(max(size.width, clip.right.toFloat())).toInt() + padding,
-                ceil(max(size.height, clip.bottom.toFloat())).toInt() + padding)
-            if (original.nativeCanvas.isHardwareAccelerated && blurPixels >= .5f) {
-                val layer = node ?: RenderNode("TailwindNative.blur").apply {
-                    setRenderEffect(RenderEffect.createBlurEffect(max(.001f, (blurPixels - .5f) / .57735f),
-                        max(.001f, (blurPixels - .5f) / .57735f), Shader.TileMode.DECAL))
-                    node = this
-                }
-                layer.setPosition(bounds.left, bounds.top, bounds.right, bounds.bottom)
-                val recording = Canvas(layer.beginRecording(bounds.width(), bounds.height()))
-                recording.translate(-bounds.left.toFloat(), -bounds.top.toFloat())
-                try { drawContext.canvas = recording; drawContent() }
-                finally { drawContext.canvas = original; layer.endRecording() }
-                original.nativeCanvas.drawRenderNode(layer)
-            } else {
-                if (cachedBounds != bounds) {
-                    bitmap = Bitmap.createBitmap(bounds.width(), bounds.height(), Bitmap.Config.RGBA_F16, true,
-                        android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.EXTENDED_SRGB))
-                        .apply { density = Bitmap.DENSITY_NONE }
-                    cachedBounds = bounds
-                }
-                val image = requireNotNull(bitmap)
-                image.eraseColor(android.graphics.Color.TRANSPARENT)
-                val recording = Canvas(android.graphics.Canvas(image))
-                recording.translate(-bounds.left.toFloat(), -bounds.top.toFloat())
-                try { drawContext.canvas = recording; drawContent() }
-                finally { drawContext.canvas = original }
-                gaussianBlurPixels(image, blurPixels)
-                original.nativeCanvas.drawBitmap(image, bounds.left.toFloat(), bounds.top.toFloat(), null)
-            }
-        }
-    }.then(this)
+    return elementDeclaration(TWResolvedElementRecord.Filter(TWElementFilterDeclaration.Blur(sigma)))
 }
 
-private fun Modifier.colorMatrix(values: FloatArray): Modifier = Modifier.drawWithCache {
-    val paint = Paint().apply { colorFilter = ColorFilter.colorMatrix(ColorMatrix(values)) }.asFrameworkPaint()
-    onDrawWithContent {
-        drawIntoCanvas { canvas ->
-            val checkpoint = canvas.nativeCanvas.saveLayer(null, paint)
-            try { drawContent() } finally { canvas.nativeCanvas.restoreToCount(checkpoint) }
-        }
-    }
-}.then(this)
+private fun Modifier.filterPercent(value: Number, declaration: (Double) -> TWElementFilterDeclaration): Modifier {
+    val percent = finiteNumber(value)
+    filterAmount(percent)
+    return elementDeclaration(TWResolvedElementRecord.Filter(declaration(percent)))
+}
 
 internal fun filterAmount(value: Number): Float {
     val number = finiteNumber(value)
@@ -123,7 +64,7 @@ internal fun grayscaleMatrix(percent: Number = 100): FloatArray {
         0f, 0f, 0f, 1f, 0f)
 }
 
-fun Modifier.grayscalePercent(percent: Number = 100): Modifier = colorMatrix(grayscaleMatrix(percent))
+fun Modifier.grayscalePercent(percent: Number = 100): Modifier = filterPercent(percent) { TWElementFilterDeclaration.Grayscale(it) }
 
 internal fun sepiaMatrix(percent: Number = 100): FloatArray {
     val amount = filterAmount(percent).coerceAtMost(1f)
@@ -165,12 +106,13 @@ internal fun hueRotateMatrix(degrees: Number): FloatArray {
         0f, 0f, 0f, 1f, 0f)
 }
 
-fun Modifier.saturate(percent: Number) = colorMatrix(saturateMatrix(percent))
-fun Modifier.brightnessPercent(percent: Number) = colorMatrix(brightnessPercentMatrix(percent))
-fun Modifier.sepia(percent: Number = 100) = colorMatrix(sepiaMatrix(percent))
-fun Modifier.contrastPercent(percent: Number) = colorMatrix(contrastPercentMatrix(percent))
-fun Modifier.invert(percent: Number = 100) = colorMatrix(invertMatrix(percent))
-fun Modifier.hueRotate(degrees: Number) = colorMatrix(hueRotateMatrix(degrees))
+fun Modifier.saturate(percent: Number): Modifier = filterPercent(percent) { TWElementFilterDeclaration.Saturate(it) }
+fun Modifier.brightnessPercent(percent: Number): Modifier = filterPercent(percent) { TWElementFilterDeclaration.Brightness(it) }
+fun Modifier.sepia(percent: Number = 100): Modifier = filterPercent(percent) { TWElementFilterDeclaration.Sepia(it) }
+fun Modifier.contrastPercent(percent: Number): Modifier = filterPercent(percent) { TWElementFilterDeclaration.Contrast(it) }
+fun Modifier.invert(percent: Number = 100): Modifier = filterPercent(percent) { TWElementFilterDeclaration.Invert(it) }
+fun Modifier.hueRotate(degrees: Number): Modifier = elementDeclaration(TWResolvedElementRecord.Filter(
+    TWElementFilterDeclaration.Hue(finiteNumber(degrees) % 360)))
 
 // Shared software Gaussian for backdrop and silhouette filters. Premultiplied
 // channels prevent translucent edges from acquiring dark halos.
