@@ -6,32 +6,65 @@ public extension TW {
         private weak var target: (any TWScrollMarginTarget)?
         private var focusActive = false
         private var focusPending = false
+        private var focusGeneration = UUID()
+        private var focusTask: Task<Void, Never>?
+        private var readFocus: (@MainActor () -> Bool)?
         public init() {}
+        isolated deinit { focusTask?.cancel() }
         public func bringIntoView() { target?.bringIntoView() }
         fileprivate func attach(_ target: any TWScrollMarginTarget) {
             if self.target !== target {
+                invalidateFocusTask()
                 self.target = target
                 if focusActive { focusPending = true }
             }
-            deliverFocusReveal()
+            scheduleFocusReveal()
         }
+        fileprivate func updateFocusReader(_ read: @escaping @MainActor () -> Bool) { readFocus = read }
         fileprivate func focusChanged(_ focused: Bool) {
             guard focusActive != focused else { return }
+            invalidateFocusTask()
             focusActive = focused
             focusPending = focused
-            deliverFocusReveal()
+            scheduleFocusReveal()
+        }
+        fileprivate func endFocusAssociation() {
+            invalidateFocusTask()
+            focusActive = false; focusPending = false; readFocus = nil
         }
         fileprivate func targetDidMove(_ target: any TWScrollMarginTarget) {
             guard self.target === target else { return }
-            deliverFocusReveal()
+            if !target.isMounted {
+                invalidateFocusTask()
+                focusPending = focusActive
+            } else { scheduleFocusReveal() }
         }
-        private func deliverFocusReveal() {
-            guard focusActive, focusPending, let target, target.isMounted else { return }
-            focusPending = false
-            target.bringIntoView()
+        private func invalidateFocusTask() {
+            focusGeneration = UUID()
+            focusTask?.cancel(); focusTask = nil
+        }
+        private func scheduleFocusReveal() {
+            guard focusActive, focusPending, focusTask == nil, let target, target.isMounted else { return }
+            let generation = focusGeneration
+            // Leave the current representable/window-update call stack before changing native geometry.
+            focusTask = Task { @MainActor [weak self, weak target] in
+                guard let self, self.focusGeneration == generation else { return }
+                self.focusTask = nil
+                guard !Task.isCancelled, let target, self.target === target, target.isMounted,
+                      self.focusActive, self.focusPending else { return }
+                guard self.readFocus?() == true else {
+                    self.focusActive = false; self.focusPending = false
+                    return
+                }
+                self.focusPending = false
+                target.bringIntoView()
+            }
         }
         fileprivate func detach(_ target: any TWScrollMarginTarget) {
-            if self.target === target { self.target = nil }
+            guard self.target === target else { return }
+            invalidateFocusTask()
+            self.target = nil
+            focusPending = focusActive
         }
     }
 }
@@ -44,24 +77,29 @@ public extension View {
 
     /// Reveal this target when the caller's existing focus binding becomes true.
     func scrollMargin(_ margin: EdgeInsets, focused: FocusState<Bool>.Binding) -> some View {
-        modifier(TWFocusedScrollMarginModifier(margin: margin, focused: focused.wrappedValue))
+        modifier(TWFocusedScrollMarginModifier(margin: margin, focused: focused.wrappedValue,
+            readFocus: { focused.wrappedValue }))
     }
 
     /// Associate this target with one value of the caller's existing focus binding.
     func scrollMargin<Value: Hashable>(_ margin: EdgeInsets, focused: FocusState<Value?>.Binding, equals value: Value) -> some View {
-        modifier(TWFocusedScrollMarginModifier(margin: margin, focused: focused.wrappedValue == value))
+        modifier(TWFocusedScrollMarginModifier(margin: margin, focused: focused.wrappedValue == value,
+            readFocus: { focused.wrappedValue == value }))
     }
 }
 
 private struct TWFocusedScrollMarginModifier: ViewModifier {
     let margin: EdgeInsets
     let focused: Bool
+    let readFocus: @MainActor () -> Bool
     @State private var requester = TW.BringIntoViewRequester()
     func body(content: Content) -> some View {
+        // Refresh only a plain reader cache; no publication, scrolling or task launch occurs in body.
+        let _ = requester.updateFocusReader(readFocus)
         content.scrollMargin(margin, requester: requester)
-            .onAppear { requester.focusChanged(focused) }
-            .onChange(of: focused) { requester.focusChanged(focused) }
-            .onDisappear { requester.focusChanged(false) }
+            .onAppear { requester.updateFocusReader(readFocus); requester.focusChanged(focused) }
+            .onChange(of: focused) { requester.updateFocusReader(readFocus); requester.focusChanged(focused) }
+            .onDisappear { requester.endFocusAssociation() }
     }
 }
 

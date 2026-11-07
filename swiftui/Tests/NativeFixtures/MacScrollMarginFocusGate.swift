@@ -1,4 +1,6 @@
 // Run --native first, then --baseline-b-offset <reported native B offset>.
+// --mount-held checks initial-true association, reattachment and pending focus handoff.
+// --native-autoreveal adds an original caller ScrollViewReader focus-to-view action in both modes.
 // FocusedValues inheritance is observed, never used as authority for a reveal request.
 #if os(macOS)
 import AppKit
@@ -22,9 +24,14 @@ private struct FocusCommand: Equatable { let generation = UUID(); let target: In
     var parentID = UUID()
     var directID = UUID()
     var showFirst = true
+    var showFocusMarker = false
+    var cancelOnAppear = false
+    @ObservationIgnored var pendingMarkerAppeared = false
+    @ObservationIgnored var originalBinding: FocusState<Int?>.Binding?
     @ObservationIgnored var focused: Int?
     @ObservationIgnored var published: UUID?
     @ObservationIgnored var phase = ScrollPhase.idle
+    @ObservationIgnored var nativeMovesCompleted = 0
     @ObservationIgnored weak var window: NSWindow?
     @ObservationIgnored weak var firstOracle: NSView?
     @ObservationIgnored weak var secondOracle: NSView?
@@ -53,38 +60,70 @@ private struct MarginGateOracle: NSViewRepresentable {
 private struct MarginGateScene: View {
     let source: MarginGateState
     let nativeOnly: Bool
+    let heldMount: Bool
+    let nativeAutoreveal: Bool
     @FocusState private var focus: Int?
     @FocusedValue(\.marginGateTarget) private var publication: UUID?
     @ViewBuilder private var first: some View {
         let field = TextField("A", text: Binding(get: { source.first }, set: { source.first = $0 }))
             .textFieldStyle(.plain).frame(width: 80, height: 40).focused($focus, equals: 0)
         if nativeOnly { field }
-        else { field.scrollMargin(TW.scrollMargin(bottom: 3), focused: $focus, equals: 0) }
+        else if heldMount {
+            field.overlay {
+                if source.showFocusMarker {
+                    Color.clear.scrollMargin(TW.scrollMargin(bottom: 3), focused: $focus, equals: 0)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                        .onAppear {
+                            if source.cancelOnAppear {
+                                source.pendingMarkerAppeared = true
+                                // This is the original caller-owned binding, not a second focus modifier.
+                                source.originalBinding?.wrappedValue = 1
+                                source.showFocusMarker = false
+                                source.record("new mounted target hands original focus to B and disappears")
+                            }
+                        }
+                }
+            }
+        } else { field.scrollMargin(TW.scrollMargin(bottom: 3), focused: $focus, equals: 0) }
     }
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(spacing: 0) {
                 Color.clear.frame(height: 200)
                 if source.showFirst {
                     first.background(MarginGateOracle { source.firstOracle = $0 })
-                        .focusedValue(\.marginGateTarget, source.directID)
+                        .focusedValue(\.marginGateTarget, source.directID).id(0)
                 } else { Color.clear.frame(width: 80, height: 40) }
                 Color.clear.frame(height: 200)
                 TextField("B", text: Binding(get: { source.second }, set: { source.second = $0 }))
                     .textFieldStyle(.plain).frame(width: 80, height: 40).focused($focus, equals: 1)
-                    .background(MarginGateOracle { source.secondOracle = $0 })
+                    .background(MarginGateOracle { source.secondOracle = $0 }).id(1)
                 Color.clear.frame(height: 200)
             }.focusedValue(\.marginGateTarget, source.parentID)
         }.frame(width: 100, height: 100)
             .background(MarginGateOracle { source.window = $0.window })
+            .onAppear { source.originalBinding = $focus }
+            .onDisappear { source.originalBinding = nil }
             .onChange(of: source.command) { _, command in focus = command.target }
-            .onChange(of: focus) { _, value in source.focused = value; source.record("originalFocusState") }
+            .onChange(of: focus) { _, value in
+                source.focused = value; source.record("originalFocusState")
+                if nativeAutoreveal, let value {
+                    withAnimation(.linear(duration: 0.1), completionCriteria: .removed) {
+                        proxy.scrollTo(value, anchor: .bottom)
+                    } completion: {
+                        source.nativeMovesCompleted += 1
+                        source.record("original caller ScrollViewReader animation completed")
+                    }
+                }
+            }
             .onChange(of: publication, initial: true) { _, value in
                 source.published = value; source.record("focusedValue=\(String(describing: value))")
             }
             .onScrollPhaseChange { _, value in source.phase = value; source.record("nativePhase") }
             .onScrollGeometryChange(for: CGPoint.self, of: { $0.contentOffset }) { _, _ in source.record("nativeGeometry") }
-            .task { await runMarginGate(source, nativeOnly: nativeOnly) }
+            .task { await runMarginGate(source, nativeOnly: nativeOnly, heldMount: heldMount, nativeAutoreveal: nativeAutoreveal) }
+        }
     }
 }
 private enum MarginGateFailure: Error { case failed(String) }
@@ -114,7 +153,7 @@ private enum MarginGateFailure: Error { case failed(String) }
     try require(field.placeholderString == placeholder && field.currentEditor() === editor, "original native \(placeholder) focus identity")
     return (field, editor)
 }
-@MainActor private func runMarginGate(_ source: MarginGateState, nativeOnly: Bool) async {
+@MainActor private func runMarginGate(_ source: MarginGateState, nativeOnly: Bool, heldMount: Bool, nativeAutoreveal: Bool) async {
     do {
         NSApp.activate(ignoringOtherApps: true)
         try await ready(source) { source.window?.isKeyWindow == true && source.firstOracle?.enclosingScrollView != nil }
@@ -125,12 +164,30 @@ private enum MarginGateFailure: Error { case failed(String) }
         source.command = FocusCommand(target: nil)
         try await ready(source) { source.focused == nil }
         scroll.contentView.scroll(to: .zero); scroll.reflectScrolledClipView(scroll.contentView)
+        let completedBeforeA = source.nativeMovesCompleted
         source.command = FocusCommand(target: 0)
-        try await ready(source) { source.focused == 0 && source.published == source.directID }
+        try await ready(source) {
+            source.focused == 0 && source.published == source.directID
+                && (!nativeAutoreveal || source.nativeMovesCompleted > completedBeforeA)
+        }
         let (first, editor) = try nativeField(source, placeholder: "A")
         let target = firstOracle.convert(firstOracle.bounds, to: document)
         source.record("A native baseline/candidate settled")
-        if !nativeOnly { try require(scroll.contentView.bounds.maxY == target.maxY + 12, "native autoreveal must not overwrite associated direct margin") }
+        if nativeOnly && nativeAutoreveal {
+            try require(scroll.contentView.bounds.maxY == target.maxY,
+                "original native ScrollViewReader must positively reveal A at its own bottom anchor")
+        }
+        if heldMount && !nativeOnly {
+            source.stage = "initial true association mounts while original A holds focus"
+            source.showFocusMarker = true
+            try await ready(source) {
+                source.focused == 0 && source.published == source.directID
+                    && scroll.contentView.bounds.maxY == target.maxY + 12
+            }
+            try require(first.currentEditor() === editor && source.window?.firstResponder === editor,
+                "new focus-associated target must retain original A native editor")
+        }
+        if !nativeOnly { try require(scroll.contentView.bounds.maxY == target.maxY + 12, "associated direct margin settled exactly") }
         let firstOffset = scroll.contentView.bounds.minY
         editor.setSelectedRange(NSRange(location: 1, length: 2))
         editor.setMarkedText("仮", selectedRange: NSRange(location: 1, length: 0), replacementRange: editor.selectedRange())
@@ -144,13 +201,33 @@ private enum MarginGateFailure: Error { case failed(String) }
         try require(scroll.contentView.bounds.minY == firstOffset, "metadata rebind must not produce another reveal")
         editor.unmarkText()
         source.stage = "focus B without a direct margin"
-        source.command = FocusCommand(target: nil)
-        try await ready(source) { source.focused == nil }
-        scroll.contentView.scroll(to: .zero); scroll.reflectScrolledClipView(scroll.contentView)
-        source.command = FocusCommand(target: 1)
-        try await ready(source) { source.focused == 1 && source.published == source.parentID }
+        let completedBeforeB = source.nativeMovesCompleted
+        if heldMount && !nativeOnly {
+            source.showFocusMarker = false
+            try await ready(source) { source.focused == 0 && source.published == source.directID }
+            scroll.contentView.scroll(to: .zero); scroll.reflectScrolledClipView(scroll.contentView)
+            source.cancelOnAppear = true
+            source.showFocusMarker = true
+        } else {
+            source.command = FocusCommand(target: nil)
+            try await ready(source) { source.focused == nil }
+            scroll.contentView.scroll(to: .zero); scroll.reflectScrolledClipView(scroll.contentView)
+            source.command = FocusCommand(target: 1)
+        }
+        try await ready(source) {
+            source.focused == 1 && source.published == source.parentID
+                && (!nativeAutoreveal || source.nativeMovesCompleted > completedBeforeB)
+        }
+        if heldMount && !nativeOnly {
+            try require(source.pendingMarkerAppeared && !source.showFocusMarker, "new target actually mounted, requested B and was removed")
+        }
         let (second, secondEditor) = try nativeField(source, placeholder: "B")
         let secondOffset = scroll.contentView.bounds.minY
+        if nativeOnly && nativeAutoreveal {
+            let secondOracle = try unwrap(source.secondOracle, "native B target oracle")
+            try require(scroll.contentView.bounds.maxY == secondOracle.convert(secondOracle.bounds, to: document).maxY,
+                "original native ScrollViewReader must positively reveal B at its own bottom anchor")
+        }
         try require(source.published == source.parentID, "unstyled child inherits raw parent FocusedValue; it is not a direct-target signal")
         if !nativeOnly {
             let args = CommandLine.arguments
@@ -166,7 +243,7 @@ private enum MarginGateFailure: Error { case failed(String) }
         try require(second.currentEditor() === secondEditor && source.window?.firstResponder === secondEditor, "removing A cannot replace B focus")
         try require(secondEditor.selectedRange() == secondSelection && secondEditor.string == secondText, "original B selection/text retained")
         try require(scroll.contentView.bounds.minY == secondOffset, "retired direct target cannot move B viewport")
-        print("PASS \(nativeOnly ? "NATIVE" : "ASSOCIATED") focus gate Aoffset=\(firstOffset) Boffset=\(secondOffset) parentUUIDinherited=true")
+        print("PASS \(nativeOnly ? "NATIVE" : "ASSOCIATED") focus gate Aoffset=\(firstOffset) Boffset=\(secondOffset) parentUUIDinherited=true heldMount=\(heldMount) nativeAutoreveal=\(nativeAutoreveal)")
         fflush(stdout); exit(0)
     } catch { print("FAIL \(error)"); fflush(stdout); exit(1) }
 }
@@ -178,7 +255,9 @@ private enum MarginGateFailure: Error { case failed(String) }
     }
     var body: some Scene {
         WindowGroup {
-            MarginGateScene(source: source, nativeOnly: CommandLine.arguments.contains("--native"))
+            MarginGateScene(source: source, nativeOnly: CommandLine.arguments.contains("--native"),
+                heldMount: CommandLine.arguments.contains("--mount-held"),
+                nativeAutoreveal: CommandLine.arguments.contains("--native-autoreveal"))
         }.defaultSize(width: 300, height: 180)
     }
 }
