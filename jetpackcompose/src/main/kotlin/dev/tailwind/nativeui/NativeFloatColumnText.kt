@@ -29,7 +29,12 @@ internal class TWNativeFloatColumnText(
             val link = if (span is URLSpan) LinkAnnotation.Url(span.url)
                 else LinkAnnotation.Clickable("native:${System.identityHashCode(span)}", linkInteractionListener = null)
             links[link] = span
-            addLink(link, source.getSpanStart(span), source.getSpanEnd(span))
+            val start = source.getSpanStart(span)
+            val end = source.getSpanEnd(span)
+            when (link) {
+                is LinkAnnotation.Url -> addLink(link, start, end)
+                is LinkAnnotation.Clickable -> addLink(link, start, end)
+            }
         }
     }.toAnnotatedString()
 
