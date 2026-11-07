@@ -218,12 +218,16 @@ private struct TWElementNativeBox<Content: View>: View {
     var body: some View {
         let crossesBoundary = state.sizingTransport?.crossesNativeSizeBoundary == true
         let preferred = crossesBoundary ? nativeBoundaryContext : preferredContext
-        let _ = sizingReceiver.map { receiver in
+        let receiver = sizingReceiver.flatMap { candidate in
+            candidate.projectionToken == nil || candidate.projectionToken == state.projectionToken ? candidate : nil
+        }
+        let liveRowReceiver = !crossesBoundary && receiver?.projectionToken != nil ? receiver : nil
+        let _ = receiver.map { receiver in
             let configuration = crossesBoundary ? TWSizingConfiguration() : receiver.configuration
             preferred.configure(configuration)
         }
         let layoutState = TWElementLayoutState(state)
-        let original = originalForeground(layoutState,preferred:preferred)
+        let original = originalForeground(layoutState,preferred:preferred,liveRowReceiver:liveRowReceiver)
             .containerValue(\.twElementGeometryContext, context)
         let painted = twElementPaint(content: original, state: state, geometryContext: context,
             fallbackBackground: state.background)
@@ -247,7 +251,7 @@ private struct TWElementNativeBox<Content: View>: View {
     }
 
     @ViewBuilder private func originalForeground(_ layoutState: TWElementLayoutState,
-        preferred: TWPreferredSizeContext) -> some View {
+        preferred: TWPreferredSizeContext,liveRowReceiver:TWElementSizingReceiver?) -> some View {
         // The receiver targets this logical element, never the contents of an
         // opaque original component.
         let foreground = content.environment(\.twElementSizingReceiver,nil)
@@ -268,7 +272,7 @@ private struct TWElementNativeBox<Content: View>: View {
                 }
         } else {
             TWElementLayout(state:layoutState,context:context,preferredContext:preferred,
-                parentRoles:parentRoles,layoutDirection:layoutDirection) { foreground }
+                parentRoles:parentRoles,layoutDirection:layoutDirection,liveRowReceiver:liveRowReceiver) { foreground }
         }
     }
 }
@@ -343,14 +347,17 @@ private struct TWElementLayout: Layout {
     let preferredContext: TWPreferredSizeContext
     let parentRoles: TWElementParentLayoutTraits?
     let layoutDirection: LayoutDirection
+    let liveRowReceiver: TWElementSizingReceiver?
+    // Flex configures the mounted row before asking for its first size. Its
+    // preference can arrive later than the original native placement.
+    private var allocation: TWSizingConfiguration { liveRowReceiver?.configuration ?? preferredContext.configuration }
     private var horizontal: CGFloat { state.padding.horizontal + state.border.horizontal }
     private var vertical: CGFloat { state.padding.vertical + state.border.vertical }
 
-    private func axis(_ proposal: CGFloat?, horizontal: Bool, intrinsic: CGFloat) -> TWBoxAxis {
+    private func axis(_ proposal:CGFloat?,horizontal:Bool,intrinsic:CGFloat,configuration:TWSizingConfiguration) -> TWBoxAxis {
         let options = state.sizing
         let fixed = horizontal ? options.width : options.height
         let fraction = horizontal ? options.widthFraction : options.heightFraction
-        let configuration=preferredContext.configuration
         // A parent's intrinsic query can retain its allocation axes while
         // deliberately omitting this dimension. Only an actual finite offer
         // replaces the authored selected-box size.
@@ -376,7 +383,7 @@ private struct TWElementLayout: Layout {
     }
     private func measured(_ proposal: ProposedViewSize, child: LayoutSubview) -> (CGSize, ProposedViewSize) {
         let options = state.sizing
-        let config = preferredContext.configuration
+        let config = allocation
         #if DEBUG
         if ProcessInfo.processInfo.environment["TW_ELEMENT_DIAGNOSTIC"] == "1" {
             print("ELEMENT_ALLOCATION_DIAGNOSTIC", "mounted", ObjectIdentifier(preferredContext),
@@ -387,9 +394,9 @@ private struct TWElementLayout: Layout {
         #endif
         configureOriginal(child,allocation:config)
         let width = finite(proposal.width), height = finite(proposal.height)
-        let x = axis(width, horizontal: true, intrinsic: 0)
-        let y = axis(height, horizontal: false, intrinsic: 0)
-        let configuration=preferredContext.configuration
+        let x = axis(width,horizontal:true,intrinsic:0,configuration:config)
+        let y = axis(height,horizontal:false,intrinsic:0,configuration:config)
+        let configuration=config
         let definiteX=(configuration.axes.contains(.horizontal) && width != nil) || options.width != nil
             || (options.widthFraction != nil && configuration.fractionReference(horizontal:true,proposal:width) != nil)
         let definiteY=(configuration.axes.contains(.vertical) && height != nil) || options.height != nil
@@ -403,11 +410,11 @@ private struct TWElementLayout: Layout {
             intrinsicX = twDeclaredNativeMinContentWidth(child,minimum:options.widthMinContentMinimum ?? 0,
                 height:offered.height)
         } else { intrinsicX = native.width }
-        let finalX = axis(width, horizontal: true, intrinsic: intrinsicX)
+        let finalX = axis(width,horizontal:true,intrinsic:intrinsicX,configuration:config)
         // The final content width governs native wrapping and the resulting height.
         let finalProposal = ProposedViewSize(width: finalX.content, height: offered.height)
         let wrapped = child.sizeThatFits(finalProposal)
-        let finalY = axis(height, horizontal: false, intrinsic: wrapped.height)
+        let finalY = axis(height,horizontal:false,intrinsic:wrapped.height,configuration:config)
         publishMetadata(child, minContentWidth: options.widthMinContent ? intrinsicX : nil)
         return (CGSize(width: finalX.borderBox, height: finalY.borderBox),
             ProposedViewSize(width: finalX.content, height: finalY.content))
@@ -462,7 +469,7 @@ private struct TWElementLayout: Layout {
         // Native placement supplies the actual owned box. Repeating an
         // intrinsic query here can probe the original at zero after it has
         // already been measured for its assigned position.
-        configureOriginal(child,allocation:preferredContext.configuration)
+        configureOriginal(child,allocation:allocation)
         let actual = state.geometry(size:bounds.size)
         let offer = ProposedViewSize(actual.contentBox.size)
         context.update(actual)

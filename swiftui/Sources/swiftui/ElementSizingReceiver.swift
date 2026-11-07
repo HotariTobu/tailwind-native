@@ -5,6 +5,7 @@ import SwiftUI
 struct TWElementSizingReceiver: Sendable {
     let context: TWPreferredSizeContext
     var nativeBoundary = false
+    var projectionToken: UUID? = nil
     var configuration: TWSizingConfiguration {
         nativeBoundary ? TWSizingConfiguration() : context.configuration
     }

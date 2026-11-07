@@ -141,20 +141,24 @@ private struct TWForEachSizingLeaf: View {
     var body: some View {
         let context = selected?.context ?? registered
         let traits = selected?.traits
-        content.onPreferenceChange(TWForEachSizingPreference.self) { values in
-            let matches = values.filter { $0.token == token }
-            let next = matches.count == 1 ? matches.first : nil
-            if selected?.context !== next?.context {
-                if let previous = selected?.context, let original = priorConfiguration {
-                    previous.configure(original)
+        // The same mounted row already has a parent receiver before its first
+        // preference arrives. The token prevents unrelated nested scopes from
+        // treating that receiver as their own.
+        content.environment(\.twElementSizingReceiver,TWElementSizingReceiver(context:context,projectionToken:token))
+            .onPreferenceChange(TWForEachSizingPreference.self) { values in
+                let matches = values.filter { $0.token == token }
+                let next = matches.count == 1 ? matches.first : nil
+                if selected?.context !== next?.context {
+                    if let previous = selected?.context, let original = priorConfiguration {
+                        previous.configure(original)
+                    }
+                    priorConfiguration = next?.context.configuration
+                    let configuration = registered.configuration
+                    next?.context.configure(configuration)
                 }
-                priorConfiguration = next?.context.configuration
-                let configuration = registered.configuration
-                next?.context.configure(configuration)
+                registered.inherit(next?.traits ?? TWSizingTraits())
+                if next != selected { selected = next }
             }
-            registered.inherit(next?.traits ?? TWSizingTraits())
-            if next != selected { selected = next }
-        }
         .layoutValue(key: TWFractionContextKey.self, value: context)
         .layoutValue(key: TWPreferredWidthKey.self, value: traits?.hasWidth == true ? context : nil)
         .layoutValue(key: TWPreferredHeightKey.self, value: traits?.hasHeight == true ? context : nil)
