@@ -281,6 +281,7 @@ struct TWResolvedSizeOptions: Sendable {
     var capturesIntrinsicText = false
     var deferredPadding: [TWDeferredPaddingInset] = []
     var elementPresence: TWElementSizeFields = []
+    var resizeAxes: Axis.Set = []
 }
 
 /// Native padding outside each authored size declaration, without allocation state.
@@ -504,7 +505,7 @@ struct TWPreferredSize<Content: View>: View, TWSizingSource, TWForEachSizingRoot
         if ownsElementDeclaration {
             return AnyView(twElementAppending(self, [.sizingTransport(TWElementSizingTransport(context: context,
                 capturesIntrinsicText:options.capturesIntrinsicText,intrinsicSource:options.intrinsicSourceOverride,
-                outerNativePadding:options.outerNativePadding(relativeTo:metadata)))]))
+                outerNativePadding:options.outerNativePadding(relativeTo:metadata), runtimeResize:options.runtimeResize))]))
         }
         if let inner = content as? any TWSizingSource {
             return inner.twSizedContent(options, metadata: metadata, context: context, theme: theme)
@@ -514,7 +515,8 @@ struct TWPreferredSize<Content: View>: View, TWSizingSource, TWForEachSizingRoot
             // Export this mounted receiver without inventing any cold styles.
             return AnyView(twElementAppending(content,[.sizingTransport(TWElementSizingTransport(
                 context:context,capturesIntrinsicText:true,intrinsicSource:options.intrinsicSourceOverride,
-                projectionToken:forEachProjectionToken,outerNativePadding:options.outerNativePadding(relativeTo:metadata)))]))
+                projectionToken:forEachProjectionToken,outerNativePadding:options.outerNativePadding(relativeTo:metadata),
+                runtimeResize:options.runtimeResize))]))
         }
         return AnyView(TWNativeSize(content: content, options: options, metadata: metadata, context: context,
             spacer: content is any TWNativeSpacerSource, resetInheritedSizing: false))
@@ -797,7 +799,7 @@ extension TWResolvedSizeOptions {
             widthMaxContent: widthMaxContent, heightMaxContent: heightMaxContent,
             widthMinContent: widthMinContent, widthMinContentMinimum: widthMinContentMinimum.map { max(0, $0 - width) },
             widthInset: widthInset + width, heightInset: heightInset + height,
-            widthFractionInset: widthFractionInset, heightFractionInset: heightFractionInset, intrinsicSourceOverride: intrinsicSourceOverride, intrinsicContentPadding: intrinsicContentPadding + width, capturesIntrinsicText: capturesIntrinsicText, deferredPadding: deferredPadding, elementPresence: elementPresence)
+            widthFractionInset: widthFractionInset, heightFractionInset: heightFractionInset, intrinsicSourceOverride: intrinsicSourceOverride, intrinsicContentPadding: intrinsicContentPadding + width, capturesIntrinsicText: capturesIntrinsicText, deferredPadding: deferredPadding, elementPresence: elementPresence, resizeAxes: resizeAxes)
     }
     func traits() -> TWSizingTraits {
         var traits = TWSizingTraits()

@@ -90,6 +90,10 @@ struct TWElementState {
     var backgroundRelays: [UUID] = []
     var parentLayoutTraits = TWElementParentLayoutTraits()
     var ownZ: Int?
+    var runtimeResize: TWRuntimeResizeSize {
+        guard let sizingTransport, !sizingTransport.crossesNativeSizeBoundary else { return TWRuntimeResizeSize() }
+        return sizingTransport.runtimeResize
+    }
     var outerNativePadding: CGSize {
         guard let sizingTransport, !sizingTransport.crossesNativeSizeBoundary else { return .zero }
         return sizingTransport.outerNativePadding
@@ -367,6 +371,7 @@ private struct TWElementLayoutState: Sendable {
     let sizingFields: TWElementSizeFields
     let padding, border: TWBoxInsets
     let boxSizing: TW.BoxSizing
+    let runtimeResize: TWRuntimeResizeSize
     let intrinsicText: Bool
     let usesNativeTextBlockSize: Bool
     let nativeFieldMaxContentWidth: CGFloat?
@@ -377,7 +382,13 @@ private struct TWElementLayoutState: Sendable {
     #endif
 
     init(_ state: TWElementState) {
-        sizing = state.sizing; borderSizing = state.borderSizing; sizingFields = state.sizingFields
+        let runtimeResize = state.runtimeResize
+        self.runtimeResize = runtimeResize
+        sizing = state.sizing; borderSizing = state.borderSizing
+        var fields = state.sizingFields
+        if runtimeResize.width != nil { fields.insert(.width) }
+        if runtimeResize.height != nil { fields.insert(.height) }
+        sizingFields = fields
         padding = state.padding; border = state.border; boxSizing = state.boxSizing; intrinsicText = state.intrinsicText
         usesNativeTextBlockSize = state.originalNativeTextDeclaration
             && state.padding.vertical == 0 && state.border.vertical == 0
@@ -432,7 +443,8 @@ private struct TWElementLayout: Layout {
 
     private func axis(_ proposal:CGFloat?,horizontal:Bool,intrinsic:CGFloat,configuration:TWSizingConfiguration) -> TWBoxAxis {
         let options = state.sizing
-        let fixed = horizontal ? options.width : options.height
+        let resized = horizontal ? state.runtimeResize.width : state.runtimeResize.height
+        let fixed = resized ?? (horizontal ? options.width : options.height)
         let fraction = horizontal ? options.widthFraction : options.heightFraction
         // A parent's intrinsic query can retain its allocation axes while
         // deliberately omitting this dimension. Only an actual finite offer
@@ -441,14 +453,15 @@ private struct TWElementLayout: Layout {
         let localGridBounds = allocated && horizontal && configuration.clampsGridInlineAllocation
         let reference=configuration.fractionReference(horizontal:horizontal,proposal:proposal)
         let declared=allocated ? proposal : fixed ?? fraction.flatMap { value in reference.map { $0 * CGFloat(value) } }
+        let bounds = resized != nil ? state.borderSizing : options
         return TWBoxAxis.resolve(declared: declared,
-            minimum: localGridBounds ? state.borderSizing.minWidth : allocated ? nil : horizontal ? options.minWidth : options.minHeight,
-            maximum: localGridBounds ? state.borderSizing.maxWidth : allocated ? nil : horizontal ? options.maxWidth : options.maxHeight,
+            minimum: localGridBounds ? state.borderSizing.minWidth : allocated ? nil : horizontal ? bounds.minWidth : bounds.minHeight,
+            maximum: localGridBounds ? state.borderSizing.maxWidth : allocated ? nil : horizontal ? bounds.maxWidth : bounds.maxHeight,
             intrinsicContent: intrinsic,
             padding: horizontal ? state.padding.horizontal : state.padding.vertical,
             border: horizontal ? state.border.horizontal : state.border.vertical,
-            sizing: allocated ? .border:state.boxSizing,
-            intrinsicKeyword: !allocated && (horizontal ? options.widthMinContent || options.widthMaxContent : options.heightMaxContent))
+            sizing: allocated || resized != nil ? .border : state.boxSizing,
+            intrinsicKeyword: !allocated && resized == nil && (horizontal ? options.widthMinContent || options.widthMaxContent : options.heightMaxContent))
     }
     private func finite(_ value: CGFloat?) -> CGFloat? { value.flatMap { $0.isFinite ? max(0, $0) : nil } }
     private func contentProposal(_ proposal: ProposedViewSize, resolved: ProposedViewSize,
@@ -487,9 +500,9 @@ private struct TWElementLayout: Layout {
         let x = axis(width,horizontal:true,intrinsic:0,configuration:config)
         let y = axis(height,horizontal:false,intrinsic:0,configuration:config)
         let configuration=config
-        let definiteX=(configuration.axes.contains(.horizontal) && width != nil) || options.width != nil
+        let definiteX=(configuration.axes.contains(.horizontal) && width != nil) || options.width != nil || state.runtimeResize.width != nil
             || (options.widthFraction != nil && configuration.fractionReference(horizontal:true,proposal:width) != nil)
-        let definiteY=(configuration.axes.contains(.vertical) && height != nil) || options.height != nil
+        let definiteY=(configuration.axes.contains(.vertical) && height != nil) || options.height != nil || state.runtimeResize.height != nil
             || (options.heightFraction != nil && configuration.fractionReference(horizontal:false,proposal:height) != nil)
         let offered = ProposedViewSize(
             width: definiteX ? x.content : options.widthMaxContent ? state.nativeFieldMaxContentWidth
@@ -497,7 +510,7 @@ private struct TWElementLayout: Layout {
             height: definiteY ? y.content : options.heightMaxContent ? nil : height.map { max(0, $0 - vertical) })
         let native = child.sizeThatFits(offered)
         let intrinsicX: CGFloat
-        if options.widthMinContent {
+        if options.widthMinContent && state.runtimeResize.width == nil {
             intrinsicX = twDeclaredNativeMinContentWidth(child,minimum:options.widthMinContentMinimum ?? 0,
                 height:offered.height)
         } else { intrinsicX = state.nativeFieldMaxContentWidth ?? native.width }
@@ -526,7 +539,7 @@ private struct TWElementLayout: Layout {
         let own = borderSizing.traits()
         if state.sizingFields.contains(.width) {
             inherited.hasWidth = own.hasWidth; inherited.width = own.width; inherited.widthFraction = own.widthFraction
-            inherited.projectsIntrinsicWidth = options.widthFraction != nil
+            inherited.projectsIntrinsicWidth = borderSizing.widthFraction != nil
         }
         if state.sizingFields.contains(.height) { inherited.hasHeight = own.hasHeight; inherited.heightFraction = own.heightFraction }
         if state.sizingFields.contains(.minWidth) { inherited.minWidth = own.minWidth }
@@ -601,7 +614,7 @@ private struct TWElementLayout: Layout {
         if twIsTextContentGuide(guide), let minimum = preferredContext.localTraits.intrinsicContentMinimum {
             return guide == twTextContentStart ? 0 : minimum
         }
-        if state.sizing.widthFraction != nil, let minimum = preferredContext.localTraits.intrinsicMinimum {
+        if state.borderSizing.widthFraction != nil, let minimum = preferredContext.localTraits.intrinsicMinimum {
             if guide == twProjectedTextStart { return 0 }
             if guide == twProjectedTextAvailable { return proposal.width }
             if guide == twProjectedTextMinimum { return minimum }

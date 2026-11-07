@@ -157,7 +157,8 @@ struct TWPadding<Content: View>: View, TWPaddingSource, TWSizingSource {
     func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
         context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
         AnyView(twElementAppending(self, [.sizingTransport(TWElementSizingTransport(context: context,
-            capturesIntrinsicText: options.capturesIntrinsicText, intrinsicSource: options.intrinsicSourceOverride))]))
+            capturesIntrinsicText: options.capturesIntrinsicText, intrinsicSource: options.intrinsicSourceOverride,
+            runtimeResize: options.runtimeResize))]))
     }
     func twSizedGridContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
         context: TWPreferredSizeContext, theme: TW.Theme, cell: TWGridCell) -> AnyView {

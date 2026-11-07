@@ -68,9 +68,21 @@ struct TWElementSizingTransport: Sendable {
     var projectionToken: UUID? = nil
     var crossesNativeSizeBoundary = false
     var outerNativePadding = CGSize.zero
+    var runtimeResize = TWRuntimeResizeSize()
+}
+
+/// User-controlled dimensions are border-box sizes, separate from declarations.
+struct TWRuntimeResizeSize: Sendable {
+    var width: CGFloat? = nil
+    var height: CGFloat? = nil
 }
 
 extension TWResolvedSizeOptions {
+    var runtimeResize: TWRuntimeResizeSize {
+        TWRuntimeResizeSize(width: resizeAxes.contains(.horizontal) ? width : nil,
+            height: resizeAxes.contains(.vertical) ? height : nil)
+    }
+
     /// The legacy typed native sizing route accumulates only actual wrapper
     /// insets between the parent metadata and the selected original leaf.
     func outerNativePadding(relativeTo metadata: Self) -> CGSize {
@@ -125,6 +137,14 @@ extension TWElementState {
         result.width=selected(sizing.width,horizontal:true);result.height=selected(sizing.height,horizontal:false)
         result.minWidth=selected(sizing.minWidth,horizontal:true);result.maxWidth=selected(sizing.maxWidth,horizontal:true)
         result.minHeight=selected(sizing.minHeight,horizontal:false);result.maxHeight=selected(sizing.maxHeight,horizontal:false)
+        if let width = runtimeResize.width {
+            result.width = min(max(width, result.minWidth ?? 0), max(result.minWidth ?? 0, result.maxWidth ?? .infinity))
+            result.widthFraction = nil; result.widthMinContent = false; result.widthMaxContent = false
+        }
+        if let height = runtimeResize.height {
+            result.height = min(max(height, result.minHeight ?? 0), max(result.minHeight ?? 0, result.maxHeight ?? .infinity))
+            result.heightFraction = nil; result.heightMaxContent = false
+        }
         return result
     }
 }
