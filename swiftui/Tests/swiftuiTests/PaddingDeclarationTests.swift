@@ -119,7 +119,7 @@ import AppKit
         let nested = base.p(4).dark { view, _ in view.ps(0) }.ltr { view, _ in view.px(1) }.ps(2)
         #expect(paddingSize(nested) == paddingSize(base.padding(EdgeInsets(top: 16, leading: 8, bottom: 16, trailing: 4))))
     }
-    @Test func paddingKeepsSourceMinContentAndResizeDeclarationBoundaries() {
+    @Test func paddingKeepsSourceMinContentAndResizeDeclarationBoundaries() throws {
         var source = AttributedString("Alpha beta gamma")
         source.font = .system(size: 20)
         let insets = EdgeInsets(top: 16, leading: 0, bottom: 16, trailing: 16)
@@ -127,10 +127,27 @@ import AppKit
         let native = Text(source).wMin(source).textIntrinsic(source).padding(insets)
         #expect(paddingSize(actual) == paddingSize(native))
         let resized = Text(source).w(30).p(4).resize(.both).ps(0).resize(.none)
-        let reference = Text(source).w(30).padding(insets).resize(.none)
-        #expect(paddingSize(resized) == paddingSize(reference))
         let after = Text(source).w(30).resize(.both).p(4).resize(.none).ps(0)
-        #expect(paddingSize(after) == paddingSize(reference))
+
+        let borderWidth: CGFloat = 120
+        let reference = Text(source).frame(width: borderWidth - insets.leading - insets.trailing).padding(insets)
+        let exterior = Text(source).frame(width: borderWidth).padding(insets)
+        let allEdges = Text(source).frame(width: borderWidth - 32).padding(16)
+        let size = paddingSize(reference)
+        #expect(size.width == borderWidth)
+        #expect(paddingSize(exterior).width == borderWidth + 16)
+        #expect(paddingSize(allEdges).height > size.height)
+        #expect(paddingSize(resized) == size)
+        #expect(paddingSize(after) == size)
+
+        let expected = try renderedImage(reference.background(.white))
+        let first = try renderedImage(resized.background(.white))
+        let second = try renderedImage(after.background(.white))
+        #expect(first.width == expected.width && first.height == expected.height)
+        #expect(second.width == expected.width && second.height == expected.height)
+        let pixels = try #require(expected.dataProvider?.data) as Data
+        #expect(try #require(first.dataProvider?.data) as Data == pixels)
+        #expect(try #require(second.dataProvider?.data) as Data == pixels)
     }
     @Test func threeNestedVariantsKeepTheOutermostPaddingPriority() throws {
         let base = Color.black.frame(width: 10, height: 6)
