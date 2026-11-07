@@ -41,6 +41,7 @@ private struct TWQueryContainer: ViewModifier {
 }
 private struct TWContainerVariant<Base: View, Content: View>: View, TWVariantDeclarationSource {
     @Environment(\.twContainers) private var containers
+    @State private var windowSize: CGSize?
     let name: String?
     var viewport = false
     let base: Base
@@ -54,13 +55,26 @@ private struct TWContainerVariant<Base: View, Content: View>: View, TWVariantDec
     var body: some View {
         let needsHeight = minimumHeight != nil || maximumHeight != nil || orientation != nil
         let selected = containers.last(where: { $0.viewport == viewport && (name == nil || $0.name == name) && (!needsHeight || $0.supportsHeight) })
-        let widthMatches = selected?.width.map { TW.matchesWidth($0, min: minimum, max: maximum) } ?? false
-        let heightMatches = !needsHeight || (selected?.height.map { TW.matchesWidth($0, min: minimumHeight, max: maximumHeight) } ?? false)
+        // An explicit viewport owns the query even before its first measurement.
+        let usesWindow = viewport && selected == nil
+        let width = usesWindow ? windowSize.map { Double($0.width) } : selected?.width
+        let height = usesWindow ? windowSize.map { Double($0.height) } : selected?.height
+        let widthMatches = width.map { TW.matchesWidth($0, min: minimum, max: maximum) } ?? false
+        let heightMatches = !needsHeight || (height.map { TW.matchesWidth($0, min: minimumHeight, max: maximumHeight) } ?? false)
         let orientationMatches = orientation.map { value in
-            guard let width = selected?.width, let height = selected?.height else { return false }
+            guard let width, let height else { return false }
             return value.matches(width: width, height: height)
         } ?? true
         return TWVariantContent(content: transform(base, widthMatches && heightMatches && orientationMatches), declarations: twVariantDeclarations)
+            .background {
+                #if os(macOS) || os(iOS) || os(tvOS) || os(visionOS)
+                if usesWindow {
+                    TWWindowViewportReader { size in
+                        if windowSize != size { windowSize = size }
+                    }.accessibilityHidden(true)
+                }
+                #endif
+            }
     }
 }
 public extension View {
