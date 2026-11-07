@@ -105,6 +105,11 @@ internal fun CacheDrawScope.sideBorderPainter(declarations: List<TWBorderSideDec
         if(bounds.width>0f && bounds.height>0f) addPath(inner.path())
     }
     val fullRing=ring(0f,1f)
+    // A consumed rectangular hole leaves exactly the native rectangle, not a
+    // degenerate even-odd contour. Preserve native rectangle coverage at side clips.
+    fun emptyHole(amount:Float)=insetOutline(outer,size,widths,amount).bounds.let { it.width==0f || it.height==0f }
+    val solidRectangle=outer is Outline.Rectangle && emptyHole(1f)
+    val doubleRectangle=outer is Outline.Rectangle && emptyHole(1f/3)
     val doubleRing=Path().apply { fillType=PathFillType.EvenOdd; addPath(ring(0f,1f/3)); addPath(ring(2f/3,1f)) }
     val centerOutline=insetOutline(outer,size,widths,.5f)
     val centerBounds=centerOutline.bounds
@@ -141,8 +146,8 @@ internal fun CacheDrawScope.sideBorderPainter(declarations: List<TWBorderSideDec
             fun paint() {
                 when(side.style) {
                     TW.LineStyle.None -> Unit
-                    TW.LineStyle.Solid -> drawPath(fullRing,side.color)
-                    TW.LineStyle.Double -> drawPath(doubleRing,side.color)
+                    TW.LineStyle.Solid -> if(solidRectangle) drawRect(side.color,size=size) else drawPath(fullRing,side.color)
+                    TW.LineStyle.Double -> if(doubleRectangle) drawRect(side.color,size=size) else drawPath(doubleRing,side.color)
                     TW.LineStyle.Dashed,TW.LineStyle.Dotted -> clipPath(fullRing) {
                         val dotted=side.style==TW.LineStyle.Dotted
                         val radius=width/2
