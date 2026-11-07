@@ -64,15 +64,23 @@ private final class Provider: NSTextAttachmentViewProvider {
         super.init(textAttachment: textAttachment, parentView: parentView, textLayoutManager: textLayoutManager, location: location)
     }
 }
+private final class BodyReferenceLayoutManager: TWNativeParagraphLayoutManager {
+    override func drawUnderline(forGlyphRange glyphs: NSRange, underlineType type: NSUnderlineStyle,
+        baselineOffset: CGFloat, lineFragmentRect rect: NSRect, lineFragmentGlyphRange line: NSRange,
+        containerOrigin origin: NSPoint) {}
+}
+
 @MainActor private final class LinkedText {
-    let manager = TWNativeParagraphLayoutManager()
+    let manager: TWNativeParagraphLayoutManager
     let storage = NSTextStorage()
     let box = NSTextContainer(size: CGSize(width: 240, height: 1000))
     let geometry = TWNativeParagraphLineGeometry()
     let owner: NSTextView
     let glyphs: NSRange
 
-    init(_ source: NSAttributedString, linkTextAttributes: [NSAttributedString.Key: Any]? = nil) {
+    init(_ source: NSAttributedString, manager: TWNativeParagraphLayoutManager = TWNativeParagraphLayoutManager(),
+        linkTextAttributes: [NSAttributedString.Key: Any]? = nil) {
+        self.manager = manager
         storage.addLayoutManager(manager); manager.addTextContainer(box)
         owner = NSTextView(frame: CGRect(x: 0, y: 0, width: 240, height: 400), textContainer: box)
         owner.textContainerInset = .zero; owner.isEditable = false
@@ -128,13 +136,15 @@ private final class Provider: NSTextAttachmentViewProvider {
                         let fixed = EffectiveSourceSnapshot(original.storage)
                         let selection = original.owner.selectedRanges
 
-                        // The body stays native. A separately configured native manager
-                        // with its underline style set to none provides the body reference.
-                        let bodySource = NSMutableAttributedString(attributedString: source)
-                        bodySource.addAttribute(.underlineStyle, value: 0, range: whole)
-                        let body = LinkedText(bodySource)
+                        // The independent body reference keeps the original attributes and
+                        // suppresses only the native underline paint callback.
+                        let body = LinkedText(source, manager: BodyReferenceLayoutManager())
+                        let reference = EffectiveSourceSnapshot(body.storage)
+                        require(fixed.differences(from: reference).isEmpty && fixed.attachments == reference.attachments,
+                            "independent body reference has the same fixed source and original attachment")
                         let bodyPixels = body.raster()
                         let actualBody = original.raster()
+                        require(body.raster() == bodyPixels, "independent glyph body stable before and after production paint")
 
                         // Isolate decoration through the same production glyph draw.
                         // An ordinary transparent image preserves the attachment's size.
@@ -167,9 +177,21 @@ private final class Provider: NSTextAttachmentViewProvider {
                         let red = stride(from: 0, to: expected.count, by: 4).filter { offset in
                             expected[offset] > 180 && expected[offset + 1] < 180 && expected[offset + 2] < 180
                         }.count
-                        let bodyMatches = stride(from: 0, to: expected.count, by: 4).allSatisfy { offset in
+                        let bodyMismatches = stride(from: 0, to: expected.count, by: 4).filter { offset in
                             let pixel = offset..<(offset + 4)
-                            return expected[pixel].contains { $0 != 255 } || actualBody[pixel].elementsEqual(bodyPixels[pixel])
+                            return expected[pixel].allSatisfy { $0 == 255 } && !actualBody[pixel].elementsEqual(bodyPixels[pixel])
+                        }
+                        let bodyMatches = bodyMismatches.isEmpty
+                        if !bodyMatches {
+                            let coordinates = bodyMismatches.map { ($0 / 4 % 600, $0 / 4 / 600) }
+                            print("BODY_DIFF_BOUNDS", coordinates.map { $0.0 }.min()!, coordinates.map { $0.1 }.min()!,
+                                coordinates.map { $0.0 }.max()!, coordinates.map { $0.1 }.max()!, "pixels", bodyMismatches.count)
+                            for offset in bodyMismatches.prefix(16) {
+                                let pixel = offset..<(offset + 4)
+                                print("BODY_DIFF_PIXEL", offset / 4 % 600, offset / 4 / 600,
+                                    "reference", Array(bodyPixels[pixel]), "actual", Array(actualBody[pixel]),
+                                    "oracleDecoration", Array(expected[pixel]))
+                            }
                         }
                         print("ACTUAL_MODULE_UNDERLINE", cases, size, height, imageSize, style.rawValue,
                             "red", red, "differentChannels", difference, "originalGlyphs", bodyMatches)
