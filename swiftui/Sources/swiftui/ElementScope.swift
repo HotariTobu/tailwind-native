@@ -60,6 +60,7 @@ extension ContainerValues {
 enum TWResolvedElementRecord {
     case sizing(TWElementSizingDeclaration)
     case sizingTransport(TWElementSizingTransport)
+    case authoredTextIntrinsic(TWResolvedTextIntrinsicSource)
     case padding([TWResolvedPadding])
     case boxSizing(TW.BoxSizing)
     case borderInsets(TWBoxInsets)
@@ -101,6 +102,10 @@ struct TWElementState {
                 sizing.capturesIntrinsicText = sizing.capturesIntrinsicText || value.capturesIntrinsicText
                 if sizing.intrinsicSourceOverride == nil { sizing.intrinsicSourceOverride = value.intrinsicSource }
                 if projectionToken == nil { projectionToken = value.projectionToken }
+            case let .authoredTextIntrinsic(source):
+                sizing.intrinsicSourceOverride = source
+                sizing.capturesIntrinsicText = true
+                intrinsicText = true
             case let .padding(values):
                 for value in values {
                     switch value.side {

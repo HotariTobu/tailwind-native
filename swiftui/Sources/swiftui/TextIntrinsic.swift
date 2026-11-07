@@ -189,10 +189,41 @@ extension ModifiedContent: TWTextIntrinsicPaddingSource where Content:TWTextIntr
     }
 }
 
+/// The immutable Text path keeps the same original foreground whether or not
+/// a source packet is active. Do not infer this capability for opaque views.
+private protocol TWKnownImmutableTextCarrier: View {
+    var twHasKnownImmutableText: Bool { get }
+}
+extension Text: TWKnownImmutableTextCarrier {
+    fileprivate var twHasKnownImmutableText: Bool { true }
+}
+extension TWPreferredSize: TWKnownImmutableTextCarrier where Content:TWKnownImmutableTextCarrier {
+    fileprivate var twHasKnownImmutableText: Bool { content.twHasKnownImmutableText }
+}
+extension TWElementDeclaration: TWKnownImmutableTextCarrier where Content:TWKnownImmutableTextCarrier {
+    fileprivate var twHasKnownImmutableText: Bool { content.twHasKnownImmutableText }
+}
+
 private struct TWTextIntrinsicView<Content: View>: View, TWTextIntrinsicSource {
     var content: Content
     let intrinsic: TWTextIntrinsicModifier
-    var body: some View { content.modifier(intrinsic) }
+    var laterElementRecords: [TWResolvedElementRecord] = []
+    @Environment(\.self) private var environment
+    private var usesOwnedSource: Bool {
+        (content as? any TWKnownImmutableTextCarrier)?.twHasKnownImmutableText == true && twHasElementScope
+    }
+    @ViewBuilder var body: some View {
+        if usesOwnedSource {
+            let packet = intrinsic.resolvedMetrics(in:environment).map { TWTextIntrinsicPacket(metrics:$0,provenance:.authored) }
+            let records = packet.map { [TWResolvedElementRecord.authoredTextIntrinsic(TWResolvedTextIntrinsicSource(packet:$0))] } ?? []
+            twElementAppending(content,records + laterElementRecords)
+        } else {
+            content.modifier(intrinsic)
+        }
+    }
+}
+extension TWTextIntrinsicView: TWKnownImmutableTextCarrier where Content:TWKnownImmutableTextCarrier {
+    fileprivate var twHasKnownImmutableText: Bool { usesOwnedSource }
 }
 extension TWTextIntrinsicView: TWPaddingSource {
     var twHasPadding: Bool { (content as? any TWPaddingSource)?.twHasPadding == true }
@@ -445,9 +476,12 @@ private struct TWTextIntrinsicModifier: ViewModifier {
     let hyphens: TW.TextIntrinsicHyphens
     let active: Bool
     let nativePaddingWidth: CGFloat
-    func body(content: Content) -> some View {
-        let metrics = active ? twTextIntrinsicMetrics(twTextIntrinsicAttributedString(source, environment: environment),
+    func resolvedMetrics(in environment:EnvironmentValues) -> TWTextIntrinsicMetrics? {
+        active ? twTextIntrinsicMetrics(twTextIntrinsicAttributedString(source, environment: environment),
             locale: environment.locale, wrapping: wrapping, hyphens: hyphens) : nil
+    }
+    func body(content: Content) -> some View {
+        let metrics = resolvedMetrics(in:environment)
         twTextIntrinsicContent(content,metrics:metrics,context:owner.context,nativePaddingWidth:nativePaddingWidth)
     }
 }
@@ -472,6 +506,9 @@ public extension View {
 extension TWTextIntrinsicView: TWElementDeclarationSource {
     var twHasElementScope: Bool { (content as? any TWElementDeclarationSource)?.twHasElementScope == true }
     func twAppendingElementRecords(_ records:[TWResolvedElementRecord]) -> Self {
-        var copy=self;copy.content=twElementAppending(content,records);return copy
+        var copy = self
+        if usesOwnedSource { copy.laterElementRecords += records }
+        else { copy.content=twElementAppending(content,records) }
+        return copy
     }
 }

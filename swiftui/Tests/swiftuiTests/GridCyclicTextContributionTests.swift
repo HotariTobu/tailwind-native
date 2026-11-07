@@ -88,6 +88,23 @@ private final class CyclicTextSizes: Sendable {
         #expect(try cyclicTrack(after, key: "nowrap-after.\(fraction)") == whole)
     }
 }
+
+@MainActor @Test func inactiveAuthoredTextSourceKeepsTheOriginalOrEarlierContribution() throws {
+    var source = AttributedString("Alpha beta")
+    let font = Font.system(size:20,design:.monospaced)
+    source.font = font
+    let word = CGFloat(try renderedImage(Text("Alpha").font(font)).width)
+    let whole = CGFloat(try renderedImage(Text(source)).width)
+    let base = Text(source).wFraction(0.5)
+    let inactive = base.textIntrinsic(source,wrapping:.nowrap,false).gridItem(stretchWidth:true)
+    let earlier = base.textIntrinsic(source,wrapping:.nowrap)
+        .textIntrinsic(source,wrapping:.normal,false).gridItem(stretchWidth:true)
+    let latest = base.textIntrinsic(source,wrapping:.nowrap)
+        .textIntrinsic(source,wrapping:.normal).gridItem(stretchWidth:true)
+    #expect(try cyclicTrack(inactive,key:"intrinsic-inactive") == word)
+    #expect(try cyclicTrack(earlier,key:"intrinsic-earlier") == whole)
+    #expect(try cyclicTrack(latest,key:"intrinsic-latest") == word)
+}
 @MainActor @Test func cyclicKnownNativeFrameAndPaddingKeepExactFractionalCoordinates() throws {
     var source = AttributedString(String(repeating: "W", count: 40))
     source.font = .system(size: 20, design: .monospaced)
