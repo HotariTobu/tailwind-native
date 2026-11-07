@@ -47,16 +47,13 @@ private struct ElementBrowserCornerShape: Shape {
     @Test func primitiveAndNativeFieldContentShapeUsesActualEventsWithTheBrowserCornerBoundary() async throws {
         try await withNativeApplication(testName: "primitiveAndNativeFieldContentShapeUsesActualEventsWithTheBrowserCornerBoundary") {
             let pixels = try renderedImage(Color.black.frame(width: 100, height: 100))
-            let primitives: [AnyView] = [AnyView(Color.black.frame(width: 100, height: 100)),
-                AnyView(Image(decorative: pixels, scale: 1)),
-                AnyView(TextField("Field", text: .constant("Original")).textFieldStyle(.roundedBorder)
-                    .frame(width: 100, height: 100))]
-            // The primitive is decorated before erasure; this parallel array keeps
-            // the actual public native-source projection route under test.
-            let projected: [AnyView] = [AnyView(Color.black.frame(width: 100, height: 100).roundedTL(80.0)),
-                AnyView(Image(decorative: pixels, scale: 1).roundedTL(80.0)),
-                AnyView(TextField("Field", text: .constant("Original")).textFieldStyle(.roundedBorder)
-                    .frame(width: 100, height: 100).roundedTL(80.0))]
+            let primitives = [AnyView(Color.black.frame(width: 100, height: 100)),
+                AnyView(Image(decorative: pixels, scale: 1))]
+            // Apply the utility before erasing the original native source.
+            let projected = [AnyView(Color.black.frame(width: 100, height: 100).roundedTL(80.0)),
+                AnyView(Image(decorative: pixels, scale: 1).roundedTL(80.0))]
+            let originalField = TextField("Field", text: .constant("Original")).textFieldStyle(.roundedBorder)
+                .frame(width: 100, height: 100)
             let points: [(CGPoint, Bool)] = [(CGPoint(x: 15, y: 30), false), (CGPoint(x: 30, y: 15), false),
                 (CGPoint(x: 15, y: 45), true), (CGPoint(x: 50, y: 50), true)]
             @MainActor func mount<Content: View>(_ content: Content) async throws -> (NSHostingView<Content>, NSWindow) {
@@ -116,14 +113,7 @@ private struct ElementBrowserCornerShape: Shape {
                 try await click(CGPoint(x: 15, y: 45), in: host, window: window)
                 try #require(taps.value == 1, "Unclipped native color must receive the calibration click")
             }
-            let (uncutHost, uncutWindow) = try await mount(primitives[2].padding(20).background(.white))
-            let uncutFieldPaint: Data
-            do {
-                defer { uncutWindow.close() }
-                uncutFieldPaint = try elementLeafBitmap(uncutHost)
-            }
             for index in primitives.indices {
-                var referenceFieldPaint: Data?
                 for candidate in [false, true] {
                     let counter = ElementLeafTapCount()
                     let reference = AnyView(primitives[index].clipShape(ElementBrowserCornerShape())
@@ -132,15 +122,6 @@ private struct ElementBrowserCornerShape: Shape {
                     let (host, window) = try await mount(foreground.onTapGesture { counter.value += 1 }
                         .padding(20).background(.white).allowsWindowActivationEvents(true))
                     defer { window.close() }
-                    if index == 2 {
-                        let painted = try elementLeafBitmap(host)
-                        if let expected = referenceFieldPaint { try #require(painted == expected) }
-                        else {
-                            try #require(painted != uncutFieldPaint,
-                                "The independent native field paint must actually intersect the browser corner mask")
-                            referenceFieldPaint = painted
-                        }
-                    }
                     var expectedCount = 0
                     for sample in points {
                         try await click(sample.0, in: host, window: window)
@@ -149,6 +130,102 @@ private struct ElementBrowserCornerShape: Shape {
                             "primitive \(index), candidate \(candidate), sample \(sample.0)")
                     }
                 }
+            }
+
+            @MainActor func findField(in view: NSView) -> [NSTextField] {
+                if let field = view as? NSTextField, field.isEditable { return [field] }
+                return view.subviews.flatMap { findField(in: $0) }
+            }
+            @MainActor func field(in host: NSView) throws -> NSTextField {
+                let fields = findField(in: host)
+                try #require(fields.count == 1)
+                let field = try #require(fields.first)
+                try #require(field.isEnabled && field.stringValue == "Original")
+                return field
+            }
+            @MainActor func logicalFrame(of field: NSTextField, in host: NSView) -> CGRect {
+                let rect = field.convert(field.bounds, to: host)
+                let top = host.isFlipped ? rect.minY : host.bounds.height - rect.maxY
+                return CGRect(x: rect.minX - 20, y: top - 20, width: rect.width, height: rect.height)
+            }
+            @MainActor func checkFieldClick(_ point: CGPoint, expected: Bool, host: NSView,
+                window: NSWindow, original: NSTextField, label: String) async throws {
+                try #require(window.makeFirstResponder(nil))
+                try #require(original.currentEditor() == nil)
+                try await click(point, in: host, window: window)
+                let currentField = try field(in: host)
+                try #require(currentField === original)
+                let editor = original.currentEditor() as? NSTextView
+                if expected {
+                    let editor = try #require(editor, "\(label) \(point) did not start native editing")
+                    try #require(window.firstResponder === editor && editor.string == "Original")
+                } else {
+                    try #require(editor == nil, "\(label) \(point) unexpectedly started native editing")
+                }
+                try #require(window.makeFirstResponder(nil))
+                try #require(original.currentEditor() == nil)
+            }
+
+            let bounds = CGRect(x: 0, y: 0, width: 100, height: 100)
+            let browser = ElementBrowserCornerShape().path(in: bounds)
+            let uncutFieldPaint: Data
+            let fieldFrame: CGRect
+            let outside: CGPoint
+            let inside: CGPoint
+            do {
+                let (host, window) = try await mount(originalField.padding(20).background(.white)
+                    .allowsWindowActivationEvents(true))
+                defer { window.close() }
+                let original = try field(in: host)
+                try #require(window.makeFirstResponder(nil))
+                try #require(original.currentEditor() == nil)
+                uncutFieldPaint = try elementLeafBitmap(host)
+                fieldFrame = logicalFrame(of: original, in: host)
+                // A TextField's native editable bounds are shorter than its
+                // 100-point SwiftUI frame. Probe both sides of the curve
+                // within the actual AppKit field, away from its own border.
+                let usable = fieldFrame.intersection(bounds).insetBy(dx: 3, dy: 3)
+                try #require(!usable.isEmpty && usable.width >= 2 && usable.height >= 2,
+                    "Native editable frame: \(fieldFrame)")
+                let xRange = Int(ceil(usable.minX))...Int(floor(usable.maxX))
+                let yRange = Int(ceil(usable.minY))...Int(floor(usable.maxY))
+                let rows = yRange.map { y in xRange.map { CGPoint(x: $0, y: y) } }
+                let row = try #require(rows.first { row in
+                    row.contains { !browser.contains($0) } && row.contains { browser.contains($0) }
+                }, "The curve must cross the editable frame \(fieldFrame)")
+                outside = try #require(row.first { !browser.contains($0) })
+                inside = try #require(row.first {
+                    $0.x >= outside.x + 12 && browser.contains(CGPoint(x: $0.x - 3, y: $0.y))
+                })
+                for point in [outside, inside] {
+                    try await checkFieldClick(point, expected: true, host: host, window: window,
+                        original: original, label: "Unclipped field \(fieldFrame)")
+                }
+            }
+            let reference = originalField.clipShape(ElementBrowserCornerShape())
+                .contentShape(.interaction, ElementBrowserCornerShape())
+            let candidates = [AnyView(reference), AnyView(originalField.roundedTL(80.0))]
+            var referencePaint: Data?
+            for (index, candidate) in candidates.enumerated() {
+                let (host, window) = try await mount(candidate.padding(20).background(.white)
+                    .allowsWindowActivationEvents(true))
+                defer { window.close() }
+                let original = try field(in: host)
+                try #require(window.makeFirstResponder(nil))
+                try #require(original.currentEditor() == nil)
+                let painted = try elementLeafBitmap(host)
+                if let expected = referencePaint { try #require(painted == expected) }
+                else {
+                    try #require(painted != uncutFieldPaint,
+                        "The independent native field paint must actually intersect the browser corner mask")
+                    referencePaint = painted
+                }
+                let frame = logicalFrame(of: original, in: host)
+                try #require(frame == fieldFrame, "Native editable frame changed: \(frame) vs \(fieldFrame)")
+                try await checkFieldClick(inside, expected: true, host: host, window: window,
+                    original: original, label: "Rounded field \(index) \(frame)")
+                try await checkFieldClick(outside, expected: false, host: host, window: window,
+                    original: original, label: "Rounded field \(index) \(frame)")
             }
         }
     }
