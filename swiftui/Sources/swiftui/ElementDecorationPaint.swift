@@ -124,14 +124,35 @@ func twDrawElementBorder(_ decoration: TWElementDecorationState, borderBox: CGRe
 /// supplies only paint beneath it, in the shared owner's canonical coordinates.
 @MainActor func twElementPaint<Content: View>(content: Content, state: TWElementState,
     geometryContext: TWElementGeometryContext, fallbackBackground: Color? = nil) -> some View {
-    let decoration = state.decoration
-    return content.background {
+    content.background {
+        TWElementDecorationCanvas(decoration: state.decoration, geometryContext: geometryContext,
+            fallbackBackground: fallbackBackground)
+    }
+}
+
+private struct TWElementDecorationCanvas: View, Animatable {
+    @Environment(\.twViewportSpace) private var viewport
+    @Environment(\.self) private var environment
+    let decoration: TWElementDecorationState
+    let geometryContext: TWElementGeometryContext
+    let fallbackBackground: Color?
+    nonisolated var imagePosition: TW.ObjectPosition
+    init(decoration: TWElementDecorationState, geometryContext: TWElementGeometryContext, fallbackBackground: Color?) {
+        self.decoration = decoration; self.geometryContext = geometryContext; self.fallbackBackground = fallbackBackground
+        imagePosition = decoration.backgroundImage?.position ?? .topLeft
+    }
+    nonisolated var animatableData: AnimatablePair<AnimatablePair<Double, Double>, AnimatablePair<Double, Double>> {
+        get { AnimatablePair(AnimatablePair(imagePosition.x, imagePosition.y), AnimatablePair(imagePosition.offsetX, imagePosition.offsetY)) }
+        set { imagePosition = TW.ObjectPosition(x: newValue.first.first, y: newValue.first.second,
+            offsetX: newValue.second.first, offsetY: newValue.second.second) }
+    }
+    var body: some View {
         GeometryReader { proxy in
             let padding = decoration.outerShadow.map { -twElementOuterShadowPaintBounds($0, borderBox: .zero).minX } ?? 0
+            let viewportBounds = viewport.flatMap { proxy.bounds(of: .named($0)) }
             Canvas { context, _ in
                 guard let geometry = geometryContext.geometry else { return }
                 context.translateBy(x: padding, y: padding)
-                let outer = twElementDecorationContour(geometry.borderBox, corners: decoration.corners)
                 if let shadow = decoration.outerShadow {
                     let corners = shadow.radiusOverride.map { Array(repeating: $0, count: 4) } ?? decoration.corners
                     let clip = twElementDecorationContour(geometry.borderBox, corners: corners)
@@ -141,7 +162,18 @@ func twDrawElementBorder(_ decoration: TWElementDecorationState, borderBox: CGRe
                             twElementShadowContour(geometry.borderBox, cornerRadii: axes, spread: spread)
                         }), context: &context)
                 }
-                if let color = decoration.background ?? fallbackBackground { context.fill(outer, with: .color(color)) }
+                if let color = decoration.background ?? fallbackBackground {
+                    var drawing = context
+                    drawing.clip(to: twElementBackgroundClip(geometry, configuration: decoration.backgroundGeometry,
+                        corners: decoration.corners))
+                    drawing.fill(Path(geometry.borderBox), with: .color(color))
+                }
+                if var image = decoration.backgroundImage {
+                    image.position = imagePosition
+                    image.geometry = decoration.backgroundGeometry
+                    twDrawElementBackgroundImage(image, geometry: geometry, corners: decoration.corners,
+                        viewport: viewportBounds, symbol: context.resolveSymbol(id: 0), context: &context)
+                }
                 if let shadow = decoration.insetShadow {
                     let corners = shadow.radiusOverride.map { Array(repeating: $0, count: 4) } ?? decoration.corners
                     let widths = decoration.effectiveBorderWidths
@@ -153,8 +185,13 @@ func twDrawElementBorder(_ decoration: TWElementDecorationState, borderBox: CGRe
                         }), context: &context)
                 }
                 twDrawElementBorder(decoration, borderBox: geometry.borderBox, context: &context)
+            } symbols: {
+                if let paint = decoration.backgroundImage, case let .image(image) = paint.source {
+                    image.environment(\.self, paint.environment ?? environment).tag(0)
+                }
             }.frame(width: proxy.size.width + padding * 2, height: proxy.size.height + padding * 2)
                 .offset(x: -padding, y: -padding)
+                .environment(\.self, decoration.backgroundImage?.environment ?? environment)
         }.allowsHitTesting(false).accessibilityHidden(true)
     }
 }

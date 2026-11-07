@@ -16,34 +16,37 @@ private func checkedStops(_ stops: [Gradient.Stop]) -> [Gradient.Stop] {
 }
 
 public extension View {
-    /// Box insets are explicit native layout points, independent of other padding/border modifiers.
+    /// Omitted insets use the shared element's actual border and padding geometry.
     func bgLinear(_ stops: [Gradient.Stop], degrees: Double = 180, interpolation: TW.GradientInterpolation = .oklab,
                   origin: TW.BackgroundBox = .padding, clip: TW.BackgroundBox = .border,
-                  border: EdgeInsets = EdgeInsets(), padding: EdgeInsets = EdgeInsets(), clipShape: some Shape = Rectangle()) -> some View {
-        background {
-            TWBackgroundTiles(origin: origin, clip: clip, border: border, padding: padding, clipShape: clipShape) {
-                Color.clear.twBgLinear(stops, degrees: degrees, interpolation: interpolation, maskMode: .alpha)
-            }
-        }
+                  border: EdgeInsets? = nil, padding: EdgeInsets? = nil, clipShape: some Shape = Rectangle()) -> some View {
+        let checked = checkedStops(stops)
+        let lower = min(0, checked.first!.location), upper = max(1, checked.last!.location), span = upper - lower
+        precondition(span.isFinite, "Gradient stop span must be finite")
+        let normalized = checked.map { Gradient.Stop(color: $0.color, location: ($0.location - lower) / span) }
+        var paint = TWElementBackgroundPaint(source: .gradient(TWElementBackgroundGradient(stops: normalized,
+            kind: .linear(TW.finite(degrees).truncatingRemainder(dividingBy: 360), lower, upper), interpolation: interpolation)))
+        paint.geometry = twElementBackgroundConfiguration(origin: origin, clip: clip, border: border, padding: padding, shape: clipShape)
+        return twElementRichBackground(paint)
     }
     func bgRadial(_ stops: [Gradient.Stop], center: UnitPoint = .center,
                   shape: TW.RadialShape = .ellipse, interpolation: TW.GradientInterpolation = .oklab,
                   origin: TW.BackgroundBox = .padding, clip: TW.BackgroundBox = .border,
-                  border: EdgeInsets = EdgeInsets(), padding: EdgeInsets = EdgeInsets(), clipShape: some Shape = Rectangle()) -> some View {
-        background {
-            TWBackgroundTiles(origin: origin, clip: clip, border: border, padding: padding, clipShape: clipShape) {
-                Color.clear.twBgRadial(stops, center: center, shape: shape, interpolation: interpolation, maskMode: .alpha)
-            }
-        }
+                  border: EdgeInsets? = nil, padding: EdgeInsets? = nil, clipShape: some Shape = Rectangle()) -> some View {
+        precondition(center.x.isFinite && center.y.isFinite, "Gradient center must be finite")
+        var paint = TWElementBackgroundPaint(source: .gradient(TWElementBackgroundGradient(stops: checkedStops(stops),
+            kind: .radial(center, shape), interpolation: interpolation)))
+        paint.geometry = twElementBackgroundConfiguration(origin: origin, clip: clip, border: border, padding: padding, shape: clipShape)
+        return twElementRichBackground(paint)
     }
     func bgConic(_ stops: [Gradient.Stop], center: UnitPoint = .center, degrees: Double = 0, interpolation: TW.GradientInterpolation = .oklab,
                  origin: TW.BackgroundBox = .padding, clip: TW.BackgroundBox = .border,
-                 border: EdgeInsets = EdgeInsets(), padding: EdgeInsets = EdgeInsets(), clipShape: some Shape = Rectangle()) -> some View {
-        background {
-            TWBackgroundTiles(origin: origin, clip: clip, border: border, padding: padding, clipShape: clipShape) {
-                Color.clear.twBgConic(stops, center: center, degrees: degrees, interpolation: interpolation, maskMode: .alpha)
-            }
-        }
+                 border: EdgeInsets? = nil, padding: EdgeInsets? = nil, clipShape: some Shape = Rectangle()) -> some View {
+        precondition(center.x.isFinite && center.y.isFinite, "Gradient center must be finite")
+        var paint = TWElementBackgroundPaint(source: .gradient(TWElementBackgroundGradient(stops: checkedStops(stops),
+            kind: .conic(center, TW.finite(degrees).truncatingRemainder(dividingBy: 360)), interpolation: interpolation)))
+        paint.geometry = twElementBackgroundConfiguration(origin: origin, clip: clip, border: border, padding: padding, shape: clipShape)
+        return twElementRichBackground(paint)
     }
 }
 

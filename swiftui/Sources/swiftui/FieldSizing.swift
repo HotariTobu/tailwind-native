@@ -377,3 +377,13 @@ extension TWFieldSizingView: TWElementDeclarationSource {
         var copy=self;copy.content=twElementAppending(content,records);return copy
     }
 }
+
+extension TWFieldSizingView: TWElementLeafProjectionSource where Content: TWElementLeafProjectionSource {
+    func twElementLeaf(_ corners: [TWCornerDeclaration]) -> TWFieldSizingView<Content.ElementLeaf> {
+        var copy = TWFieldSizingView<Content.ElementLeaf>(content: content.twElementLeaf(corners), mode: mode, active: active,
+            declared: declared, suppliedContext: suppliedContext, nativeSizing: nativeSizing)
+        copy._own = _own
+        copy._inherited = _inherited
+        return copy
+    }
+}

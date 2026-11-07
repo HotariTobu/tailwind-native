@@ -1078,3 +1078,11 @@ extension TWGridItemSizingSource: TWElementDeclarationSource {
         var copy=self;copy.content=twElementAppending(content,records);return copy
     }
 }
+
+extension TWGridItemSizingSource: TWElementLeafProjectionSource where Content: TWElementLeafProjectionSource {
+    func twElementLeaf(_ corners: [TWCornerDeclaration]) -> TWGridItemSizingSource<Content.ElementLeaf> {
+        var copy = TWGridItemSizingSource<Content.ElementLeaf>(content: content.twElementLeaf(corners), cell: cell)
+        copy.projectionToken = projectionToken
+        return copy
+    }
+}

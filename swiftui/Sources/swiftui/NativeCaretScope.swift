@@ -276,4 +276,15 @@ extension TWNativeCaretScope: TWElementDeclarationSource {
         var copy=self;copy.content=twElementAppending(content,records);return copy
     }
 }
+extension TWNativeCaretScope: TWElementLeafProjectionSource where Content: TWElementLeafProjectionSource {
+    func twElementLeaf(_ corners: [TWCornerDeclaration]) -> TWNativeCaretScope<Content.ElementLeaf> {
+        var copy = TWNativeCaretScope<Content.ElementLeaf>(content: content.twElementLeaf(corners), color: color, active: active)
+        copy._environment = _environment
+        copy._inherited = _inherited
+        copy._depth = _depth
+        copy._own = _own
+        copy._declaration = _declaration
+        return copy
+    }
+}
 #endif

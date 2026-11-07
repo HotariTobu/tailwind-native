@@ -2,29 +2,29 @@ import SwiftUI
 
 /// Admission is deliberately narrower than arbitrary View/body traversal.
 /// Only primitive foreground leaves and their native modifier values are copied.
-private protocol TWElementLeafProjectionSource: View {
+@MainActor protocol TWElementLeafProjectionSource: View {
     associatedtype ElementLeaf: View
     func twElementLeaf(_ corners: [TWCornerDeclaration]) -> ElementLeaf
 }
 extension Color: TWElementLeafProjectionSource {
-    fileprivate func twElementLeaf(_ corners: [TWCornerDeclaration]) -> some View { twProjectNativeCorners(corners) }
+    func twElementLeaf(_ corners: [TWCornerDeclaration]) -> some View { twProjectNativeCorners(corners) }
 }
 extension Image: TWElementLeafProjectionSource {
-    fileprivate func twElementLeaf(_ corners: [TWCornerDeclaration]) -> some View { twProjectNativeCorners(corners) }
+    func twElementLeaf(_ corners: [TWCornerDeclaration]) -> some View { twProjectNativeCorners(corners) }
 }
 #if os(macOS) || os(iOS) || os(visionOS)
 extension TextField: TWElementLeafProjectionSource {
-    fileprivate func twElementLeaf(_ corners: [TWCornerDeclaration]) -> some View { twProjectNativeCorners(corners) }
+    func twElementLeaf(_ corners: [TWCornerDeclaration]) -> some View { twProjectNativeCorners(corners) }
 }
 extension SecureField: TWElementLeafProjectionSource {
-    fileprivate func twElementLeaf(_ corners: [TWCornerDeclaration]) -> some View { twProjectNativeCorners(corners) }
+    func twElementLeaf(_ corners: [TWCornerDeclaration]) -> some View { twProjectNativeCorners(corners) }
 }
 extension TextEditor: TWElementLeafProjectionSource {
-    fileprivate func twElementLeaf(_ corners: [TWCornerDeclaration]) -> some View { twProjectNativeCorners(corners) }
+    func twElementLeaf(_ corners: [TWCornerDeclaration]) -> some View { twProjectNativeCorners(corners) }
 }
 #endif
 extension ModifiedContent: TWElementLeafProjectionSource where Content: TWElementLeafProjectionSource, Modifier: ViewModifier {
-    fileprivate func twElementLeaf(_ corners: [TWCornerDeclaration]) -> ModifiedContent<Content.ElementLeaf, Modifier> {
+    func twElementLeaf(_ corners: [TWCornerDeclaration]) -> ModifiedContent<Content.ElementLeaf, Modifier> {
         ModifiedContent<Content.ElementLeaf, Modifier>(content: content.twElementLeaf(corners), modifier: modifier)
     }
 }

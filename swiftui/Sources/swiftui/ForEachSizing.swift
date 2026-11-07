@@ -235,3 +235,11 @@ extension TWLayoutSourceRoot: TWElementDeclarationSource {
         var copy=self;copy.content=twElementAppending(content,records);return copy
     }
 }
+
+extension TWLayoutSourceRoot: TWElementLeafProjectionSource where Content: TWElementLeafProjectionSource {
+    func twElementLeaf(_ corners: [TWCornerDeclaration]) -> TWLayoutSourceRoot<Content.ElementLeaf> {
+        var copy = TWLayoutSourceRoot<Content.ElementLeaf>(content: content.twElementLeaf(corners))
+        copy.token = token
+        return copy
+    }
+}
