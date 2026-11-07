@@ -10,9 +10,13 @@ private func check(_ value: Bool, _ message: String) {
 }
 
 private final class BodyLayoutManager: NSLayoutManager {
+    var callbacks: [String] = []
+
     override func drawUnderline(forGlyphRange glyphs: NSRange, underlineType type: NSUnderlineStyle,
         baselineOffset: CGFloat, lineFragmentRect rect: CGRect, lineFragmentGlyphRange line: NSRange,
-        containerOrigin origin: CGPoint) {}
+        containerOrigin origin: CGPoint) {
+        callbacks.append("glyphs=\(glyphs) type=\(type.rawValue) baseline=\(baselineOffset) rect=\(rect) row=\(line) origin=\(origin)")
+    }
 }
 
 private final class Provider: NSTextAttachmentViewProvider {
@@ -75,7 +79,7 @@ private final class Provider: NSTextAttachmentViewProvider {
     return withExtendedLifetime(view) { bitmap }
 }
 
-@MainActor private func bodyReference(_ original: TWNativeParagraphUIKitView) -> [UInt8] {
+@MainActor private func bodyReference(_ original: TWNativeParagraphUIKitView) -> (pixels: [UInt8], rows: [String], callbacks: [String]) {
     let storage = NSTextStorage(attributedString: original.storage), manager = BodyLayoutManager()
     let container = TWUIKitParagraphTextContainer(size: .zero)
     let geometry = original.manager.nativeLineGeometry!
@@ -86,10 +90,86 @@ private final class Provider: NSTextAttachmentViewProvider {
     _ = twNativeParagraphInkBounds(manager: manager, container: container)
     check(storage.isEqual(to: original.storage), "body reference starts with identical native attributes")
     let glyphs = manager.glyphRange(for: container), origin = original.origins[0]
-    return pixels {
+    let bitmap = pixels {
         manager.drawBackground(forGlyphRange: glyphs, at: origin)
         manager.drawGlyphs(forGlyphRange: glyphs, at: origin)
     }
+    return (bitmap, rowDescription(manager, container: container), manager.callbacks)
+}
+
+@MainActor private func rowDescription(_ manager: NSLayoutManager, container: NSTextContainer) -> [String] {
+    var rows: [String] = []
+    manager.enumerateLineFragments(forGlyphRange: manager.glyphRange(for: container)) { rect, used, _, glyphs, _ in
+        let characters = manager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+        let positions = (glyphs.location..<NSMaxRange(glyphs)).map { manager.location(forGlyphAt: $0) }
+        rows.append("glyphs=\(glyphs) characters=\(characters) rect=\(rect) used=\(used) positions=\(positions)")
+    }
+    return rows
+}
+
+private func describePixels(_ lhs: [UInt8], _ rhs: [UInt8], label: String, outside mask: [UInt8]? = nil) {
+    let offsets = stride(from: 0, to: lhs.count, by: 4).filter { offset in
+        let p = offset..<(offset + 4)
+        return (mask?[p].allSatisfy { $0 == 255 } ?? true) && !lhs[p].elementsEqual(rhs[p])
+    }
+    let xs = offsets.map { $0 / 4 % 420 }, ys = offsets.map { $0 / 4 / 420 }
+    print("UIKIT_PIXEL_DIFF", label, "pixels", offsets.count, "bounds", xs.min() as Any, ys.min() as Any, xs.max() as Any, ys.max() as Any)
+    for offset in offsets.prefix(12) {
+        let p = offset..<(offset + 4)
+        print("UIKIT_PIXEL_SAMPLE", label, offset / 4 % 420, offset / 4 / 420, Array(lhs[p]), Array(rhs[p]))
+    }
+}
+
+@MainActor private func diagnose(_ original: TWNativeParagraphUIKitView, decoration: TWNativeParagraphUIKitView,
+    actual: [UInt8], expected: [UInt8], actualBody: [UInt8], body: (pixels: [UInt8], rows: [String], callbacks: [String])) {
+    let container = decoration.containers[0], manager = decoration.manager, origin = decoration.origins[0]
+    let glyphs = manager.glyphRange(for: container)
+    let legacy = pixels {
+        manager.drawBackground(forGlyphRange: glyphs, at: origin)
+        manager.drawGlyphs(forGlyphRange: glyphs, at: origin)
+    }
+    let rawBody = pixels {
+        let manager = original.manager, origin = original.origins[0]
+        let glyphs = manager.glyphRange(for: original.containers[0])
+        manager.drawBackground(forGlyphRange: glyphs, at: origin)
+        manager.drawGlyphs(forGlyphRange: glyphs, at: origin)
+    }
+    print("UIKIT_LEGACY_PARITY", "isolatedEqualsActual", legacy == actual, "bodyEqualsActual", rawBody == actualBody,
+        "origin", origin, "size", container.size, "padding", container.lineFragmentPadding,
+        "exclusions", container.exclusionPaths.count, "glyphs", glyphs)
+    print("UIKIT_NATIVE_ROWS", rowDescription(original.manager, container: original.containers[0]))
+    print("UIKIT_REFERENCE_ROWS", body.rows)
+    print("UIKIT_REFERENCE_CALLBACKS", body.callbacks)
+    print("UIKIT_MEASURED_ROWS", manager.nativeLineGeometry?.lines.map { "\($0.characters)/\($0.height)/\($0.baseline)/\($0.modern)" } as Any)
+    decoration.storage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: decoration.storage.length)) { value, range, _ in
+        guard let attachment = value as? NSTextAttachment else { return }
+        print("UIKIT_ATTACHMENT", range, "class", type(of: attachment), "standardClass", type(of: NSTextAttachment()),
+            "allowsView", attachment.allowsTextAttachmentView, "usesView", attachment.usesTextAttachmentView,
+            "bounds", attachment.bounds, "imageSize", attachment.image?.size as Any,
+            "type", attachment.fileType as Any, "contents", attachment.contents?.count as Any)
+    }
+    let helper = TWUIKitParagraphUnderlines()
+    let direct = pixels {
+        helper.begin(manager: manager, glyphs: glyphs, selection: nil)
+        defer { helper.end() }
+        manager.enumerateLineFragments(forGlyphRange: glyphs) { rect, _, _, line, _ in
+            let row = manager.characterRange(forGlyphRange: line, actualGlyphRange: nil)
+            let result = helper.draw(glyphs: NSRange(location: line.location, length: 1), line: line, rect: rect, origin: origin)
+            print("UIKIT_DIRECT_ROW", row, "handled", result)
+        }
+    }
+    describePixels(actual, expected, label: "product-to-oracle")
+    describePixels(actual, legacy, label: "product-to-legacy")
+    describePixels(direct, expected, label: "helper-to-oracle")
+    describePixels(actualBody, body.pixels, label: "product-body", outside: expected)
+    describePixels(rawBody, body.pixels, label: "legacy-body", outside: legacy)
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tw-uikit-underline-first-failure", isDirectory: true)
+    try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    for (name, rgba) in [("actual", actual), ("expected", expected), ("legacy", legacy), ("helper", direct),
+                         ("actual-body", actualBody), ("native-body", body.pixels), ("legacy-body", rawBody)] {
+        try? Data(rgba).write(to: directory.appendingPathComponent("\(name).rgba"), options: .atomic)
+    }
+    print("UIKIT_PIXEL_ARTIFACTS", directory.path)
 }
 
 @main @MainActor private final class UnderlineApp: UIResponder, UIApplicationDelegate {
@@ -161,11 +241,15 @@ private final class Provider: NSTextAttachmentViewProvider {
                         }.count
                         let sameBody = stride(from: 0, to: expected.count, by: 4).allSatisfy { offset in
                             let pixel = offset..<(offset + 4)
-                            return expected[pixel].contains { $0 != 255 } || actualBody[pixel].elementsEqual(nativeBody[pixel])
+                            return expected[pixel].contains { $0 != 255 } || actualBody[pixel].elementsEqual(nativeBody.pixels[pixel])
                         }
                         print("UIKIT_UNDERLINE", cases, pointSize, height, size, style.rawValue,
                             "red", red, "differentChannels", difference, "sameBody", sameBody)
-                        check(red > 0 && difference == 0 && sameBody && actualBody != nativeBody,
+                        if difference != 0 || !sameBody {
+                            diagnose(original, decoration: decoration, actual: actual, expected: expected,
+                                actualBody: actualBody, body: nativeBody)
+                        }
+                        check(red > 0 && difference == 0 && sameBody && actualBody != nativeBody.pixels,
                             "production UIView draw matches modern underline and original native body")
                         check(original.storage.isEqual(to: fixed) && original.manager.textStorage === original.storage
                             && original.selectedTextRange === selection && attachment.image === image,
