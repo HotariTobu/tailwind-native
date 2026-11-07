@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.platform.LocalWindowInfo
 
 /** Omitted insets use the canonical boxes; explicit values override their respective native insets. */
 fun Modifier.bgImage(image: ImageBitmap, size: TW.BackgroundSize = TW.BackgroundSize.Auto,
@@ -55,10 +56,19 @@ fun Modifier.bgImage(image: ImageBitmap, size: TW.BackgroundSize = TW.Background
                      origin: BackgroundBox = BackgroundBox.Padding, clip: BackgroundBox = BackgroundBox.Border,
                      border: PaddingValues? = null, padding: PaddingValues? = null): Modifier = composed {
     var viewport by remember { mutableStateOf<TWViewportBounds?>(null) }
-    modifierLocalConsumer { viewport = LocalTWViewportBounds.current }
+    var viewportRead by remember { mutableStateOf(false) }
+    val windowSize = if (attachment == TW.BackgroundAttachment.Fixed && viewportRead && viewport == null) {
+        LocalWindowInfo.current.containerSize
+    } else {
+        null
+    }
+    modifierLocalConsumer {
+        viewport = LocalTWViewportBounds.current
+        viewportRead = true
+    }
         .elementDeclaration(TWResolvedElementRecord.Decoration(TWElementDecorationOperation.BackgroundLayer(
             TWElementBackgroundLayer.Image(image,size,position,repeatX,repeatY,filterQuality,attachment,
-                TWElementBackgroundBoxes(origin,clip,border,padding),viewport))))
+                TWElementBackgroundBoxes(origin,clip,border,padding),viewport,windowSize))))
 }
 
 internal fun CacheDrawScope.elementBackgroundImagePainter(parameters: TWElementBackgroundLayer.Image,
@@ -69,11 +79,29 @@ internal fun CacheDrawScope.elementBackgroundImagePainter(parameters: TWElementB
     val paintBox=elementBackgroundRect(geometry,parameters.boxes.clip,parameters.boxes,layoutDirection)
     val originBox=elementBackgroundRect(geometry,parameters.boxes.origin,parameters.boxes,layoutDirection)
     val radiusPath=backgroundRadiusClipPath(radius,geometry.borderBox.size,paintBox,layoutDirection)
-    val viewport=parameters.viewport?.coordinates?.takeIf { it.isAttached }
-    val reference=if(parameters.attachment==TW.BackgroundAttachment.Fixed && viewport!=null && coordinates?.isAttached==true)
-        Rect(coordinates.localPositionOf(viewport,Offset.Zero)-coordinateOrigin,
-            Size(viewport.size.width.toFloat(),viewport.size.height.toFloat()))
-        else if(parameters.attachment==TW.BackgroundAttachment.Fixed) Rect(Offset.Zero,geometry.borderBox.size) else originBox
+    val reference = if (parameters.attachment == TW.BackgroundAttachment.Fixed) {
+        val viewport = parameters.viewport?.coordinates?.takeIf { it.isAttached }
+        val windowSize = parameters.windowSize
+        val fallback = Rect(Offset.Zero, geometry.borderBox.size)
+        when {
+            coordinates?.isAttached != true -> fallback
+            viewport != null -> Rect(
+                coordinates.localPositionOf(viewport, Offset.Zero) - coordinateOrigin,
+                Size(viewport.size.width.toFloat(), viewport.size.height.toFloat()),
+            )
+            windowSize != null && windowSize.width > 0 && windowSize.height > 0 -> {
+                val origin = coordinates.windowToLocal(Offset.Zero) - coordinateOrigin
+                if (origin.x.isFinite() && origin.y.isFinite()) {
+                    Rect(origin, Size(windowSize.width.toFloat(), windowSize.height.toFloat()))
+                } else {
+                    fallback
+                }
+            }
+            else -> fallback
+        }
+    } else {
+        originBox
+    }
     val box = reference.size
     val natural = Size(image.width.toFloat(), image.height.toFloat())
     fun intrinsicSize(width: Float?, height: Float?) =

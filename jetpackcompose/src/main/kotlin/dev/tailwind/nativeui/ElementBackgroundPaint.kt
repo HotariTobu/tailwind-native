@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 
 internal data class TWElementBackgroundBoxes(
@@ -34,7 +35,7 @@ internal sealed interface TWElementBackgroundLayer {
     data class Image(val image: ImageBitmap, val sizing: TW.BackgroundSize, val position: ObjectPosition,
         val repeatX: TW.BackgroundAxisRepeat, val repeatY: TW.BackgroundAxisRepeat,
         val quality: FilterQuality, val attachment: TW.BackgroundAttachment,
-        val boxes: TWElementBackgroundBoxes, val viewport: TWViewportBounds?) : TWElementBackgroundLayer
+        val boxes: TWElementBackgroundBoxes, val viewport: TWViewportBounds?, val windowSize: IntSize?) : TWElementBackgroundLayer
     data class Gradient(val stops: List<Pair<Float,Color>>, val kind: TWElementGradient,
         val interpolation: TW.GradientInterpolation, val boxes: TWElementBackgroundBoxes) : TWElementBackgroundLayer
 }
