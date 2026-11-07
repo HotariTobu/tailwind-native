@@ -3,6 +3,7 @@ package dev.tailwind.nativeui
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.text.LineBreaker
 import android.text.Layout
 import android.text.Spanned
 import android.text.StaticLayout
@@ -37,7 +38,8 @@ internal class TWNativeSpannedParagraph(
     private val paint = TextPaint().apply { set(nativePaint) }
     private val revision = source.toString()
     val nativeLayout: StaticLayout = StaticLayout.Builder.obtain(source, 0, source.length, paint, width)
-        .setTextDirection(direction).setIncludePad(true).setUseLineSpacingFromFallbacks(true).setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE)
+        .setTextDirection(direction).setIncludePad(true).setUseLineSpacingFromFallbacks(true)
+        .setBreakStrategy(LineBreaker.BREAK_STRATEGY_SIMPLE)
         .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE).build()
     private val nativeWide: StaticLayout = StaticLayout.Builder.obtain(source, 0, source.length, paint,
         ceil(Layout.getDesiredWidth(source, paint).toDouble()).toInt())
