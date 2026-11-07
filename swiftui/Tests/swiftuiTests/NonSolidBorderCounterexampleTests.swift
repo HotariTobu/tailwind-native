@@ -107,6 +107,19 @@ import Testing
         #expect(observed == expected)
     }
 
+    @Test func thinDoubleBorderUsesOneSolidBandAtDeviceScale() throws {
+        for width in [CGFloat(1), 2] {
+            let native = try renderedImage(Rectangle().strokeBorder(red, lineWidth: width)
+                .frame(width: 40, height: 40).background(.white))
+            let actual = try renderedImage(Color.clear.size(10).bg(.white)
+                .border(red, width: width, style: .double).environment(\.displayScale, 1))
+            let points = (0..<4).map { (20, $0) }
+            let expected = try pixels(native, at: points)
+            #expect(expected == points.map { $0.1 < Int(width) ? redPixel : whitePixel })
+            #expect(try pixels(actual, at: points) == expected)
+        }
+    }
+
     @Test func translucentBorderInkDoesNotAccumulateAtTheJoin() throws {
         let ink = red.opacity(0.5)
         let native = try renderedImage(ink.frame(width: 12, height: 12).background(.white))

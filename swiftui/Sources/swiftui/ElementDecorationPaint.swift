@@ -77,27 +77,28 @@ private func twElementBorderInsets(_ insets: TWBoxInsets, fraction: CGFloat) -> 
         bottom: insets.bottom * fraction, left: insets.left * fraction)
 }
 
-private func twElementBorderSideRegion(_ side: TWElementBorderSide, outer: CGRect, inner: CGRect) -> Path {
-    let points: [CGPoint]
-    switch side {
-    case .top: points = [CGPoint(x: outer.minX, y: outer.minY), CGPoint(x: outer.maxX, y: outer.minY),
-        CGPoint(x: inner.maxX, y: inner.minY), CGPoint(x: inner.minX, y: inner.minY)]
-    case .right: points = [CGPoint(x: outer.maxX, y: outer.minY), CGPoint(x: outer.maxX, y: outer.maxY),
-        CGPoint(x: inner.maxX, y: inner.maxY), CGPoint(x: inner.maxX, y: inner.minY)]
-    case .bottom: points = [CGPoint(x: outer.maxX, y: outer.maxY), CGPoint(x: outer.minX, y: outer.maxY),
-        CGPoint(x: inner.minX, y: inner.maxY), CGPoint(x: inner.maxX, y: inner.maxY)]
-    case .left: points = [CGPoint(x: outer.minX, y: outer.maxY), CGPoint(x: outer.minX, y: outer.minY),
-        CGPoint(x: inner.minX, y: inner.minY), CGPoint(x: inner.minX, y: inner.maxY)]
+private struct TWElementBorderPaint: Equatable {
+    let color: Color
+    let style: TW.LineStyle
+    let strokeWidth: CGFloat
+
+    init?(_ edge: TWElementBorderEdge, displayScale: CGFloat) {
+        guard edge.effectiveWidth > 0 else { return nil }
+        color = edge.color
+        // Two lines and their gap need three device pixels.
+        let effectiveStyle: TW.LineStyle = edge.style == .double && edge.width * displayScale < 3
+            ? .solid : edge.style
+        style = effectiveStyle
+        strokeWidth = effectiveStyle == .dashed || effectiveStyle == .dotted ? edge.width : 0
     }
-    var path = Path()
-    path.addLines(points)
-    path.closeSubpath()
-    return path
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.color == rhs.color && lhs.style == rhs.style && lhs.strokeWidth == rhs.strokeWidth
+    }
 }
 
-private func twDrawColoredSolidBorder(_ decoration: TWElementDecorationState, outerBox: CGRect,
-                                      band: Path, context: inout GraphicsContext) {
-    let widths = decoration.effectiveBorderWidths
+private func twElementBorderRegions(_ paints: [TWElementBorderPaint?], outerBox: CGRect,
+    widths: TWBoxInsets) -> [(paint: TWElementBorderPaint, path: Path)] {
     let scaleX = widths.horizontal > outerBox.width ? outerBox.width / widths.horizontal : 1
     let scaleY = widths.vertical > outerBox.height ? outerBox.height / widths.vertical : 1
     let innerBox = CGRect(x: outerBox.minX + widths.left * scaleX, y: outerBox.minY + widths.top * scaleY,
@@ -108,22 +109,22 @@ private func twDrawColoredSolidBorder(_ decoration: TWElementDecorationState, ou
     }
     let outside = corners(outerBox), inside = corners(innerBox)
     let center = CGPoint(x: innerBox.midX, y: innerBox.midY)
-    var regions: [(color: Color, path: Path)] = []
+    var regions: [(paint: TWElementBorderPaint, path: Path)] = []
     func append(_ points: [CGPoint], to index: Int) {
-        let color = decoration.borders[index].color
+        guard let paint = paints[index] else { return }
         var path = Path()
         path.addLines(points)
         path.closeSubpath()
-        if let region = regions.firstIndex(where: { $0.color == color }) {
+        if let region = regions.firstIndex(where: { $0.paint == paint }) {
             regions[region].path.addPath(path)
         } else {
-            regions.append((color, path))
+            regions.append((paint, path))
         }
     }
 
     for index in 0..<4 {
         let next = (index + 1) % 4
-        if decoration.borders[index].effectiveWidth > 0 {
+        if paints[index] != nil {
             // Extend past the nominal inner rectangle. Its corners can still
             // contain paint outside the rounded padding edge.
             append([outside[index], outside[next], inside[next], center, inside[index]], to: index)
@@ -133,73 +134,78 @@ private func twDrawColoredSolidBorder(_ decoration: TWElementDecorationState, ou
             let midpoint = CGPoint(x: (inside[index].x + inside[next].x) / 2,
                 y: (inside[index].y + inside[next].y) / 2)
             let previous = (1...3).map { (index + 4 - $0) % 4 }
-                .first { decoration.borders[$0].effectiveWidth > 0 }!
+                .first { paints[$0] != nil }!
             let following = (1...3).map { (index + $0) % 4 }
-                .first { decoration.borders[$0].effectiveWidth > 0 }!
+                .first { paints[$0] != nil }!
             append([inside[index], midpoint, center], to: previous)
             append([midpoint, inside[next], center], to: following)
         }
     }
 
-    var drawing = context
-    drawing.clip(to: band, style: FillStyle(eoFill: true))
-    // Select a single color on a side boundary. Keep that ownership inside
-    // an isolated layer so copying a side never clears the element's paint.
-    drawing.drawLayer { layer in
-        layer.blendMode = .copy
-        for region in regions {
-            layer.fill(region.path, with: .color(region.color), style: FillStyle(antialiased: false))
-        }
-    }
+    return regions
 }
 
-func twDrawElementBorder(_ decoration: TWElementDecorationState, borderBox: CGRect, context: inout GraphicsContext) {
+private func twDrawElementBorder(_ decoration: TWElementDecorationState, borderBox: CGRect,
+    displayScale: CGFloat, context: GraphicsContext) {
+    let paints = decoration.borders.map { TWElementBorderPaint($0, displayScale: displayScale) }
+    let active = paints.compactMap { $0 }
+    guard let first = active.first else { return }
     let widths = decoration.effectiveBorderWidths
     let outer = twElementDecorationContour(borderBox, corners: decoration.corners)
     let inner = twElementDecorationContour(borderBox, corners: decoration.corners, insets: widths)
-    let innerBox = CGRect(x: borderBox.minX + widths.left, y: borderBox.minY + widths.top,
-        width: max(0, borderBox.width - widths.horizontal), height: max(0, borderBox.height - widths.vertical))
-    let sides = TWElementBorderSide.allCases.filter { decoration.borders[$0.rawValue].effectiveWidth > 0 }
-    guard !sides.isEmpty else { return }
-    if sides.allSatisfy({ decoration.borders[$0.rawValue].style == .solid }) {
-        var band = outer
-        band.addPath(inner)
-        let firstColor = decoration.borders[sides[0].rawValue].color
-        if sides.dropFirst().allSatisfy({ decoration.borders[$0.rawValue].color == firstColor }) {
-            context.fill(band, with: .color(firstColor), style: FillStyle(eoFill: true))
-        } else {
-            twDrawColoredSolidBorder(decoration, outerBox: borderBox, band: band, context: &context)
-        }
-        return
+    let evenOdd = FillStyle(eoFill: true)
+    let ownership = FillStyle(antialiased: false)
+    var band = outer
+    band.addPath(inner)
+
+    func contour(at fraction: CGFloat) -> Path {
+        twElementDecorationContour(borderBox, corners: decoration.corners,
+            insets: twElementBorderInsets(widths, fraction: fraction))
     }
 
-    let ring = outer.subtracting(inner)
-    var paints: [(color: Color, path: Path)] = []
-    for side in sides {
-        let edge = decoration.borders[side.rawValue]
-        let sideRegion = twElementBorderSideRegion(side, outer: borderBox, inner: innerBox)
-        let path: Path
-        switch edge.style {
-        case .none: continue
-        case .solid: path = ring.intersection(sideRegion)
+    func draw(_ paint: TWElementBorderPaint, in region: Path?, context: GraphicsContext) {
+        var drawing = context
+        let color = GraphicsContext.Shading.color(paint.color)
+        switch paint.style {
+        case .none:
+            break
+        case .solid:
+            if let region {
+                drawing.clip(to: band, style: evenOdd)
+                drawing.fill(region, with: color, style: ownership)
+            } else {
+                drawing.fill(band, with: color, style: evenOdd)
+            }
         case .double:
-            let third = twElementDecorationContour(borderBox, corners: decoration.corners,
-                insets: twElementBorderInsets(widths, fraction: 1 / 3))
-            let twoThirds = twElementDecorationContour(borderBox, corners: decoration.corners,
-                insets: twElementBorderInsets(widths, fraction: 2 / 3))
-            path = outer.subtracting(third).union(twoThirds.subtracting(inner)).intersection(sideRegion)
+            var stripes = band
+            stripes.addPath(contour(at: 1 / 3))
+            stripes.addPath(contour(at: 2 / 3))
+            if let region { drawing.clip(to: region, style: ownership) }
+            drawing.fill(stripes, with: color, style: evenOdd)
         case .dashed, .dotted:
-            let center = twElementDecorationContour(borderBox, corners: decoration.corners,
-                insets: twElementBorderInsets(widths, fraction: 0.5))
-            path = center.strokedPath(StrokeStyle(lineWidth: edge.width, lineCap: edge.style == .dotted ? .round : .butt,
-                dash: edge.style == .dashed ? [edge.width * 3, edge.width * 3] : [0, edge.width * 2]))
-                .intersection(ring).intersection(sideRegion)
+            if let region { drawing.clip(to: region, style: ownership) }
+            drawing.clip(to: band, style: evenOdd)
+            let width = paint.strokeWidth
+            let dotted = paint.style == .dotted
+            drawing.stroke(contour(at: 0.5), with: color,
+                style: StrokeStyle(lineWidth: width, lineCap: dotted ? .round : .butt,
+                    dash: dotted ? [0, width * 2] : [width * 3, width * 3]))
         }
-        if let index = paints.firstIndex(where: { $0.color == edge.color }) {
-            paints[index].path = paints[index].path.union(path)
-        } else { paints.append((edge.color, path)) }
     }
-    for paint in paints { context.fill(paint.path, with: .color(paint.color)) }
+
+    if active.dropFirst().allSatisfy({ $0 == first }) {
+        draw(first, in: nil, context: context)
+    } else {
+        let regions = twElementBorderRegions(paints, outerBox: borderBox, widths: widths)
+        // Select a single paint on a side boundary. Copy inside a separate
+        // layer so a border side cannot clear the element's other paint.
+        context.drawLayer { layer in
+            layer.blendMode = .copy
+            for region in regions {
+                draw(region.paint, in: region.path, context: layer)
+            }
+        }
+    }
 }
 
 /// The layout and native foreground remain a single original value. This hook
@@ -266,7 +272,8 @@ private struct TWElementDecorationCanvas: View, Animatable {
                             twElementShadowContour(geometry.paddingBox, cornerRadii: axes, spread: spread)
                         }), context: &context)
                 }
-                twDrawElementBorder(decoration, borderBox: geometry.borderBox, context: &context)
+                twDrawElementBorder(decoration, borderBox: geometry.borderBox,
+                    displayScale: environment.displayScale, context: context)
             } symbols: {
                 if let paint = decoration.backgroundImage, case let .image(image) = paint.source {
                     image.environment(\.self, paint.environment ?? environment).tag(0)
