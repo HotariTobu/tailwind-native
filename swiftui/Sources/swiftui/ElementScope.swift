@@ -150,9 +150,10 @@ extension ModifiedContent: TWElementDeclarationSource where Content: View, Modif
     func twAppendingElementRecords(_ records: [TWResolvedElementRecord]) -> Self {
         var copy = self
         let boundary = twIsNativeSizeBoundary(modifier)
-        let padding = twExplicitNativePaddingInsets(modifier)
+        let padding = twExplicitNativePaddingGeometry(modifier)
         let passed = boundary || padding != nil
-            ? twElementRecordsAcrossNativeGeometry(records, sizeBoundary: boundary, padding: padding)
+            ? twElementRecordsAcrossNativeGeometry(records, sizeBoundary: boundary, padding: padding?.extent,
+                separatesPaint: boundary || padding?.changesGeometry == true)
             : records
         copy.content = twElementAppending(content, passed)
         return copy

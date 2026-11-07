@@ -56,12 +56,22 @@ import Testing
             reference: nativeFrame,
             collapsed: render(leaf.background(shape.fill(.blue)).frame(width: 56, height: 48)))
 
+        let signedInsets = EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: -4)
+        try compare("native-padding-with-canceling-insets",
+            actual: render(rounded.bg(.black).padding(signedInsets).bg(Color.blue)),
+            reference: render(inner.padding(signedInsets).background(shape.fill(.blue))),
+            collapsed: render(leaf.background(shape.fill(.blue)).padding(signedInsets)))
+
         let finalColor = Color.blue.opacity(0.5)
         let onePaint = try render(leaf.background(shape.fill(finalColor)))
         let nativeLayers = try render(inner.background(shape.fill(finalColor)))
         #expect(try bytes(onePaint) != bytes(nativeLayers))
         try compare("direct-tailwind-repeated-background",
             actual: render(rounded.bg(.black).bg(finalColor)),
+            reference: onePaint, collapsed: nativeLayers)
+
+        try compare("identity-native-padding-reduces-backgrounds",
+            actual: render(rounded.bg(.black).padding(0).bg(finalColor)),
             reference: onePaint, collapsed: nativeLayers)
 
         let outerColor = Color.green.opacity(0.5)

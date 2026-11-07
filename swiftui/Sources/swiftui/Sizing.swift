@@ -339,10 +339,18 @@ func twIsNativeSizeBoundary<Modifier:ViewModifier>(_ modifier: Modifier) -> Bool
     modifier is any TWSizeBoundaryModifier || (modifier as? _PaddingLayout).map { $0.insets == nil } == true
 }
 
-func twExplicitNativePaddingInsets<Modifier:ViewModifier>(_ modifier:Modifier) -> CGSize? {
+func twExplicitNativePaddingGeometry<Modifier:ViewModifier>(_ modifier: Modifier) -> (extent: CGSize, changesGeometry: Bool)? {
     guard let padding = modifier as? _PaddingLayout, let insets = padding.insets else { return nil }
-    return CGSize(width:(padding.edges.contains(.leading) ? insets.leading : 0) + (padding.edges.contains(.trailing) ? insets.trailing : 0),
-        height:(padding.edges.contains(.top) ? insets.top : 0) + (padding.edges.contains(.bottom) ? insets.bottom : 0))
+    let top = padding.edges.contains(.top) ? insets.top : 0
+    let leading = padding.edges.contains(.leading) ? insets.leading : 0
+    let bottom = padding.edges.contains(.bottom) ? insets.bottom : 0
+    let trailing = padding.edges.contains(.trailing) ? insets.trailing : 0
+    return (CGSize(width: leading + trailing, height: top + bottom),
+        top != 0 || leading != 0 || bottom != 0 || trailing != 0)
+}
+
+func twExplicitNativePaddingInsets<Modifier:ViewModifier>(_ modifier: Modifier) -> CGSize? {
+    twExplicitNativePaddingGeometry(modifier)?.extent
 }
 
 extension ModifiedContent: TWSizingSource where Content: TWSizingSource, Modifier: ViewModifier {

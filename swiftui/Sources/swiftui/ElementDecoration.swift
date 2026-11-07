@@ -123,7 +123,7 @@ private struct TWElementRelayedBackgroundShape: Shape {
 }
 
 func twElementRecordsAcrossNativeGeometry(_ records: [TWResolvedElementRecord], sizeBoundary: Bool,
-    padding: CGSize?) -> [TWResolvedElementRecord] {
+    padding: CGSize?, separatesPaint: Bool) -> [TWResolvedElementRecord] {
     // A native size wrapper owns its own background extent. Color writers
     // on that extent still reduce together. Rich paint uses its existing
     // canonical geometry, including its image and clip configuration.
@@ -133,10 +133,10 @@ func twElementRecordsAcrossNativeGeometry(_ records: [TWResolvedElementRecord], 
         default: false
         }
     }
-    let lastBackground = hasRichBackground ? nil : records.lastIndex {
+    let lastBackground = separatesPaint && !hasRichBackground ? records.lastIndex {
         if case .backgroundConsumer = $0 { return true }
         return false
-    }
+    } : nil
     return records.enumerated().compactMap { index, record in
         switch record {
         case var .sizingTransport(value):
