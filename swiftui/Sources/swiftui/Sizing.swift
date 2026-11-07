@@ -474,11 +474,6 @@ struct TWPreferredSize<Content: View>: View, TWSizingSource, TWForEachSizingRoot
     func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
         context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
         if ownsElementDeclaration {
-            #if DEBUG
-            if ProcessInfo.processInfo.environment["TW_ELEMENT_DIAGNOSTIC"] == "1" {
-                print("ELEMENT_TRANSPORT_NATIVE_SIZE",ObjectIdentifier(context),"own",String(reflecting:Content.self))
-            }
-            #endif
             return AnyView(twElementAppending(self, [.sizingTransport(TWElementSizingTransport(context: context,
                 capturesIntrinsicText: options.capturesIntrinsicText, intrinsicSource: options.intrinsicSourceOverride))]))
         }
@@ -486,11 +481,6 @@ struct TWPreferredSize<Content: View>: View, TWSizingSource, TWForEachSizingRoot
             return inner.twSizedContent(options, metadata: metadata, context: context, theme: theme)
         }
         if (content as? any TWElementDeclarationSource)?.twHasElementScope == true {
-            #if DEBUG
-            if ProcessInfo.processInfo.environment["TW_ELEMENT_DIAGNOSTIC"] == "1" {
-                print("ELEMENT_TRANSPORT_NATIVE_SIZE",ObjectIdentifier(context),"neutral",String(reflecting:Content.self))
-            }
-            #endif
             // Neutral declaration carriers still have an actual owned element.
             // Export this mounted receiver without inventing any cold styles.
             return AnyView(twElementAppending(content,[.sizingTransport(TWElementSizingTransport(
