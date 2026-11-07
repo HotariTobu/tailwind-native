@@ -2,6 +2,7 @@ package dev.tailwind.nativeui
 
 import android.graphics.Canvas
 import android.graphics.Path
+import android.graphics.RectF
 import android.text.Layout
 import android.text.SpannedString
 import android.text.StaticLayout
@@ -53,10 +54,23 @@ internal class TWNativeFloatLayoutPacket private constructor(
 
     fun offsetAt(x: Float, y: Float): Int = native.getOffsetForHorizontal(native.getLineForVertical(y.toInt()), x)
     fun offsetAtLine(line: Int, x: Float): Int = native.getOffsetForHorizontal(line, x)
+    fun lineForVerticalPosition(y: Float): Int = native.getLineForVertical(y.toInt())
+    fun isRtl(offset: Int): Boolean = if (offset < source.length) native.isRtlCharAt(offset)
+        else rows[native.getLineForOffset(offset)].paragraphDirection < 0
+    val textLocale get() = native.paint.textLocale
 
     fun selection(start: Int, end: Int): Path {
         require(start in 0..source.length && end in 0..source.length)
         return Path().also { native.getSelectionPath(minOf(start, end), maxOf(start, end), it) }
+    }
+
+    fun lineSelection(line: Int, start: Int, end: Int): Path {
+        val path = selection(start, end)
+        val bounds = RectF().also { path.computeBounds(it, true) }
+        val row = rows[line]
+        val band = Path().apply { addRect(bounds.left, row.top.toFloat(), bounds.right, row.bottom.toFloat(), Path.Direction.CW) }
+        path.op(band, Path.Op.INTERSECT)
+        return path
     }
 
     fun draw(canvas: Canvas) = native.draw(canvas)

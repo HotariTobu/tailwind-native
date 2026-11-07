@@ -27,22 +27,23 @@ internal class TWParagraphColumnFlow(
     val whitespaceMapping: TWParagraphWhitespaceMapping? = null,
     val physicalBounds: Rect? = null,
     val nativeSource: TWNativeSpannedParagraph? = null,
+    val nativeText: TWNativeColumnText? = nativeSource,
 ) {
     private val composeLayout = layout
     val layout: TextLayoutResult get() = checkNotNull(composeLayout) { "Original Spanned source uses its native geometry packet" }
-    val displayedText: AnnotatedString get() = nativeSource?.annotated ?: layout.layoutInput.text
-    fun wordBoundary(offset: Int) = nativeSource?.wordBoundary(offset) ?: layout.getWordBoundary(offset)
-    fun lineForOffset(offset: Int): TWParagraphColumnLine = lines[nativeSource?.lineForOffset(offset) ?: layout.getLineForOffset(offset)]
-    fun lineForVerticalPosition(y: Float): Int = nativeSource?.nativeLayout?.getLineForVertical(y.toInt()) ?: layout.getLineForVerticalPosition(y)
-    fun paragraphDirection(offset: Int) = nativeSource?.paragraphDirection(offset) ?: layout.getParagraphDirection(offset)
-    fun bidiRunDirection(offset: Int) = nativeSource?.direction(offset) ?: layout.getBidiRunDirection(offset)
-    fun horizontal(offset: Int, primary: Boolean) = nativeSource?.horizontal(offset, primary) ?: layout.getHorizontalPosition(offset, primary)
-    fun characterBounds(offset: Int): Rect = (nativeSource?.characterBounds(offset) ?: layout.getBoundingBox(offset)).translate(lineForOffset(offset).translation)
+    val displayedText: AnnotatedString get() = nativeText?.annotated ?: layout.layoutInput.text
+    fun wordBoundary(offset: Int) = nativeText?.wordBoundary(offset) ?: layout.getWordBoundary(offset)
+    fun lineForOffset(offset: Int): TWParagraphColumnLine = lines[nativeText?.lineForOffset(offset) ?: layout.getLineForOffset(offset)]
+    fun lineForVerticalPosition(y: Float): Int = nativeText?.lineForVerticalPosition(y) ?: layout.getLineForVerticalPosition(y)
+    fun paragraphDirection(offset: Int) = nativeText?.paragraphDirection(offset) ?: layout.getParagraphDirection(offset)
+    fun bidiRunDirection(offset: Int) = nativeText?.direction(offset) ?: layout.getBidiRunDirection(offset)
+    fun horizontal(offset: Int, primary: Boolean) = nativeText?.horizontal(offset, primary) ?: layout.getHorizontalPosition(offset, primary)
+    fun characterBounds(offset: Int): Rect = (nativeText?.characterBounds(offset) ?: layout.getBoundingBox(offset)).translate(lineForOffset(offset).translation)
 
-    fun caret(offset: Int): Rect = (nativeSource?.caret(offset) ?: layout.getCursorRect(offset)).translate(lineForOffset(offset).translation)
+    fun caret(offset: Int): Rect = (nativeText?.caret(offset) ?: layout.getCursorRect(offset)).translate(lineForOffset(offset).translation)
 
     fun offsetAt(position: Offset, line: TWParagraphColumnLine): Int =
-        nativeSource?.offset(line.index, position.x - line.translation.x)
+        nativeText?.offset(line.index, position.x - line.translation.x)
             ?: layout.getOffsetForPosition(position - line.translation).coerceIn(line.start, line.end)
 
     /** Native selection paths partitioned by line ranges, translated without re-shaping. */
@@ -53,7 +54,7 @@ internal class TWParagraphColumnFlow(
         return lines.mapNotNull { line ->
             val from = maxOf(low, line.start)
             val to = minOf(high, line.end)
-            if (from >= to) null else line to (nativeSource?.selection(line.index, from, to) ?: layout.getPathForRange(from, to)).apply { translate(line.translation) }
+            if (from >= to) null else line to (nativeText?.selection(line.index, from, to) ?: layout.getPathForRange(from, to)).apply { translate(line.translation) }
         }
     }
 }

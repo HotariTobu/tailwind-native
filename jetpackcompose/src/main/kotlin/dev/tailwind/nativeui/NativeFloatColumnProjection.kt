@@ -57,12 +57,7 @@ internal class TWNativeFloatColumnProjection(
             val a = maxOf(minOf(start, end), row.native.start)
             val b = minOf(maxOf(start, end), row.native.end)
             if (a >= b) return@mapNotNull null
-            val path = packet.selection(a, b)
-            val bounds = RectF().also { path.computeBounds(it, true) }
-            val nativeBand = Path().apply {
-                addRect(bounds.left, row.native.top.toFloat(), bounds.right, row.native.bottom.toFloat(), Path.Direction.CW)
-            }
-            path.op(nativeBand, Path.Op.INTERSECT)
+            val path = packet.lineSelection(row.native.index, a, b)
             path.offset(row.x.toFloat(), row.dy.toFloat())
             row to path
         }
@@ -115,9 +110,10 @@ internal fun nativeFloatColumnProjection(source: SpannedString, paint: TextPaint
     fragmentation: TWParagraphFragmentation? = null,
     fragmentationRanges: List<TWParagraphFragmentationRange> = emptyList(),
     strict: Boolean = false,
+    startColumn: Int = 0,
 ): TWNativeFloatProjectionResult {
     fun solve(forced: Map<Int, Int>, seed: TWNativeFloatLayoutPacket?) =
-        solveNativeFloatColumns(source, paint, width, outerWidth, gap, height, bands, direction, forced, seed)
+        solveNativeFloatColumns(source, paint, width, outerWidth, gap, height, bands, direction, forced, seed, startColumn)
     val text = source.toString()
     val policies = fragmentation?.let { paragraphFragmentationPolicies(text, it, fragmentationRanges) }
     val initial = solve(emptyMap(), null)
@@ -212,9 +208,9 @@ internal fun nativeFloatColumnProjection(source: SpannedString, paint: TextPaint
 
 private fun solveNativeFloatColumns(source: SpannedString, paint: TextPaint,
     width: Int, outerWidth: Int, gap: Int, height: Int?, bands: List<TWNativeFloatColumnBand>,
-    direction: LayoutDirection, forced: Map<Int, Int>, seed: TWNativeFloatLayoutPacket?,
+    direction: LayoutDirection, forced: Map<Int, Int>, seed: TWNativeFloatLayoutPacket?, startColumn: Int,
 ): TWNativeFloatProjectionResult {
-    require(width >= 0 && outerWidth >= 0 && gap >= 0 && (height == null || height >= 0))
+    require(width >= 0 && outerWidth >= 0 && gap >= 0 && startColumn >= 0 && (height == null || height >= 0))
     if (width == 0) return TWNativeFloatProjectionResult.ZeroWidth
     val bandsByColumn = bands.filter { it.bottom > it.top }.groupBy { it.column }
     val directionHeuristic = if (direction == LayoutDirection.Rtl) TextDirectionHeuristics.FIRSTSTRONG_RTL
@@ -237,7 +233,7 @@ private fun solveNativeFloatColumns(source: SpannedString, paint: TextPaint,
         val packet = (result as TWNativeFloatLayoutProbe.Ready).packet
         val placed = mutableListOf<TWNativeFloatProjectedRow>()
         val next = mutableListOf<TWNativeRowIndent>()
-        var column = 0
+        var column = startColumn
         var y = 0L
         val encountered = mutableSetOf<Int>()
         for (row in packet.rows) {

@@ -16,7 +16,7 @@ import androidx.compose.ui.text.style.TextDecoration
 
 /** Standard Android rich clipboard spans; no application-private serialized clipboard protocol. */
 internal fun paragraphColumnClipboard(flow: TWParagraphColumnFlow, selection: TextRange): CharSequence {
-    flow.nativeSource?.let { return it.clipboard(selection) }
+    flow.nativeText?.let { return it.clipboard(selection) }
     val source = flow.displayedText
     val start = selection.min
     val end = selection.max

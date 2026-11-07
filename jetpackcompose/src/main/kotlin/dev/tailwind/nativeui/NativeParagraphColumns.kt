@@ -398,7 +398,7 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
         return activateLinkAnnotation(link)
     }
     private fun activateLinkAnnotation(link: androidx.compose.ui.text.LinkAnnotation): Boolean {
-        if (flow.nativeSource?.activate(link, this) == true) return true
+        if (flow.nativeText?.activate(link, this) == true) return true
         val listener = link.linkInteractionListener
         if (listener != null) listener.onClick(link)
         else if (link is androidx.compose.ui.text.LinkAnnotation.Url) {
@@ -503,12 +503,9 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         if (selectionDefined) flow.selection(selection.start, selection.end).forEach { (_, path) -> canvas.drawPath(path.asAndroidPath(), highlight) }
-        val native = flow.nativeSource
+        val native = flow.nativeText
         if (native != null) {
-            for (line in flow.lines) {
-                canvas.save(); canvas.translate(line.translation.x, line.translation.y)
-                native.draw(canvas, line.index); canvas.restore()
-            }
+            native.drawColumns(canvas, flow.lines)
             return
         }
         for (fragment in paintFragments) {
@@ -541,7 +538,7 @@ internal class TWNativeParagraphColumnView(context: Context, initialFlow: TWPara
 /** Full-source draw-only copies retain native shaping context; canonical geometry is never replaced. */
 internal data class TWParagraphColumnPaintFragment(val translation: Offset, val layout: androidx.compose.ui.text.TextLayoutResult)
 internal fun paragraphColumnPaintFragments(flow: TWParagraphColumnFlow): List<TWParagraphColumnPaintFragment> {
-    if (flow.nativeSource != null) return emptyList()
+    if (flow.nativeText != null) return emptyList()
     val input = flow.layout.layoutInput
     val measurer = androidx.compose.ui.text.TextMeasurer(input.fontFamilyResolver, input.density, input.layoutDirection, cacheSize = 0)
     val transparent = androidx.compose.ui.text.SpanStyle(color = Color.Transparent, background = Color.Transparent,

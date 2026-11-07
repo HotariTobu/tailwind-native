@@ -29,11 +29,11 @@ import kotlin.math.ceil
 
 /** Original native Spanned source for the read-only column owner. No Editable/Layout is installed into an Editor. */
 internal class TWNativeSpannedParagraph(
-    val source: CharSequence,
+    override val source: CharSequence,
     nativePaint: TextPaint,
     width: Int,
     direction: TextDirectionHeuristic = TextDirectionHeuristics.FIRSTSTRONG_LTR,
-) {
+) : TWNativeColumnText {
     private val paint = TextPaint().apply { set(nativePaint) }
     private val revision = source.toString()
     val nativeLayout: StaticLayout = StaticLayout.Builder.obtain(source, 0, source.length, paint, width)
@@ -46,7 +46,7 @@ internal class TWNativeSpannedParagraph(
     private val replacements = spanned?.getSpans(0, source.length, ReplacementSpan::class.java)?.toList().orEmpty()
     private val metrics = spanned?.getSpans(0, source.length, MetricAffectingSpan::class.java)?.toList().orEmpty()
     private val nativeLinks = IdentityHashMap<LinkAnnotation, ClickableSpan>()
-    val annotated: AnnotatedString = AnnotatedString.Builder(revision).apply {
+    override val annotated: AnnotatedString = AnnotatedString.Builder(revision).apply {
         val original = spanned
         if (original != null) for (span in original.getSpans(0, source.length, ClickableSpan::class.java)) {
             val link = if (span is URLSpan) LinkAnnotation.Url(span.url) else
@@ -270,14 +270,15 @@ internal class TWNativeSpannedParagraph(
     fun end(line: Int) = rows[line].end
     fun top(line: Int) = rows[line].top
     fun bottom(line: Int) = rows[line].bottom
-    fun lineForOffset(offset: Int) = rows.indexOfLast { offset >= it.start }.coerceAtLeast(0)
-    fun paragraphDirection(offset: Int) = if (rows[lineForOffset(offset)].paragraphRtl) ResolvedTextDirection.Rtl else ResolvedTextDirection.Ltr
-    fun direction(offset: Int): ResolvedTextDirection {
+    override fun lineForOffset(offset: Int) = rows.indexOfLast { offset >= it.start }.coerceAtLeast(0)
+    override fun lineForVerticalPosition(y: Float) = nativeLayout.getLineForVertical(y.toInt())
+    override fun paragraphDirection(offset: Int) = if (rows[lineForOffset(offset)].paragraphRtl) ResolvedTextDirection.Rtl else ResolvedTextDirection.Ltr
+    override fun direction(offset: Int): ResolvedTextDirection {
         if (!usesWholeContext && offset < source.length) return if (nativeLayout.isRtlCharAt(offset)) ResolvedTextDirection.Rtl else ResolvedTextDirection.Ltr
         val row = rows[lineForOffset(offset)]
         return if (row.pieces.firstOrNull { offset >= it.start && offset < it.end }?.rtl ?: row.paragraphRtl) ResolvedTextDirection.Rtl else ResolvedTextDirection.Ltr
     }
-    fun horizontal(offset: Int, primary: Boolean = true): Float {
+    override fun horizontal(offset: Int, primary: Boolean): Float {
         val row = rows[lineForOffset(offset)]
         if (!usesWholeContext || row.intactParagraph) {
             return if (primary) nativeLayout.getPrimaryHorizontal(offset) else nativeLayout.getSecondaryHorizontal(offset)
@@ -286,7 +287,7 @@ internal class TWNativeSpannedParagraph(
         val chosen = candidates.firstOrNull { (it.rtl == row.paragraphRtl) == primary } ?: candidates.firstOrNull()
         return chosen?.caret(offset) ?: if (row.paragraphRtl) nativeLayout.width.toFloat() else 0f
     }
-    fun wordBoundary(offset: Int): TextRange {
+    override fun wordBoundary(offset: Int): TextRange {
         if (revision.isEmpty()) return TextRange.Zero
         val cursor = offset.coerceIn(0, revision.lastIndex)
         val iterator = android.icu.text.BreakIterator.getWordInstance(paint.textLocale).apply { setText(revision) }
@@ -294,17 +295,17 @@ internal class TWNativeSpannedParagraph(
         val last = iterator.following(cursor).let { if (it < 0) revision.length else it }
         return TextRange(first, last)
     }
-    fun caret(offset: Int): Rect {
+    override fun caret(offset: Int): Rect {
         val row = rows[lineForOffset(offset)]; val x = horizontal(offset)
         return Rect(x, row.top, x, row.bottom)
     }
-    fun offset(line: Int, x: Float): Int {
+    override fun offset(line: Int, x: Float): Int {
         if (!usesWholeContext) return nativeLayout.getOffsetForHorizontal(line, x)
         val row = rows[line]
         val piece = row.pieces.minByOrNull { when { x < it.left -> it.left - x; x > it.right -> x - it.right; else -> 0f } }
         return piece?.offset(x)?.coerceIn(row.start, row.end) ?: row.start
     }
-    fun selection(line: Int, start: Int, end: Int): Path {
+    override fun selection(line: Int, start: Int, end: Int): Path {
         if (!usesWholeContext) return android.graphics.Path().apply { nativeLayout.getSelectionPath(minOf(start, end), maxOf(start, end), this) }.asComposePath()
         return Path().apply {
             val row = rows[line]
@@ -318,7 +319,7 @@ internal class TWNativeSpannedParagraph(
             }
         }
     }
-    fun characterBounds(offset: Int): Rect {
+    override fun characterBounds(offset: Int): Rect {
         val iterator = android.icu.text.BreakIterator.getCharacterInstance(paint.textLocale).apply { setText(revision) }
         val start = if (iterator.isBoundary(offset)) offset else iterator.preceding(offset)
         val end = iterator.following(start)
@@ -354,8 +355,15 @@ internal class TWNativeSpannedParagraph(
             canvas.restore()
         }
     }
-    fun activate(link: LinkAnnotation, owner: View): Boolean = nativeLinks[link]?.let { it.onClick(owner); true } ?: false
-    fun clipboard(selection: TextRange): CharSequence = source.subSequence(selection.min, selection.max)
+    override fun drawColumns(canvas: Canvas, lines: List<TWParagraphColumnLine>) {
+        for (line in lines) {
+            val save = canvas.save()
+            try { canvas.translate(line.translation.x, line.translation.y); draw(canvas, line.index) }
+            finally { canvas.restoreToCount(save) }
+        }
+    }
+    override fun activate(link: LinkAnnotation, owner: View): Boolean = nativeLinks[link]?.let { it.onClick(owner); true } ?: false
+    override fun clipboard(selection: TextRange): CharSequence = source.subSequence(selection.min, selection.max)
 }
 
 internal fun unionSpannedBounds(a: Rect, b: Rect): Rect = Rect(minOf(a.left, b.left), minOf(a.top, b.top), maxOf(a.right, b.right), maxOf(a.bottom, b.bottom))
