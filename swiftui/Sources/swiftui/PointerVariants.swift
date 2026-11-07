@@ -10,6 +10,19 @@ private let usesDesktopPointer = true
 private let usesDesktopPointer = false
 #endif
 
+#if os(iOS) && !targetEnvironment(macCatalyst)
+private struct AccessoryPointerVariant<Base: View, Content: View>: View, TWVariantDeclarationSource {
+    @ObservedObject var capabilities = TWPointerAccessoryObservation.shared
+    let base: Base
+    var twVariantDeclarations = TWVariantDeclarations()
+    let transform: (Base, Bool) -> Content
+
+    var body: some View {
+        TWVariantContent(content: transform(base, capabilities.hasFinePointer), declarations: twVariantDeclarations)
+    }
+}
+#endif
+
 public extension View {
     /// Matches the desktop cursor as the platform's primary pointing interface.
     func pointerFine<Content: View>(_ transform: (Self, Bool) -> Content) -> Content {
@@ -30,6 +43,11 @@ public extension View {
     /// Matches the fine pointing interface provided by the desktop cursor.
     func anyPointerFine<Content: View>(_ transform: (Self, Bool) -> Content) -> Content {
         variant(true, transform: transform)
+    }
+    #else
+    /// Matches a connected mouse or trackpad, or a recent Apple Pencil input prediction.
+    func anyPointerFine<Content: View>(_ transform: @escaping (Self, Bool) -> Content) -> some View {
+        AccessoryPointerVariant(base: self, transform: transform)
     }
     #endif
 
