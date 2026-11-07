@@ -15,6 +15,8 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.ParagraphStyle
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -35,6 +37,14 @@ fun Modifier.print(transform: @Composable Modifier.() -> Modifier): Modifier =
 
 @Composable
 fun TextStyle.print(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
+    variant(LocalTWPrintMode.current) { transform() }
+
+@Composable
+fun SpanStyle.print(transform: @Composable SpanStyle.() -> SpanStyle): SpanStyle =
+    variant(LocalTWPrintMode.current) { transform() }
+
+@Composable
+fun ParagraphStyle.print(transform: @Composable ParagraphStyle.() -> ParagraphStyle): ParagraphStyle =
     variant(LocalTWPrintMode.current) { transform() }
 
 /** Supply the same enabled state as the native control; this variant does not disable it. */
