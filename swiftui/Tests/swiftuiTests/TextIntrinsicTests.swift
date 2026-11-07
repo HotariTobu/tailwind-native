@@ -134,6 +134,122 @@ import Observation
     _ = try #require(ImageRenderer(content: grid).cgImage)
     #expect(state.width >= (try intrinsicMetrics(intrinsicSource("Alpha beta", size: 30)).minimum) - 0.01)
 }
+@MainActor @Test func sourceIntrinsicInactiveGridUsesTheRawNativeTextAndTrack() throws {
+    struct Snapshot: Equatable {
+        let textWidth: CGFloat
+        let trackWidth: CGFloat
+        let glyphBounds: CGRect
+        let trackBounds: CGRect
+        let rgba: [UInt8]
+    }
+
+    func capture<Cell: View>(_ cell: Cell, state: SourceIntrinsicState) throws -> Snapshot {
+        let track = SourceIntrinsicState()
+        let unchanged = TWGridLayout(columns: [.auto, .fr(1)], rows: [.points(80)]) {
+            cell
+            Color.clear
+        }.frame(width: 40, height: 80).environment(\.colorScheme, .light)
+        _ = try #require(ImageRenderer(content: unchanged).cgImage)
+        let originalWidth = state.width
+        try #require(originalWidth > 0)
+
+        let marker = Color(.sRGB, red: 1, green: 0, blue: 1)
+        let marked = TWGridLayout(columns: [.auto, .fr(1)], rows: [.points(80), .points(8)]) {
+            cell
+            Color.clear
+            marker.onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { track.width = $0 }
+                .gridItem(row: 2, column: 1, stretchWidth: true)
+        }.frame(width: 40, height: 88).padding(.horizontal, 100).background(.white)
+            .environment(\.colorScheme, .light)
+        let renderer = ImageRenderer(content: marked)
+        let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+        var bitmap: CGContext?
+        renderer.render { size, draw in
+            let width = Int(ceil(size.width)), height = Int(ceil(size.height))
+            guard let context = CGContext(data: nil, width: width, height: height,
+                bitsPerComponent: 8, bytesPerRow: width * 4, space: space,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+            context.clear(CGRect(origin: .zero, size: size))
+            draw(context)
+            bitmap = context
+        }
+        try #require(state.width == originalWidth, "The independent track marker changed the original text width")
+        let context = try #require(bitmap)
+        let data = try #require(context.data?.assumingMemoryBound(to: UInt8.self))
+        let rgba = withExtendedLifetime(context) {
+            Array(UnsafeBufferPointer(start: data, count: context.bytesPerRow * context.height))
+        }
+        var glyphBounds = CGRect.null
+        var trackBounds = CGRect.null
+        for y in 0..<context.height {
+            for x in 0..<context.width {
+                let start = y * context.bytesPerRow + x * 4
+                let (r, g, b, a) = (rgba[start], rgba[start + 1], rgba[start + 2], rgba[start + 3])
+                guard a == 255 else { continue }
+                let pixel = CGRect(x: x, y: y, width: 1, height: 1)
+                if r < 128 && g < 128 && b < 128 { glyphBounds = glyphBounds.union(pixel) }
+                if r == 255 && g == 0 && b == 255 { trackBounds = trackBounds.union(pixel) }
+            }
+        }
+        try #require(!glyphBounds.isNull && !trackBounds.isNull)
+        try #require(track.width > 0)
+        return Snapshot(textWidth: originalWidth, trackWidth: track.width, glyphBounds: glyphBounds,
+            trackBounds: trackBounds, rgba: rgba)
+    }
+
+    func snapshot(active: Bool?, source: AttributedString, font: Font? = nil) throws -> Snapshot {
+        let state = SourceIntrinsicState()
+        let text = Text(source).onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { state.width = $0 }
+        if let active {
+            let intrinsic = text.textIntrinsic(source, active)
+            if let font {
+                return try capture(intrinsic.font(font).padding(.horizontal, 7).gridItem(stretchWidth: true), state: state)
+            }
+            return try capture(intrinsic.padding(.horizontal, 7).gridItem(stretchWidth: true), state: state)
+        }
+        if let font {
+            return try capture(text.font(font).padding(.horizontal, 7).gridItem(stretchWidth: true), state: state)
+        }
+        return try capture(text.padding(.horizontal, 7).gridItem(stretchWidth: true), state: state)
+    }
+
+    func report(_ label: String, _ result: Snapshot) {
+        print("INTRINSIC_GRID \(label): text=\(result.textWidth) track=\(result.trackWidth)"
+            + " glyphs=\(result.glyphBounds) marker=\(result.trackBounds)")
+    }
+
+    let source = intrinsicSource("Alpha beta")
+    let active = try snapshot(active: true, source: source)
+    let inactive = try snapshot(active: false, source: source)
+    let restored = try snapshot(active: true, source: source)
+    let raw = try snapshot(active: nil, source: source)
+    for (name, result) in [("active", active), ("inactive", inactive), ("restored", restored), ("raw", raw)] {
+        report(name, result)
+    }
+    #expect(active.textWidth >= (try intrinsicMetrics(source).minimum) - 0.01)
+    let restoredMatches = restored == active
+    print("INTRINSIC_GRID restored different RGBA bytes: \(zip(restored.rgba, active.rgba).filter { $0.0 != $0.1 }.count)")
+    #expect(restoredMatches)
+    #expect(inactive.textWidth == raw.textWidth)
+    #expect(inactive.trackWidth == raw.trackWidth)
+    #expect(inactive.glyphBounds == raw.glyphBounds && inactive.trackBounds == raw.trackBounds)
+    let inactiveRasterMatches = inactive.rgba == raw.rgba
+    print("INTRINSIC_GRID inactive different RGBA bytes: \(zip(inactive.rgba, raw.rgba).filter { $0.0 != $0.1 }.count)")
+    #expect(inactiveRasterMatches)
+
+    let rawSource = AttributedString("Alpha beta")
+    let font = Font.system(size: 30, design: .monospaced)
+    let large = try snapshot(active: true, source: rawSource, font: font)
+    let largeInactive = try snapshot(active: false, source: rawSource, font: font)
+    let largeRaw = try snapshot(active: nil, source: rawSource, font: font)
+    report("large active", large)
+    report("large inactive", largeInactive)
+    report("large raw", largeRaw)
+    #expect(large.textWidth >= (try intrinsicMetrics(intrinsicSource("Alpha beta", size: 30)).minimum) - 0.01)
+    let largeInactiveMatches = largeInactive == largeRaw
+    print("INTRINSIC_GRID large inactive different RGBA bytes: \(zip(largeInactive.rgba, largeRaw.rgba).filter { $0.0 != $0.1 }.count)")
+    #expect(largeInactiveMatches)
+}
 @MainActor @Test func sourceIntrinsicGridNativeFramePreservesNumericMinmaxAndSubgridContributions() throws {
     let source = intrinsicSource("Alpha beta")
     let state = SourceIntrinsicState()

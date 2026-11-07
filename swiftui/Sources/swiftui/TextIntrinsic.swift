@@ -257,7 +257,11 @@ extension TWTextIntrinsicView: TWPaddingSource {
 extension TWTextIntrinsicView: TWSizingSource where Content: TWSizingSource {
     var twSizeOptions: TWSizeOptions { content.twSizeOptions }
     func twNativeIntrinsicContent(_ source: TWResolvedTextIntrinsicSource?) -> AnyView {
-        if !intrinsic.active { return content.twNativeIntrinsicContent(source) }
+        if !intrinsic.active {
+            // An absent override opts into automatic Text measurement.
+            // Preserve the native source path while explicitly disabling it.
+            return content.twNativeIntrinsicContent(source ?? TWResolvedTextIntrinsicSource(packet: nil))
+        }
         return twNativeTextIntrinsicContent(self, source: source)
     }
     func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
