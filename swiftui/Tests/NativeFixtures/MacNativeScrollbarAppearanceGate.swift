@@ -50,6 +50,7 @@ private struct MacNativeScrollbarAppearanceGate: App {
     @MainActor
     private func run() async {
         do {
+            NSApp.activate(ignoringOtherApps: true)
             let (scroll, window) = try await nativeScrollView()
             try probe(scroll, window: window)
             print("PASS native scrollbar appearance")
@@ -76,6 +77,10 @@ private struct MacNativeScrollbarAppearanceGate: App {
             }
             try await Task.sleep(for: .milliseconds(25))
         }
+        let marker = ScrollbarGateOracle.mounted
+        let scroll = marker?.enclosingScrollView
+        let window = marker?.window
+        print("READINESS windows=\(NSApp.windows.count) active=\(NSApp.isActive) marker=\(marker != nil) key=\(window?.isKeyWindow == true) scroll=\(scroll != nil) vertical=\(scroll?.verticalScroller != nil) horizontal=\(scroll?.horizontalScroller != nil) document=\(String(describing: scroll?.contentView.documentRect)) viewport=\(String(describing: scroll?.contentSize))")
         throw ScrollbarGateFailure(description: "Native bidirectional SwiftUI scroll view did not mount")
     }
 
