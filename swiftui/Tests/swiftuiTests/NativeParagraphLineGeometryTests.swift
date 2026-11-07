@@ -13,7 +13,7 @@ import Testing
     }
     let content = NSTextContentStorage()
     let manager = NSTextLayoutManager()
-    let box = NSTextContainer(size: CGSize(width: 120, height: .greatestFiniteMagnitude))
+    let box = NSTextContainer(size: CGSize(width: 120, height: CGFloat.greatestFiniteMagnitude))
     var rows: [Row] = []
 
     init(source: NSAttributedString, floatHeight: CGFloat) {
@@ -63,7 +63,7 @@ import Testing
         storage.addLayoutManager(linked)
         let geometry = TWNativeParagraphLineGeometry()
         let first = NSTextContainer(size: CGSize(width: 120, height: prefixHeight))
-        let next = NSTextContainer(size: CGSize(width: 120, height: .greatestFiniteMagnitude))
+        let next = NSTextContainer(size: CGSize(width: 120, height: CGFloat.greatestFiniteMagnitude))
         for box in [first, next] { box.lineFragmentPadding = 0; linked.addTextContainer(box) }
         first.exclusionPaths = [NSBezierPath(rect: CGRect(x: 0, y: 0, width: 60, height: prefixHeight))]
         geometry.prepare(source: source, storage: storage, width: 120, padding: 0,
