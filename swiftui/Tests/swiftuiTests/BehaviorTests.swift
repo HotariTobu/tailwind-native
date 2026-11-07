@@ -533,8 +533,8 @@ private struct ReactiveMaskScene: View {
     #expect(once[0] == 255 && once[1] < 255 && once[2] < 255 && once[3] == 255)
     let corner = (0..<12).flatMap { y in (0..<12).map { ($0, y) } }
     for style in [TW.LineStyle.solid, .dashed, .dotted, .double] {
-        let image = try #require(ImageRenderer(content: Color.clear.size(10).bg(.white)
-            .borderEdges([.top, .left], ink, width: 6, style: style)).cgImage)
+        let image = try renderedImage(Color.clear.size(10).bg(.white)
+            .borderEdges([.top, .left], ink, width: 6, style: style))
         let samples = try corner.map { try pixel(image: image, x: $0.0, y: $0.1) }
         // Dashes and dots can leave a gap at a particular corner pixel.
         #expect(samples.contains(once))
