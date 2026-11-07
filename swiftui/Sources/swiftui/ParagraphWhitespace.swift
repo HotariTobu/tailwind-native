@@ -102,7 +102,8 @@ final class TWParagraphTabGrid: NSObject, NSCopying {
         switch size {
         case .spaces(let count):
             var effective = NSRange()
-            let kern = source.attribute(.kern, at: 0, effectiveRange: &effective) as? NSNumber
+            let kern = source.attribute(.kern, at: 0, longestEffectiveRange: &effective,
+                in: NSRange(location: 0, length: source.length)) as? NSNumber
             let blockSpacing = effective.length == source.length ? CGFloat(kern?.doubleValue ?? 0) : 0
             interval = count * max(0, advance(32) + blockSpacing)
         case .points(let points): interval = points

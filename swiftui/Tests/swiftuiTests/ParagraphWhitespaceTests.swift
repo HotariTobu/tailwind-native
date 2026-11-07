@@ -54,6 +54,30 @@ import SwiftUI
         #expect(collapsed.string == "0000 X" && collapsed.attribute(TWParagraphTabGrid.key, at: 0, effectiveRange: nil) == nil)
     }
 
+    @Test func tabGridUsesBlockKernAcrossColorRunsAndIgnoresInlineKern() {
+        let font = NSFont.monospacedSystemFont(ofSize: 16, weight: .regular)
+        let space = ("0" as NSString).size(withAttributes: [.font: font]).width
+        let source = NSMutableAttributedString(string: "000\tX", attributes: [.font: font])
+        let whole = NSRange(location: 0, length: source.length)
+        let inline = NSRange(location: 4, length: 1)
+        source.addAttribute(.foregroundColor, value: NSColor.red, range: inline)
+        source.addAttribute(.kern, value: 2, range: whole)
+        var short = NSRange(), longest = NSRange()
+        let kern = source.attribute(.kern, at: 0, effectiveRange: &short) as? NSNumber
+        _ = source.attribute(.kern, at: 0, longestEffectiveRange: &longest, in: whole)
+        #expect(kern?.doubleValue == 2 && longest == whole)
+        print("TAB_BLOCK_KERN_RANGES", short, longest)
+        let block = twParagraphWhitespace(source, mode: .pre, tabSize: .default, font: font)
+        #expect(positions(block, width: 500, whitespace: .pre)[4].x == 8 * (space + 2))
+
+        source.removeAttribute(.kern, range: whole)
+        source.addAttribute(.kern, value: 15, range: inline)
+        source.addAttribute(.font, value: NSFont.monospacedSystemFont(ofSize: 24, weight: .bold), range: inline)
+        let styled = twParagraphWhitespace(source, mode: .pre, tabSize: .default, font: font)
+        #expect(positions(styled, width: 500, whitespace: .pre)[4].x == 8 * space)
+        #expect(styled.string == source.string)
+    }
+
     @Test func normalAndPreLineKeepRichSourceMappingsAndNativeWordWrapping() throws {
         let raw = "  A \t \r\n  B   C \r D  "
         let original = NSMutableAttributedString(string: raw, attributes: [.font: NSFont.systemFont(ofSize: 20)])
