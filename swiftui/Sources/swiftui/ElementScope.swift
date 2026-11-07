@@ -91,6 +91,12 @@ struct TWElementState {
                 if projectionToken == nil { projectionToken=next.projectionToken }
                 intrinsicText = intrinsicText || next.intrinsicText
             case let .sizingTransport(value):
+                #if DEBUG
+                if ProcessInfo.processInfo.environment["TW_ELEMENT_DIAGNOSTIC"] == "1", let context = value.context {
+                    print("ELEMENT_TRANSPORT_REDUCER",ObjectIdentifier(context),"incomingBoundary",value.crossesNativeSizeBoundary,
+                        "priorBoundary",sizingTransport?.crossesNativeSizeBoundary as Any)
+                }
+                #endif
                 if value.context != nil || sizingTransport == nil { sizingTransport = value }
                 sizing.capturesIntrinsicText = sizing.capturesIntrinsicText || value.capturesIntrinsicText
                 if sizing.intrinsicSourceOverride == nil { sizing.intrinsicSourceOverride = value.intrinsicSource }
@@ -131,7 +137,18 @@ extension ModifiedContent: TWElementDeclarationSource where Content: View, Modif
     var twHasElementScope: Bool { (content as? any TWElementDeclarationSource)?.twHasElementScope == true }
     func twAppendingElementRecords(_ records: [TWResolvedElementRecord]) -> Self {
         var copy = self
-        let passed = twIsNativeSizeBoundary(modifier) ? records.map { record in
+        let boundary = twIsNativeSizeBoundary(modifier)
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["TW_ELEMENT_DIAGNOSTIC"] == "1" {
+            for record in records {
+                if case let .sizingTransport(value) = record, let context = value.context {
+                    print("ELEMENT_TRANSPORT_NATIVE_MODIFIER",String(reflecting:Modifier.self),ObjectIdentifier(context),
+                        "boundary",boundary,"alreadyCrossed",value.crossesNativeSizeBoundary)
+                }
+            }
+        }
+        #endif
+        let passed = boundary ? records.map { record in
             if case var .sizingTransport(value) = record {
                 value.crossesNativeSizeBoundary = true
                 return TWResolvedElementRecord.sizingTransport(value)
@@ -186,6 +203,15 @@ private struct TWElementNativeBox<Content: View>: View {
     var body: some View {
         let crossesBoundary = state.sizingTransport?.crossesNativeSizeBoundary == true
         let preferred = crossesBoundary ? nativeBoundaryContext : preferredContext
+        #if DEBUG
+        let _ = {
+            if ProcessInfo.processInfo.environment["TW_ELEMENT_DIAGNOSTIC"] == "1" {
+                print("ELEMENT_TRANSPORT_MOUNT","context",ObjectIdentifier(preferred),"crossesBoundary",crossesBoundary,
+                    "receiver",sizingReceiver.map { ObjectIdentifier($0.context) } as Any,
+                    "receiverBoundary",sizingReceiver?.nativeBoundary as Any,"fraction",state.sizing.widthFraction as Any)
+            }
+        }()
+        #endif
         let _ = sizingReceiver.map { receiver in
             let configuration = crossesBoundary ? TWSizingConfiguration() : receiver.configuration
             preferred.configure(configuration.axes,width:configuration.width,height:configuration.height)
