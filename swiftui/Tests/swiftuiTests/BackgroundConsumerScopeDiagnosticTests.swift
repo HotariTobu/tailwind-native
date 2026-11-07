@@ -44,6 +44,12 @@ import Testing
             reference: nativePadding,
             collapsed: render(leaf.background(shape.fill(.blue)).padding(4)))
 
+        try compare("padding-with-outer-native-direction-transform",
+            actual: render(rounded.bg(.black).padding(4)
+                .transformEnvironment(\.layoutDirection) { $0 = .leftToRight }.bg(Color.blue)),
+            reference: nativePadding,
+            collapsed: render(leaf.background(shape.fill(.blue)).padding(4)))
+
         let nativeFrame = try render(inner.frame(width: 56, height: 48).background(shape.fill(.blue)))
         try compare("explicit-native-frame",
             actual: render(rounded.bg(.black).frame(width: 56, height: 48).bg(Color.blue)),
@@ -57,6 +63,13 @@ import Testing
         try compare("direct-tailwind-repeated-background",
             actual: render(rounded.bg(.black).bg(finalColor)),
             reference: onePaint, collapsed: nativeLayers)
+
+        let outerColor = Color.green.opacity(0.5)
+        let nested = try render(rounded.bg(.black).padding(4).bg(Color.blue).padding(4)
+            .bg(Color.red).bg(outerColor))
+        let nativeNested = try render(inner.padding(4).background(shape.fill(.blue)).padding(4)
+            .background(shape.fill(outerColor)))
+        #expect(try bytes(nested) == bytes(nativeNested))
     }
 }
 #endif

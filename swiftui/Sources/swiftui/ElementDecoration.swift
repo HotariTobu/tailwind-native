@@ -109,12 +109,59 @@ private enum TWElementAuthoredDecoration {
     }
 }
 
-/// This carrier has no renderer or state owner. Its original installed native
-/// environment resolves declarations before forwarding to the shared scope.
+struct TWElementBackgroundScopePreference: PreferenceKey {
+    static let defaultValue: [UUID: [TW.Radius]] = [:]
+    static func reduce(value: inout [UUID: [TW.Radius]], nextValue: () -> [UUID: [TW.Radius]]) {
+        value.merge(nextValue()) { _, next in next }
+    }
+}
+
+private struct TWElementRelayedBackgroundShape: Shape {
+    let corners: [TW.Radius]
+    var layoutDirectionBehavior: LayoutDirectionBehavior { .fixed }
+    func path(in rect: CGRect) -> Path { twElementDecorationContour(rect, corners: corners) }
+}
+
+func twElementRecordsAcrossNativeGeometry(_ records: [TWResolvedElementRecord], sizeBoundary: Bool,
+    padding: CGSize?) -> [TWResolvedElementRecord] {
+    // A native size wrapper owns its own background extent. Color writers
+    // on that extent still reduce together. Rich paint uses its existing
+    // canonical geometry, including its image and clip configuration.
+    let hasRichBackground = records.contains {
+        switch $0 {
+        case .decoration(.backgroundPaint), .decoration(.backgroundImage): true
+        default: false
+        }
+    }
+    let lastBackground = hasRichBackground ? nil : records.lastIndex {
+        if case .backgroundConsumer = $0 { return true }
+        return false
+    }
+    return records.enumerated().compactMap { index, record in
+        switch record {
+        case var .sizingTransport(value):
+            if sizeBoundary { value.crossesNativeSizeBoundary = true }
+            else if let padding, !value.crossesNativeSizeBoundary {
+                value.outerNativePadding.width += padding.width
+                value.outerNativePadding.height += padding.height
+            }
+            return .sizingTransport(value)
+        case let .backgroundConsumer(scope, _) where lastBackground != nil:
+            return index == lastBackground ? .backgroundRelay(scope) : nil
+        default:
+            return record
+        }
+    }
+}
+
+/// Its original installed native environment resolves the declaration before
+/// forwarding to the shared scope. A color background relayed back from a
+/// native size boundary is painted at the original consumer's extent.
 private struct TWElementDecorationDeclaration<Content: View>: View, TWElementDeclarationSource {
     @Environment(\.layoutDirection) private var direction
     @Environment(\.twTheme) private var theme
     @Environment(\.self) private var environment
+    @State private var backgroundScope = UUID()
     var content: Content
     let operation: TWElementAuthoredDecoration
     var later: [TWResolvedElementRecord] = []
@@ -126,7 +173,21 @@ private struct TWElementDecorationDeclaration<Content: View>: View, TWElementDec
         var copy = self; copy.later += records; return copy
     }
     @ViewBuilder var body: some View {
-        let records = [TWResolvedElementRecord.decoration(operation.resolve(theme: theme, direction: direction, environment: environment))] + later
+        let resolved = operation.resolve(theme: theme, direction: direction, environment: environment)
+        if case .background = operation, case let .background(color) = resolved {
+            let scope = backgroundScope
+            foreground([.backgroundConsumer(scope, color)] + later)
+                .backgroundPreferenceValue(TWElementBackgroundScopePreference.self) { scopes in
+                    if let corners = scopes[scope] {
+                        TWElementRelayedBackgroundShape(corners: corners).fill(color).allowsHitTesting(false)
+                    }
+                }
+                .transformPreference(TWElementBackgroundScopePreference.self) { $0.removeValue(forKey: scope) }
+        } else {
+            foreground([.decoration(resolved)] + later)
+        }
+    }
+    @ViewBuilder private func foreground(_ records: [TWResolvedElementRecord]) -> some View {
         if (content as? any TWElementDeclarationSource)?.twHasElementScope == true {
             twElementAppending(content, records)
         } else {

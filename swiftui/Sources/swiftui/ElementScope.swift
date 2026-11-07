@@ -65,6 +65,8 @@ enum TWResolvedElementRecord {
     case boxSizing(TW.BoxSizing)
     case borderInsets(TWBoxInsets)
     case background(Color)
+    case backgroundConsumer(UUID, Color)
+    case backgroundRelay(UUID)
     case decoration(TWElementDecorationOperation)
     case layoutTrait(TWElementLayoutTraitOperation)
     case z(Int)
@@ -82,6 +84,7 @@ struct TWElementState {
     var boxSizing = TW.BoxSizing.border
     var background: Color?
     var decoration = TWElementDecorationState()
+    var backgroundRelays: [UUID] = []
     var parentLayoutTraits = TWElementParentLayoutTraits()
     var ownZ: Int?
     var outerNativePadding: CGSize {
@@ -118,6 +121,8 @@ struct TWElementState {
             case let .boxSizing(value): boxSizing = value
             case let .borderInsets(value): border = value
             case let .background(value): background = value
+            case let .backgroundConsumer(_, color): decoration.apply(.background(color))
+            case let .backgroundRelay(scope): backgroundRelays.append(scope)
             case let .z(value): ownZ = value
             case let .layoutTrait(operation): parentLayoutTraits.apply(operation)
             case let .decoration(operation):
@@ -146,17 +151,9 @@ extension ModifiedContent: TWElementDeclarationSource where Content: View, Modif
         var copy = self
         let boundary = twIsNativeSizeBoundary(modifier)
         let padding = twExplicitNativePaddingInsets(modifier)
-        let passed = boundary || padding != nil ? records.map { record in
-            if case var .sizingTransport(value) = record {
-                if boundary { value.crossesNativeSizeBoundary = true }
-                else if let padding, !value.crossesNativeSizeBoundary {
-                    value.outerNativePadding.width += padding.width
-                    value.outerNativePadding.height += padding.height
-                }
-                return TWResolvedElementRecord.sizingTransport(value)
-            }
-            return record
-        } : records
+        let passed = boundary || padding != nil
+            ? twElementRecordsAcrossNativeGeometry(records, sizeBoundary: boundary, padding: padding)
+            : records
         copy.content = twElementAppending(content, passed)
         return copy
     }
@@ -197,6 +194,8 @@ struct TWElementScope<Content: View>: View, TWElementDeclarationSource {
             TWElementNativeBox(content:child,state:state,capturedNativeZ:nativeZ,nativeSpacer:nativeSpacer,
                 parentRoles:parentRoles,acceptsProjectedRow:count == 1,
                 initialPreferredContext:count == 1 ? state.sizingTransport?.context : nil)
+        }.transformPreference(TWElementBackgroundScopePreference.self) { scopes in
+            for scope in state.backgroundRelays { scopes[scope] = state.decoration.corners }
         }
     }
 }
