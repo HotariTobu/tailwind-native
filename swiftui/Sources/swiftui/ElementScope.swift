@@ -402,6 +402,17 @@ private struct TWElementLayout: Layout {
             intrinsicKeyword: !allocated && (horizontal ? options.widthMinContent || options.widthMaxContent : options.heightMaxContent))
     }
     private func finite(_ value: CGFloat?) -> CGFloat? { value.flatMap { $0.isFinite ? max(0, $0) : nil } }
+    private func contentProposal(_ proposal: ProposedViewSize, resolved: ProposedViewSize,
+        configuration: TWSizingConfiguration) -> ProposedViewSize {
+        // Feeding a native child's measured size back on an unowned axis can
+        // apply a descendant's proposal-dependent sizing a second time.
+        let ownsWidth = horizontal != 0 || configuration.axes.contains(.horizontal)
+            || !state.sizingFields.intersection([.width, .minWidth, .maxWidth]).isEmpty
+        let ownsHeight = vertical != 0 || configuration.axes.contains(.vertical)
+            || !state.sizingFields.intersection([.height, .minHeight, .maxHeight]).isEmpty
+        return ProposedViewSize(width: ownsWidth ? resolved.width : finite(proposal.width),
+            height: ownsHeight ? resolved.height : finite(proposal.height))
+    }
     private func configureOriginal(_ child:LayoutSubview, allocation:TWSizingConfiguration) {
         let gridAllocation = TWSizingTraits(child).gridCell?.stretchContext
         for inner in [child[TWPreferredWidthKey.self], child[TWPreferredHeightKey.self], child[TWFractionContextKey.self]] {
@@ -439,13 +450,13 @@ private struct TWElementLayout: Layout {
                 height:offered.height)
         } else { intrinsicX = native.width }
         let finalX = axis(width,horizontal:true,intrinsic:intrinsicX,configuration:config)
-        // The final content width governs native wrapping and the resulting height.
-        let finalProposal = ProposedViewSize(width: finalX.content, height: offered.height)
+        let finalProposal = contentProposal(proposal,
+            resolved: ProposedViewSize(width: finalX.content, height: offered.height), configuration: config)
         let wrapped = child.sizeThatFits(finalProposal)
         let finalY = axis(height,horizontal:false,intrinsic:wrapped.height,configuration:config)
         publishMetadata(child, minContentWidth: options.widthMinContent ? intrinsicX : nil)
         return (CGSize(width: finalX.borderBox, height: finalY.borderBox),
-            ProposedViewSize(width: finalX.content, height: finalY.content))
+            contentProposal(proposal, resolved: ProposedViewSize(width: finalX.content, height: finalY.content), configuration: config))
     }
 
     private func publishMetadata(_ child: LayoutSubview, minContentWidth: CGFloat?) {
@@ -497,9 +508,10 @@ private struct TWElementLayout: Layout {
         // Native placement supplies the actual owned box. Repeating an
         // intrinsic query here can probe the original at zero after it has
         // already been measured for its assigned position.
-        configureOriginal(child,allocation:allocation)
+        let config = allocation
+        configureOriginal(child,allocation:config)
         let actual = state.geometry(size:bounds.size)
-        let offer = ProposedViewSize(actual.contentBox.size)
+        let offer = contentProposal(proposal, resolved: ProposedViewSize(actual.contentBox.size), configuration: config)
         context.update(actual)
         let offset = nativePlacementOffset(in:bounds,dimensions:child.dimensions(in:offer))
         child.place(at:CGPoint(x:bounds.minX + offset.x,y:bounds.minY + offset.y),
