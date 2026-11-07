@@ -62,12 +62,19 @@ internal fun CacheDrawScope.elementDecorationPaint(operations: List<TWElementDec
     val foregroundClip = if (state.overflowHidden) paddingShape.createOutline(padding.size,layoutDirection,this)
         .elementPath().apply { translate(padding.topLeft) } else null
     val before: DrawScope.() -> Unit = {
-        translate(border.left,border.top) {
+        translate(border.left,border.top) { withElementPaintSize(border.size) {
             outer()
             background()
-        }
-        translate(padding.left,padding.top) { inset() }
-        translate(border.left,border.top) { stroke() }
+        } }
+        translate(padding.left,padding.top) { withElementPaintSize(padding.size) { inset() } }
+        translate(border.left,border.top) { withElementPaintSize(border.size) { stroke() } }
     }
     return TWElementDecorationPaint(before,foregroundClip)
+}
+
+/** Native paint defaults refer to this paint box, never the original content's smaller box. */
+private inline fun DrawScope.withElementPaintSize(size: Size, paint: DrawScope.() -> Unit) {
+    val original = drawContext.size
+    drawContext.size = size
+    try { paint() } finally { drawContext.size = original }
 }
