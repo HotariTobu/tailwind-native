@@ -1,0 +1,92 @@
+package dev.tailwind.nativeui
+
+import androidx.compose.ui.unit.LayoutDirection
+
+/** A paint station in a native layout-coordinator interval of one element. */
+internal data class TWElementPaintSlot(
+    val index: Int,
+    val decorations: List<TWElementDecorationOperation>,
+    val shapeFill: Boolean,
+    val shapeStroke: Boolean,
+)
+
+private enum class TWPaintChannel {
+    Background, BackgroundLayer, OuterShadow, InsetShadow, BorderTop, BorderRight, BorderBottom, BorderLeft,
+}
+
+internal fun TWResolvedElementRecord.canAnchorElementPaint(): Boolean = when (this) {
+    is TWResolvedElementRecord.Background, is TWResolvedElementRecord.ShapeFill, is TWResolvedElementRecord.ShapeStroke -> true
+    is TWResolvedElementRecord.Decoration -> operation !is TWElementDecorationOperation.Corners
+    else -> false
+}
+
+/**
+ * Resolve each owned channel once. Its surviving declaration selects the native
+ * interval; all paints in that interval use the normal CSS decoration painter.
+ * Corner geometry is shared by the whole element.
+ */
+internal fun elementPaintSlots(
+    records: List<TWResolvedElementRecord>,
+    startsInterval: List<Boolean>,
+    direction: LayoutDirection,
+): List<TWElementPaintSlot> {
+    val winners = mutableMapOf<TWPaintChannel, Pair<Int, TWElementDecorationOperation>>()
+    val allDecorations = mutableListOf<TWElementDecorationOperation>()
+    val physicalEdges = listOf(TW.Edge.Top, TW.Edge.Right, TW.Edge.Bottom, TW.Edge.Left)
+    val borderChannels = listOf(TWPaintChannel.BorderTop, TWPaintChannel.BorderRight,
+        TWPaintChannel.BorderBottom, TWPaintChannel.BorderLeft)
+    var anchor: Int? = null
+    var fill: Int? = null
+    var stroke: Int? = null
+    var overflow: Int? = null
+
+    for ((index, record) in records.withIndex()) {
+        if (startsInterval[index]) anchor = null
+        if (anchor == null && record.canAnchorElementPaint()) anchor = index
+        val operation = when (record) {
+            is TWResolvedElementRecord.Background -> TWElementDecorationOperation.Background(record.value)
+            is TWResolvedElementRecord.Decoration -> record.operation
+            is TWResolvedElementRecord.ShapeFill -> { fill = anchor; null }
+            is TWResolvedElementRecord.ShapeStroke -> { stroke = anchor; null }
+            else -> null
+        } ?: continue
+        allDecorations += operation
+        val slot = anchor ?: continue
+        when (operation) {
+            is TWElementDecorationOperation.Background,
+            is TWElementDecorationOperation.BackgroundColor -> winners[TWPaintChannel.Background] = slot to operation
+            is TWElementDecorationOperation.BackgroundLayer -> winners[TWPaintChannel.BackgroundLayer] = slot to operation
+            is TWElementDecorationOperation.OuterShadow -> winners[TWPaintChannel.OuterShadow] = slot to operation
+            is TWElementDecorationOperation.InsetShadow -> winners[TWPaintChannel.InsetShadow] = slot to operation
+            is TWElementDecorationOperation.Overflow -> overflow = if (operation.hidden) slot else null
+            is TWElementDecorationOperation.Corners -> Unit
+            is TWElementDecorationOperation.Border -> {
+                for (edge in operation.edges ?: physicalEdges) {
+                    val physical = when (edge) {
+                        TW.Edge.Start -> if (direction == LayoutDirection.Ltr) TW.Edge.Left else TW.Edge.Right
+                        TW.Edge.End -> if (direction == LayoutDirection.Ltr) TW.Edge.Right else TW.Edge.Left
+                        else -> edge
+                    }
+                    val channel = borderChannels[physicalEdges.indexOf(physical)]
+                    winners[channel] = slot to operation.copy(edges = setOf(physical), radius = null)
+                }
+            }
+        }
+    }
+
+    val corners = listOf(TWCorner.TL, TWCorner.TR, TWCorner.BR, TWCorner.BL)
+    val radii = allDecorations.resolveElementDecorations(direction).cornerRadii
+    val cornerOperations = corners.zip(radii).map { (corner, radius) ->
+        TWElementDecorationOperation.Corners(setOf(corner), radius)
+    }
+    val decorationsBySlot = winners.values.groupBy({ it.first }, { it.second })
+    val slots = (decorationsBySlot.keys + listOfNotNull(fill, stroke, overflow)).sorted()
+    // Foreground clipping is applied after the last owned decoration so it never
+    // clips an outer shadow or border belonging to this same element.
+    val clipSlot = if (overflow != null) slots.lastOrNull() else null
+    return slots.map { index ->
+        val decorations = cornerOperations + decorationsBySlot[index].orEmpty() +
+            if (index == clipSlot) listOf(TWElementDecorationOperation.Overflow(true)) else emptyList()
+        TWElementPaintSlot(index, decorations, index == fill, index == stroke)
+    }
+}

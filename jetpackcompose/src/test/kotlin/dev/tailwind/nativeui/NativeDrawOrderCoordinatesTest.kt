@@ -136,4 +136,65 @@ class NativeDrawOrderCoordinatesTest {
             assertArrayEquals("RTL=$rightToLeft translation=$offset scale=$factor", reference, actual)
         }
     }
+
+    @Test fun groupedPaintKeepsCanonicalOrderAndSurvivingWritersKeepTheirNativeLayer() {
+        val utility = mutableStateOf(false)
+        val scene = mutableStateOf(0)
+        val nativeAlpha = Modifier.graphicsLayer {
+            alpha = 0.5f
+            compositingStrategy = CompositingStrategy.ModulateAlpha
+        }
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                Box(Modifier.size(80.dp, 64.dp).background(Color.White).testTag("native-draw-order")) {
+                    val size = Modifier.size(40.dp)
+                    val paint = when (scene.value) {
+                        0 -> if (utility.value) {
+                            size.bg(Color.Red).then(nativeAlpha).bg(Color.Blue)
+                        } else {
+                            size.then(nativeAlpha).background(Color.Blue)
+                        }
+                        1 -> if (utility.value) {
+                            size.bg(Color.Red).then(nativeAlpha).borderT(Color.Blue, width = 4f)
+                        } else {
+                            size.background(Color.Red).padding(top = 4.dp).then(nativeAlpha).drawBehind {
+                                drawRect(Color.Blue, Offset(0f, -4f), Size(40f, 4f))
+                            }
+                        }
+                        else -> if (utility.value) {
+                            size.borderT(Color.Blue, width = 4f).then(Modifier.bg(Color.Red))
+                        } else {
+                            size.background(Color.Red).drawBehind { drawRect(Color.Blue, size = Size(40f, 4f)) }
+                        }
+                    }
+                    Box(paint)
+                }
+            }
+        }
+        for (variant in 0..2) {
+            compose.runOnIdle { scene.value = variant; utility.value = false }
+            val reference = pixels()
+            val top = reference[2 * 80 + 20]
+            val middle = reference[20 * 80 + 20]
+            when (variant) {
+                0 -> {
+                    assertEquals(255, android.graphics.Color.blue(middle))
+                    assertTrue(android.graphics.Color.red(middle) in 1..254)
+                }
+                1 -> {
+                    assertEquals(android.graphics.Color.RED, middle)
+                    assertTrue(android.graphics.Color.blue(top) in 1..254)
+                    assertTrue(android.graphics.Color.red(top) in 1..254)
+                }
+                else -> {
+                    assertEquals(android.graphics.Color.RED, middle)
+                    assertEquals(android.graphics.Color.BLUE, top)
+                }
+            }
+            assertEquals(android.graphics.Color.WHITE, reference[50 * 80 + 50])
+            compose.runOnIdle { utility.value = true }
+            assertArrayEquals("native paint interval case $variant", reference, pixels())
+        }
+    }
+
 }
