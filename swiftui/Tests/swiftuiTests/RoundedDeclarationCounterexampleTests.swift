@@ -90,13 +90,17 @@ import Testing
         let green = Color(.sRGB, red: 0, green: 1, blue: 0, opacity: 1)
         let content = ZStack { blue.frame(width: 40, height: 40) }
             .frame(width: 40, height: 40)
+        let sideColors = Path { path in
+            path.addLines([.zero, CGPoint(x: 6, y: 3), CGPoint(x: 20, y: 20),
+                CGPoint(x: 6, y: 37), CGPoint(x: 0, y: 40)])
+            path.closeSubpath()
+            path.addLines([CGPoint(x: 40, y: 0), CGPoint(x: 40, y: 40), CGPoint(x: 34, y: 37),
+                CGPoint(x: 20, y: 20), CGPoint(x: 34, y: 3)])
+            path.closeSubpath()
+        }
         let reference = try renderedImage(ZStack {
             Circle().fill(green)
-            HStack(spacing: 0) {
-                red.frame(width: 6)
-                Color.clear
-                red.frame(width: 6)
-            }.clipShape(Circle())
+            sideColors.fill(red).clipShape(Circle())
             content.clipShape(Ellipse().size(width: 28, height: 34).offset(x: 6, y: 3))
         }.frame(width: 40, height: 40).padding(10).background(.white))
         let actual = try renderedImage(content.size(10)
@@ -107,7 +111,66 @@ import Testing
         #expect(try pixel(image: reference, x: 13, y: 30) == [255, 0, 0, 255])
         #expect(try pixel(image: reference, x: 30, y: 11) == [0, 255, 0, 255])
         #expect(try pixel(image: reference, x: 30, y: 30) == [0, 0, 255, 255])
-        try expectPixels(actual, matching: reference, at: [(11, 11), (13, 30), (46, 30), (30, 11), (30, 48), (30, 30)])
+        // Both corner samples are inside the nominal inner rectangle but
+        // outside its ellipse, on opposite sides of the color separator.
+        #expect(try pixel(image: reference, x: 18, y: 18) == [255, 0, 0, 255])
+        #expect(try pixel(image: reference, x: 20, y: 14) == [0, 255, 0, 255])
+        try expectPixels(actual, matching: reference,
+            at: [(11, 11), (13, 30), (46, 30), (30, 11), (30, 48), (30, 30), (18, 18), (20, 14)])
+    }
+
+    @Test func translucentSolidCornerCompositesOnlyOneSide() throws {
+        let red = self.red.opacity(0.5)
+        let green = Color(.sRGB, red: 0, green: 1, blue: 0, opacity: 0.5)
+        let nativeRed = try renderedImage(red.frame(width: 40, height: 40).background(.white))
+        let nativeGreen = try renderedImage(green.frame(width: 40, height: 40).background(.white))
+        let actual = try renderedImage(Color.clear.size(10)
+            .borderEdges([.left, .right], red, width: 6, style: .solid)
+            .borderEdges([.top, .bottom], green, width: 6, style: .solid)
+            .rounded(.full).background(.white))
+
+        let join = try pixel(image: actual, x: 9, y: 9)
+        let redOnce = try pixel(image: nativeRed, x: 9, y: 9)
+        let greenOnce = try pixel(image: nativeGreen, x: 9, y: 9)
+        #expect(join == redOnce || join == greenOnce)
+    }
+
+    @Test func coloredSolidBorderCoversCollapsedPaddingAxes() throws {
+        let green = Color(.sRGB, red: 0, green: 1, blue: 0, opacity: 1)
+        let ends = Path { path in
+            path.addLines([.zero, CGPoint(x: 40, y: 0), CGPoint(x: 20, y: 6)])
+            path.closeSubpath()
+            path.addLines([CGPoint(x: 0, y: 40), CGPoint(x: 20, y: 34), CGPoint(x: 40, y: 40)])
+            path.closeSubpath()
+        }
+        let reference = ZStack { Circle().fill(red); ends.fill(green).clipShape(Circle()) }
+            .frame(width: 40, height: 40)
+        for collapseWidth in [true, false] {
+            let thick: Set<TW.Edge> = collapseWidth ? [.left, .right] : [.top, .bottom]
+            let thin: Set<TW.Edge> = collapseWidth ? [.top, .bottom] : [.left, .right]
+            let native = try renderedImage(reference.rotationEffect(.degrees(collapseWidth ? 0 : 90))
+                .background(.white))
+            let actual = try renderedImage(Color.clear.size(10)
+                .borderEdges(thick, red, width: 20, style: .solid)
+                .borderEdges(thin, green, width: 6, style: .solid)
+                .rounded(.full).background(.white))
+            let points = [(1, 1), (18, 20), (20, 2), (20, 37)].map {
+                collapseWidth ? $0 : ($0.1, $0.0)
+            }
+            try expectPixels(actual, matching: native, at: points)
+        }
+    }
+
+    @Test func zeroWidthSideLeavesItsCenterAndPaintsAdjacentCorners() throws {
+        let green = Color(.sRGB, red: 0, green: 1, blue: 0, opacity: 1)
+        let actual = try renderedImage(Color.clear.size(10)
+            .borderEdges([.top, .bottom], green, width: 12, style: .solid)
+            .borderEdges([.right], red, width: 6, style: .solid)
+            .borderEdges([.left], red, width: 0, style: .solid)
+            .rounded(.full).background(.white))
+        #expect(try pixel(image: actual, x: 2, y: 20) == [255, 255, 255, 255])
+        #expect(try pixel(image: actual, x: 2, y: 14) == [0, 255, 0, 255])
+        #expect(try pixel(image: actual, x: 37, y: 20) == [255, 0, 0, 255])
     }
 
     private var red: Color { Color(.sRGB, red: 1, green: 0, blue: 0, opacity: 1) }
