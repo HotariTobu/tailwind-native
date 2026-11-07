@@ -539,14 +539,22 @@ public struct TWGridLayout: Layout {
         for child in allSubviews {
             // Absolute allocation comes from placement, not the normal-flow intrinsic pass.
             // Refresh inherited traits before deciding: the same native child can return to flow.
-            if TWSizingTraits(child).absolutePosition != nil {
+            let cold = TWSizingTraits(child)
+            if cold.absolutePosition != nil {
                 if child[TWFractionContextKey.self] != nil { _ = child.sizeThatFits(.unspecified) }
                 if TWSizingTraits(child).absolutePosition != nil { continue }
             }
             for context in [child[TWPreferredWidthKey.self], child[TWPreferredHeightKey.self], child[TWFractionContextKey.self]] {
                 context?.configure([], width: nil, height: nil)
             }
-            if child[TWFractionContextKey.self] != nil { _ = child.sizeThatFits(.unspecified) }
+            // A mounted subgrid's cold role already identifies its query
+            // context. Its first intrinsic measurement must come after the
+            // parent supplies the inherited track range below; otherwise the
+            // native Layout may cache an ordinary .unspecified measurement.
+            if child[TWFractionContextKey.self] != nil,
+               cold.subgridColumns == nil, cold.subgridRows == nil {
+                _ = child.sizeThatFits(.unspecified)
+            }
         }
         for child in allSubviews {
             let traits = TWSizingTraits(child)
