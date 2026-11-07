@@ -283,15 +283,17 @@ private func twConfigureGridStretch(_ child: LayoutSubview, traits: TWSizingTrai
     width: CGFloat? = nil, height: CGFloat? = nil) {
     let direct = twGridOwnedStretchContext(child)
     guard let inline = traits.gridCell?.ownedInlineStretchContext else {
-        direct?.configure(axes, width: width, height: height)
+        direct?.configure(TWSizingConfiguration(axes: axes, width: width, height: height,
+            alignsGridStretchAtStart: true))
         return
     }
     if direct !== inline {
-        direct?.configure(axes.subtracting(.horizontal), width: width, height: height)
+        direct?.configure(TWSizingConfiguration(axes: axes.subtracting(.horizontal), width: width, height: height,
+            alignsGridStretchAtStart: true))
     }
     inline.configure(TWSizingConfiguration(
         axes: direct === inline ? axes : axes.intersection(.horizontal),
-        width: width, height: height, clampsGridInlineAllocation: true))
+        width: width, height: height, clampsGridInlineAllocation: true, alignsGridStretchAtStart: direct === inline))
 }
 
 struct TWGridResolved {

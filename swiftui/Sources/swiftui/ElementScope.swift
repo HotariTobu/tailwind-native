@@ -446,9 +446,11 @@ private struct TWElementLayout: Layout {
     }
     private func configureOriginal(_ child:LayoutSubview, allocation:TWSizingConfiguration) {
         let gridAllocation = TWSizingTraits(child).gridCell?.stretchContext
+        var originalAllocation = allocation
+        originalAllocation.alignsGridStretchAtStart = false
         for inner in [child[TWPreferredWidthKey.self], child[TWPreferredHeightKey.self], child[TWFractionContextKey.self]] {
             guard let inner, inner !== preferredContext, inner !== gridAllocation else { continue }
-            inner.configure(allocation)
+            inner.configure(originalAllocation)
         }
     }
     private func measured(_ proposal: ProposedViewSize, child: LayoutSubview) -> (CGSize, ProposedViewSize) {
@@ -544,18 +546,27 @@ private struct TWElementLayout: Layout {
         let actual = state.geometry(size:bounds.size)
         let offer = contentProposal(proposal, resolved: ProposedViewSize(actual.contentBox.size), configuration: config)
         context.update(actual)
-        let offset = nativePlacementOffset(in:bounds,dimensions:child.dimensions(in:offer))
+        let offset = nativePlacementOffset(in:bounds,dimensions:child.dimensions(in:offer), proposal:proposal)
         child.place(at:CGPoint(x:bounds.minX + offset.x,y:bounds.minY + offset.y),
             anchor:.topLeading,proposal:offer)
     }
 
-    private func nativePlacementOffset(in bounds: CGRect, dimensions: ViewDimensions) -> CGPoint {
-        // A native frame centers its original child, including a child that
-        // insists on a larger intrinsic size. The owned paint box stays fixed.
+    private func nativePlacementOffset(in bounds: CGRect, dimensions: ViewDimensions, proposal: ProposedViewSize) -> CGPoint {
         let contentWidth = max(0,bounds.width - horizontal)
         let contentHeight = max(0,bounds.height - vertical)
-        let physicalLeft = state.border.left + state.padding.left + (contentWidth - dimensions.width) / 2
-        let top = state.border.top + state.padding.top + (contentHeight - dimensions.height) / 2
+        let config = allocation
+        // Grid's native stretch envelope is top-leading. On axes with
+        // authored geometry, the owned frame still centers its foreground.
+        let startsInline = config.alignsGridStretchAtStart && config.axes.contains(.horizontal)
+            && finite(proposal.width) != nil && horizontal == 0
+            && state.sizingFields.intersection([.width, .minWidth, .maxWidth]).isEmpty
+        let startsBlock = config.alignsGridStretchAtStart && config.axes.contains(.vertical)
+            && finite(proposal.height) != nil && vertical == 0
+            && state.sizingFields.intersection([.height, .minHeight, .maxHeight]).isEmpty
+        let inlineFree = contentWidth - dimensions.width
+        let inlineOffset = startsInline ? (layoutDirection == .rightToLeft ? inlineFree : 0) : inlineFree / 2
+        let physicalLeft = state.border.left + state.padding.left + inlineOffset
+        let top = state.border.top + state.padding.top + (startsBlock ? 0 : (contentHeight - dimensions.height) / 2)
         // SwiftUI mirrors custom Layout placement in RTL. The ledger and paint
         // rectangles remain physical; convert only this native placement input.
         let x = layoutDirection == .rightToLeft ? bounds.width - physicalLeft - dimensions.width : physicalLeft
@@ -575,14 +586,14 @@ private struct TWElementLayout: Layout {
             if guide == twProjectedTextMinimum { return minimum }
         }
         let dimensions = child.dimensions(in: plan.1)
-        return dimensions[explicit: guide].map { $0 + nativePlacementOffset(in:bounds,dimensions:dimensions).x }
+        return dimensions[explicit: guide].map { $0 + nativePlacementOffset(in:bounds,dimensions:dimensions,proposal:proposal).x }
     }
 
     func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize,
         subviews: Subviews, cache: inout ()) -> CGFloat? {
         guard let child = subviews.first else { return nil }
         let dimensions = child.dimensions(in:measured(proposal,child:child).1)
-        return dimensions[explicit:guide].map { $0 + nativePlacementOffset(in:bounds,dimensions:dimensions).y }
+        return dimensions[explicit:guide].map { $0 + nativePlacementOffset(in:bounds,dimensions:dimensions,proposal:proposal).y }
     }
 }
 

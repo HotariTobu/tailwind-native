@@ -92,4 +92,24 @@ private struct SourceReuseTraitScene<First: View, Second: View>: View {
         #expect(String(source.characters) == "Kept")
     }
 }
+
+@MainActor @Test func intrinsicSourceKeepsNativeGridStretchPlacementInBothDirections() throws {
+    var source = AttributedString("Kept")
+    source.font = .system(size: 10, design: .monospaced)
+    for direction in [LayoutDirection.leftToRight, .rightToLeft] {
+        for stretch in [false, true] {
+            let grid = TWGridLayout(columns: [.points(102)], rows: [.points(40)]) {
+                SourceReuseTraitCarrier(source: source).textIntrinsic(source)
+                    .gridItem(alignment: .bottomTrailing, stretchWidth: stretch, stretchHeight: stretch)
+            }.environment(\.layoutDirection, direction)
+            let native = Text(source).frame(width: 40)
+                .frame(width: 102, height: 40, alignment: stretch ? .topLeading : .bottomTrailing)
+                .environment(\.layoutDirection, direction)
+            let actual = try renderedImage(grid)
+            let expected = try renderedImage(native)
+            #expect(try sourceReuseBytes(actual) == sourceReuseBytes(expected),
+                    Comment(rawValue: "direction=\(direction), stretch=\(stretch)"))
+        }
+    }
+}
 #endif
