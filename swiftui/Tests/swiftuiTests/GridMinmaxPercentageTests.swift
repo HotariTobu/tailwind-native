@@ -43,20 +43,65 @@ private let percentMinmaxCases: [(TW.GridTrack, CGFloat, CGFloat, CGFloat, CGFlo
 ]
 
 @MainActor @Test func percentageMinmaxBoundsResolveIndependentlyWithCyclicColumnsAndRtl() throws {
+    let red = Color(.sRGB, red: 1, green: 0, blue: 0, opacity: 1)
+    let blue = Color(.sRGB, red: 0, green: 0, blue: 1, opacity: 1)
+    let redPixel: [UInt8] = [255, 0, 0, 255], bluePixel: [UInt8] = [0, 0, 255, 255]
+    let exterior: CGFloat = 160
     for (track, definite, cyclic, _, _) in percentMinmaxCases {
-        for width: CGFloat? in [200, nil] { for rtl in [false, true] {
-            let samples = PercentMinmaxSamples()
-            let grid = TWGridLayout(columns: [track, .points(40)], rows: [.points(20), .points(20)], gapX: 2) {
-                PercentMinmaxContract { Color.clear }.minW(0).gridItem(row: 1, column: 1)
-                PercentMinmaxProbe(name: "track", samples: samples) { Color.red }.gridItem(row: 2, column: 1, stretchWidth: true)
-                PercentMinmaxProbe(name: "next", samples: samples) { Color.blue }.gridItem(row: 2, column: 2, stretchWidth: true)
-            }.frame(width: width).environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
-            let image = try #require(ImageRenderer(content: grid).cgImage)
-            let cell = try #require(samples.bounds("track")), next = try #require(samples.bounds("next"))
-            #expect(abs(cell.width - (width == nil ? cyclic : definite)) < 0.0001)
-            #expect(image.width == Int(width ?? (track == .minmax(minimum: .percent(25), maximum: .points(20)) ? 68 : 168)))
-            #expect(abs((rtl ? cell.minX-next.maxX : next.minX-cell.maxX) - 8) < 0.0001)
-        }}
+        for offer: CGFloat? in [200, nil] {
+            for rtl in [false, true] {
+                let direction: LayoutDirection = rtl ? .rightToLeft : .leftToRight
+                let first = offer == nil ? cyclic : definite
+                let container = offer ?? (track == .minmax(minimum: .percent(25), maximum: .points(20)) ? 68 : 168)
+                let samples = PercentMinmaxSamples()
+                let candidate = TWGridLayout(columns: [track, .points(40)], rows: [.points(20), .points(20)], gapX: 2) {
+                    PercentMinmaxContract { Color.clear }.minW(0).gridItem(row: 1, column: 1)
+                    PercentMinmaxProbe(name: "track", samples: samples) { red }.gridItem(row: 2, column: 1, stretchWidth: true)
+                    PercentMinmaxProbe(name: "next", samples: samples) { blue }.gridItem(row: 2, column: 2, stretchWidth: true)
+                }.frame(width: offer).padding(.horizontal, exterior).environment(\.layoutDirection, direction)
+                let native = VStack(spacing: 0) {
+                    Color.clear.frame(width: container, height: 20)
+                    HStack(spacing: 8) {
+                        red.frame(width: first, height: 20)
+                        blue.frame(width: 40, height: 20)
+                    }.frame(width: container, alignment: .leading)
+                }.padding(.horizontal, exterior).environment(\.layoutDirection, direction)
+                let rendered = try renderedImage(candidate)
+                let reference = try renderedImage(native)
+                let firstStart = Int(exterior + (rtl ? container - first : 0))
+                let nextStart = Int(exterior + (rtl ? container - first - 48 : first + 8))
+                let label = Comment(rawValue: "offer=\(offer as Any), track=\(track), rtl=\(rtl), native x/width=\(firstStart)/\(first), \(nextStart)/40, callbacks=\(samples.bounds("track") as Any), \(samples.bounds("next") as Any)")
+                #expect(reference.width == Int(container + 2 * exterior) && reference.height == 40, label)
+                #expect(rendered.width == reference.width && rendered.height == reference.height, label)
+                if first > 0 {
+                    for x in [firstStart, firstStart + Int(first) - 1] {
+                        #expect(try pixel(image: reference, x: x, y: 20) == redPixel, label)
+                    }
+                }
+                for x in [nextStart, nextStart + 39] {
+                    #expect(try pixel(image: reference, x: x, y: 20) == bluePixel, label)
+                }
+                let gapStart = rtl ? nextStart + 40 : firstStart + Int(first)
+                for x in [gapStart, gapStart + 7] {
+                    #expect(try pixel(image: reference, x: x, y: 20)[3] == 0, label)
+                }
+                let actualPixels = try #require(rendered.dataProvider?.data) as Data
+                let nativePixels = try #require(reference.dataProvider?.data) as Data
+                if actualPixels != nativePixels, rendered.height > 20 {
+                    func span(_ rgba: [UInt8]) -> String {
+                        let row = 20 * rendered.bytesPerRow
+                        let indices = (0..<rendered.width).filter { x in
+                            let start = row + 4 * x
+                            return start + 4 <= actualPixels.count
+                                && actualPixels[start..<(start + 4)].elementsEqual(rgba)
+                        }
+                        return "\(indices.first as Any)...\(indices.last as Any) (\(indices.count))"
+                    }
+                    print("GRID_PERCENT_MINMAX_PAINTED", label.rawValue, "red", span(redPixel), "blue", span(bluePixel))
+                }
+                #expect(actualPixels == nativePixels, label)
+            }
+        }
     }
 }
 
