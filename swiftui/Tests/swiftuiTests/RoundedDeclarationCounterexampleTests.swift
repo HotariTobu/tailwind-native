@@ -39,28 +39,67 @@ import Testing
     }
 
     @Test func normalContainerRoundsDecorationsWithoutClippingVisibleChildren() throws {
-        let content = ZStack { Color.blue.frame(width: 20, height: 20).offset(x: 25, y: 25) }
-            .frame(width: 40, height: 40)
-        let reference = content.background(RoundedRectangle(cornerRadius: 20, style: .circular).fill(.red))
-        let visible = try renderedImage(reference.padding(20).background(.white))
-        let hidden = try renderedImage(reference.clipShape(RoundedRectangle(cornerRadius: 20, style: .circular))
-            .padding(20).background(.white))
-        #expect(try #require(visible.dataProvider?.data) as Data != #require(hidden.dataProvider?.data) as Data,
-            "Independent native overflow-visible and explicit-clip references must differ")
-        let actual = try renderedImage(content.bg(.red).rounded(.full).padding(20).background(.white))
-        #expect(try #require(actual.dataProvider?.data) as Data == #require(visible.dataProvider?.data) as Data)
+        let content = overflowingCorner()
+        let native = content.background(Circle().fill(red))
+        let visible = try renderedImage(native.padding(20).background(.white))
+        let hidden = try renderedImage(native.clipShape(Circle()).padding(20).background(.white))
+        let actual = try renderedImage(content.bg(red).rounded(.full).padding(20).background(.white))
+
+        // These points are away from the antialiased edge. The first is
+        // inside the rectangular box and outside its rounded curve.
+        for (x, y) in [(58, 58), (70, 70)] {
+            #expect(try pixel(image: visible, x: x, y: y) == [0, 0, 255, 255])
+            #expect(try pixel(image: hidden, x: x, y: y) == [255, 255, 255, 255])
+        }
+        try expectPixels(actual, matching: visible, at: [(21, 21), (40, 40), (58, 58), (70, 70)])
     }
 
     @Test func explicitOverflowHiddenUsesTheRoundedCurve() throws {
-        let content = ZStack { Color.blue.frame(width: 20, height: 20).offset(x: 25, y: 25) }
+        let content = overflowingCorner()
+        let native = content.background(Circle().fill(red))
+        let rounded = try renderedImage(native.clipShape(Circle()).padding(20).background(.white))
+        let rectangular = try renderedImage(native.clipped().padding(20).background(.white))
+        #expect(try pixel(image: rounded, x: 58, y: 58) == [255, 255, 255, 255])
+        #expect(try pixel(image: rectangular, x: 58, y: 58) == [0, 0, 255, 255])
+
+        let declaredAfterRadius = try renderedImage(content.bg(red).rounded(.full).overflowHidden()
+            .padding(20).background(.white))
+        let declaredBeforeRadius = try renderedImage(content.overflowHidden().rounded(.full).bg(red)
+            .padding(20).background(.white))
+        for actual in [declaredAfterRadius, declaredBeforeRadius] {
+            try expectPixels(actual, matching: rounded, at: [(21, 21), (40, 40), (58, 58), (70, 70)])
+        }
+    }
+
+    @Test func overflowClipsOriginalForegroundAtThePaddingEdge() throws {
+        let content = ZStack { blue.frame(width: 40, height: 40) }
             .frame(width: 40, height: 40)
-        let reference = try renderedImage(content
-            .background(RoundedRectangle(cornerRadius: 20, style: .circular).fill(.red))
-            .clipShape(RoundedRectangle(cornerRadius: 20, style: .circular))
-            .padding(20).background(.white))
-        let actual = try renderedImage(content.bg(.red).rounded(.full).overflowHidden()
-            .padding(20).background(.white))
-        #expect(try #require(actual.dataProvider?.data) as Data == #require(reference.dataProvider?.data) as Data)
+        let reference = try renderedImage(content.clipShape(Circle().inset(by: 6))
+            .background(Circle().fill(red)).padding(10).background(.white))
+        let borderBoxClip = try renderedImage(content.clipShape(Circle())
+            .background(Circle().fill(red)).padding(10).background(.white))
+        let actual = try renderedImage(content.size(10).border(red, width: 6).rounded(.full)
+            .overflowHidden().padding(10).background(.white))
+
+        #expect(try pixel(image: reference, x: 13, y: 30) == [255, 0, 0, 255])
+        #expect(try pixel(image: borderBoxClip, x: 13, y: 30) == [0, 0, 255, 255])
+        try expectPixels(actual, matching: reference, at: [(11, 11), (13, 30), (19, 19), (30, 30)])
+    }
+
+    private var red: Color { Color(.sRGB, red: 1, green: 0, blue: 0, opacity: 1) }
+    private var blue: Color { Color(.sRGB, red: 0, green: 0, blue: 1, opacity: 1) }
+
+    private func overflowingCorner() -> some View {
+        ZStack { blue.frame(width: 20, height: 20).offset(x: 25, y: 25) }
+            .frame(width: 40, height: 40)
+    }
+
+    private func expectPixels(_ actual: CGImage, matching reference: CGImage, at points: [(Int, Int)]) throws {
+        #expect(actual.width == reference.width && actual.height == reference.height)
+        for (x, y) in points {
+            #expect(try pixel(image: actual, x: x, y: y) == pixel(image: reference, x: x, y: y),
+                "Rendered pixel at (\(x), \(y))")
+        }
     }
 
     @Test func replacedImageContentRetainsItsNativeRoundedClip() throws {

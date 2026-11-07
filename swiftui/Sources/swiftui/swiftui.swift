@@ -64,7 +64,7 @@ public extension View {
         precondition(width.isFinite && width >= 0, "Border width must be finite and nonnegative")
         return twElementBorder([.top, .right, .bottom, .left], paint: .color(color), width: width, style: style)
     }
-    func overflowHidden() -> some View { modifier(TWCornerOverflowModifier(declarations: twOwnCornerDeclarations)) }
+    func overflowHidden() -> some View { twElementDecoration(.overflowHidden(true)) }
     func rotate(_ degrees: Double, origin: UnitPoint = .center) -> some View {
         modifier(TWDirectionalTransform(effect: TWPhysicalAffine(degrees: TW.finite(degrees).truncatingRemainder(dividingBy: 360), origin: origin)))
     }

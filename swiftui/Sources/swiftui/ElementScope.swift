@@ -236,7 +236,9 @@ private struct TWElementNativeBox<Content: View>: View {
             }
         }
         let layoutState = TWElementLayoutState(state)
-        let original = originalForeground(layoutState,preferred:preferred,liveRowReceiver:liveRowReceiver)
+        let original = clippedForeground(
+            originalForeground(layoutState, preferred: preferred, liveRowReceiver: liveRowReceiver)
+        )
             .containerValue(\.twElementGeometryContext, context)
         let painted = twElementPaint(content: original, state: state, geometryContext: context,
             fallbackBackground: state.background)
@@ -257,6 +259,16 @@ private struct TWElementNativeBox<Content: View>: View {
         #else
         sized
         #endif
+    }
+
+    @ViewBuilder private func clippedForeground<Foreground: View>(_ foreground: Foreground) -> some View {
+        if state.decoration.overflowHidden {
+            foreground.clipShape(TWElementOverflowShape(
+                corners: state.decoration.corners, border: state.decoration.effectiveBorderWidths
+            ))
+        } else {
+            foreground
+        }
     }
 
     @ViewBuilder private func originalForeground(_ layoutState: TWElementLayoutState,

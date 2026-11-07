@@ -61,6 +61,17 @@ func twElementDecorationContour(_ rect: CGRect, corners: [TW.Radius], insets: TW
     return Path(path)
 }
 
+/// Overflow clips the foreground at the padding edge. The element's own
+/// decoration is painted separately, so an outer shadow can extend past it.
+struct TWElementOverflowShape: Shape {
+    let corners: [TW.Radius]
+    let border: TWBoxInsets
+
+    func path(in rect: CGRect) -> Path {
+        twElementDecorationContour(rect, corners: corners, insets: border)
+    }
+}
+
 private func twElementBorderInsets(_ insets: TWBoxInsets, fraction: CGFloat) -> TWBoxInsets {
     TWBoxInsets(top: insets.top * fraction, right: insets.right * fraction,
         bottom: insets.bottom * fraction, left: insets.left * fraction)

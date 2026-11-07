@@ -177,13 +177,6 @@ extension View {
         return source.modifier(modifier)
     }
 }
-struct TWCornerOverflowModifier: TWCornerConsumerModifier {
-    @Environment(\.layoutDirection) private var direction
-    var declarations: [TWCornerDeclaration]
-    init(declarations: [TWCornerDeclaration]) { self.declarations = declarations }
-    func twApplyingCornerDeclarations(_ declarations: [TWCornerDeclaration]) -> Self { var copy = self; copy.declarations = declarations; return copy }
-    func body(content: Content) -> some View { content.clipShape(TWCornerShape(declarations, direction: direction)) }
-}
 struct TWCornerBorderModifier: TWCornerConsumerModifier {
     @Environment(\.layoutDirection) private var direction
     @Environment(\.twTheme) private var theme
