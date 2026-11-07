@@ -19,6 +19,8 @@ private struct AbsoluteGridReceiverSample: Sendable {
     let effectiveGridColumn: Int?
     let hasSizingContext: Bool
     let gridStretchContext: TWPreferredSizeContext?
+    let subgridRows: TWSubgridTracksContext?
+    let subgridColumns: TWSubgridTracksContext?
     let flex: FlexRoles
 
     init(_ child: LayoutSubview) {
@@ -29,6 +31,8 @@ private struct AbsoluteGridReceiverSample: Sendable {
         directGridColumn = child[TWGridCellKey.self]?.column
         effectiveGridColumn = traits.gridCell?.column
         gridStretchContext = traits.gridCell?.stretchContext
+        subgridRows = traits.subgridRows
+        subgridColumns = traits.subgridColumns
         hasSizingContext = child[TWFractionContextKey.self] != nil
     }
 }
@@ -125,6 +129,22 @@ private struct AbsoluteGridReceiverProbe: Layout {
             #expect(traits.order == 0 && traits.grow == 0 && traits.shrink == 1)
             #expect(traits.basis == .auto)
         }
+    }
+
+    @Test func mountedSubgridContextsReachParentBeforeMeasurementOnBothSidesOfGridItem() throws {
+        let source = TWGridLayout(columns:2,rows:2) { Color.red.w(5).h(5) }
+        let before = try sample(source.subgridRows().subgridColumns().gridItem(rowSpan:2,columnSpan:2))
+        let after = try sample(source.gridItem(rowSpan:2,columnSpan:2).subgridRows().subgridColumns())
+        for result in [before,after] {
+            let rows = try #require(result.cold.subgridRows)
+            let columns = try #require(result.cold.subgridColumns)
+            #expect(rows !== columns)
+            #expect(result.warm.subgridRows === rows)
+            #expect(result.warm.subgridColumns === columns)
+        }
+        let disabled = try sample(source.subgridRows(false).subgridColumns(false).gridItem(rowSpan:2,columnSpan:2))
+        #expect(disabled.cold.subgridRows == nil && disabled.cold.subgridColumns == nil)
+        #expect(disabled.warm.subgridRows == nil && disabled.warm.subgridColumns == nil)
     }
 }
 #endif

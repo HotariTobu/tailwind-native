@@ -93,12 +93,14 @@ private struct TWSubgridModifier: ViewModifier {
 public extension View {
     /// Shares the resolved rows and gutters of the parent grid area.
     func subgridRows(_ enabled: Bool = true) -> some View {
-        modifier(TWSubgridModifier(enabled: enabled, rows: true))
+        TWElementDeclaration(content:modifier(TWSubgridModifier(enabled:enabled,rows:true)),
+            own:[.layoutTrait(.subgridRows(enabled))])
     }
 
     /// Shares the resolved columns and gutters of the parent grid area.
     func subgridColumns(_ enabled: Bool = true) -> some View {
-        modifier(TWSubgridModifier(enabled: enabled))
+        TWElementDeclaration(content:modifier(TWSubgridModifier(enabled:enabled)),
+            own:[.layoutTrait(.subgridColumns(enabled))])
     }
 }
 

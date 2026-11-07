@@ -10,6 +10,8 @@ enum TWElementLayoutTraitOperation: Sendable {
     case basis(TW.FlexBasis)
     case order(Int)
     case selfAlignment(TW.Align, safe:Bool)
+    case subgridRows(Bool)
+    case subgridColumns(Bool)
 }
 
 struct TWElementParentLayoutTraits: Sendable {
@@ -23,6 +25,10 @@ struct TWElementParentLayoutTraits: Sendable {
     private var order: Int?
     private var alignment: TW.Align?
     private var alignmentSafe: Bool?
+    private(set) var subgridRows: Bool?
+    private(set) var subgridColumns: Bool?
+    private var mountedSubgridRows: TWSubgridTracksContext?
+    private var mountedSubgridColumns: TWSubgridTracksContext?
 
     mutating func apply(_ operation: TWElementLayoutTraitOperation) {
         switch operation {
@@ -38,6 +44,8 @@ struct TWElementParentLayoutTraits: Sendable {
         case let .basis(value): basis = value
         case let .order(value): order = value
         case let .selfAlignment(value,safe): alignment = value; alignmentSafe = safe
+        case let .subgridRows(enabled): subgridRows = enabled
+        case let .subgridColumns(enabled): subgridColumns = enabled
         }
     }
 
@@ -51,11 +59,13 @@ struct TWElementParentLayoutTraits: Sendable {
         return cell
     }
 
-    func publication(mounted: TWGridCell?) -> Self? {
+    func publication(mounted: TWGridCell?, rows: TWSubgridTracksContext?, columns: TWSubgridTracksContext?) -> Self? {
         guard hasAbsolute || gridCell != nil || autoMargins != nil || grow != nil || shrink != nil
-            || basis != nil || order != nil || alignment != nil else { return nil }
+            || basis != nil || order != nil || alignment != nil || subgridRows != nil || subgridColumns != nil else { return nil }
         var result = self
         result.gridCell = resolvedGridCell(mounted:mounted)
+        result.mountedSubgridRows = rows
+        result.mountedSubgridColumns = columns
         return result
     }
 
@@ -68,6 +78,8 @@ struct TWElementParentLayoutTraits: Sendable {
         if let basis { result.basis = basis }
         if let order { result.order = order }
         if let alignment { result.alignment = alignment; result.alignmentSafe = alignmentSafe }
+        if let subgridRows { result.subgridRows = subgridRows ? original.subgridRows ?? mountedSubgridRows : nil }
+        if let subgridColumns { result.subgridColumns = subgridColumns ? original.subgridColumns ?? mountedSubgridColumns : nil }
         // A Grid modifier outside the owner still exposes its live cell
         // directly. Otherwise use the one captured from the original leaf
         // before the owner inserted its Layout.
