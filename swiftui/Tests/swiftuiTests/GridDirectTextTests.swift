@@ -166,6 +166,9 @@ private struct ReusedGridTextContextProbe: Layout {
         for index in subviews.indices {
             capture.lines([subviews[index].sizeThatFits(ProposedViewSize(width: 0, height: nil)).width], owner: index)
         }
+        let firstMounted = TWSizingTraits(subviews[0]).gridCell?.stretchContext
+        let secondMounted = TWSizingTraits(subviews[1]).gridCell?.stretchContext
+        capture.lines([firstMounted != nil && secondMounted != nil ? 1 : 0, firstMounted === secondMounted ? 1 : 0], owner:-2)
         return CGSize(width: 200, height: 80)
     }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
@@ -184,6 +187,7 @@ private struct ReusedGridTextContextProbe: Layout {
         completed.font(.system(size: 30, design: .monospaced))
     }).cgImage)
     #expect(capture.snapshot().0[-1] == [1, 0])
+    #expect(capture.snapshot().0[-2] == [1, 0])
     #expect(capture.snapshot().0[0] == [0])
     #expect(capture.snapshot().0[1] == [0])
     let grid = TWGridLayout(columns: [.auto, .auto, .fr(1)], rows: [.points(80)]) {

@@ -126,19 +126,45 @@ private struct MinmaxContract: Layout {
     for nested in [false, true] {
         for minimum in [TW.GridMinimum.auto, .minContent, .maxContent] {
             let samples = MinmaxSamples()
+            let mounted = MinmaxSamples()
+            let coordinate = "spanning-flexible-native-geometry"
+            let remaining: CGFloat = minimum == .auto ? 0 : minimum == .minContent ? 12 : 112
             let grid = TWGridLayout(columns: [.minmax(minimum: minimum, fr: 1), .minmax(minimum: minimum, fr: 2)], rows: [.points(20), .points(20)], gapX: 2) {
                 if nested {
                     TWGridLayout(columns: 2, rows: [.points(20)]) {
                         MinmaxContract { Color.clear }.gridItem(columnSpan: 2)
                     }.subgridColumns().gridItem(row: 1, column: 1, columnSpan: 2)
                 } else { MinmaxContract { Color.clear }.gridItem(row: 1, column: 1, columnSpan: 2) }
-                MinmaxProbe(name: "first", samples: samples) { Color.red }.gridItem(row: 2, column: 1, stretchWidth: true)
-                MinmaxProbe(name: "second", samples: samples) { Color.blue }.gridItem(row: 2, column: 2, stretchWidth: true)
-            }.frame(width: 8)
+                MinmaxProbe(name: "first", samples: samples) { Color.red }
+                    .onGeometryChange(for:CGRect.self,of:{$0.frame(in:.named(coordinate))}) { mounted.record("first",$0) }
+                    .gridItem(row: 2, column: 1, stretchWidth: true)
+                MinmaxProbe(name: "second", samples: samples) { Color.blue }
+                    .onGeometryChange(for:CGRect.self,of:{$0.frame(in:.named(coordinate))}) { mounted.record("second",$0) }
+                    .gridItem(row: 2, column: 2, stretchWidth: true)
+            }.frame(width: 8).coordinateSpace(name:coordinate)
             _ = try #require(ImageRenderer(content: grid).cgImage)
-            let remaining: CGFloat = minimum == .auto ? 0 : minimum == .minContent ? 12 : 112
             #expect(abs((samples.bounds("first")?.width ?? -1) - remaining / 3) < 0.0001)
             #expect(abs((samples.bounds("second")?.width ?? -1) - remaining * 2 / 3) < 0.0001)
+            if remaining > 0 {
+                let native = MinmaxSamples()
+                let reference = VStack(spacing:0) {
+                    Color.clear.frame(width:8,height:20)
+                    HStack(spacing:8) {
+                        Color.red.frame(width:remaining / 3,height:20)
+                            .onGeometryChange(for:CGRect.self,of:{$0.frame(in:.named(coordinate))}) { native.record("first",$0) }
+                        Color.blue.frame(width:remaining * 2 / 3,height:20)
+                            .onGeometryChange(for:CGRect.self,of:{$0.frame(in:.named(coordinate))}) { native.record("second",$0) }
+                    }.frame(width:8,alignment:.leading)
+                }.coordinateSpace(name:coordinate)
+                _ = try #require(ImageRenderer(content:reference).cgImage)
+                for key in ["first","second"] {
+                    let expected = try #require(native.bounds(key))
+                    let actual = try #require(mounted.bounds(key))
+                    print("GRID_MINMAX_MOUNTED",nested,minimum,key,"callback",samples.bounds(key) as Any,"native",expected,"actual",actual)
+                    #expect(abs(actual.minX - expected.minX) < 0.0001 && abs(actual.minY - expected.minY) < 0.0001)
+                    #expect(abs(actual.width - expected.width) < 0.0001 && abs(actual.height - expected.height) < 0.0001)
+                }
+            }
         }
     }
 }
