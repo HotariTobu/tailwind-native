@@ -385,6 +385,43 @@ extension NativeControlTests {
     #expect(try pixel(image: image, x: 81, y: 5) == [0, 255, 0, 255])
 }
 
+@MainActor @Test func fixedTableDeclarationOrderMatchesNativeTwoCellRasters() throws {
+    let red = Color(.sRGB, red: 1, green: 0, blue: 0)
+    let green = Color(.sRGB, red: 0, green: 1, blue: 0)
+    let cases = [("width before cell", 40), ("width after cell", 40),
+        ("minimum before cell", 60), ("minimum after cell", 60),
+        ("cell width last", 80), ("utility width last", 40),
+        ("minimum above maximum before cell", 80), ("minimum above maximum after cell", 80)]
+    for (index, test) in cases.enumerated() {
+        let (label, boundary) = test
+        let expected = try renderedImage(HStack(spacing: 0) {
+            red.frame(width: CGFloat(boundary), height: 10)
+            green.frame(width: CGFloat(120 - boundary), height: 10)
+        })
+        let actual = try renderedImage(TWTableLayout(columns: 2, mode: .fixed, width: 120) {
+            switch index {
+            case 0: red.frame(height: 10).w(10).maxW(20).tableCell(row: 1, column: 1)
+            case 1: red.frame(height: 10).tableCell(row: 1, column: 1).w(10).maxW(20)
+            case 2: red.frame(height: 10).w(10).minW(15).maxW(20).tableCell(row: 1, column: 1)
+            case 3: red.frame(height: 10).tableCell(row: 1, column: 1).w(10).minW(15).maxW(20)
+            case 4: red.frame(height: 10).w(10).tableCell(row: 1, column: 1, width: 80)
+            case 5: red.frame(height: 10).tableCell(row: 1, column: 1, width: 80).w(10)
+            case 6: red.frame(height: 10).w(30).minW(20).maxW(10).tableCell(row: 1, column: 1)
+            default: red.frame(height: 10).tableCell(row: 1, column: 1).w(30).minW(20).maxW(10)
+            }
+            green.frame(height: 10).tableCell(row: 1, column: 2)
+        })
+        #expect(actual.width == expected.width && actual.height == expected.height, "\(label)")
+        let row = try (0..<actual.width).map { try pixel(image: actual, x: $0, y: 5) }
+        let reds = row.indices.filter { row[$0] == [255, 0, 0, 255] }
+        let greens = row.indices.filter { row[$0] == [0, 255, 0, 255] }
+        let actualPixels = try #require(actual.dataProvider?.data) as Data
+        let expectedPixels = try #require(expected.dataProvider?.data) as Data
+        #expect(actualPixels == expectedPixels,
+            "\(label): expected transition \(boundary), red \(String(describing: reds.first))...\(String(describing: reds.last)), green \(String(describing: greens.first))...\(String(describing: greens.last))")
+    }
+}
+
 private struct TableNativeSizingInputScene: View {
     @Bindable var state: TableInputState
     let outside: Bool
