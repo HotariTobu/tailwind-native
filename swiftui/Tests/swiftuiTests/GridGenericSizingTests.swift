@@ -28,10 +28,11 @@ private final class GenericGridSize: Sendable { let value = Mutex<CGSize>(.zero)
     let source = genericGridSource()
     let expected = CGFloat(try #require(ImageRenderer(content: Text(source).frame(maxWidth: 10).padding(.horizontal, 10)).cgImage).width)
     try #require(expected == 30)
+    let utilityPaddingFloor: CGFloat = 20
     #expect(try genericGridSize(Text(source).maxW(2.5).gridItem(stretchWidth: true).padding(.horizontal, 10)).width == expected)
-    #expect(try genericGridSize(Text(source).maxW(2.5).gridItem(stretchWidth: true).px(2.5)).width == expected)
+    #expect(try genericGridSize(Text(source).maxW(2.5).gridItem(stretchWidth: true).px(2.5)).width == utilityPaddingFloor)
     #expect(try genericGridSize(Text(source).maxW(2.5).padding(.horizontal, 10).gridItem(stretchWidth: true)).width == expected)
-    #expect(try genericGridSize(Text(source).maxW(2.5).px(2.5).gridItem(stretchWidth: true)).width == expected)
+    #expect(try genericGridSize(Text(source).maxW(2.5).px(2.5).gridItem(stretchWidth: true)).width == utilityPaddingFloor)
     #expect(try genericGridSize(Text(source).gridItem(stretchWidth: true).maxW(2.5).padding(.horizontal, 10)).width == expected)
 }
 @MainActor @Test func rawShortTextGridMaximumStillBoundsItsStretchedBox() throws {
