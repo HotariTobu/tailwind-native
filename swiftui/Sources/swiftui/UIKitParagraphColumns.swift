@@ -380,7 +380,7 @@
                     appendNative(part)
                     continue
                 }
-                var selectedRows: [(row: NSRange, selected: NSRange, projected: [(rect: CGRect, character: Int)]?)] = []
+                var selectedRows: [(row: NSRange, selected: NSRange, projected: [TWParagraphWhitespaceBounds.SelectionSegment]?)] = []
                 manager.enumerateLineFragments(forGlyphRange: part) { line, _, _, row, _ in
                     let selected = NSIntersectionRange(part, row)
                     let projected = tabSelectionBounds.overflowSelection(
@@ -402,8 +402,7 @@
                         let frame = segment.rect.offsetBy(dx: origin.x, dy: origin.y)
                         result.append(TWParagraphSelectionRect(
                             frame, direction: self.glyphDirection(at: segment.character),
-                            starts: startsOnRow && start.minX >= frame.minX && start.minX <= frame.maxX,
-                            ends: endsOnRow && end.minX >= frame.minX && end.minX <= frame.maxX))
+                            starts: startsOnRow && segment.containsFirstGlyph, ends: endsOnRow && segment.containsLastGlyph))
                     }
                 }
             }
