@@ -92,6 +92,7 @@ private struct TWFloatColumnsOptions {
         var frames: [CGRect]
         var exclusions: [CGRect]
         var columnPlan: TWNativeParagraphPlan? = nil
+        var columnChildProposal: ProposedViewSize? = nil
     }
 
     private func paragraphSize(_ source: NSAttributedString, width: CGFloat?, exclusions: [CGRect] = []) -> CGSize {
@@ -127,7 +128,8 @@ private struct TWFloatColumnsOptions {
                 let x = paragraph.columnX(placement.column, gap: columns.gap, rightToLeft: rtl)
                 return placement.frame.offsetBy(dx: x, dy: 0)
             }
-            return .init(size: paragraph.size, frames: [physical] + frames, exclusions: [], columnPlan: paragraph)
+            return .init(size: paragraph.size, frames: [physical] + frames, exclusions: [],
+                columnPlan: paragraph, columnChildProposal: childProposal)
         }
         #endif
         let ideal = source.map {
@@ -182,12 +184,15 @@ private struct TWFloatColumnsOptions {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let result = plan(ProposedViewSize(width: bounds.width, height: proposal.height), subviews: subviews)
         geometry.configure(.init(width: bounds.width, exclusions: result.exclusions, columnPlan: result.columnPlan))
-        for (child, frame) in zip(subviews, result.frames) {
+        for (index, pair) in zip(subviews, result.frames).enumerated() {
+            let (child, frame) = pair
             // Layout placement mirrors semantic horizontal positions in RTL. The solver and
             // native text paths use physical container coordinates.
             let x = direction == .rightToLeft ? bounds.maxX - frame.maxX : bounds.minX + frame.minX
+            let childProposal = index == 0 ? ProposedViewSize(frame.size)
+                : result.columnChildProposal ?? ProposedViewSize(frame.size)
             child.place(at: CGPoint(x: x, y: bounds.minY + frame.minY),
-                anchor: .topLeading, proposal: ProposedViewSize(frame.size))
+                anchor: .topLeading, proposal: childProposal)
         }
     }
 }

@@ -105,7 +105,7 @@ extension NativeControlTests {
         #expect(firstPlan.columnWidth == 120 && firstPlan.size.height == 54)
         #expect(firstPlan.floatPlacements.map(\.column) == [0, 1])
         #expect(firstPlan.floatPlacements.first?.frame.width == 60)
-        #expect(state.frames[0]?.minX == 0 && state.frames[1]?.minX == 190)
+        #expect(state.frames[0]?.minX == 0 && state.frames[0]?.width == 60 && state.frames[1]?.minX == 190)
         try #require(manager.textContainers.count >= 2)
         #expect(manager.glyphRange(for: manager.textContainers[0]).length == 0)
         #expect(manager.textContainers[1].exclusionPaths.contains { $0.bounds == CGRect(x: 60, y: 0, width: 60, height: 36) })
