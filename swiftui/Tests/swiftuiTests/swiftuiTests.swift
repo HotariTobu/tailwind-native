@@ -28,10 +28,10 @@ import Testing
 import AppKit
 
 @MainActor @Test func spacingAndSizingAffectRenderedBounds() throws {
-    let renderer = ImageRenderer(content: Color.red.w(10).h(5).p(2))
-    let image = try #require(renderer.cgImage)
-    #expect(image.width == 56)
-    #expect(image.height == 36)
+    let image = try renderedImage(Color.red.w(10).h(5).p(2))
+    let native = try renderedImage(Color.red.frame(width: 24, height: 4).padding(8))
+    #expect(image.width == 40 && image.height == 20)
+    #expect(image.dataProvider?.data == native.dataProvider?.data)
 }
 
 @MainActor @Test func rowGapAffectsRenderedBounds() throws {

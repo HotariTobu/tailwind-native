@@ -343,25 +343,35 @@ private struct ReactiveMaskScene: View {
 
 @MainActor @Test func axisScalingUsesPercentAndExplicitOrigin() throws {
     let red = Color(.sRGB, red: 1, green: 0, blue: 0, opacity: 1)
-    let x = red.size(10).scaleX(50, origin: .topLeading).bg(.white)
-    #expect(try pixel(x, x: 5, y: 5) == [255, 0, 0, 255])
-    #expect(try pixel(x, x: 30, y: 5) == [255, 255, 255, 255])
+    let x = red.size(10).scaleX(50, origin: .topLeading).background(.white)
+    let y = red.size(10).scaleY(50, origin: .topLeading).background(.white)
+    let native = red.frame(width: 40, height: 40)
+    let nativeX = native.scaleEffect(x: 0.5, y: 1, anchor: .topLeading).background(.white)
+    let nativeY = native.scaleEffect(x: 1, y: 0.5, anchor: .topLeading).background(.white)
+    #expect(try renderedImage(x).dataProvider?.data == renderedImage(nativeX).dataProvider?.data)
+    #expect(try renderedImage(y).dataProvider?.data == renderedImage(nativeY).dataProvider?.data)
     #expect(try pixel(x, x: 5, y: 35) == [255, 0, 0, 255])
-    let y = red.size(10).scaleY(50, origin: .topLeading).bg(.white)
-    let ends = try [pixel(y, x: 35, y: 35), pixel(y, x: 35, y: 5)]
-    #expect(ends.contains([255, 0, 0, 255]))
-    #expect(ends.contains([255, 255, 255, 255]))
+    #expect(try pixel(x, x: 30, y: 5) == [255, 255, 255, 255])
+    #expect(try pixel(y, x: 35, y: 5) == [255, 0, 0, 255])
+    #expect(try pixel(y, x: 35, y: 35) == [255, 255, 255, 255])
+
+    let elementBackground = Color.clear.size(10).scaleX(50, origin: .topLeading).bg(red)
+    #expect(try pixel(elementBackground, x: 5, y: 5) == [255, 0, 0, 255])
+    #expect(try pixel(elementBackground, x: 30, y: 5)[3] == 0)
 }
 
 @MainActor @Test func skewChangesDrawingWithoutChangingLayoutSize() throws {
     let red = Color(.sRGB, red: 1, green: 0, blue: 0, opacity: 1)
-    let view = red.size(10).skewX(45).bg(.white)
-    let image = try #require(ImageRenderer(content: view).cgImage)
+    let view = red.size(10).skewX(45).background(.white)
+    let native = red.frame(width: 40, height: 40)
+        .transformEffect(CGAffineTransform(a: 1, b: 0, c: 1, d: 1, tx: -20, ty: 0))
+        .background(.white)
+    let image = try renderedImage(view)
     #expect(image.width == 40 && image.height == 40)
-    let leftEnds = try [pixel(view, x: 5, y: 5), pixel(view, x: 5, y: 35)]
-    #expect(leftEnds.contains([255, 0, 0, 255]))
-    #expect(leftEnds.contains([255, 255, 255, 255]))
-    #expect(try pixel(view, x: 20, y: 20) == [255, 0, 0, 255])
+    #expect(image.dataProvider?.data == (try renderedImage(native)).dataProvider?.data)
+    #expect(try pixel(image: image, x: 5, y: 5) == [255, 0, 0, 255])
+    #expect(try pixel(image: image, x: 5, y: 35) == [255, 255, 255, 255])
+    #expect(try pixel(image: image, x: 20, y: 20) == [255, 0, 0, 255])
 }
 
 @MainActor @Test func transparentSizingMatchesNativeFramesAndFilters() throws {
@@ -696,14 +706,14 @@ private struct ReactiveMaskScene: View {
 
 @MainActor @Test func perspectiveRotationChangesTheRenderedNearEdge() throws {
     let red = Color(.sRGB, red: 1, green: 0, blue: 0, opacity: 1)
-    let perspective = red.size(10).rotateX(60, perspective: 100).p(5).bg(.white)
-    let ortho = red.size(10).rotateX(60).p(5).bg(.white)
+    let perspective = red.size(10).rotateX(60, perspective: 100).padding(20).background(.white)
+    let ortho = red.size(10).rotateX(60).padding(20).background(.white)
     let edges = try [pixel(perspective, x: 18, y: 30), pixel(perspective, x: 18, y: 50)]
     #expect(edges.contains([255, 0, 0, 255]))
     #expect(edges.contains([255, 255, 255, 255]))
     #expect(try pixel(ortho, x: 18, y: 30) == [255, 255, 255, 255])
     #expect(try pixel(ortho, x: 18, y: 50) == [255, 255, 255, 255])
-    let y = red.size(10).rotateY(60, perspective: 100).p(5).bg(.white)
+    let y = red.size(10).rotateY(60, perspective: 100).padding(20).background(.white)
     #expect(try pixel(y, x: 30, y: 18) == [255, 0, 0, 255])
     let farY = try pixel(y, x: 47, y: 21)
     #expect(farY[0] == 255 && farY[1] >= 254 && farY[2] >= 254 && farY[3] == 255)
