@@ -13,11 +13,67 @@ private struct ElementBrowserCornerShape: Shape {
 }
 @MainActor private final class ElementLeafTapCount { var value = 0 }
 
-@MainActor private func elementLeafBitmap(_ host: NSView) throws -> Data {
+private struct ElementLeafBitmap {
+    let size: CGSize
+    let raw: Data
+    let rgba: [UInt8]
+
+    func pixel(x: Int, y: Int) -> ArraySlice<UInt8> {
+        let index = (y * Int(size.width) + x) * 4
+        return rgba[index..<(index + 4)]
+    }
+}
+
+@MainActor private func elementLeafBitmap(_ host: NSView) throws -> ElementLeafBitmap {
     let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
     host.cacheDisplay(in: host.bounds, to: bitmap)
     let image = try #require(bitmap.cgImage)
-    return try #require(image.dataProvider?.data) as Data
+    let raw = try #require(image.dataProvider?.data) as Data
+    let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+    let context = try #require(CGContext(data: nil, width: image.width, height: image.height,
+        bitsPerComponent: 8, bytesPerRow: image.width * 4, space: space,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    let size = CGSize(width: image.width, height: image.height)
+    let bounds = CGRect(origin: .zero, size: size)
+    context.clear(bounds)
+    context.draw(image, in: bounds)
+    let data = try #require(context.data?.assumingMemoryBound(to: UInt8.self))
+    return withExtendedLifetime(context) {
+        ElementLeafBitmap(size: size, raw: raw,
+            rgba: Array(UnsafeBufferPointer(start: data, count: context.bytesPerRow * image.height)))
+    }
+}
+
+@MainActor private func elementLeafPaintDifference(_ observed: ElementLeafBitmap, _ reference: ElementLeafBitmap,
+    uncut: ElementLeafBitmap, name: String, hostSize: CGSize, browser: Path) throws -> String {
+    try #require(observed.size == reference.size && observed.size == uncut.size)
+    let width = Int(observed.size.width), height = Int(observed.size.height)
+    let scaleX = observed.size.width / hostSize.width, scaleY = observed.size.height / hostSize.height
+    var bounds = CGRect.null
+    var first = "none"
+    var differences = 0, insideDifferences = 0, referenceClipped = 0, observedClipped = 0
+    for y in 0..<height {
+        for x in 0..<width {
+            let actual = observed.pixel(x: x, y: y)
+            let expected = reference.pixel(x: x, y: y)
+            let original = uncut.pixel(x: x, y: y)
+            let logical = CGPoint(x: (CGFloat(x) + 0.5) / scaleX - 20, y: (CGFloat(y) + 0.5) / scaleY - 20)
+            if !browser.contains(logical) {
+                if original != expected { referenceClipped += 1 }
+                if original != actual { observedClipped += 1 }
+            }
+            guard actual != expected else { continue }
+            if differences == 0 {
+                first = "\(x),\(y) logical=\(logical) actual=\(Array(actual)) ref=\(Array(expected)) uncut=\(Array(original))"
+            }
+            differences += 1
+            if browser.contains(logical) { insideDifferences += 1 }
+            bounds = bounds.union(CGRect(x: x, y: y, width: 1, height: 1))
+        }
+    }
+    return "\(name): size=\(observed.size) scale=\(scaleX),\(scaleY) rawEqual=\(observed.raw == reference.raw)"
+        + " RGBA diff=\(differences) inside=\(insideDifferences) bounds=\(bounds) first=\(first)"
+        + " outsideChanges reference=\(referenceClipped) observed=\(observedClipped)"
 }
 
 @MainActor struct ElementLeafCornerTests {
@@ -168,7 +224,7 @@ private struct ElementBrowserCornerShape: Shape {
 
             let bounds = CGRect(x: 0, y: 0, width: 100, height: 100)
             let browser = ElementBrowserCornerShape().path(in: bounds)
-            let uncutFieldPaint: Data
+            let uncutFieldPaint: ElementLeafBitmap
             let fieldFrame: CGRect
             let outside: CGPoint
             let inside: CGPoint
@@ -205,7 +261,20 @@ private struct ElementBrowserCornerShape: Shape {
             let reference = originalField.clipShape(ElementBrowserCornerShape())
                 .contentShape(.interaction, ElementBrowserCornerShape())
             let candidates = [AnyView(reference), AnyView(originalField.roundedTL(80.0))]
-            var referencePaint: Data?
+            let intrinsicPaint: ElementLeafBitmap
+            do {
+                let intrinsic = TextField("Field", text: .constant("Original")).textFieldStyle(.roundedBorder)
+                    .clipShape(ElementBrowserCornerShape()).frame(width: 100, height: 100)
+                let (host, window) = try await mount(intrinsic.padding(20).background(.white)
+                    .allowsWindowActivationEvents(true))
+                defer { window.close() }
+                let original = try field(in: host)
+                try #require(window.makeFirstResponder(nil))
+                try #require(original.currentEditor() == nil)
+                try #require(logicalFrame(of: original, in: host) == fieldFrame)
+                intrinsicPaint = try elementLeafBitmap(host)
+            }
+            var referencePaint: ElementLeafBitmap?
             for (index, candidate) in candidates.enumerated() {
                 let (host, window) = try await mount(candidate.padding(20).background(.white)
                     .allowsWindowActivationEvents(true))
@@ -214,18 +283,40 @@ private struct ElementBrowserCornerShape: Shape {
                 try #require(window.makeFirstResponder(nil))
                 try #require(original.currentEditor() == nil)
                 let painted = try elementLeafBitmap(host)
-                if let expected = referencePaint { try #require(painted == expected) }
-                else {
-                    try #require(painted != uncutFieldPaint,
+                let frame = logicalFrame(of: original, in: host)
+                let frameMatches = frame == fieldFrame
+                #expect(frameMatches, "Native editable frame changed: \(frame) vs \(fieldFrame)")
+                var paintMatches = true
+                if let expected = referencePaint {
+                    paintMatches = painted.raw == expected.raw
+                    for (label, comparator) in [("browser", expected), ("intrinsic", intrinsicPaint),
+                        ("uncut", uncutFieldPaint)] {
+                        let difference = try elementLeafPaintDifference(painted, comparator, uncut: uncutFieldPaint,
+                            name: "utility vs \(label)", hostSize: host.bounds.size, browser: browser)
+                        FileHandle.standardError.write(Data(("CORNER_FIELD_PAINT " + difference + "\n").utf8))
+                    }
+                    #expect(paintMatches, "Product and native browser corner paint differ")
+                } else {
+                    try #require(painted.raw != uncutFieldPaint.raw,
                         "The independent native field paint must actually intersect the browser corner mask")
                     referencePaint = painted
                 }
-                let frame = logicalFrame(of: original, in: host)
-                try #require(frame == fieldFrame, "Native editable frame changed: \(frame) vs \(fieldFrame)")
-                try await checkFieldClick(inside, expected: true, host: host, window: window,
-                    original: original, label: "Rounded field \(index) \(frame)")
-                try await checkFieldClick(outside, expected: false, host: host, window: window,
-                    original: original, label: "Rounded field \(index) \(frame)")
+                var hitsMatch = true
+                for (point, expected) in [(inside, true), (outside, false)] {
+                    do {
+                        try await checkFieldClick(point, expected: expected, host: host, window: window,
+                            original: original, label: "Rounded field \(index) \(frame)")
+                        FileHandle.standardError.write(Data(
+                            "CORNER_FIELD_HIT index=\(index) point=\(point) expected=\(expected) pass=true\n".utf8))
+                    } catch {
+                        hitsMatch = false
+                        FileHandle.standardError.write(Data(
+                            "CORNER_FIELD_HIT index=\(index) point=\(point) expected=\(expected) pass=false error=\(error)\n".utf8))
+                    }
+                }
+                // The fixture child must return a nonzero exit even for a
+                // nonthrowing paint issue or a caught click issue.
+                try #require(frameMatches && paintMatches && hitsMatch)
             }
         }
     }
