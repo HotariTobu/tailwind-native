@@ -63,21 +63,67 @@ private struct MinmaxContract: Layout {
 }
 
 @MainActor @Test func intrinsicMinmaxMaximumsGrowIndependentlyAndOnlyAutoStretches() throws {
-    for width: CGFloat? in [40, 200, nil] {
-        for (maximum, limit) in [(TW.GridMaximum.minContent, 20.0), (.maxContent, 120), (.auto, 152)] {
+    let red = Color(.sRGB, red: 1, green: 0, blue: 0, opacity: 1)
+    let blue = Color(.sRGB, red: 0, green: 0, blue: 1, opacity: 1)
+    let exterior: CGFloat = 128
+    for offer: CGFloat? in [40, 200, nil] {
+        for (maximum, ideal) in [(TW.GridMaximum.minContent, 20.0), (.maxContent, 120), (.auto, 152)] {
             for rtl in [false, true] {
+                let direction: LayoutDirection = rtl ? .rightToLeft : .leftToRight
+                let firstWidth: CGFloat = offer == 40 ? 20 : offer == nil && maximum == .auto ? 120 : ideal
+                let containerWidth = offer ?? firstWidth + 48
                 let samples = MinmaxSamples()
-                let grid = TWGridLayout(columns: [.minmax(minimum: 20, maximum: maximum), .points(40)], rows: [.points(20), .points(20)], gapX: 2) {
+                let grid = TWGridLayout(columns: [.minmax(minimum: 20, maximum: maximum), .points(40)],
+                    rows: [.points(20), .points(20)], gapX: 2) {
                     MinmaxContract { Color.clear }.gridItem(row: 1, column: 1)
-                    MinmaxProbe(name: "track", samples: samples) { Color.red }.gridItem(row: 2, column: 1, stretchWidth: true)
-                    MinmaxProbe(name: "next", samples: samples) { Color.blue }.gridItem(row: 2, column: 2, stretchWidth: true)
-                }.frame(width: width).environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
-                let image = try #require(ImageRenderer(content: grid).cgImage)
-                let expected: CGFloat = width == 40 ? 20 : width == nil && maximum == .auto ? 120 : CGFloat(limit)
-                #expect(samples.bounds("track")?.width == expected)
-                #expect(image.width == Int(width ?? (expected + 48)))
-                let track = try #require(samples.bounds("track")), next = try #require(samples.bounds("next"))
-                #expect(rtl ? track.minX - next.maxX == 8 : next.minX - track.maxX == 8)
+                    MinmaxProbe(name: "track", samples: samples) { red }
+                        .gridItem(row: 2, column: 1, stretchWidth: true)
+                    MinmaxProbe(name: "next", samples: samples) { blue }
+                        .gridItem(row: 2, column: 2, stretchWidth: true)
+                }.frame(width: offer)
+                    .padding(.horizontal, exterior)
+                    .environment(\.layoutDirection, direction)
+                let native = VStack(spacing: 0) {
+                    Color.clear.frame(width: containerWidth, height: 20)
+                    HStack(spacing: 8) {
+                        red.frame(width: firstWidth, height: 20)
+                        blue.frame(width: 40, height: 20)
+                    }.frame(width: containerWidth, alignment: .leading)
+                }.padding(.horizontal, exterior)
+                    .environment(\.layoutDirection, direction)
+                let rendered = try renderedImage(grid)
+                let reference = try renderedImage(native)
+                let firstStart = Int(exterior + (rtl ? containerWidth - firstWidth : 0))
+                let nextStart = Int(exterior + (rtl ? containerWidth - firstWidth - 48 : firstWidth + 8))
+                let label = Comment(rawValue: "offer=\(offer as Any), maximum=\(maximum), rtl=\(rtl), native x/width=\(firstStart)/\(firstWidth), \(nextStart)/40, callbacks=\(samples.bounds("track") as Any), \(samples.bounds("next") as Any)")
+                #expect(reference.width == Int(containerWidth + 2 * exterior) && reference.height == 40, label)
+                #expect(rendered.width == reference.width && rendered.height == reference.height, label)
+                for x in [firstStart, firstStart + Int(firstWidth) - 1] {
+                    #expect(try pixel(image: reference, x: x, y: 20) == [255, 0, 0, 255], label)
+                }
+                for x in [nextStart, nextStart + 39] {
+                    #expect(try pixel(image: reference, x: x, y: 20) == [0, 0, 255, 255], label)
+                }
+                let gapStart = rtl ? nextStart + 40 : firstStart + Int(firstWidth)
+                for x in [gapStart, gapStart + 7] {
+                    #expect(try pixel(image: reference, x: x, y: 20)[3] == 0, label)
+                }
+                let actualPixels = try #require(rendered.dataProvider?.data) as Data
+                let nativePixels = try #require(reference.dataProvider?.data) as Data
+                if actualPixels != nativePixels, rendered.height > 20 {
+                    func span(_ rgba: [UInt8]) -> String {
+                        let row = 20 * rendered.bytesPerRow
+                        let indices = (0..<rendered.width).filter { x in
+                            let start = row + 4 * x
+                            return start + 4 <= actualPixels.count
+                                && actualPixels[start..<(start + 4)].elementsEqual(rgba)
+                        }
+                        return "\(indices.first as Any)...\(indices.last as Any) (\(indices.count))"
+                    }
+                    print("GRID_MINMAX_PAINTED", label.rawValue, "red", span([255, 0, 0, 255]),
+                          "blue", span([0, 0, 255, 255]))
+                }
+                #expect(actualPixels == nativePixels, label)
             }
         }
     }
