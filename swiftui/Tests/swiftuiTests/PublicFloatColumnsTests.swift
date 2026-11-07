@@ -54,14 +54,14 @@ func floatColumnChildrenClearAndKeepOriginalSourceOrder(direction: LayoutDirecti
     let children: [TWFloatColumnChild] = [
         .init(size: CGSize(width: 60, height: 36), side: .start, clear: .none),
         .init(size: CGSize(width: 60, height: 24), side: .end, clear: .both),
-        .init(size: CGSize(width: 120, height: 10), side: .none, clear: .end),
+        .init(size: CGSize(width: 32, height: 10), side: .none, clear: .end),
     ]
     let result = twFloatColumnChildren(children, width: 120, height: 54, direction: direction)
     let rtl = direction == .rightToLeft
     #expect(result.placements == [
         .init(column: 0, frame: CGRect(x: rtl ? 60 : 0, y: 0, width: 60, height: 36)),
         .init(column: 1, frame: CGRect(x: rtl ? 0 : 60, y: 0, width: 60, height: 24)),
-        .init(column: 1, frame: CGRect(x: 0, y: 24, width: 120, height: 10)),
+        .init(column: 1, frame: CGRect(x: rtl ? 88 : 0, y: 24, width: 32, height: 10)),
     ])
     #expect(result.exclusions[0] == [CGRect(x: 0, y: 0, width: 120, height: 54)])
     #expect(result.exclusions[1]?.contains(CGRect(x: 0, y: 0, width: 120, height: 34)) == true)

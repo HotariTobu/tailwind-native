@@ -155,7 +155,8 @@ private struct TWFloatColumnsOptions {
                         region.side == .end && direction == .rightToLeft
                     if left ? clearsLeft : clearsRight { paragraphY = max(paragraphY, frame.maxY) }
                 }
-                frames.append(CGRect(x: 0, y: paragraphY, width: size.width, height: size.height))
+                let x = direction == .rightToLeft ? width - size.width : 0
+                frames.append(CGRect(x: x, y: paragraphY, width: size.width, height: size.height))
                 paragraphY += size.height
             } else {
                 regions.append(.init(side: side, size: size, y: paragraphY, clear: clear))

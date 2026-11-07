@@ -452,7 +452,7 @@
             for (container, origin) in zip(containers, origins) {
                 let glyphs = manager.glyphRange(for: container)
                 manager.drawBackground(forGlyphRange: glyphs, at: origin)
-                manager.drawGlyphs(forGlyphRange: glyphs, at: origin)
+                manager.drawParagraphGlyphs(glyphs, at: origin, selection: selection?.range)
             }
         }
         override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
