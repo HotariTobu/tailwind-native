@@ -1251,28 +1251,6 @@ private struct ReactiveMaskScene: View {
 
 #if os(macOS)
 @MainActor @Test func themedBordersResolvePaletteOpacityAndFallback() throws {
-    let token = TW.ThemeColor("edge", fallback: Color(.sRGB, red: 0, green: 0, blue: 1, opacity: 1)).opacityPercent(50)
-    for color in [Color(.sRGB, red: 1, green: 0, blue: 0, opacity: 1), Color(.sRGB, red: 0, green: 1, blue: 0, opacity: 1)] {
-        let reference = try pixel(Color.white.frame(width: 20, height: 20).border(color.opacity(0.5), width: 4), x: 1, y: 10)
-        let border = Color.white.frame(width: 20, height: 20).border(token, width: 4).theme(colors: ["edge": color])
-        #expect(try pixel(border, x: 1, y: 10) == reference)
-        let logical = Color.white.frame(width: 20, height: 20).borderS(token, width: 4)
-            .environment(\.layoutDirection, .rightToLeft).theme(colors: ["edge": color])
-        #expect(try pixel(logical, x: 18, y: 10) == reference)
-        #expect(try pixel(logical, x: 1, y: 10) == [255, 255, 255, 255])
-        let outline = Color.white.frame(width: 20, height: 20).outline(token, width: 4).padding(8)
-            .background(.white).theme(colors: ["edge": color])
-        #expect(try pixel(outline, x: 6, y: 18) == reference)
-        let ring = Color.white.frame(width: 20, height: 20).ring(token, width: 4, inset: true)
-            .theme(colors: ["edge": color])
-        #expect(try pixel(ring, x: 1, y: 10) == reference)
-    }
-    let fallback = Color.white.frame(width: 20, height: 20).border(token, width: 4)
-    let actual = try pixel(fallback, x: 1, y: 10)
-    #expect(abs(Int(actual[0]) - 128) <= 1 && abs(Int(actual[1]) - 128) <= 1 && actual[2] == 255)
-}
-
-@MainActor @Test func themedBordersPreserveNativeContentAndUseTailwindBorderBoxSizing() throws {
     let red = Color(.sRGB, red: 1, green: 0, blue: 0)
     let blue = Color(.sRGB, red: 0, green: 0, blue: 1)
     let token = TW.ThemeColor("edge", fallback: blue).opacityPercent(50)
@@ -1534,45 +1512,6 @@ private struct ReactiveMaskScene: View {
 
 #if os(macOS)
 @MainActor @Test func dividersUseSourceOrderLogicalEdgesAndExcludeLastChild() throws {
-    let token = TW.ThemeColor("divider", fallback: .black).opacityPercent(50)
-    let red = Color(.sRGB, red: 1, green: 0, blue: 0, opacity: 1)
-    for direction in [LayoutDirection.leftToRight, .rightToLeft] {
-        for reverse in [false, true] {
-            for style in [TW.LineStyle.solid, .none] {
-                let row = HStack(spacing: 0) {
-                    ForEach(0..<3) { index in
-                        Color.white.frame(width: 20, height: 20)
-                            .divideX(token, index: index, count: 3, width: 4, reverse: reverse, style: style)
-                    }
-                }.environment(\.layoutDirection, direction).theme(colors: ["divider": red])
-                let image = try #require(ImageRenderer(content: row).cgImage)
-                #expect(image.width == 60 && image.height == 20)
-                for index in 0..<3 {
-                    let origin = (direction == .leftToRight ? index : 2 - index) * 20
-                    let left = reverse == (direction == .leftToRight)
-                    let rgba = try pixel(image: image, x: origin + (left ? 1 : 18), y: 10)
-                    if index < 2 && style == .solid {
-                        #expect(rgba[0] == 255 && abs(Int(rgba[1]) - 128) <= 1 && abs(Int(rgba[2]) - 128) <= 1)
-                    } else { #expect(rgba == [255, 255, 255, 255]) }
-                }
-                let column = VStack(spacing: 0) {
-                    ForEach(0..<3) { index in
-                        Color.white.frame(width: 20, height: 20)
-                            .divideY(red, index: index, count: 3, width: 4, reverse: reverse, style: style)
-                    }
-                }
-                for index in 0..<3 {
-                    let rgba = try pixel(column, x: 10, y: index * 20 + (reverse ? 1 : 18))
-                    #expect(rgba == (index < 2 && style == .solid ? [255, 0, 0, 255] : [255, 255, 255, 255]))
-                }
-            }
-        }
-    }
-    let single = Color.white.frame(width: 20, height: 20).divideX(red, index: 0, count: 1, width: 4)
-    #expect(try pixel(single, x: 18, y: 10) == [255, 255, 255, 255])
-}
-
-@MainActor @Test func dividerTracksMatchNativeBandsAndPreserveOpaqueChildren() throws {
     let red = Color(.sRGB, red: 1, green: 0, blue: 0)
     let token = TW.ThemeColor("divider", fallback: .black).opacityPercent(50)
     for direction in [LayoutDirection.leftToRight, .rightToLeft] {
@@ -1625,6 +1564,8 @@ private struct ReactiveMaskScene: View {
             }
         } }
     }
+    let single = Color.white.frame(width: 20, height: 20).divideX(red, index: 0, count: 1, width: 4)
+    try expectNativeRaster(single, renderedImage(Color.white.frame(width: 20, height: 20)))
 }
 #endif
 
@@ -2655,7 +2596,7 @@ private struct GridSpanPlanningScene: View {
     let blue = Color(.sRGB, red: 0, green: 0, blue: 1, opacity: 1)
     for direction in [LayoutDirection.leftToRight, .rightToLeft] {
         for style in [TW.LineStyle.solid, .dashed, .dotted, .double, .none] {
-            let base = Color.white.frame(width: 48, height: 24)
+            let base = Color.white.w(12).h(6)
             let reference = try renderedImage(base.borderT(red, width: 6, style: style)
                 .borderB(blue, width: 3, style: style).environment(\.layoutDirection, direction))
             let views = [
@@ -2676,7 +2617,7 @@ private struct GridSpanPlanningScene: View {
                 }
             }
         }
-        let solid = Color.white.frame(width: 48, height: 24).borderBS(red, width: 6).borderBE(blue, width: 3)
+        let solid = Color.white.w(12).h(6).borderBS(red, width: 6).borderBE(blue, width: 3)
             .environment(\.layoutDirection, direction)
         #expect(try pixel(solid, x: 24, y: 2)[0] == 255)
         #expect(try pixel(solid, x: 24, y: 2)[2] == 0)
