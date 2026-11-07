@@ -78,8 +78,13 @@ import AppKit
             .background(.red).padding(3).background(.white)
         let a = try renderedImage(actual), b = try renderedImage(native)
         #expect(try #require(a.dataProvider?.data) as Data == #require(b.dataProvider?.data) as Data)
-        #expect(paddingSize(base.w(20).p(4).ps(0)) == paddingSize(base.w(20).padding(EdgeInsets(top: 16, leading: 0, bottom: 16, trailing: 16))))
-        #expect(paddingSize(base.p(4).w(20).ps(0)) == paddingSize(base.padding(EdgeInsets(top: 16, leading: 0, bottom: 16, trailing: 16)).w(20)))
+        let fixed = base.padding(EdgeInsets(top: 16, leading: 0, bottom: 16, trailing: 16)).frame(width: 80)
+        let beforeWidth = try renderedImage(base.p(4).w(20).ps(0))
+        let afterWidth = try renderedImage(base.w(20).p(4).ps(0))
+        let expected = try renderedImage(fixed)
+        #expect(expected.width == 80 && expected.height == 38)
+        #expect(beforeWidth.dataProvider?.data == expected.dataProvider?.data)
+        #expect(afterWidth.dataProvider?.data == expected.dataProvider?.data)
     }
     @Test func paddingDoesNotRewriteIndependentBackgroundOrReusedNativeViewValues() throws {
         let reused = Color.black.frame(width: 10, height: 6).p(4)
@@ -177,7 +182,7 @@ import AppKit
         print("PADDING_GRID_NATIVE_BOUNDS actual", try redBounds(c), "reference", try redBounds(d))
         #expect(try #require(c.dataProvider?.data) as Data == #require(d.dataProvider?.data) as Data)
     }
-    @Test func resizePaddingMetadataMatchesThemeRTLAndLaterWidthReset() {
+    @Test func resizePaddingMetadataMatchesThemeRTLAndLaterWidthReset() throws {
         let base = Text("A").font(.system(size: 20))
         let token = TW.ThemeLength("pad", fallback: 2), physical = TW.ThemeLength("left", fallback: 3)
         for direction in [LayoutDirection.leftToRight, .rightToLeft] {
@@ -186,13 +191,18 @@ import AppKit
                     .theme(lengths: ["pad": amount, "left": 6]).environment(\.layoutDirection, direction)
                 let insets = EdgeInsets(top: amount, leading: direction == .leftToRight ? 6 : 0,
                     bottom: amount, trailing: direction == .leftToRight ? amount : 6)
-                let native = base.w(30).padding(insets).resize(.none).environment(\.layoutDirection, direction)
-                #expect(paddingSize(actual) == paddingSize(native))
+                let native = base.frame(width: 120 - insets.leading - insets.trailing)
+                    .padding(insets).environment(\.layoutDirection, direction)
+                let expected = try renderedImage(native)
+                #expect(expected.width == 120)
+                #expect(try renderedImage(actual).dataProvider?.data == expected.dataProvider?.data)
             }
         }
         let insets = EdgeInsets(top: 16, leading: 0, bottom: 16, trailing: 16)
-        #expect(paddingSize(base.w(20).p(4).ps(0).w(30).resize(.none))
-            == paddingSize(base.w(20).padding(insets).w(30).resize(.none)))
+        let reset = try renderedImage(base.w(20).p(4).ps(0).w(30).resize(.none))
+        let native = try renderedImage(base.frame(width: 104).padding(insets))
+        #expect(native.width == 120 && reset.width == 120)
+        #expect(reset.dataProvider?.data == native.dataProvider?.data)
     }
     @Test func percentagePaddingDistinguishesNativeCaptureFromResizeExteriorInsets() throws {
         let red = Color(.sRGB, red: 1, green: 0, blue: 0), blue = Color(.sRGB, red: 0, green: 0, blue: 1)
@@ -208,17 +218,22 @@ import AppKit
             return [redLast, blueLast]
         }
         let ordinary = red.wFraction(0.5).p(2).background(blue).h(6)
-        let ordinaryNative = red.wFraction(0.5).padding(8).background(blue).h(6)
+        let ordinaryNative = red.frame(width: 84, height: 8).padding(8).background(blue)
         let a = try renderedImage(ordinary.frame(width: 200, height: 40, alignment: .topLeading).background(.white))
         let b = try renderedImage(ordinaryNative.frame(width: 200, height: 40, alignment: .topLeading).background(.white))
-        print("PADDING_FRACTION_ORDINARY", try edges(a), "native", try edges(b))
+        #expect(try edges(b) == [91, 99])
         #expect(try #require(a.dataProvider?.data) as Data == #require(b.dataProvider?.data) as Data)
+
         let resized = red.wFraction(0.5).p(2).background(blue).resize(.none)
-        let resizedNative = red.wFraction(0.5).padding(8).background(blue).resize(.none)
+        let resizedNative = red.frame(width: 84, height: 24).padding(8).background(blue)
         let c = try renderedImage(resized.frame(width: 200, height: 40, alignment: .topLeading).background(.white))
         let d = try renderedImage(resizedNative.frame(width: 200, height: 40, alignment: .topLeading).background(.white))
-        print("PADDING_FRACTION_RESIZE", try edges(c), "native", try edges(d))
+        #expect(try edges(d) == [91, 99])
         #expect(try #require(c.dataProvider?.data) as Data == #require(d.dataProvider?.data) as Data)
+
+        let exterior = red.wFraction(0.5).padding(8).background(blue).resize(.none)
+        let e = try renderedImage(exterior.frame(width: 200, height: 40, alignment: .topLeading).background(.white))
+        #expect(try edges(e) == [99, 107])
     }
 }
 #endif
