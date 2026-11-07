@@ -82,6 +82,7 @@ fun TextStyle.font(weight: TW.Weight) = copy(fontWeight = weight.native)
 fun TextStyle.text(size: TW.TextSize) = copy(fontSize = size.native)
     .withLineHeight((size.lineHeight.toFloat() / size.points).em)
 fun TextStyle.text(color: Color) = copy(color = color)
+fun SpanStyle.text(color: Color) = copy(color = color)
 fun TextStyle.font(weight: FontWeight) = copy(fontWeight = weight)
 
 private fun fontFeatureSettings(existing: String?, settings: Map<String, Int>): String {

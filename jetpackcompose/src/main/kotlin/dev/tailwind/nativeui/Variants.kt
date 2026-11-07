@@ -15,6 +15,8 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.ParagraphStyle
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -37,6 +39,14 @@ fun Modifier.print(transform: @Composable Modifier.() -> Modifier): Modifier =
 fun TextStyle.print(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
     variant(LocalTWPrintMode.current) { transform() }
 
+@Composable
+fun SpanStyle.print(transform: @Composable SpanStyle.() -> SpanStyle): SpanStyle =
+    variant(LocalTWPrintMode.current) { transform() }
+
+@Composable
+fun ParagraphStyle.print(transform: @Composable ParagraphStyle.() -> ParagraphStyle): ParagraphStyle =
+    variant(LocalTWPrintMode.current) { transform() }
+
 /** Supply the same enabled state as the native control; this variant does not disable it. */
 @Composable
 fun Modifier.enabled(enabled: Boolean, transform: @Composable Modifier.() -> Modifier): Modifier =
@@ -45,6 +55,30 @@ fun Modifier.enabled(enabled: Boolean, transform: @Composable Modifier.() -> Mod
 /** Supply the same enabled state as the native control; this variant does not disable it. */
 @Composable
 fun Modifier.disabled(enabled: Boolean, transform: @Composable Modifier.() -> Modifier): Modifier =
+    variant(!enabled) { transform() }
+
+@Composable
+fun TextStyle.enabled(enabled: Boolean, transform: @Composable TextStyle.() -> TextStyle): TextStyle =
+    variant(enabled) { transform() }
+
+@Composable
+fun TextStyle.disabled(enabled: Boolean, transform: @Composable TextStyle.() -> TextStyle): TextStyle =
+    variant(!enabled) { transform() }
+
+@Composable
+fun SpanStyle.enabled(enabled: Boolean, transform: @Composable SpanStyle.() -> SpanStyle): SpanStyle =
+    variant(enabled) { transform() }
+
+@Composable
+fun SpanStyle.disabled(enabled: Boolean, transform: @Composable SpanStyle.() -> SpanStyle): SpanStyle =
+    variant(!enabled) { transform() }
+
+@Composable
+fun ParagraphStyle.enabled(enabled: Boolean, transform: @Composable ParagraphStyle.() -> ParagraphStyle): ParagraphStyle =
+    variant(enabled) { transform() }
+
+@Composable
+fun ParagraphStyle.disabled(enabled: Boolean, transform: @Composable ParagraphStyle.() -> ParagraphStyle): ParagraphStyle =
     variant(!enabled) { transform() }
 
 @Composable
@@ -213,6 +247,25 @@ inline fun TextStyle.at(minWidth: Float? = null, maxWidth: Float? = null, width:
 inline fun TextStyle.portrait(width: Float, height: Float, transform: TextStyle.() -> TextStyle) =
     variant(TW.Orientation.Portrait.matches(width, height)) { transform() }
 inline fun TextStyle.landscape(width: Float, height: Float, transform: TextStyle.() -> TextStyle) =
+    variant(TW.Orientation.Landscape.matches(width, height)) { transform() }
+
+inline fun SpanStyle.at(minWidth: Float? = null, maxWidth: Float? = null, width: Float, transform: SpanStyle.() -> SpanStyle) =
+    variant(TW.matchesWidth(width, min = minWidth, max = maxWidth)) { transform() }
+
+inline fun SpanStyle.portrait(width: Float, height: Float, transform: SpanStyle.() -> SpanStyle) =
+    variant(TW.Orientation.Portrait.matches(width, height)) { transform() }
+
+inline fun SpanStyle.landscape(width: Float, height: Float, transform: SpanStyle.() -> SpanStyle) =
+    variant(TW.Orientation.Landscape.matches(width, height)) { transform() }
+
+inline fun ParagraphStyle.at(minWidth: Float? = null, maxWidth: Float? = null, width: Float,
+                            transform: ParagraphStyle.() -> ParagraphStyle) =
+    variant(TW.matchesWidth(width, min = minWidth, max = maxWidth)) { transform() }
+
+inline fun ParagraphStyle.portrait(width: Float, height: Float, transform: ParagraphStyle.() -> ParagraphStyle) =
+    variant(TW.Orientation.Portrait.matches(width, height)) { transform() }
+
+inline fun ParagraphStyle.landscape(width: Float, height: Float, transform: ParagraphStyle.() -> ParagraphStyle) =
     variant(TW.Orientation.Landscape.matches(width, height)) { transform() }
 
 inline fun androidx.compose.ui.text.SpanStyle.variant(condition: Boolean,

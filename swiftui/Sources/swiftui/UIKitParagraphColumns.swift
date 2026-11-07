@@ -78,6 +78,8 @@
         var markedTextRange: UITextRange? { nil }
         private var selection: TWParagraphRange?
         private var nativeNavigation: TWParagraphNavigationMeasurer?
+        private weak var nativeNavigationDelegate: (any NSLayoutManagerDelegate)?
+        private var navigationTabLayout: TWParagraphWhitespaceLayout?
         private lazy var nativeCaretGeometry = TWUIKitParagraphCaretGeometry()
         private var navigationSource: NSAttributedString?
         private var navigationWidth: CGFloat?
@@ -129,6 +131,7 @@
         }
         private var whitespaceMapping: TWParagraphWhitespaceMapping?
         private var whitespaceLayout: TWParagraphWhitespaceLayout?
+        private var tabSelectionBounds: TWParagraphWhitespaceBounds?
         func update(
             source: NSAttributedString, whitespaceMapping mapping: TWParagraphWhitespaceMapping? = nil, plan newPlan: TWNativeParagraphPlan, gap: CGFloat,
             rightToLeft: Bool, displayScale: CGFloat
@@ -158,6 +161,7 @@
             }
             if (sourceChanged || mapping?.mode != whitespaceMapping?.mode) && (mapping?.mode == .pre || whitespaceLayout != nil) {
                 whitespaceLayout = mapping?.mode == .pre ? TWParagraphWhitespaceLayout(source: source) : nil
+                tabSelectionBounds = nil
                 manager.invalidateGlyphs(forCharacterRange: NSRange(location: 0, length: storage.length), changeInLength: 0, actualCharacterRange: nil)
             }
             whitespaceLayout?.lineGeometry = lineGeometry
@@ -311,10 +315,16 @@
         }
         func caretRect(for position: UITextPosition) -> CGRect {
             guard let i = index(position), let line = line(for: i) else { return .zero }
+            let tabX = whitespaceLayout?.hasCustomTabSize == true ? insertionPoints(line).first { $0.0 == i }?.1 : nil
+            func project(_ rect: CGRect) -> CGRect {
+                guard let tabX else { return rect }
+                return CGRect(x: tabX, y: rect.minY, width: rect.width, height: rect.height)
+            }
             if manager.nativeLineGeometry?.lines.first(where: { $0.characters == line.range })?.modern == true {
-                return nativeCaretGeometry.rect(at: i, source: originalSource, width: max(1, plan.columnWidth),
+                guard let rect = nativeCaretGeometry.rect(at: i, source: originalSource, width: max(1, plan.columnWidth),
                     row: line.range, columnOrigin: line.origin, rowY: line.rect.minY,
-                    exclusionPaths: navigationExclusionPaths) ?? .zero
+                    exclusionPaths: navigationExclusionPaths) else { return .zero }
+                return project(rect)
             }
             let native = nativeNavigationView()
             guard let position = native.position(from: native.beginningOfDocument, offset: i) else { return .zero }
@@ -333,7 +343,7 @@
             guard let rowY else { return .zero }
             let caret = navigationExclusionPaths.isEmpty ? native.caretRect(for: position)
                 : twUIKitFloatCaretInReference(native, position: position)
-            return caret.offsetBy(dx: line.origin.x, dy: line.rect.minY - rowY)
+            return project(caret.offsetBy(dx: line.origin.x, dy: line.rect.minY - rowY))
         }
         func firstRect(for range: UITextRange) -> CGRect {
             let result = selectionRects(for: range).first?.rect ?? caretRect(for: range.start)
@@ -342,23 +352,58 @@
         func selectionRects(for range: UITextRange) -> [UITextSelectionRect] {
             guard let characters = validRange(range), characters.length > 0 else { return [] }
             let glyphs = manager.glyphRange(forCharacterRange: characters, actualCharacterRange: nil)
+            let start = caretRect(for: range.start)
+            let end = caretRect(for: range.end)
+            let usesCustomTabs = whitespaceLayout?.hasCustomTabSize == true
+            if usesCustomTabs && tabSelectionBounds == nil {
+                tabSelectionBounds = TWParagraphWhitespaceBounds(source: originalSource, mode: .pre)
+            }
             var result: [UITextSelectionRect] = []
             for (container, origin) in zip(containers, origins) {
                 let part = NSIntersectionRange(glyphs, manager.glyphRange(for: container))
                 guard part.length > 0 else { continue }
-                manager.enumerateEnclosingRects(forGlyphRange: part, withinSelectedGlyphRange: glyphs, in: container) {
-                    rect, _ in
-                    let frame = rect.offsetBy(dx: origin.x, dy: origin.y)
-                    let start = self.caretRect(for: range.start)
-                    let end = self.caretRect(for: range.end)
-                    let character = self.manager.characterIndex(
-                        for: CGPoint(x: rect.midX, y: rect.midY),
-                        in: container, fractionOfDistanceBetweenInsertionPoints: nil)
-                    result.append(
-                        TWParagraphSelectionRect(
-                            frame, direction: self.glyphDirection(at: character),
-                            starts: frame.minY == start.minY && start.minX >= frame.minX && start.minX <= frame.maxX,
-                            ends: frame.minY == end.minY && end.minX >= frame.minX && end.minX <= frame.maxX))
+                func appendNative(_ selected: NSRange) {
+                    manager.enumerateEnclosingRects(forGlyphRange: selected, withinSelectedGlyphRange: glyphs, in: container) {
+                        rect, _ in
+                        let frame = rect.offsetBy(dx: origin.x, dy: origin.y)
+                        let character = self.manager.characterIndex(
+                            for: CGPoint(x: rect.midX, y: rect.midY),
+                            in: container, fractionOfDistanceBetweenInsertionPoints: nil)
+                        result.append(
+                            TWParagraphSelectionRect(
+                                frame, direction: self.glyphDirection(at: character),
+                                starts: frame.minY == start.minY && start.minX >= frame.minX && start.minX <= frame.maxX,
+                                ends: frame.minY == end.minY && end.minX >= frame.minX && end.minX <= frame.maxX))
+                    }
+                }
+                guard let tabSelectionBounds, usesCustomTabs else {
+                    appendNative(part)
+                    continue
+                }
+                var selectedRows: [(row: NSRange, selected: NSRange, projected: [TWParagraphWhitespaceBounds.SelectionSegment]?)] = []
+                manager.enumerateLineFragments(forGlyphRange: part) { line, _, _, row, _ in
+                    let selected = NSIntersectionRange(part, row)
+                    let projected = tabSelectionBounds.overflowSelection(
+                        for: selected, in: self.manager, line: line, logicalContainer: container)
+                    selectedRows.append((row, selected, projected))
+                }
+                guard selectedRows.contains(where: { $0.projected != nil }) else {
+                    appendNative(part)
+                    continue
+                }
+                for (row, selected, projected) in selectedRows {
+                    guard let projected else {
+                        appendNative(selected)
+                        continue
+                    }
+                    let startsOnRow = NSLocationInRange(glyphs.location, row)
+                    let endsOnRow = NSLocationInRange(NSMaxRange(glyphs) - 1, row)
+                    for segment in projected {
+                        let frame = segment.rect.offsetBy(dx: origin.x, dy: origin.y)
+                        result.append(TWParagraphSelectionRect(
+                            frame, direction: self.glyphDirection(at: segment.character),
+                            starts: startsOnRow && segment.containsFirstGlyph, ends: endsOnRow && segment.containsLastGlyph))
+                    }
                 }
             }
             return result
@@ -410,6 +455,11 @@
                     nativeNavigation.contentInsetAdjustmentBehavior = .automatic
                 }
             }
+            let customTabs = whitespaceLayout?.hasCustomTabSize == true
+            if customTabs || navigationTabLayout != nil {
+                navigationTabLayout = customTabs ? TWParagraphWhitespaceLayout(source: source) : nil
+                nativeNavigation.layoutManager.delegate = navigationTabLayout ?? nativeNavigationDelegate
+            }
             nativeNavigation.attributedText = source
             nativeNavigation.typingAttributes = source.length > 0
                 ? source.attributes(at: source.length - 1, effectiveRange: nil) : [:]
@@ -437,6 +487,7 @@
                 view.isUserInteractionEnabled = false
                 view.isAccessibilityElement = false
                 view.accessibilityElementsHidden = true
+                nativeNavigationDelegate = view.layoutManager.delegate
                 nativeNavigation = view
             }
             refreshNativeNavigation()
@@ -698,6 +749,7 @@
         let gap: CGFloat?
         let fill: TW.ColumnFill
         var whitespace: TW.ParagraphWhitespace? = nil
+        var tabSize: TW.TabSize? = nil
 
         var body: some View {
             let resolved = (font ?? .body).resolve(in: fontContext)
@@ -705,7 +757,8 @@
             let foreground = UIColor(cgColor: (textColor ?? Color.primary).resolve(in: environment).cgColor)
             let paragraph = defaults.resolve(font: nativeFont, height: lineHeight, alignment: alignment, direction: direction)
             let attributed = twParagraphWhitespace(twNativeParagraphSource(source, font: nativeFont,
-                foreground: foreground, paragraph: paragraph, modernLineHeight: lineHeight != nil), mode: whitespace)
+                foreground: foreground, paragraph: paragraph, modernLineHeight: lineHeight != nil), mode: whitespace,
+                tabSize: tabSize, font: nativeFont)
             let columnGap = gap ?? resolved.pointSize
             let rightToLeft = direction == .rightToLeft
             let plan =

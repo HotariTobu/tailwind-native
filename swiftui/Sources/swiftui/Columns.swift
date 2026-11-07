@@ -193,14 +193,18 @@ public extension TW {
 #if os(macOS) || os(iOS) || os(visionOS)
 public extension TW {
     /// Flow an explicit native attributed paragraph through linked, selectable text views.
+    /// `tabSize` sets preserved tab stops in `.pre`; omitted values keep native tab settings.
     @MainActor static func columns(_ source: NSAttributedString, count: Int? = nil, columnWidth: CGFloat? = nil,
         columnGap: CGFloat? = nil, fill: ColumnFill = .balance, whitespace: ParagraphWhitespace? = nil,
-        fragmentation: ParagraphFragmentation = .init(), fragmentationRanges: [ParagraphFragmentationRange] = []) -> some View {
+        fragmentation: ParagraphFragmentation = .init(), fragmentationRanges: [ParagraphFragmentationRange] = [],
+        tabSize: TabSize? = nil) -> some View {
         precondition(count == nil || count! > 0, "Column count must be positive")
         precondition(columnWidth == nil || (columnWidth!.isFinite && columnWidth! >= 0), "Column width must be finite and nonnegative")
         precondition(columnGap == nil || (columnGap!.isFinite && columnGap! >= 0), "Column gap must be finite and nonnegative")
+        tabSize?.validate()
         let attributed = twParagraphFragmentationSource(source, policy: fragmentation, ranges: fragmentationRanges)
-        return TWNativeParagraphContent(source: attributed, count: count, preferredWidth: columnWidth, gap: columnGap, fill: fill, whitespace: whitespace)
+        return TWNativeParagraphContent(source: attributed, count: count, preferredWidth: columnWidth, gap: columnGap,
+            fill: fill, whitespace: whitespace, tabSize: tabSize)
     }
 }
 #endif

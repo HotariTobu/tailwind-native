@@ -109,6 +109,7 @@ object TW {
 
     enum class Backface { Visible, Hidden }
 
+    enum class ScrollbarWidth { Auto, Thin, None }
     enum class SnapAlign { Start, Center, End }
     enum class SnapStrictness { Mandatory, Proximity }
 

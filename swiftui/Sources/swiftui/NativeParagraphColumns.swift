@@ -718,6 +718,7 @@ struct TWNativeParagraphContent: View {
     let gap: CGFloat?
     let fill: TW.ColumnFill
     var whitespace: TW.ParagraphWhitespace? = nil
+    var tabSize: TW.TabSize? = nil
 
     var body: some View {
         let resolved = (font ?? .body).resolve(in: fontContext)
@@ -734,7 +735,8 @@ struct TWNativeParagraphContent: View {
             return (key: declaration.key, range: NSRange(location: start, length: end - start))
         }
         let attributed = twParagraphWhitespace(twNativeParagraphSource(styled, font: nativeFont, foreground: foreground,
-            paragraph: paragraph, modernLineHeight: lineHeight != nil), mode: whitespace)
+            paragraph: paragraph, modernLineHeight: lineHeight != nil), mode: whitespace,
+                tabSize: tabSize, font: nativeFont)
         let columnGap = gap ?? resolved.pointSize
         let rightToLeft = direction == .rightToLeft
         let plan = logicalSize.map {

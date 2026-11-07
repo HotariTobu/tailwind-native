@@ -35,6 +35,21 @@ final class TWParagraphWhitespaceContainer: NSTextContainer {
     }
 }
 
+private final class TWParagraphTabReferenceContainer: NSTextContainer {
+    private let directions = Mutex<[Int: NSWritingDirection]>([:])
+
+    override func lineFragmentRect(forProposedRect rect: CGRect, at character: Int,
+        writingDirection direction: NSWritingDirection, remaining: UnsafeMutablePointer<CGRect>?) -> CGRect {
+        directions.withLock { $0[character] = direction }
+        return super.lineFragmentRect(forProposedRect: rect, at: character, writingDirection: direction, remaining: remaining)
+    }
+
+    func leadingPosition(_ x: CGFloat, at character: Int) -> CGFloat {
+        let direction = directions.withLock { $0.filter { $0.key <= character }.max { $0.key < $1.key }?.value }
+        return direction == .rightToLeft ? size.width - x : x
+    }
+}
+
 /// Native glyph formatting only: source characters, fonts and glyph IDs stay intact.
 final class TWParagraphWhitespaceLayout: NSObject, NSLayoutManagerDelegate {
     #if os(macOS)
@@ -60,11 +75,17 @@ final class TWParagraphWhitespaceLayout: NSObject, NSLayoutManagerDelegate {
             baselineOffset: baselineOffset, in: container, forGlyphRange: glyphs) ?? false
     }
     #endif
+    private let tabGrid: TWParagraphTabGrid?
+    private let tabs: Set<Int>
     private var tabWidths: [Int: CGFloat]?
+    var hasCustomTabSize: Bool { tabGrid != nil }
 
     init(source: NSAttributedString) {
+        let text = source.string as NSString
+        tabs = Set((0..<text.length).filter { text.character(at: $0) == 9 })
+        tabGrid = source.length == 0 ? nil : source.attribute(TWParagraphTabGrid.key, at: 0, effectiveRange: nil) as? TWParagraphTabGrid
         super.init()
-        guard source.string.utf16.contains(9) else { return }
+        guard !tabs.isEmpty else { return }
         let reference = NSMutableAttributedString(attributedString: source)
         var lastStop: CGFloat = 0, interval: CGFloat = 0
         source.enumerateAttribute(.paragraphStyle, in: NSRange(location: 0, length: source.length)) { value, range, _ in
@@ -88,14 +109,18 @@ final class TWParagraphWhitespaceLayout: NSObject, NSLayoutManagerDelegate {
         #if os(macOS)
         manager.backgroundLayoutEnabled = false
         #endif
-        let container = NSTextContainer(size: CGSize(width: max(1, max(natural, lastStop)) + max(1, interval), height: CGFloat.greatestFiniteMagnitude))
+        let additional = tabGrid.map { CGFloat(tabs.count + 1) * $0.interval } ?? interval
+        let width = max(1, max(natural, lastStop)) + max(1, additional)
+        precondition(width.isFinite, "Tab layout exceeds the native numeric range")
+        let size = CGSize(width: width, height: CGFloat.greatestFiniteMagnitude)
+        let container = tabGrid == nil ? NSTextContainer(size: size) : TWParagraphTabReferenceContainer(size: size)
         container.lineFragmentPadding = 0; manager.addTextContainer(container)
         // During this reference pass only space elasticity is changed. Native
         // horizontal-tab layout supplies the caller's actual tab-stop advances.
         manager.delegate = self; manager.ensureLayout(for: container)
-        let text = source.string as NSString
         var widths: [Int: CGFloat] = [:]
-        for index in 0..<text.length where text.character(at: index) == 9 {
+        for index in tabs {
+            if tabGrid?.interval == 0 { widths[index] = 0; continue }
             let glyphs = manager.glyphRange(forCharacterRange: NSRange(location: index, length: 1), actualCharacterRange: nil)
             widths[index] = manager.boundingRect(forGlyphRange: glyphs, in: container).width
         }
@@ -125,12 +150,23 @@ final class TWParagraphWhitespaceLayout: NSObject, NSLayoutManagerDelegate {
 
     func layoutManager(_ manager: NSLayoutManager, shouldUse action: NSLayoutManager.ControlCharacterAction,
         forControlCharacterAt index: Int) -> NSLayoutManager.ControlCharacterAction {
-        tabWidths?[index] == nil ? action : .whitespace
+        if let width = tabWidths?[index] {
+            return width == 0 && tabGrid != nil ? .zeroAdvancement : .whitespace
+        }
+        guard let tabGrid, tabs.contains(index) else { return action }
+        return tabGrid.interval == 0 ? .zeroAdvancement : .whitespace
     }
 
     func layoutManager(_ manager: NSLayoutManager, boundingBoxForControlGlyphAt index: Int,
         for container: NSTextContainer, proposedLineFragment: CGRect, glyphPosition: CGPoint, characterIndex: Int) -> CGRect {
-        CGRect(x: 0, y: 0, width: tabWidths?[characterIndex] ?? 0, height: 0)
+        if let width = tabWidths?[characterIndex] { return CGRect(x: 0, y: 0, width: width, height: 0) }
+        guard let tabGrid, tabGrid.interval > 0, let reference = container as? TWParagraphTabReferenceContainer,
+              tabs.contains(characterIndex) else { return .zero }
+        let x = reference.leadingPosition(glyphPosition.x, at: characterIndex)
+        let next = max(0, (floor(x / tabGrid.interval) + 1) * tabGrid.interval)
+        let distance = next - x
+        let width = distance + (distance < tabGrid.minimum ? tabGrid.interval : 0)
+        return CGRect(x: 0, y: 0, width: width, height: 0)
     }
 }
 
@@ -242,6 +278,53 @@ final class TWParagraphWhitespaceBounds {
         }
         return bounds.isNull ? nil : bounds
     }
+
+    #if os(iOS) || os(visionOS)
+    struct SelectionSegment {
+        var rect: CGRect
+        var character: Int
+        var containsFirstGlyph = false
+        var containsLastGlyph = false
+    }
+
+    func overflowSelection(for selected: NSRange, in logical: NSLayoutManager, line: CGRect,
+        logicalContainer: NSTextContainer) -> [SelectionSegment]? {
+        let characters = logical.characterRange(forGlyphRange: selected, actualGlyphRange: nil)
+        var reference = manager.glyphRange(forCharacterRange: characters, actualCharacterRange: nil)
+        var text = selected
+        while reference.length > 0 && isNewline(NSMaxRange(reference) - 1, in: manager) { reference.length -= 1 }
+        while text.length > 0 && isNewline(NSMaxRange(text) - 1, in: logical) { text.length -= 1 }
+        guard reference.length > 0, text.length > 0 else { return nil }
+
+        let referenceLine = manager.lineFragmentRect(forGlyphAt: reference.location, effectiveRange: nil)
+        let dx = line.minX + logical.location(forGlyphAt: text.location).x
+            - referenceLine.minX - manager.location(forGlyphAt: reference.location).x
+        var result: [SelectionSegment] = []
+        manager.enumerateEnclosingRects(forGlyphRange: reference, withinSelectedGlyphRange: reference, in: container) { rect, _ in
+            let character = self.manager.characterIndex(
+                for: CGPoint(x: rect.midX, y: rect.midY), in: self.container, fractionOfDistanceBetweenInsertionPoints: nil)
+            result.append(SelectionSegment(rect: rect.offsetBy(dx: dx, dy: line.minY - referenceLine.minY),
+                character: character))
+        }
+        guard result.contains(where: { $0.rect.minX < 0 || $0.rect.maxX > logicalContainer.size.width }) else { return nil }
+
+        func segment(containing glyph: Int) -> Int? {
+            let x = manager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container).midX + dx
+            return result.indices.first { result[$0].rect.minX <= x && x <= result[$0].rect.maxX }
+        }
+        if let first = segment(containing: reference.location) { result[first].containsFirstGlyph = true }
+        let newline = NSRange(location: NSMaxRange(text), length: NSMaxRange(selected) - NSMaxRange(text))
+        if newline.length == 0 {
+            if let last = segment(containing: NSMaxRange(reference) - 1) { result[last].containsLastGlyph = true }
+        } else {
+            logical.enumerateEnclosingRects(forGlyphRange: newline, withinSelectedGlyphRange: selected, in: logicalContainer) { rect, _ in
+                result.append(SelectionSegment(rect: rect, character: logical.characterIndexForGlyph(at: newline.location)))
+            }
+            result[result.count - 1].containsLastGlyph = true
+        }
+        return result
+    }
+    #endif
 
     private func isNewline(_ glyph: Int, in manager: NSLayoutManager) -> Bool {
         guard manager.propertyForGlyph(at: glyph).contains(.controlCharacter), let source = manager.textStorage else { return false }
