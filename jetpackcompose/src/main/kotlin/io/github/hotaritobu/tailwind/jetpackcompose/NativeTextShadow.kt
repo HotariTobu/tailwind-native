@@ -68,7 +68,7 @@ fun TW.textShadow(
     text.mapAnnotations { annotations += it; it }
     val prepared = AnnotatedString(text.text, annotations + AnnotatedString.Range(nativeTextShadowOverride, 0, text.length, backgroundTag))
     val nativeStyle = style.copy(background = Color.Transparent, shadow = Shadow.None)
-    return TWTextShadow(prepared, nativeStyle, textShadowMask(modifier, layout, nativeStyle, layers, origin,
+    return TWTextShadow(prepared, nativeStyle, modifier.textShadowMask(layout, nativeStyle, layers, origin,
         background = TWTextShadowBackground(style.background, backgroundTag)))
 }
 
@@ -147,7 +147,7 @@ fun TW.textShadow(
     }
     if (!render) return TWTextShadow(marked, style, modifier, callback)
     val prepared = textShadow(marked, modifier, { actual }, style, layers, origin)
-    val shadowModifier = textShadowMask(modifier, { actual }, prepared.style, layers, origin,
+    val shadowModifier = modifier.textShadowMask({ actual }, prepared.style, layers, origin,
         background = TWTextShadowBackground(style.background, backgroundTag,
             selection = range, selectionColor = nativeColors.backgroundColor,
             clipSelectionToLayout = true))
@@ -243,7 +243,7 @@ fun TW.textShadowInput(
     }
     val nativeStyle = if (render) style.copy(background = Color.Transparent, shadow = Shadow.None) else style
     val complete = if (enabled) modifier.onFocusChanged { session.focused = it.isFocused } else modifier
-    val shadows = if (!render) complete else textShadowMask(complete, layout, nativeStyle, layers, origin,
+    val shadows = if (!render) complete else complete.textShadowMask(layout, nativeStyle, layers, origin,
         clipToBounds = true, background = TWTextShadowBackground(style.background, null,
             selection = visibleSelection, selectionColor = nativeColors.backgroundColor))
     return TWTextShadowInput(state, nativeStyle, shadows, transformed, readOnly, callback, session, colors)

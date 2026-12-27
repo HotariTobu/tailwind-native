@@ -195,12 +195,20 @@ private struct TWResizeRenderer<Base: View>: View {
             .onChange(of: mode) { _, _ in state.end() }
             .onChange(of: dragging) { _, active in if !active { state.end() } }
     }
+    @ViewBuilder
+    private var handleTarget: some View {
+        let base = grip.frame(width: 16, height: 16).contentShape(Rectangle())
+        #if os(tvOS)
+        base
+        #else
+        base.gesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
+            .updating($dragging) { _, active, _ in active = true }
+            .onChanged { state.drag($0.translation, mode: mode, rtl: direction == .rightToLeft, minimum: low, maximum: high) }
+            .onEnded { _ in state.end() })
+        #endif
+    }
     private var handle: some View {
-        grip.frame(width: 16, height: 16).contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
-                .updating($dragging) { _, active, _ in active = true }
-                .onChanged { state.drag($0.translation, mode: mode, rtl: direction == .rightToLeft, minimum: low, maximum: high) }
-                .onEnded { _ in state.end() })
+        handleTarget
             .accessibilityElement()
             .accessibilityLabel("Resize")
             .accessibilityValue("\(Int(state.measured.width)) by \(Int(state.measured.height))")

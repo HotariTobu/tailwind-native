@@ -65,6 +65,11 @@ private data class BackdropColorEffect(val order: Int, val matrix: List<Float>)
 private data class BackdropElement(val source: TWBackdrop, val effects: List<BackdropColorEffect>, val blur: Float = 0f) : ModifierNodeElement<BackdropNode>() {
     override fun create() = BackdropNode(source, effects, blur)
     override fun update(node: BackdropNode) { node.source = source; node.setEffects(effects, blur) }
+    override fun androidx.compose.ui.platform.InspectorInfo.inspectableProperties() {
+        name = "backdrop"
+        properties["effects"] = effects
+        properties["blur"] = blur
+    }
 }
 
 private class BackdropNode(var source: TWBackdrop, effects: List<BackdropColorEffect>, private var blur: Float) : Modifier.Node(),

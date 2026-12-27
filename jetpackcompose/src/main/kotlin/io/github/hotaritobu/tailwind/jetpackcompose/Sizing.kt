@@ -59,6 +59,10 @@ internal data class TWSizing(
 private data class TWSizingElement(val sizing: TWSizing) : ModifierNodeElement<TWSizingNode>() {
     override fun create() = TWSizingNode(sizing)
     override fun update(node: TWSizingNode) { node.sizing = sizing }
+    override fun androidx.compose.ui.platform.InspectorInfo.inspectableProperties() {
+        name = "sizing"
+        properties["sizing"] = sizing
+    }
 }
 
 // A reusable Modifier describes sizes; each attached node owns its allocation state.
@@ -210,7 +214,7 @@ internal fun TWFlexCell.withSizing(sizing: TWSizing): TWFlexCell = copy(
 
 internal fun Modifier.sizing(value: TWSizing): Modifier {
     val resize = foldIn<TWResizeDeclaration?>(null) { found, element -> (element as? TWResizeDeclaration) ?: found }
-    if (resize != null) return resize.replay(withoutResizeDeclaration().sizing(value))
+    if (resize != null) return withoutResizeDeclaration().sizing(value).replayResize(resize)
     val combined = sizing().merged(value)
     var metadataInserted=false
     val chain=foldIn<Modifier>(Modifier) { chain, element ->

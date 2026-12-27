@@ -101,7 +101,11 @@ private final class TWNativeCaretWeakDeclaration {
                     if view is TWNativeCaretPlatformField { return false }
                     parent = view.superview
                 }
+                #if os(tvOS)
+                return false
+                #else
                 return text.isEditable
+                #endif
             }
             #endif
             return false

@@ -104,19 +104,24 @@ private struct TWTransform3DModifier: ViewModifier, Animatable {
     }
     func body(content: Content) -> some View {
         let transforms = operations
-        let hidden = twTransformBackfaceHidden(transforms, size: measuredSize)
-        content.modifier(TWTransformChainProjection(operations: transforms, direction: direction))
-            .visualEffect { effect, geometry in
-                effect.opacity(twTransformBackfaceHidden(transforms, size: geometry.size) ? 0 : 1)
-            }
-            .allowsHitTesting(!hidden)
-            // A direct observer on a Subview would discard its native layout traits.
-            .background {
-                GeometryReader { _ in
-                    Color.clear.onGeometryChange(for: CGSize.self, of: { $0.size }) { measuredSize = $0 }
-                }.allowsHitTesting(false)
-            }
-            .animation(nil, value: hidden)
+        let projected = content.modifier(TWTransformChainProjection(operations: transforms, direction: direction))
+        if transforms.last(where: { $0.backface != nil })?.backface == .hidden {
+            let hidden = twTransformBackfaceHidden(transforms, size: measuredSize)
+            projected
+                .visualEffect { effect, geometry in
+                    effect.opacity(twTransformBackfaceHidden(transforms, size: geometry.size) ? 0 : 1)
+                }
+                .allowsHitTesting(!hidden)
+                // A direct observer on a Subview would discard its native layout traits.
+                .background {
+                    GeometryReader { _ in
+                        Color.clear.onGeometryChange(for: CGSize.self, of: { $0.size }) { measuredSize = $0 }
+                    }.allowsHitTesting(false)
+                }
+                .animation(nil, value: hidden)
+        } else {
+            projected
+        }
     }
 }
 private struct TWTransformChainProjection: GeometryEffect {

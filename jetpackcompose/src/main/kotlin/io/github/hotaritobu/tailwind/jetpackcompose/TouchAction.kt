@@ -76,16 +76,19 @@ private data class TWTouchScrollElement(
     override fun InspectorInfo.inspectableProperties() { name = "touchAction"; properties["action"] = action }
 }
 
-private class TWTouchScrollNode(element: ModifierNodeElement<*>, private var action: TW.TouchAction,
+private class TWTouchScrollNode(private var element: ModifierNodeElement<*>, private var action: TW.TouchAction,
     private var orientation: Orientation) : DelegatingNode(), PointerInputModifierNode, CompositionLocalConsumerModifierNode, TWTouchOwner {
-    private val native = delegate(element.create())
-    private val pointer = native as PointerInputModifierNode
+    private var native = delegate(element.create())
+    private var pointer = native as PointerInputModifierNode
     private val gesture = TWTouchGesture()
 
-    @Suppress("UNCHECKED_CAST")
     fun update(element: ModifierNodeElement<*>, action: TW.TouchAction, orientation: Orientation) {
-        // The element and node come from the same public scrollable factory on every update.
-        (element as ModifierNodeElement<Modifier.Node>).update(native)
+        if (this.element != element) {
+            undelegate(native)
+            this.element = element
+            native = delegate(element.create())
+            pointer = native as PointerInputModifierNode
+        }
         this.action = action
         this.orientation = orientation
     }

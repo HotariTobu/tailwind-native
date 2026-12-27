@@ -48,7 +48,11 @@ import UIKit
         rootView.layoutIfNeeded()
         func labels(in view: UIView) -> [NSAttributedString] {
             if let label = view as? UILabel, let attr = label.attributedText { return [attr] }
+            #if os(tvOS)
+            if let textView = view as? UITextView, let attr = textView.attributedText { return [attr] }
+            #else
             if let textView = view as? UITextView, !textView.isEditable, let attr = textView.attributedText { return [attr] }
+            #endif
             return view.subviews.flatMap { labels(in: $0) }
         }
         let candidates = labels(in: rootView)

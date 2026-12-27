@@ -104,33 +104,52 @@ internal class TWTouch2DNode(
 ) : DelegatingNode(), PointerInputModifierNode, CompositionLocalConsumerModifierNode,
     SemanticsModifierNode, KeyInputModifierNode, BringIntoViewModifierNode,
     MeasuredSizeAwareModifierNode, IndirectPointerInputModifierNode, TWTouchOwner {
+    private inner class NativeDelegate(modifier: Modifier) {
+        private var element: ModifierNodeElement<*>
+        var node: Modifier.Node
+            private set
+
+        init {
+            var found: ModifierNodeElement<*>? = null
+            modifier.foldIn(Unit) { _, item ->
+                check(found == null && item is ModifierNodeElement<*>)
+                found = item
+            }
+            val initial = found ?: error("Empty native scrolling modifier")
+            element = initial
+            node = delegate(initial.create())
+        }
+
+        fun update(modifier: Modifier) {
+            var found: ModifierNodeElement<*>? = null
+            modifier.foldIn(Unit) { _, item ->
+                check(found == null && item is ModifierNodeElement<*>)
+                found = item
+            }
+            val next = found ?: error("Empty native scrolling modifier")
+            if (next != element) {
+                undelegate(node)
+                element = next
+                node = delegate(next.create())
+            }
+        }
+    }
+
     private var xState = TWAxisScrollState(state, true)
     private var yState = TWAxisScrollState(state, false)
     private var axisFling = fling?.let(::TWAxis2DFling)
-    val native2D: Modifier.Node = delegate(createNative(Modifier.scrollable2D(state, enabled, overscroll, fling, interactions)))
-    val nativeX: Modifier.Node = delegate(createNative(Modifier.axisModifier(xState, Orientation.Horizontal, enabled, overscroll, interactions)))
-    val nativeY: Modifier.Node = delegate(createNative(Modifier.axisModifier(yState, Orientation.Vertical, enabled, overscroll, interactions)))
+    private val delegate2D = NativeDelegate(Modifier.scrollable2D(state, enabled, overscroll, fling, interactions))
+    private val delegateX = NativeDelegate(Modifier.axisModifier(xState, Orientation.Horizontal, enabled, overscroll, interactions))
+    private val delegateY = NativeDelegate(Modifier.axisModifier(yState, Orientation.Vertical, enabled, overscroll, interactions))
+    val native2D: Modifier.Node get() = delegate2D.node
+    val nativeX: Modifier.Node get() = delegateX.node
+    val nativeY: Modifier.Node get() = delegateY.node
     private val semantics get() = native2D as SemanticsModifierNode
     private val gesture = TWTouchGesture()
 
     private fun Modifier.axisModifier(state: ScrollableState, orientation: Orientation, enabled: Boolean,
         overscroll: OverscrollEffect?, interactions: MutableInteractionSource?): Modifier =
         scrollable(state, orientation, overscroll, enabled = enabled, flingBehavior = axisFling, interactionSource = interactions)
-
-    private fun createNative(modifier: Modifier): Modifier.Node = modifier.foldIn<Modifier.Node?>(null) { previous, item ->
-        check(previous == null && item is ModifierNodeElement<*>)
-        item.create()
-    } ?: error("Empty native scrolling modifier")
-
-    @Suppress("UNCHECKED_CAST")
-    private fun updateNative(node: Modifier.Node, modifier: Modifier) {
-        val updated = modifier.foldIn(false) { previous, item ->
-            check(!previous && item is ModifierNodeElement<*>)
-            (item as ModifierNodeElement<Modifier.Node>).update(node)
-            true
-        }
-        check(updated) { "Empty native scrolling modifier" }
-    }
 
     fun update(state: Scrollable2DState, action: TW.TouchAction, enabled: Boolean, overscroll: OverscrollEffect?,
         fling: FlingBehavior?, interactions: MutableInteractionSource?) {
@@ -141,9 +160,9 @@ internal class TWTouch2DNode(
         }
         if (this.fling !== fling) { this.fling = fling; axisFling = fling?.let(::TWAxis2DFling) }
         this.action = action
-        updateNative(native2D, Modifier.scrollable2D(state, enabled, overscroll, fling, interactions))
-        updateNative(nativeX, Modifier.axisModifier(xState, Orientation.Horizontal, enabled, overscroll, interactions))
-        updateNative(nativeY, Modifier.axisModifier(yState, Orientation.Vertical, enabled, overscroll, interactions))
+        delegate2D.update(Modifier.scrollable2D(state, enabled, overscroll, fling, interactions))
+        delegateX.update(Modifier.axisModifier(xState, Orientation.Horizontal, enabled, overscroll, interactions))
+        delegateY.update(Modifier.axisModifier(yState, Orientation.Vertical, enabled, overscroll, interactions))
     }
 
     private fun pointer(action: TW.TouchAction): PointerInputModifierNode = when (action) {

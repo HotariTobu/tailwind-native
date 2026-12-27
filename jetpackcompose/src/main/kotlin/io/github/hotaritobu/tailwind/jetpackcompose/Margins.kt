@@ -44,6 +44,10 @@ private fun Modifier.margin(edges: TWMarginEdges, value: Number): Modifier {
 private data class TWMarginElement(val entries: List<TWMarginEntry>) : ModifierNodeElement<TWMarginNode>() {
     override fun create() = TWMarginNode(entries)
     override fun update(node: TWMarginNode) { node.entries = entries }
+    override fun androidx.compose.ui.platform.InspectorInfo.inspectableProperties() {
+        name = "margin"
+        properties["entries"] = entries
+    }
 }
 
 private class TWMarginNode(var entries: List<TWMarginEntry>) : Modifier.Node(), LayoutModifierNode {

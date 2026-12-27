@@ -15,7 +15,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.constrainHeight
-import androidx.compose.ui.viewinterop.AndroidView
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -40,13 +39,13 @@ fun TW.Columns(source: CharSequence, nativePaint: TextPaint, modifier: Modifier 
         val flow = nativeSpannedColumnFlow(source, nativePaint, constraints.constrainWidth(natural), count, preferred, gap, fill,
             if (constraints.hasBoundedHeight) constraints.maxHeight else null, direction)
         val physical = flow.physicalBounds!!
-        val interop = Modifier.layout { measurable, limits ->
-            val view = measurable.measure(Constraints.fixed(physical.width.toInt(), physical.height.toInt()))
+        val surfaceModifier = Modifier.layout { measurable, limits ->
+            val placeable = measurable.measure(Constraints.fixed(physical.width.toInt(), physical.height.toInt()))
             layout(limits.constrainWidth(flow.width), limits.constrainHeight(flow.run.height)) {
-                view.place(physical.left.toInt(), physical.top.toInt())
+                placeable.place(physical.left.toInt(), physical.top.toInt())
             }
         }
-        AndroidView(modifier = interop, factory = { TWNativeParagraphColumnView(it, flow) }, update = { it.updateFlow(flow) })
+        ParagraphColumnSurface(flow = flow, modifier = surfaceModifier)
     }
 }
 

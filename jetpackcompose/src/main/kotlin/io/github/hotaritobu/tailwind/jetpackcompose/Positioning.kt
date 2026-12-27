@@ -126,34 +126,32 @@ private class TWZNode(var value: Int) : Modifier.Node(), androidx.compose.ui.nod
  * The native matchParentSize parent data keeps the fixed child out of the Box's size calculation.
  * Apply inside a viewport Box, not inside its scrolling content.
  */
-fun androidx.compose.foundation.layout.BoxScope.fixed(
+fun Modifier.fixed(
+    scope: androidx.compose.foundation.layout.BoxScope,
     top: Number? = null, right: Number? = null, bottom: Number? = null, left: Number? = null,
     start: Number? = null, end: Number? = null,
 ): Modifier {
     val position = TWAbsolutePosition(top?.let(TW::signedSpacing), right?.let(TW::signedSpacing),
         bottom?.let(TW::signedSpacing), left?.let(TW::signedSpacing), start?.let(TW::signedSpacing), end?.let(TW::signedSpacing))
-    return Modifier.matchParentSize().composed {
-        val direction = LocalLayoutDirection.current
-        Modifier.layout { measurable, constraints ->
-            val width = constraints.maxWidth
-            val height = constraints.maxHeight
-            val edges = position.horizontal(direction == LayoutDirection.Rtl)
-            val left = edges.first?.roundToPx()
-            val right = edges.second?.roundToPx()
-            val top = position.top?.roundToPx()
-            val bottom = position.bottom?.roundToPx()
-            val availableWidth = (width - (left ?: 0) - (right ?: 0)).coerceAtLeast(0)
-            val availableHeight = (height - (top ?: 0) - (bottom ?: 0)).coerceAtLeast(0)
-            val child = measurable.measure(Constraints(
-                minWidth = if (left != null && right != null) availableWidth else 0,
-                maxWidth = availableWidth,
-                minHeight = if (top != null && bottom != null) availableHeight else 0,
-                maxHeight = availableHeight,
-            ))
-            val x = left ?: right?.let { width - it - child.width }
-                ?: if (direction == LayoutDirection.Rtl) width - child.width else 0
-            val y = top ?: bottom?.let { height - it - child.height } ?: 0
-            layout(width, height) { child.place(x, y) }
-        }
+    return with(scope) { matchParentSize() }.layout { measurable, constraints ->
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val edges = position.horizontal(layoutDirection == LayoutDirection.Rtl)
+        val left = edges.first?.roundToPx()
+        val right = edges.second?.roundToPx()
+        val top = position.top?.roundToPx()
+        val bottom = position.bottom?.roundToPx()
+        val availableWidth = (width - (left ?: 0) - (right ?: 0)).coerceAtLeast(0)
+        val availableHeight = (height - (top ?: 0) - (bottom ?: 0)).coerceAtLeast(0)
+        val child = measurable.measure(Constraints(
+            minWidth = if (left != null && right != null) availableWidth else 0,
+            maxWidth = availableWidth,
+            minHeight = if (top != null && bottom != null) availableHeight else 0,
+            maxHeight = availableHeight,
+        ))
+        val x = left ?: right?.let { width - it - child.width }
+            ?: if (layoutDirection == LayoutDirection.Rtl) width - child.width else 0
+        val y = top ?: bottom?.let { height - it - child.height } ?: 0
+        layout(width, height) { child.place(x, y) }
     }
 }

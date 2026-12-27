@@ -14,7 +14,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
-import androidx.compose.ui.viewinterop.AndroidView
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -73,7 +72,7 @@ fun TW.Float(source: SpannedString, nativePaint: TextPaint, modifier: Modifier =
         val flow = plan.flow
         val physical = checkNotNull(flow.physicalBounds)
         val paragraph = subcompose(FloatColumnsSlot.Paragraph) {
-            AndroidView(factory = { TWNativeParagraphColumnView(it, flow) }, update = { it.updateFlow(flow) })
+            ParagraphColumnSurface(flow = flow)
         }.single().measure(Constraints.fixed(physical.width.toInt(), physical.height.toInt()))
         layout(width, constraints.constrainHeight(plan.height)) {
             paragraph.place(physical.left.toInt(), physical.top.toInt())

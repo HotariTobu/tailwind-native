@@ -1,9 +1,6 @@
 package io.github.hotaritobu.tailwind.jetpackcompose
 
-import android.annotation.SuppressLint
-
 import android.graphics.Bitmap
-import android.util.Half
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.ceil
@@ -171,12 +168,62 @@ internal fun gaussianBlurPixels(bitmap: Bitmap, sigma: Float) {
     else bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
 }
 
-// These are serialized RGBA_F16 bit patterns, not numeric Short conversions.
-// HalfFloat lint mistakes ByteBuffer serialization for numeric widening.
-@SuppressLint("HalfFloat")
-private fun ByteBuffer.readHalfComponent(offset: Int): Float = Half.toFloat(getShort(offset))
+internal fun ByteBuffer.readHalfComponent(offset: Int): Float = twHalfBitsToFloat(getShort(offset))
 
-@SuppressLint("HalfFloat")
-private fun ByteBuffer.writeHalfComponent(offset: Int, value: Float) {
-    putShort(offset, Half.toHalf(value))
+internal fun ByteBuffer.writeHalfComponent(offset: Int, value: Float) {
+    putShort(offset, twFloatToHalfBits(value))
+}
+
+private fun twHalfBitsToFloat(bits: Short): Float {
+    val h = bits.toInt() and 0xFFFF
+    val sign = (h and 0x8000) shl 16
+    val exp = (h ushr 10) and 0x1F
+    val mant = h and 0x03FF
+    val outBits = when (exp) {
+        0 -> if (mant == 0) {
+            sign
+        } else {
+            var m = mant
+            var e = -14
+            while ((m and 0x0400) == 0) {
+                m = m shl 1
+                e--
+            }
+            m = m and 0x03FF
+            sign or ((e + 127) shl 23) or (m shl 13)
+        }
+        31 -> sign or 0x7F800000 or (mant shl 13)
+        else -> sign or ((exp - 15 + 127) shl 23) or (mant shl 13)
+    }
+    return Float.fromBits(outBits)
+}
+
+private fun twFloatToHalfBits(value: Float): Short {
+    val f = value.toRawBits()
+    val sign = (f ushr 16) and 0x8000
+    val exp = (f ushr 23) and 0xFF
+    val mant = f and 0x007FFFFF
+    val out = when {
+        exp == 0xFF -> if (mant == 0) sign or 0x7C00 else sign or 0x7C00 or (mant ushr 13).coerceAtLeast(1)
+        exp > 142 -> sign or 0x7C00
+        exp < 113 -> if (exp < 102) {
+            sign
+        } else {
+            val fullMant = 0x00800000 or mant
+            val shift = 126 - exp
+            val halfMant = fullMant ushr shift
+            val remainder = fullMant and ((1 shl shift) - 1)
+            val halfway = 1 shl (shift - 1)
+            val roundUp = remainder > halfway || (remainder == halfway && (halfMant and 1) != 0)
+            sign or (halfMant + if (roundUp) 1 else 0)
+        }
+        else -> {
+            val halfExp = (exp - 112) shl 10
+            val halfMant = mant ushr 13
+            val remainder = mant and 0x1FFF
+            val roundUp = remainder > 0x1000 || (remainder == 0x1000 && (halfMant and 1) != 0)
+            sign or (halfExp + halfMant + if (roundUp) 1 else 0)
+        }
+    }
+    return out.toShort()
 }

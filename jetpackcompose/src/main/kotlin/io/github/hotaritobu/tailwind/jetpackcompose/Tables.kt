@@ -52,6 +52,10 @@ internal data class TWTableCellData(val row: Int, val column: Int, val rowSpan: 
 private data class TWTableCellElement(val data: TWTableCellData) : ModifierNodeElement<TWTableCellNode>() {
     override fun create() = TWTableCellNode(data)
     override fun update(node: TWTableCellNode) { node.update(data) }
+    override fun androidx.compose.ui.platform.InspectorInfo.inspectableProperties() {
+        name = "tableCell"
+        properties["data"] = data
+    }
 }
 private class TWTableCellNode(initial: TWTableCellData) : Modifier.Node(), ParentDataModifierNode, SemanticsModifierNode {
     private var resolvedRow: Int? = null

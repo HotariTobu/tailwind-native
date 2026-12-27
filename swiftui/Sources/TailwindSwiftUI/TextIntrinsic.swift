@@ -43,7 +43,7 @@ struct TWTextIntrinsicMetrics: Equatable, Sendable {
         if let explicit = run.swiftUI.font { font = explicit }
         else {
             #if os(macOS)
-            font = run.appKit.font.map(Font.init) ?? environment.font ?? .body
+            font = (range.length > 0 ? (result.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont).map(Font.init) : nil) ?? environment.font ?? .body
             #elseif os(iOS) || os(tvOS) || os(visionOS)
             font = run.uiKit.font.map(Font.init) ?? environment.font ?? .body
             #else

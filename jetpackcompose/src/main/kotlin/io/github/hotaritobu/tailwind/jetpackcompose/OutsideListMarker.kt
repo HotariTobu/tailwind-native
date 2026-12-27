@@ -33,6 +33,10 @@ fun Modifier.listOutside(marker: TextLayoutResult?): Modifier = then(TWOutsideMa
 private data class TWOutsideMarkerElement(val marker: TextLayoutResult?) : ModifierNodeElement<TWOutsideMarkerNode>() {
     override fun create() = TWOutsideMarkerNode(marker)
     override fun update(node: TWOutsideMarkerNode) { node.updateMarker(marker) }
+    override fun androidx.compose.ui.platform.InspectorInfo.inspectableProperties() {
+        name = "listOutside"
+        properties["marker"] = marker
+    }
 }
 
 private class TWOutsideMarkerNode(private var marker: TextLayoutResult?) : Modifier.Node(), LayoutAwareModifierNode, DrawModifierNode {

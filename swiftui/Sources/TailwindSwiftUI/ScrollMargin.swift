@@ -87,7 +87,7 @@ public extension TW {
 
 public extension ScrollView {
     /// Observe the phase of this scroll view. Give each scroll view its own scope.
-    func scrollMarginFocusScope(_ scope: TW.ScrollMarginFocusScope) -> some View {
+    @MainActor func scrollMarginFocusScope(_ scope: TW.ScrollMarginFocusScope) -> some View {
         modifier(TWScrollMarginPhaseModifier(scope: scope))
     }
 }

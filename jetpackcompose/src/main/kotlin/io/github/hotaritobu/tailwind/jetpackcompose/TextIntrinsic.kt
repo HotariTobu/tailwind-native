@@ -82,6 +82,12 @@ private data class TextIntrinsicElement(
     val defaults = result?.layoutInput?.let { resolveDefaults(it.style, it.layoutDirection) }
     override fun create() = TextIntrinsicNode(this)
     override fun update(node: TextIntrinsicNode) { node.update(this) }
+    override fun androidx.compose.ui.platform.InspectorInfo.inspectableProperties() {
+        name = "textIntrinsic"
+        properties["wrapping"] = wrapping
+        properties["hyphens"] = hyphens
+        properties["active"] = active
+    }
     override fun equals(other: Any?): Boolean = other is TextIntrinsicElement &&
         sameTextIntrinsicSource(result, other.result) && defaults == other.defaults && wrapping == other.wrapping &&
         hyphens == other.hyphens && active == other.active

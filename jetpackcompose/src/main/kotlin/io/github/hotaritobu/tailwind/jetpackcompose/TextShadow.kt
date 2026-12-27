@@ -62,8 +62,7 @@ fun SpanStyle.textShadowNone(): SpanStyle = copy(shadow = Shadow(Color.Transpare
  * onTextLayout result getter and the current effective style passed to the control.
  * The origin uses native pixels; clipToBounds supplies a scrollable input's viewport.
  */
-internal fun TW.textShadowMask(
-    modifier: Modifier,
+internal fun Modifier.textShadowMask(
     layout: () -> TextLayoutResult?,
     style: TextStyle,
     layers: List<TW.TextShadow>,
@@ -72,8 +71,8 @@ internal fun TW.textShadowMask(
     active: Boolean = true,
     background: TWTextShadowBackground? = null
 ): Modifier {
-    if (!active || layers.isEmpty() || layers.all { it.color.alpha == 0f }) return modifier
-    return modifier.then(TWNativeTextShadowElement(layout, style, layers.toList(), origin, clipToBounds, background))
+    if (!active || layers.isEmpty() || layers.all { it.color.alpha == 0f }) return this
+    return then(TWNativeTextShadowElement(layout, style, layers.toList(), origin, clipToBounds, background))
 }
 
 private data class TWNativeTextShadowElement(
@@ -84,6 +83,11 @@ private data class TWNativeTextShadowElement(
     override fun update(node: TWNativeTextShadowNode) {
         node.layout = layout; node.style = style; node.layers = layers
         node.origin = origin; node.clipToBounds = clipToBounds; node.background = background
+    }
+    override fun androidx.compose.ui.platform.InspectorInfo.inspectableProperties() {
+        name = "textShadowMask"
+        properties["layers"] = layers
+        properties["clipToBounds"] = clipToBounds
     }
 }
 

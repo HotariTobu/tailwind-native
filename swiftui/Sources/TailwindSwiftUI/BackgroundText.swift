@@ -57,20 +57,30 @@ private struct TWBackgroundText<Paint: ShapeStyle>: View {
                         Text(white).customAttribute(TWTextShadowOnlyAttribute())
                             .textRenderer(TWTextShadowRenderer(color: first.color, blur: first.blur, x: first.x, y: first.y,
                                 additional: Array(shadows.dropFirst())))
-                            .textSelection(.disabled)
+                            .twDisableTextSelection()
                     }
                     if !box.isEmpty {
                         Rectangle().fill(background.in(box)).mask {
                             Group {
                                 if shadows?.isEmpty == false { Text(white).textRenderer(TWPlainBackgroundMaskRenderer()) }
                                 else { Text(white) }
-                            }.textSelection(.disabled)
+                            }.twDisableTextSelection()
                         }
                     }
                 }.allowsHitTesting(false).accessibilityHidden(true)
             }
         }
         .onGeometryChange(for: CGSize.self, of: { $0.size }) { textSize = $0 }
+    }
+}
+
+private extension View {
+    @ViewBuilder func twDisableTextSelection() -> some View {
+        #if os(tvOS)
+        self
+        #else
+        textSelection(.disabled)
+        #endif
     }
 }
 

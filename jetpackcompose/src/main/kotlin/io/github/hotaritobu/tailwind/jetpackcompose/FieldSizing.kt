@@ -53,6 +53,11 @@ private class FieldSizingElement(val mode: TW.FieldSizing, val source: TextLayou
     val defaults = source?.layoutInput?.let { resolveDefaults(it.style, it.layoutDirection) }
     override fun create() = FieldSizingNode(this)
     override fun update(node: FieldSizingNode) { node.update(this) }
+    override fun androidx.compose.ui.platform.InspectorInfo.inspectableProperties() {
+        name = "fieldSizing"
+        properties["mode"] = mode
+        properties["active"] = active
+    }
     override fun equals(other: Any?): Boolean {
         if (other !is FieldSizingElement || mode != other.mode || active != other.active || defaults != other.defaults) return false
         if (source === other.source) return true

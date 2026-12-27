@@ -113,11 +113,14 @@ private class ResizeMeasureNode(var element: ResizeMeasureElement) : Modifier.No
 // This immutable declaration remains visible to later sizing utilities. The
 // composed factory still allocates gesture and size state separately per location.
 internal data class TWResizeDeclaration(val source: Modifier, val mode: TW.Resize, val minimum: DpSize, val maximum: DpSize) : ParentDataModifier {
-    val factory: Modifier = materializeResize(source, mode, minimum, maximum)
+    val factory: Modifier = source.materializeResize(mode, minimum, maximum)
     override fun Density.modifyParentData(parentData: Any?): Any? = parentData
-    fun modifier(): Modifier = then(factory)
-    fun replay(source: Modifier): Modifier = copy(source = source).modifier()
     fun ownsFactory(element: Modifier.Element): Boolean = factory.any { it === element }
+}
+
+internal fun Modifier.replayResize(declaration: TWResizeDeclaration): Modifier {
+    val updated = declaration.copy(source = this)
+    return updated.then(updated.factory)
 }
 
 internal fun Modifier.withoutResizeDeclaration(): Modifier {
@@ -140,11 +143,13 @@ fun Modifier.resize(mode: TW.Resize = TW.Resize.Both, minSize: DpSize = DpSize.Z
         minSize.width.value >= 0 && minSize.height.value >= 0 && maxSize.width.value >= 0 && maxSize.height.value >= 0) {
         "Resize limits must be nonnegative; minimum dimensions must be finite"
     }
-    return TWResizeDeclaration(withoutResizeDeclaration(), mode, minSize, maxSize).modifier()
+    val declaration = TWResizeDeclaration(withoutResizeDeclaration(), mode, minSize, maxSize)
+    return declaration.then(declaration.factory)
 }
 
-private fun materializeResize(original: Modifier, mode: TW.Resize, minSize: DpSize, maxSize: DpSize): Modifier =
-    Modifier.composed {
+private fun Modifier.materializeResize(mode: TW.Resize, minSize: DpSize, maxSize: DpSize): Modifier {
+    val original = this
+    return Modifier.composed {
         val density = LocalDensity.current
         val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val geometry = remember { ResizeGeometry() }
@@ -232,3 +237,4 @@ private fun materializeResize(original: Modifier, mode: TW.Resize, minSize: DpSi
                 }
             })
     }
+}

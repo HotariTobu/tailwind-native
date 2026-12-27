@@ -7,8 +7,6 @@ import Testing
 import UniformTypeIdentifiers
 #if os(macOS)
 import AppKit
-#elseif os(iOS) || os(tvOS)
-import UIKit
 #endif
 
 private struct CasesManifest: Decodable {
@@ -115,6 +113,9 @@ struct VisualParityTests {
             } else if hasContainerQuery(visualCase.root) {
                 cgImage = try renderInViewport(rootView, width: 1200, height: 1024, fitContent: true, caseId: visualCase.id)
             } else {
+                #if os(iOS) || os(tvOS)
+                cgImage = try renderImageRendererReliably(rootView, scale: visualCase.scale ?? 1, caseId: visualCase.id)
+                #else
                 let renderer = ImageRenderer(content: rootView)
                 renderer.scale = visualCase.scale ?? 1
                 guard let rendered = renderer.cgImage else {
@@ -123,6 +124,7 @@ struct VisualParityTests {
                     continue
                 }
                 cgImage = rendered
+                #endif
             }
 
             let srgbImage = try normalizeToSRGB(cgImage)
@@ -220,74 +222,39 @@ private func renderInViewport<V: View>(_ content: V, width: Double, height: Doub
     #elseif os(iOS) || os(tvOS)
     let measuredSize = ViewportSizeBox()
     let sizedContent: AnyView = fitContent ? AnyView(content.fixedSize()) : AnyView(content)
-    let hostController = UIHostingController(
-        rootView: sizedContent
-            .onGeometryChange(for: CGSize.self, of: { $0.size }) { measuredSize.size = $0 }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .frame(width: width, height: height, alignment: .topLeading)
-            .queryViewport()
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .ignoresSafeArea()
-    )
-    hostController.safeAreaRegions = []
-    guard let hostView = hostController.view else {
-        throw VisualRenderError(message: "Failed to create UIHostingController view for viewport case \(caseId)")
-    }
-    hostView.isOpaque = false
-    hostView.backgroundColor = .clear
-    hostView.clipsToBounds = false
-    let initialBounds = CGRect(x: 0, y: 0, width: width, height: height)
-    hostView.frame = initialBounds
-
-    let window = UIWindow(frame: initialBounds)
-    window.isOpaque = false
-    window.backgroundColor = .clear
-    window.clipsToBounds = false
-    window.rootViewController = hostController
-    window.isHidden = false
-    defer {
-        window.rootViewController = nil
-        window.isHidden = true
-    }
+    let viewportRoot = sizedContent
+        .onGeometryChange(for: CGSize.self, of: { $0.size }) { measuredSize.size = $0 }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(width: width, height: height, alignment: .topLeading)
+        .queryViewport()
+    let renderer = ImageRenderer(content: viewportRoot)
+    renderer.scale = 1
+    renderer.proposedSize = ProposedViewSize(width: width, height: height)
 
     for _ in 0..<4 {
-        hostView.setNeedsLayout()
-        hostView.layoutIfNeeded()
+        autoreleasepool { _ = renderer.cgImage }
         RunLoop.main.run(until: Date().addingTimeInterval(0.01))
     }
 
-    let contentSize = measuredSize.size ?? hostController.sizeThatFits(in: CGSize(width: width, height: height))
+    let contentSize = measuredSize.size ?? CGSize(width: width, height: height)
     let cropW = max(1, Int(ceil(contentSize.width)))
     let cropH = max(1, Int(ceil(contentSize.height)))
     let fullW = max(cropW, Int(ceil(width)))
     let fullH = max(cropH, Int(ceil(height)))
 
-    let fullBounds = CGRect(x: 0, y: 0, width: fullW, height: fullH)
-    if hostView.bounds.size != fullBounds.size {
-        window.frame = fullBounds
-        hostView.frame = fullBounds
-        hostView.setNeedsLayout()
-        hostView.layoutIfNeeded()
+    if fullW != Int(ceil(width)) || fullH != Int(ceil(height)) {
+        renderer.proposedSize = ProposedViewSize(width: Double(fullW), height: Double(fullH))
+        autoreleasepool { _ = renderer.cgImage }
         RunLoop.main.run(until: Date().addingTimeInterval(0.01))
     }
 
-    let format = UIGraphicsImageRendererFormat()
-    format.scale = 1
-    format.opaque = false
-    format.preferredRange = .standard
-    let renderer = UIGraphicsImageRenderer(size: fullBounds.size, format: format)
-    let rendered = renderer.image { ctx in
-        if !hostView.drawHierarchy(in: fullBounds, afterScreenUpdates: true) {
-            hostView.layer.render(in: ctx.cgContext)
-        }
-    }
-    guard let fullImage = rendered.cgImage else {
-        throw VisualRenderError(message: "Failed to capture CGImage for viewport case \(caseId)")
-    }
-    if cropW == fullW && cropH == fullH {
+    let fullImage = try captureImageRendererReliably(renderer, caseId: caseId)
+    if cropW == fullImage.width && cropH == fullImage.height {
         return fullImage
     }
-    guard let cropped = fullImage.cropping(to: CGRect(x: 0, y: 0, width: cropW, height: cropH)) else {
+    let clampedW = min(cropW, fullImage.width)
+    let clampedH = min(cropH, fullImage.height)
+    guard let cropped = fullImage.cropping(to: CGRect(x: 0, y: 0, width: clampedW, height: clampedH)) else {
         throw VisualRenderError(message: "Failed to crop viewport image for case \(caseId)")
     }
     return cropped
@@ -304,6 +271,77 @@ private func renderInViewport<V: View>(_ content: V, width: Double, height: Doub
 private final class ViewportSizeBox {
     var size: CGSize?
 }
+
+#if os(iOS) || os(tvOS)
+private struct RenderedSample {
+    let image: CGImage
+    let pixels: [UInt8]
+    let alphaSum: Int
+}
+
+private func sampleImage(_ image: CGImage) -> RenderedSample? {
+    let w = image.width
+    let h = image.height
+    guard w > 0, h > 0 else { return nil }
+    let bytesPerRow = w * 4
+    var pixels = [UInt8](repeating: 0, count: bytesPerRow * h)
+    guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
+          let ctx = CGContext(
+              data: &pixels,
+              width: w,
+              height: h,
+              bitsPerComponent: 8,
+              bytesPerRow: bytesPerRow,
+              space: colorSpace,
+              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+          ) else {
+        return nil
+    }
+    ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+    var alphaSum = 0
+    var idx = 3
+    while idx < pixels.count {
+        alphaSum += Int(pixels[idx])
+        idx += 4
+    }
+    return RenderedSample(image: image, pixels: pixels, alphaSum: alphaSum)
+}
+
+@MainActor
+private func captureImageRendererReliably<V: View>(_ renderer: ImageRenderer<V>, caseId: String) throws -> CGImage {
+    var best: RenderedSample?
+    var previous: RenderedSample?
+    for attempt in 0..<8 {
+        let candidate: CGImage? = autoreleasepool { renderer.cgImage }
+        if let candidate, let sample = sampleImage(candidate) {
+            if best == nil || sample.alphaSum > best!.alphaSum {
+                best = sample
+            }
+            if sample.alphaSum > 0, let prev = previous,
+               prev.image.width == sample.image.width,
+               prev.image.height == sample.image.height,
+               prev.pixels == sample.pixels {
+                return sample.image
+            }
+            previous = sample
+        }
+        if attempt < 7 {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.005))
+        }
+    }
+    guard let best else {
+        throw VisualRenderError(message: "Failed to render image for case \(caseId)")
+    }
+    return best.image
+}
+
+@MainActor
+private func renderImageRendererReliably<V: View>(_ content: V, scale: Double, caseId: String) throws -> CGImage {
+    let renderer = ImageRenderer(content: content)
+    renderer.scale = scale
+    return try captureImageRendererReliably(renderer, caseId: caseId)
+}
+#endif
 
 private func parseThemeLengths(_ theme: [String: String]) -> [String: Double] {
     var result: [String: Double] = [:]
