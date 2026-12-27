@@ -1,7 +1,7 @@
 import fs from 'node:fs'
-import { createRequire } from 'node:module'
 import path from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
+import { collectTailwindRecords, type TailwindCompile } from './generate-cases.collect.mts'
 import { buildEffectsCases } from './generate-cases.effects.mts'
 import { buildVariantsCases } from './generate-cases.variants.mts'
 
@@ -2241,39 +2241,7 @@ function buildTailwindCases(records: CollectedRecord[]): {
   return { cases, unmapped }
 }
 
-async function loadTailwindCompiler() {
-  const vitestPkg = fs.realpathSync(path.resolve(__dirname, '../tailwindcss/node_modules/vitest/package.json'))
-  const req = createRequire(vitestPkg)
-  const vitePkg = req.resolve('vite/package.json')
-  const vitePkgJson = JSON.parse(fs.readFileSync(vitePkg, 'utf8')) as {
-    exports?: { '.'?: { import?: string } }
-    main?: string
-  }
-  const viteRel = vitePkgJson.exports?.['.']?.import ?? vitePkgJson.main ?? 'dist/node/index.js'
-  const viteEntry = pathToFileURL(path.resolve(path.dirname(vitePkg), viteRel)).href
-  const { createServer } = (await import(viteEntry)) as typeof import('vite')
-  const server = await createServer({
-    root: tailwindPkgRoot,
-    logLevel: 'silent',
-    server: { middlewareMode: true, hmr: false, watch: null },
-    optimizeDeps: { noDiscovery: true },
-  })
-  const mod = (await server.ssrLoadModule(path.resolve(tailwindPkgRoot, 'src/index.ts'))) as {
-    compile: (
-      input: string,
-      options?: {
-        base?: string
-        loadStylesheet?: (id: string, base: string) => Promise<{ path: string; base: string; content: string }>
-      },
-    ) => Promise<{ build: (candidates: string[]) => string }>
-  }
-  return {
-    compile: mod.compile,
-    close: () => server.close(),
-  }
-}
-
-async function buildExtraCases(startSeq: number): Promise<VisualCase[]> {
+async function buildExtraCases(startSeq: number, compile: TailwindCompile): Promise<VisualCase[]> {
   if (!fs.existsSync(extraCasesDir)) return []
   const files = fs
     .readdirSync(extraCasesDir)
@@ -2281,80 +2249,81 @@ async function buildExtraCases(startSeq: number): Promise<VisualCase[]> {
     .sort()
   if (files.length === 0) return []
 
-  const compiler = await loadTailwindCompiler()
   const results: VisualCase[] = []
   let seq = startSeq
 
-  try {
-    for (const file of files) {
-      const fullPath = path.join(extraCasesDir, file)
-      const spec = JSON.parse(fs.readFileSync(fullPath, 'utf8')) as ExtraCaseFile
-      const candidates = new Set<string>()
-      collectClasses(spec.root, candidates)
+  for (const file of files) {
+    const fullPath = path.join(extraCasesDir, file)
+    const spec = JSON.parse(fs.readFileSync(fullPath, 'utf8')) as ExtraCaseFile
+    const candidates = new Set<string>()
+    collectClasses(spec.root, candidates)
 
-      const themeEntries = Object.entries(spec.theme ?? {})
-        .map(([k, v]) => `  ${k}: ${v};`)
-        .join('\n')
-      const inputCss = [
-        '@import "tailwindcss/theme.css";',
-        '@import "tailwindcss/utilities.css";',
-        themeEntries ? `@theme {\n${themeEntries}\n}` : '',
-      ]
-        .filter(Boolean)
-        .join('\n')
+    const themeEntries = Object.entries(spec.theme ?? {})
+      .map(([k, v]) => `  ${k}: ${v};`)
+      .join('\n')
+    const inputCss = [
+      '@import "tailwindcss/theme.css";',
+      '@import "tailwindcss/utilities.css";',
+      themeEntries ? `@theme {\n${themeEntries}\n}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n')
 
-      const compiled = await compiler.compile(inputCss, {
-        base: tailwindPkgRoot,
-        async loadStylesheet(id, base) {
-          const clean = id.startsWith('tailwindcss/') ? id.slice('tailwindcss/'.length) : id
-          const target = path.resolve(base, clean)
-          return {
-            path: target,
-            base: path.dirname(target),
-            content: fs.readFileSync(target, 'utf8'),
-          }
-        },
-      })
+    const compiled = await compile(inputCss, {
+      base: tailwindPkgRoot,
+      async loadStylesheet(id, base) {
+        const clean = id.startsWith('tailwindcss/') ? id.slice('tailwindcss/'.length) : id
+        const target = path.resolve(base, clean)
+        return {
+          path: target,
+          base: path.dirname(target),
+          content: fs.readFileSync(target, 'utf8'),
+        }
+      },
+    })
 
-      const css = compiled.build([...candidates])
-      const baseName = spec.id ?? file.replace(/\.json$/, '')
-      results.push({
-        id: `${String(seq++).padStart(4, '0')}-${sanitizeId(`extra-${baseName}`)}`,
-        source: { kind: 'extra', file: `visual-parity/extra-cases/${file}` },
-        direction: spec.direction ?? 'ltr',
-        viewport: spec.viewport,
-        scale: spec.scale,
-        maxAeRatio: spec.maxAeRatio,
-        colorScheme: spec.colorScheme,
-        media: spec.media,
-        theme: spec.theme ?? {},
-        css,
-        root: spec.root,
-      })
-    }
-  } finally {
-    await compiler.close()
+    const css = compiled.build([...candidates])
+    const baseName = spec.id ?? file.replace(/\.json$/, '')
+    results.push({
+      id: `${String(seq++).padStart(4, '0')}-${sanitizeId(`extra-${baseName}`)}`,
+      source: { kind: 'extra', file: `visual-parity/extra-cases/${file}` },
+      direction: spec.direction ?? 'ltr',
+      viewport: spec.viewport,
+      scale: spec.scale,
+      maxAeRatio: spec.maxAeRatio,
+      colorScheme: spec.colorScheme,
+      media: spec.media,
+      theme: spec.theme ?? {},
+      css,
+      root: spec.root,
+    })
   }
 
   return results
 }
 
 async function main() {
-  const [jsonlPath, outputPath] = process.argv.slice(2)
-  if (!jsonlPath || !outputPath) {
-    console.error('Usage: node generate-cases.mts <tailwind-cases.jsonl> <cases.json>')
+  const [outputPath] = process.argv.slice(2)
+  if (!outputPath) {
+    console.error('Usage: node generate-cases.mts <cases.json>')
     process.exit(1)
   }
 
-  const lines = fs
-    .readFileSync(jsonlPath, 'utf8')
-    .split('\n')
-    .filter((line) => line.trim().length > 0)
-  const records = lines.map((line) => JSON.parse(line) as CollectedRecord)
-
-  const { cases: tailwindCases, unmapped } = buildTailwindCases(records)
-  const extraCases = await buildExtraCases(tailwindCases.length + 1)
-  const allCases = [...tailwindCases, ...extraCases]
+  const session = await collectTailwindRecords()
+  let allCases: VisualCase[]
+  let tailwindCasesCount: number
+  let extraCasesCount: number
+  let unmapped: Array<{ file: string; test: string; candidates: string[] }>
+  try {
+    const { cases: tailwindCases, unmapped: unmappedRecords } = buildTailwindCases(session.records)
+    const extraCases = await buildExtraCases(tailwindCases.length + 1, session.compile)
+    allCases = [...tailwindCases, ...extraCases]
+    tailwindCasesCount = tailwindCases.length
+    extraCasesCount = extraCases.length
+    unmapped = unmappedRecords
+  } finally {
+    await session.close()
+  }
 
   fs.mkdirSync(path.dirname(path.resolve(outputPath)), { recursive: true })
   fs.writeFileSync(
@@ -2364,9 +2333,9 @@ async function main() {
         version: 1,
         cases: allCases,
         stats: {
-          tailwindCollectedRecords: records.length,
-          tailwindVisualCases: tailwindCases.length,
-          extraVisualCases: extraCases.length,
+          tailwindCollectedRecords: session.records.length,
+          tailwindVisualCases: tailwindCasesCount,
+          extraVisualCases: extraCasesCount,
           unmappedTailwindRecords: unmapped.length,
         },
         unmapped: unmapped.map(({ file, test }) => ({ file, test })),
@@ -2377,7 +2346,7 @@ async function main() {
   )
 
   console.error(
-    `Generated ${allCases.length} visual cases (${tailwindCases.length} from Tailwind CSS, ${extraCases.length} extra; ${unmapped.length} Tailwind CSS records unmapped).`,
+    `Generated ${allCases.length} visual cases (${tailwindCasesCount} from Tailwind CSS, ${extraCasesCount} extra; ${unmapped.length} Tailwind CSS records unmapped).`,
   )
 }
 

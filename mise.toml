@@ -1,0 +1,39 @@
+[tools]
+node = "26.15.1"
+pnpm = "12.31.0"
+
+[vars]
+visual_parity_dir = "{{config_root}}/.visual-parity"
+
+[tasks."visual-parity:setup"]
+hide = true
+sources = ["tailwindcss/pnpm-lock.yaml"]
+outputs = ["tailwindcss/node_modules/.modules.yaml"]
+run = '''
+pnpm --dir tailwindcss install --frozen-lockfile
+pnpm --dir tailwindcss exec playwright install chromium
+touch tailwindcss/node_modules/.modules.yaml
+'''
+
+[tasks."visual-parity:generate"]
+hide = true
+depends = ["visual-parity:setup"]
+sources = [
+  "tailwindcss/packages/tailwindcss/src/**/*",
+  "visual-parity/generate-cases.mts",
+  "visual-parity/generate-cases.collect.mts",
+  "visual-parity/generate-cases.effects.mts",
+  "visual-parity/generate-cases.variants.mts",
+  "visual-parity/extra-cases/*.json",
+]
+outputs = ["{{vars.visual_parity_dir}}/cases.json"]
+run = 'node visual-parity/generate-cases.mts "{{vars.visual_parity_dir}}/cases.json"'
+
+[tasks.prepare-visual-parity]
+depends = ["visual-parity:generate"]
+sources = [
+  "{{vars.visual_parity_dir}}/cases.json",
+  "visual-parity/render-browser.mts",
+]
+outputs = ["{{vars.visual_parity_dir}}/browser/*.png"]
+run = 'node visual-parity/render-browser.mts "{{vars.visual_parity_dir}}/cases.json" "{{vars.visual_parity_dir}}/browser"'
