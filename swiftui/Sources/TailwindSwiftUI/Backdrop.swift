@@ -1,11 +1,9 @@
 import SwiftUI
 
-#if os(macOS)
-import AppKit
-import CoreImage
-import QuartzCore
-
 private enum TWBackdropEffect: Int { case blur, brightness, contrast, grayscale, hueRotate, invert, opacity, saturate, sepia }
+
+#if os(macOS) || os(iOS) || os(tvOS) || os(visionOS)
+import CoreImage
 
 private func backdropFilter(_ value: Double, effect: TWBackdropEffect) -> CIFilter? {
     if effect == .blur {
@@ -56,6 +54,11 @@ private func backdropFilter(_ value: Double, effect: TWBackdropEffect) -> CIFilt
     filter.setValue(CIVector(x: bias, y: bias, z: bias, w: 0), forKey: "inputBiasVector")
     return filter
 }
+#endif
+
+#if os(macOS)
+import AppKit
+import QuartzCore
 
 private final class TWBackdropView: NSView {
     private weak var filteredLayer: CALayer?
@@ -189,6 +192,144 @@ private struct TWBackdropReader: NSViewRepresentable {
         proposal.replacingUnspecifiedDimensions()
     }
 }
+#elseif os(iOS) || os(tvOS) || os(visionOS)
+import UIKit
+
+@MainActor
+private final class TWUIKitBackdropView: UIView {
+    private static let ciContext = CIContext(options: [.workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!])
+    private var values: [TWBackdropEffect: Double] = [:]
+    private var isRendering = false
+    private var scheduled = false
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        isAccessibilityElement = false
+        accessibilityElementsHidden = true
+        isOpaque = false
+        backgroundColor = .clear
+        clipsToBounds = true
+    }
+    required init?(coder: NSCoder) { nil }
+
+    override func didMoveToSuperview() { super.didMoveToSuperview(); scheduleRender() }
+    override func didMoveToWindow() { super.didMoveToWindow(); scheduleRender() }
+    override func layoutSubviews() { super.layoutSubviews(); scheduleRender() }
+
+    func setEffects(_ newValues: [TWBackdropEffect: Double]) {
+        values = newValues
+        scheduleRender()
+    }
+
+    private func scheduleRender() {
+        guard !scheduled else { return }
+        scheduled = true
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            scheduled = false
+            renderBackdrop()
+        }
+    }
+
+    private func renderBackdrop() {
+        guard !isRendering, bounds.width > 0, bounds.height > 0, let root = window else {
+            layer.contents = nil
+            return
+        }
+        let opacity = min(1, (values[.opacity] ?? 100) / 100)
+        let operations = values.filter { $0.key != .opacity }.sorted { $0.key.rawValue < $1.key.rawValue }.compactMap {
+            backdropFilter($0.value, effect: $0.key)
+        }
+        guard !operations.isEmpty, opacity > 0 else {
+            layer.contents = nil
+            return
+        }
+
+        let blurRadius = CGFloat(values[.blur] ?? 0)
+        let scale = max(1, traitCollection.displayScale)
+        let padding = ceil(blurRadius * 3)
+        let frameInRoot = convert(bounds, to: root)
+        let captureRect = frameInRoot.insetBy(dx: -padding, dy: -padding)
+        guard captureRect.width > 0, captureRect.height > 0 else { return }
+
+        isRendering = true
+        let targetToHide = superview ?? self
+        let wasHidden = targetToHide.isHidden
+        targetToHide.isHidden = true
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = scale
+        format.opaque = false
+        let captured = UIGraphicsImageRenderer(size: captureRect.size, format: format).image { ctx in
+            ctx.cgContext.translateBy(x: -captureRect.origin.x, y: -captureRect.origin.y)
+            root.layer.render(in: ctx.cgContext)
+        }
+        targetToHide.isHidden = wasHidden
+        isRendering = false
+
+        guard let cgCaptured = captured.cgImage else { return }
+        let srgbInput = CIImage(cgImage: cgCaptured)
+        let original = srgbInput
+        var current = srgbInput
+        for operation in operations {
+            if operation.name == "CIGaussianBlur" {
+                operation.setValue(blurRadius * scale, forKey: kCIInputRadiusKey)
+            }
+            operation.setValue(current, forKey: kCIInputImageKey)
+            guard let stepped = operation.outputImage else { return }
+            let clamp = CIFilter(name: "CIColorClamp")!
+            clamp.setValue(stepped, forKey: kCIInputImageKey)
+            clamp.setValue(CIVector(x: 0, y: 0, z: 0, w: 0), forKey: "inputMinComponents")
+            clamp.setValue(CIVector(x: 1, y: 1, z: 1, w: 1), forKey: "inputMaxComponents")
+            current = clamp.outputImage ?? stepped
+        }
+        if opacity < 1, let alphaFilter = backdropFilter(opacity * 100, effect: .opacity) {
+            alphaFilter.setValue(current, forKey: kCIInputImageKey)
+            if let faded = alphaFilter.outputImage {
+                let composite = CIFilter(name: "CISourceOverCompositing")!
+                composite.setValue(faded, forKey: kCIInputImageKey)
+                composite.setValue(original, forKey: kCIInputBackgroundImageKey)
+                current = composite.outputImage ?? faded
+            }
+        }
+        let cropRect = CGRect(
+            x: padding * scale,
+            y: padding * scale,
+            width: bounds.width * scale,
+            height: bounds.height * scale
+        )
+        guard let outputCG = Self.ciContext.createCGImage(current, from: cropRect) else { return }
+        layer.contentsScale = scale
+        layer.contents = outputCG
+    }
+}
+
+private struct TWBackdropReader: UIViewRepresentable {
+    let values: [TWBackdropEffect: Double]
+    func makeUIView(context: Context) -> TWUIKitBackdropView {
+        let view = TWUIKitBackdropView()
+        view.setEffects(values)
+        return view
+    }
+    func updateUIView(_ view: TWUIKitBackdropView, context: Context) { view.setEffects(values) }
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: TWUIKitBackdropView, context: Context) -> CGSize? {
+        proposal.replacingUnspecifiedDimensions()
+    }
+}
+#else
+private struct TWBackdropReader: View {
+    let values: [TWBackdropEffect: Double]
+    @ViewBuilder var body: some View {
+        let blur = values[.blur] ?? 0
+        let opacity = min(1, (values[.opacity] ?? 100) / 100)
+        if blur > 0 && opacity > 0 {
+            Rectangle().fill(.ultraThinMaterial).opacity(opacity)
+        } else {
+            Color.clear
+        }
+    }
+}
+#endif
 
 /// Stores the backdrop utilities for one native view in Tailwind's filter order.
 public struct TWBackdropModifier: ViewModifier {
@@ -198,7 +339,7 @@ public struct TWBackdropModifier: ViewModifier {
         content.background(TWBackdropReader(values: values))
     }
 
-    fileprivate func setting(_ effect: TWBackdropEffect, _ value: Double) -> Self {
+    fileprivate nonisolated func setting(_ effect: TWBackdropEffect, _ value: Double) -> Self {
         precondition(value.isFinite && (effect == .hueRotate || value >= 0), "Invalid backdrop filter value")
         var result = self
         result.values[effect] = value
@@ -247,7 +388,6 @@ public extension View {
     func backdropInvert(_ percent: Double = 100) -> ModifiedContent<Self, TWBackdropModifier> {
         modifier(TWBackdropModifier(values: [:]).setting(.invert, percent))
     }
-
 }
 
 public extension ModifiedContent where Modifier == TWBackdropModifier {
@@ -290,6 +430,4 @@ public extension ModifiedContent where Modifier == TWBackdropModifier {
     func backdropInvert(_ percent: Double = 100) -> ModifiedContent<Content, TWBackdropModifier> {
         ModifiedContent(content: content, modifier: modifier.setting(.invert, percent))
     }
-
 }
-#endif

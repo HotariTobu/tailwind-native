@@ -1,11 +1,16 @@
 import SwiftUI
 
+#if os(macOS) || os(iOS) || os(tvOS) || os(visionOS)
 #if os(macOS)
 import AppKit
+#else
+import UIKit
+#endif
 
 /// Resolves an immutable Text value in an owned, windowless native source host.
 /// The displayed view, its callbacks, and any editor are never hosted here.
 @MainActor final class TWImmutableTextSource {
+    #if os(macOS)
     private var host: NSHostingView<AnyView>?
 
     func attributedString(for text: Text, environment: EnvironmentValues) -> NSAttributedString? {
@@ -28,6 +33,31 @@ import AppKit
         guard !source.containsAttachments(in: NSRange(location: 0, length: source.length)) else { return nil }
         return source
     }
+    #else
+    private var host: UIHostingController<AnyView>?
+
+    func attributedString(for text: Text, environment: EnvironmentValues) -> NSAttributedString? {
+        guard environment.minimumScaleFactor == 1 else { host = nil; return nil }
+        let root = AnyView(text.environment(\.self, environment))
+        if let host { host.rootView = root }
+        else { host = UIHostingController(rootView: root) }
+        guard let host, let rootView = host.view else { return nil }
+        let size = host.sizeThatFits(in: CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude))
+        rootView.bounds = CGRect(origin: .zero, size: size)
+        rootView.setNeedsLayout()
+        rootView.layoutIfNeeded()
+        func labels(in view: UIView) -> [NSAttributedString] {
+            if let label = view as? UILabel, let attr = label.attributedText { return [attr] }
+            if let textView = view as? UITextView, !textView.isEditable, let attr = textView.attributedText { return [attr] }
+            return view.subviews.flatMap { labels(in: $0) }
+        }
+        let candidates = labels(in: rootView)
+        guard rootView.window == nil, candidates.count == 1, let extracted = candidates.first else { return nil }
+        let source = NSAttributedString(attributedString: extracted)
+        guard !source.containsAttachments(in: NSRange(location: 0, length: source.length)) else { return nil }
+        return source
+    }
+    #endif
 
     isolated deinit {}
 }

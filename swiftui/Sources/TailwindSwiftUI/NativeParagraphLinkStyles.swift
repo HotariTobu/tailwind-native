@@ -1,5 +1,9 @@
+#if os(macOS) || os(iOS) || os(visionOS)
 #if os(macOS)
 import AppKit
+#else
+import UIKit
+#endif
 
 public extension TW {
     /// Native attributed-text attributes applied to an individual link.

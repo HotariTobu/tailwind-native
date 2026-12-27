@@ -744,7 +744,7 @@
         @Environment(\.twTextColor) private var textColor
         @Environment(\.displayScale) private var displayScale
         @State private var logicalSize: CGSize?
-        let source: NSAttributedString
+        var source: NSAttributedString
         let count: Int?
         let preferredWidth: CGFloat?
         let gap: CGFloat?
@@ -752,12 +752,22 @@
         var whitespace: TW.ParagraphWhitespace? = nil
         var tabSize: TW.TabSize? = nil
 
+        /// Applies link styles in the source's UTF-16 range. Omitting the range styles every link.
+        public func linkStyles(_ styles: TW.LinkStyles, in range: NSRange? = nil) -> Self {
+            var copy = self
+            copy.source = source.linkStyles(styles, in: range)
+            return copy
+        }
+
         public var body: some View {
             let resolved = (font ?? .body).resolve(in: fontContext)
             let nativeFont = resolved.ctFont as UIFont
             let foreground = UIColor(cgColor: (textColor ?? Color.primary).resolve(in: environment).cgColor)
             let paragraph = defaults.resolve(font: nativeFont, height: lineHeight, alignment: alignment, direction: direction)
-            let formatted = twFormatParagraphs(twNativeParagraphSource(source, font: nativeFont,
+            let declarations = twNativeParagraphLinkDeclarations(source)
+            let styled = twNativeParagraphStyledLinks(source, declarations: declarations,
+                                                     focused: nil, hovered: nil, pressed: nil)
+            let formatted = twFormatParagraphs(twNativeParagraphSource(styled, font: nativeFont,
                 foreground: foreground, paragraph: paragraph, modernLineHeight: lineHeight != nil), formatting)
             let attributed = twParagraphWhitespace(formatted, mode: whitespace,
                 tabSize: tabSize, font: nativeFont)

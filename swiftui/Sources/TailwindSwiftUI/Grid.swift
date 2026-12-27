@@ -89,7 +89,7 @@ public extension View {
     }
 }
 
-#if os(macOS)
+#if os(macOS) || os(iOS) || os(tvOS) || os(visionOS)
 public extension Text {
     /// Capture the immutable Text before the grid item introduces its frame and sizing context.
     @MainActor
@@ -168,7 +168,7 @@ extension TWGridItemSizingSource: TWNativeSpacerSource where Content: TWNativeSp
 
 @MainActor func twGridItemNativeContent<Content: View>(_ content: Content, cell: TWGridCell,
                                                      sourceAware: Bool? = nil) -> AnyView {
-    #if os(macOS)
+    #if os(macOS) || os(iOS) || os(tvOS) || os(visionOS)
     if let text = content as? Text {
         return AnyView(TWImmutableTextIntrinsicView(content: text, text: text, sourceOverride: cell.intrinsicSource)
             .modifier(TWGridItem(sourceAware: true, cell: cell)))
@@ -503,7 +503,7 @@ public struct TWGridLayout: Layout {
             if let token = layout.themedGapX { resolved.numericGapX = CGFloat(theme.length(token)) }
             if let token = layout.themedGapY { resolved.numericGapY = CGFloat(theme.length(token)) }
             return AnyLayout(resolved) {
-                #if os(macOS)
+                #if os(macOS) || os(iOS) || os(tvOS) || os(visionOS)
                 if let text = content as? Text { TWImmutableTextIntrinsicView(content: text, text: text) }
                 else { TWLayoutSizingContent(content: content) }
                 #else
