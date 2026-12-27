@@ -459,10 +459,13 @@ struct TWFlexLayout: Layout {
                 let childCross = stretch
                     ? cross(child.sizeThatFits(proposal(item.length, stretchedCross))) : item.cross
                 let m = reverse ? result.main - position - item.length : position
+                let snappedStart = m.rounded()
+                let snappedEnd = (m + item.length).rounded()
+                let placedMain = max(0, snappedEnd - snappedStart)
                 let n = wrap == .wrapReverse ? result.cross - linePosition - c - childCross : linePosition + c
-                let x = horizontal ? m : n, y = horizontal ? n : m
+                let x = horizontal ? snappedStart : n, y = horizontal ? n : snappedStart
                 child.place(at: CGPoint(x: bounds.minX + x, y: bounds.minY + y),
-                    anchor: .topLeading, proposal: proposal(item.length, stretchedCross))
+                    anchor: .topLeading, proposal: proposal(placedMain, stretchedCross))
                 position += item.length + mainGap + distribution.gap + (margins.after ? autoShare : 0)
             }
             linePosition += line.cross + crossGap + crossDistribution.gap

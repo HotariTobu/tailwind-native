@@ -8,7 +8,15 @@ public extension View {
     }
     func saturate(_ percent: Double) -> some View {
         precondition(percent.isFinite && percent >= 0, "Saturation must be finite and nonnegative")
-        return saturation(percent / 100)
+        let s = Float(percent / 100)
+        let r: Float = 0.213 * (1 - s)
+        let g: Float = 0.715 * (1 - s)
+        let b: Float = 0.072 * (1 - s)
+        var matrix = _ColorMatrix()
+        matrix.m11 = r + s; matrix.m12 = g; matrix.m13 = b
+        matrix.m21 = r; matrix.m22 = g + s; matrix.m23 = b
+        matrix.m31 = r; matrix.m32 = g; matrix.m33 = b + s
+        return _colorMatrix(matrix)
     }
     func contrastPercent(_ percent: Double) -> some View {
         precondition(percent.isFinite && percent >= 0, "Contrast must be finite and nonnegative")

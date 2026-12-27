@@ -438,7 +438,7 @@ public struct TWGridLayout: Layout {
 
     public init(columns: Int, rows: Int = 0, flow: TW.GridFlow = .row,
                 gap: Double? = nil, gapX: Double? = nil, gapY: Double? = nil, autoRows: [TW.GridTrack] = [], autoColumns: [TW.GridTrack] = [.auto], justifyContent: TW.Justify = .stretch, alignContent: TW.Justify = .stretch, justifySafe: Bool = false, alignSafe: Bool = false) {
-        precondition(columns > 0, "Grid columns must be positive")
+        precondition(columns >= 0, "Grid column count must be nonnegative")
         self.init(columns: Array(repeating: .fr(1), count: columns), rows: rows, flow: flow, gap: gap, gapX: gapX, gapY: gapY, autoRows: autoRows, autoColumns: autoColumns, justifyContent: justifyContent, alignContent: alignContent, justifySafe: justifySafe, alignSafe: alignSafe)
     }
 
@@ -450,13 +450,12 @@ public struct TWGridLayout: Layout {
 
     public init(columns: Int, rows: [TW.GridTrack], flow: TW.GridFlow = .row,
                 gap: Double? = nil, gapX: Double? = nil, gapY: Double? = nil, autoRows: [TW.GridTrack] = [], autoColumns: [TW.GridTrack] = [.auto], justifyContent: TW.Justify = .stretch, alignContent: TW.Justify = .stretch, justifySafe: Bool = false, alignSafe: Bool = false) {
-        precondition(columns > 0, "Grid columns must be positive")
+        precondition(columns >= 0, "Grid column count must be nonnegative")
         self.init(columns: Array(repeating: .fr(1), count: columns), rows: rows, flow: flow, gap: gap, gapX: gapX, gapY: gapY, autoRows: autoRows, autoColumns: autoColumns, justifyContent: justifyContent, alignContent: alignContent, justifySafe: justifySafe, alignSafe: alignSafe)
     }
 
     public init(columns: [TW.GridTrack], rows: [TW.GridTrack], flow: TW.GridFlow = .row,
                 gap: Double? = nil, gapX: Double? = nil, gapY: Double? = nil, autoRows: [TW.GridTrack] = [], autoColumns: [TW.GridTrack] = [.auto], justifyContent: TW.Justify = .stretch, alignContent: TW.Justify = .stretch, justifySafe: Bool = false, alignSafe: Bool = false) {
-        precondition(!columns.isEmpty, "Grid columns must be nonempty")
         precondition(!autoColumns.isEmpty, "Implicit column definitions must be nonempty")
         for track in columns + rows + autoRows + autoColumns {
             switch track {
@@ -614,7 +613,8 @@ public struct TWGridLayout: Layout {
             // The original native frame may have its own context. Leave its
             // existing behavior intact, but do not give an owned box a
             // placement allocation before its intrinsic track query.
-            if native !== twGridOwnedStretchContext(child) { native?.configure(axes,width:nil,height:nil) }
+            if twGridOwnedStretchContext(child) == nil { native?.configure(axes, width: nil, height: nil) }
+            else { native?.configure([], width: nil, height: nil) }
         }
         // Order changes grid placement, not the caller's native child identities.
         let indices = allSubviews.indices.filter { TWSizingTraits(allSubviews[$0]).absolutePosition == nil }

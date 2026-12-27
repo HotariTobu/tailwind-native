@@ -261,6 +261,7 @@ fun TW.flexLayout(direction: TW.FlexDirection = TW.FlexDirection.Row, wrap: TW.F
             })
         }
         layout(width, height) {
+            finalAllocations.forEach { (context, value) -> context.resolve(value.allocatedAxis, value.reference) }
             val crossMode = when (contentAlignment) {
                 TW.AlignContent.Start, TW.AlignContent.Stretch -> TW.Justify.Start
                 TW.AlignContent.End -> TW.Justify.End
@@ -308,7 +309,6 @@ fun TW.flexLayout(direction: TW.FlexDirection = TW.FlexDirection.Row, wrap: TW.F
         }
         } finally {
             allocationQueries.asReversed().forEach { it.close() }
-            finalAllocations.forEach { (context,value) -> context.resolve(value.allocatedAxis,value.reference) }
         }
     }.displayAware()
 }

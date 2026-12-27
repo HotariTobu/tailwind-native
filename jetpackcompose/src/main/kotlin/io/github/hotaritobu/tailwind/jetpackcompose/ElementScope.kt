@@ -350,9 +350,11 @@ private class TWElementNode(initial: TWResolvedElementRecord) : DelegatingNode()
             Rect((originX+usedLeft).toFloat(),(originY+usedTop).toFloat(),(originX+width-usedRight).toFloat(),(originY+height-usedBottom).toFloat()),
             Rect((originX+borderLeft).toFloat(),(originY+borderTop).toFloat(),(originX+width-borderRight).toFloat(),(originY+height-borderBottom).toFloat()),
             Rect(originX.toFloat(),originY.toFloat(),(originX+width).toFloat(),(originY+height).toFloat()))
-        elementGeometry = geometry
-        publishPaintGeometry(child, geometry, layoutDirection)
-        return layout(width,height) { child.place(originX+usedLeft,originY+usedTop) }
+        return layout(width,height) {
+            elementGeometry = geometry
+            publishPaintGeometry(child, geometry, layoutDirection)
+            child.place(originX+usedLeft,originY+usedTop)
+        }
     }
 
     private fun IntrinsicMeasureScope.intrinsicBox(measurable:IntrinsicMeasurable, available:Int,

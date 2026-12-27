@@ -49,12 +49,23 @@ func twAbsoluteOffset(length: CGFloat, size: CGFloat, before: CGFloat?, after: C
 
 func twPlaceAbsolute(_ child: LayoutSubview, position: TWAbsolutePosition, bounds: CGRect, rtl: Bool, autoMargins: Set<TW.Edge>? = nil,
                      staticBounds: CGRect? = nil, staticOffset: ((CGSize) -> CGPoint)? = nil) {
-    for context in [child[TWPreferredWidthKey.self], child[TWPreferredHeightKey.self], child[TWFractionContextKey.self]] {
+    let contexts = [child[TWPreferredWidthKey.self], child[TWPreferredHeightKey.self], child[TWFractionContextKey.self]]
+    for context in contexts {
         context?.configure([], width: bounds.width, height: bounds.height)
     }
     let ideal = child.sizeThatFits(.unspecified)
     let traits = TWSizingTraits(child)
     let edges = position.horizontal(rtl: rtl)
+    let stretchWidth = !traits.hasWidth && edges.left != nil && edges.right != nil
+    let stretchHeight = !traits.hasHeight && position.top != nil && position.bottom != nil
+    var allocatedAxes: Axis.Set = []
+    if stretchWidth { allocatedAxes.insert(.horizontal) }
+    if stretchHeight { allocatedAxes.insert(.vertical) }
+    if !allocatedAxes.isEmpty {
+        for context in contexts {
+            context?.configure(allocatedAxes, width: bounds.width, height: bounds.height)
+        }
+    }
     let availableWidth = max(0, bounds.width - (edges.left ?? 0) - (edges.right ?? 0))
     let availableHeight = max(0, bounds.height - (position.top ?? 0) - (position.bottom ?? 0))
     func clamped(_ value: CGFloat, _ minimum: CGFloat?, _ maximum: CGFloat?) -> CGFloat {

@@ -127,7 +127,7 @@ private fun gridPlacement(items: List<GridCell>, columns: Int, rows: Int, flow: 
 @Composable
 fun TW.grid(columns: Int, rows: Int = 0, flow: TW.GridFlow = TW.GridFlow.Row,
             gap: Number? = null, gapX: Number? = null, gapY: Number? = null, autoRows: List<TW.GridTrack> = emptyList(), autoColumns: List<TW.GridTrack> = listOf(TW.GridTrack.Auto), justifyContent: TW.Justify = TW.Justify.Stretch, alignContent: TW.Justify = TW.Justify.Stretch, justifySafe: Boolean = false, alignSafe: Boolean = false, gapTheme: TW.ThemeLength? = null, gapXTheme: TW.ThemeLength? = null, gapYTheme: TW.ThemeLength? = null, subgridColumns: TWSubgridState? = null, subgridRows: TWSubgridState? = null): MeasurePolicy {
-    require(columns > 0) { "Grid columns must be positive" }
+    require(columns >= 0) { "Grid column count must be nonnegative" }
     return grid(List(columns) { TW.GridTrack.Fr(1f) }, rows, flow, gap, gapX, gapY, autoRows, autoColumns, justifyContent, alignContent, justifySafe, alignSafe, gapTheme, gapXTheme, gapYTheme, subgridColumns, subgridRows)
 }
 
@@ -141,14 +141,13 @@ fun TW.grid(columns: List<TW.GridTrack>, rows: Int = 0, flow: TW.GridFlow = TW.G
 @Composable
 fun TW.grid(columns: Int, rows: List<TW.GridTrack>, flow: TW.GridFlow = TW.GridFlow.Row,
             gap: Number? = null, gapX: Number? = null, gapY: Number? = null, autoRows: List<TW.GridTrack> = emptyList(), autoColumns: List<TW.GridTrack> = listOf(TW.GridTrack.Auto), justifyContent: TW.Justify = TW.Justify.Stretch, alignContent: TW.Justify = TW.Justify.Stretch, justifySafe: Boolean = false, alignSafe: Boolean = false, gapTheme: TW.ThemeLength? = null, gapXTheme: TW.ThemeLength? = null, gapYTheme: TW.ThemeLength? = null, subgridColumns: TWSubgridState? = null, subgridRows: TWSubgridState? = null): MeasurePolicy {
-    require(columns > 0) { "Grid columns must be positive" }
+    require(columns >= 0) { "Grid column count must be nonnegative" }
     return grid(List(columns) { TW.GridTrack.Fr(1f) }, rows, flow, gap, gapX, gapY, autoRows, autoColumns, justifyContent, alignContent, justifySafe, alignSafe, gapTheme, gapXTheme, gapYTheme, subgridColumns, subgridRows)
 }
 
 @Composable
 fun TW.grid(columns: List<TW.GridTrack>, rows: List<TW.GridTrack>, flow: TW.GridFlow = TW.GridFlow.Row,
             gap: Number? = null, gapX: Number? = null, gapY: Number? = null, autoRows: List<TW.GridTrack> = emptyList(), autoColumns: List<TW.GridTrack> = listOf(TW.GridTrack.Auto), justifyContent: TW.Justify = TW.Justify.Stretch, alignContent: TW.Justify = TW.Justify.Stretch, justifySafe: Boolean = false, alignSafe: Boolean = false, gapTheme: TW.ThemeLength? = null, gapXTheme: TW.ThemeLength? = null, gapYTheme: TW.ThemeLength? = null, subgridColumns: TWSubgridState? = null, subgridRows: TWSubgridState? = null): MeasurePolicy {
-    require(columns.isNotEmpty()) { "Grid columns must be nonempty" }
     require(autoColumns.isNotEmpty()) { "Implicit column definitions must be nonempty" }
     val horizontalGap = gapXTheme?.let { TW.length(it).dp } ?: gapX?.let { spacing(it) } ?: gapTheme?.let { TW.length(it).dp } ?: spacing(gap ?: 0)
     val verticalGap = gapYTheme?.let { TW.length(it).dp } ?: gapY?.let { spacing(it) } ?: gapTheme?.let { TW.length(it).dp } ?: spacing(gap ?: 0)
