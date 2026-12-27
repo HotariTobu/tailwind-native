@@ -12,3 +12,11 @@ Avoid the app size bloat of UI libraries and cross-platform frameworks like Reac
 
 - [Jetpack Compose](jetpackcompose/)
 - [SwiftUI](swiftui/)
+
+## Development
+
+Install [mise](https://mise.jdx.dev/) and initialize the `tailwindcss` submodule before running tasks in each framework directory:
+
+```sh
+git submodule update --init
+```

@@ -66,7 +66,7 @@ struct VisualParityTests {
     func visualParityMatchesBrowser() throws {
         let env = ProcessInfo.processInfo.environment
         guard let refDirPath = env["VISUAL_PARITY_DIR"], !refDirPath.isEmpty else {
-            Issue.record("VISUAL_PARITY_DIR is not set. Run via `mise run test`.")
+            Issue.record("VISUAL_PARITY_DIR is not set.")
             return
         }
 
@@ -74,17 +74,14 @@ struct VisualParityTests {
         let casesURL = refDir.appendingPathComponent("cases.json")
         let browserDir = refDir.appendingPathComponent("browser", isDirectory: true)
         guard FileManager.default.fileExists(atPath: casesURL.path) else {
-            Issue.record("Missing reference cases manifest: \(casesURL.path). Run `mise run prepare-visual-parity`.")
+            Issue.record("Missing reference cases manifest: \(casesURL.path)")
             return
         }
 
         let data = try Data(contentsOf: casesURL)
         let manifest = try JSONDecoder().decode(CasesManifest.self, from: data)
-        let failureDir = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .appendingPathComponent(".build/visual-parity-failures", isDirectory: true)
+        let failureDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("tailwind-swiftui-visual-parity-failures", isDirectory: true)
         try? FileManager.default.removeItem(at: failureDir)
 
         var passed = 0

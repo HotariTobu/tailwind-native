@@ -102,7 +102,7 @@ class VisualParityTest {
     fun visualParityMatchesBrowser() {
         val refDirPath = System.getProperty("visualParityDir").orEmpty()
         if (refDirPath.isBlank()) {
-            fail("visualParityDir property is not set. Run via `mise run test` or pass `-PvisualParityDir=<dir>`.")
+            fail("visualParityDir property is not set.")
             return
         }
 
@@ -110,7 +110,7 @@ class VisualParityTest {
         val casesFile = File(refDir, "cases.json")
         val browserDir = File(refDir, "browser")
         if (!casesFile.isFile) {
-            fail("Missing reference cases manifest: ${casesFile.absolutePath}. Run `mise run prepare-visual-parity`.")
+            fail("Missing reference cases manifest: ${casesFile.absolutePath}")
             return
         }
 

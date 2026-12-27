@@ -60,7 +60,7 @@ func cgImageToRGBA(_ image: CGImage) throws -> RGBAImage {
     return RGBAImage(width: width, height: height, bytes: bytes)
 }
 
-/// Normalized sRGB RGBA Euclidean pixel distance in [0, 1], matching ImageMagick's fuzz/AE metric.
+/// Normalized sRGB RGBA Euclidean pixel distance in [0, 1].
 @inline(__always)
 private func pixelDistance(_ b: [UInt8], _ bi: Int, _ n: [UInt8], _ ni: Int) -> Double {
     let ba = Int(b[bi + 3])

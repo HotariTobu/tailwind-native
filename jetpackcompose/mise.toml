@@ -13,5 +13,5 @@ run = "gradle lintRelease"
 run = "gradle publishToMavenLocal"
 
 [tasks.test]
-depends = ["prepare-visual-parity"]
+depends = ["visual-parity:prepare"]
 run = 'gradle testDebugUnitTest -PvisualParityDir="{{vars.visual_parity_dir}}" --rerun-tasks'

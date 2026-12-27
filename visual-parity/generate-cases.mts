@@ -6,7 +6,8 @@ import { buildEffectsCases } from './generate-cases.effects.mts'
 import { buildVariantsCases } from './generate-cases.variants.mts'
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url))
-const tailwindPkgRoot = path.resolve(__dirname, '../tailwindcss/packages/tailwindcss')
+const repoRoot = path.resolve(__dirname, '..')
+const tailwindPkgRoot = path.resolve(repoRoot, 'tailwindcss/packages/tailwindcss')
 const extraCasesDir = path.resolve(__dirname, 'extra-cases')
 
 interface CollectedRecord {
@@ -2286,7 +2287,7 @@ async function buildExtraCases(startSeq: number, compile: TailwindCompile): Prom
     const baseName = spec.id ?? file.replace(/\.json$/, '')
     results.push({
       id: `${String(seq++).padStart(4, '0')}-${sanitizeId(`extra-${baseName}`)}`,
-      source: { kind: 'extra', file: `visual-parity/extra-cases/${file}` },
+      source: { kind: 'extra', file: path.relative(repoRoot, fullPath).split(path.sep).join('/') },
       direction: spec.direction ?? 'ltr',
       viewport: spec.viewport,
       scale: spec.scale,

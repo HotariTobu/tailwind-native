@@ -17,11 +17,11 @@ run = 'swift build --sdk "$(xcrun --sdk iphoneos --show-sdk-path)" --triple arm6
 run = 'swift build --sdk "$(xcrun --sdk appletvos --show-sdk-path)" --triple arm64-apple-tvos26.0 --scratch-path .build/tvos'
 
 [tasks.test]
-depends = ["prepare-visual-parity"]
+depends = ["visual-parity:prepare"]
 run = 'VISUAL_PARITY_DIR="{{vars.visual_parity_dir}}" swift test'
 
 [tasks."test:ios"]
-depends = ["prepare-visual-parity"]
+depends = ["visual-parity:prepare"]
 usage = '''
 flag "--device <device>" default="{{vars.ios_device}}"
 flag "--version <version>" default="{{vars.ios_version}}"
@@ -29,7 +29,7 @@ flag "--version <version>" default="{{vars.ios_version}}"
 run = 'TEST_RUNNER_VISUAL_PARITY_DIR="{{vars.visual_parity_dir}}" xcodebuild test -scheme TailwindSwiftUI -destination "platform=iOS Simulator,name=${usage_device}${usage_version:+,OS=$usage_version}"'
 
 [tasks."test:tvos"]
-depends = ["prepare-visual-parity"]
+depends = ["visual-parity:prepare"]
 usage = '''
 flag "--device <device>" default="{{vars.tvos_device}}"
 flag "--version <version>" default="{{vars.tvos_version}}"

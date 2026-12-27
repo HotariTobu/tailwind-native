@@ -30,11 +30,11 @@ Column(modifier = Modifier.p(6), verticalArrangement = TW.gap(4)) {
 
 ## Development
 
-Install [mise](https://mise.jdx.dev/) and run the following in this directory:
+Run the following in this directory:
 
 ```sh
 ANDROID_SDK_ACCEPT_LICENSES=1 mise install
-mise run test
 mise run build
 mise run lint
+mise run test
 ```

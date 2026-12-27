@@ -26,12 +26,12 @@ VStack(alignment: .leading, spacing: TW.spacing(4)) {
 
 ## Development
 
-Install [mise](https://mise.jdx.dev/) and run the following in this directory:
+Run the following in this directory:
 
 ```sh
 mise install
-mise run test
 mise run build
+mise run test
 ```
 
 Full Xcode is required for iOS and tvOS device builds and simulator tests.

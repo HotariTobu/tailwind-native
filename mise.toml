@@ -29,7 +29,7 @@ sources = [
 outputs = ["{{vars.visual_parity_dir}}/cases.json"]
 run = 'node visual-parity/generate-cases.mts "{{vars.visual_parity_dir}}/cases.json"'
 
-[tasks.prepare-visual-parity]
+[tasks."visual-parity:prepare"]
 depends = ["visual-parity:generate"]
 sources = [
   "{{vars.visual_parity_dir}}/cases.json",
