@@ -1,6 +1,6 @@
 # Tailwind Native for SwiftUI
 
-Clone this repository and add this directory as a local Swift Package dependency. Link the `TailwindSwiftUI` product. Requires Swift 6.4 and iOS 26 / macOS 26 / tvOS 26 / watchOS 26 or later.
+Clone this repository and add this directory as a local Swift Package dependency. Link the `TailwindSwiftUI` product. Requires Swift 6.4 and iOS 26 / macOS 26 / tvOS 26 or later.
 
 ```swift
 .package(path: "../tailwind-native/swiftui")
@@ -34,4 +34,4 @@ mise run test
 mise run build
 ```
 
-Full Xcode is required for iOS, tvOS and watchOS device builds and iOS Simulator tests.
+Full Xcode is required for iOS and tvOS device builds and simulator tests.

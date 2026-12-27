@@ -17,6 +17,9 @@ jobs:
   jetpackcompose:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: jetpackcompose
     steps:
       - uses: actions/checkout@v7
         with:
@@ -27,16 +30,19 @@ jobs:
         with:
           version: '2026.10.25'
           working_directory: jetpackcompose
-      - name: Build, lint, and test
-        working-directory: jetpackcompose
-        run: |
-          mise run build
-          mise run lint
-          mise run test
+      - name: Build
+        run: mise run build
+      - name: Lint
+        run: mise run lint
+      - name: Test
+        run: mise run test
 
   swiftui:
     runs-on: xcode-27
-    timeout-minutes: 10
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: swiftui
     steps:
       - uses: actions/checkout@v7
         with:
@@ -45,16 +51,15 @@ jobs:
         with:
           version: '2026.10.25'
           working_directory: swiftui
-      - name: Build Apple targets
-        working-directory: swiftui
-        run: |
-          mise run build
-          mise run build -- --sdk "$(xcrun --sdk iphoneos --show-sdk-path)" --triple arm64-apple-ios26.0 --scratch-path .build/ios
-          mise run build -- --sdk "$(xcrun --sdk appletvos --show-sdk-path)" --triple arm64-apple-tvos26.0 --scratch-path .build/tvos
-          mise run build -- --sdk "$(xcrun --sdk watchos --show-sdk-path)" --triple arm64_32-apple-watchos26.0 --scratch-path .build/watchos
+      - name: Build macOS
+        run: mise run build
+      - name: Build iOS
+        run: mise run build:ios
+      - name: Build tvOS
+        run: mise run build:tvos
       - name: Test macOS
-        working-directory: swiftui
         run: mise run test
       - name: Test iOS Simulator
-        working-directory: swiftui
-        run: mise run test --os ios
+        run: mise run test:ios
+      - name: Test tvOS Simulator
+        run: mise run test:tvos

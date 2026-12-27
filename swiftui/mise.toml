@@ -1,8 +1,37 @@
 [tools]
 swift = "6.4.2"
 
-[tasks.test]
-run = "swift test"
+[vars]
+ios_device = "iPhone Duo"
+ios_version = "27.1"
+tvos_device = "Apple TV 4K (3rd generation)"
+tvos_version = "27.0"
 
 [tasks.build]
 run = "swift build"
+
+[tasks."build:ios"]
+run = 'swift build --sdk "$(xcrun --sdk iphoneos --show-sdk-path)" --triple arm64-apple-ios26.0 --scratch-path .build/ios'
+
+[tasks."build:tvos"]
+run = 'swift build --sdk "$(xcrun --sdk appletvos --show-sdk-path)" --triple arm64-apple-tvos26.0 --scratch-path .build/tvos'
+
+[tasks.test]
+depends = ["prepare-visual-parity"]
+run = 'VISUAL_PARITY_DIR="{{vars.visual_parity_dir}}" swift test'
+
+[tasks."test:ios"]
+depends = ["prepare-visual-parity"]
+usage = '''
+flag "--device <device>" default="{{vars.ios_device}}"
+flag "--version <version>" default="{{vars.ios_version}}"
+'''
+run = 'TEST_RUNNER_VISUAL_PARITY_DIR="{{vars.visual_parity_dir}}" xcodebuild test -scheme TailwindSwiftUI -destination "platform=iOS Simulator,name=${usage_device}${usage_version:+,OS=$usage_version}"'
+
+[tasks."test:tvos"]
+depends = ["prepare-visual-parity"]
+usage = '''
+flag "--device <device>" default="{{vars.tvos_device}}"
+flag "--version <version>" default="{{vars.tvos_version}}"
+'''
+run = 'TEST_RUNNER_VISUAL_PARITY_DIR="{{vars.visual_parity_dir}}" xcodebuild test -scheme TailwindSwiftUI -destination "platform=tvOS Simulator,name=${usage_device}${usage_version:+,OS=$usage_version}"'
