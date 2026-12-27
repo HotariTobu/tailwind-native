@@ -1,8 +1,0 @@
-<resources>
-    <style name="TwCheckableAccentProbeLight" parent="android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:colorControlActivated">#0F60C9</item>
-    </style>
-    <style name="TwCheckableAccentProbeDark" parent="android:style/Theme.Material.NoActionBar">
-        <item name="android:colorControlActivated">#5EB4FF</item>
-    </style>
-</resources>
