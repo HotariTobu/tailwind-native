@@ -2,7 +2,7 @@ import SwiftUI
 
 // This capability changes only an admitted primitive paint leaf. Native modifier
 // values (including overlays and their controls) are copied without body evaluation.
-protocol TWNativeCornerProjectionSource: View {
+@MainActor protocol TWNativeCornerProjectionSource: View {
     associatedtype ProjectedCornerContent: View
     func twProjectNativeCorners(_ declarations: [TWCornerDeclaration]) -> ProjectedCornerContent
 }
