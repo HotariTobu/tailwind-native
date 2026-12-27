@@ -1,0 +1,1929 @@
+import CoreGraphics
+import Foundation
+import ImageIO
+import SwiftUI
+import TailwindSwiftUI
+import Testing
+import UniformTypeIdentifiers
+#if os(macOS)
+import AppKit
+#elseif os(iOS) || os(tvOS)
+import UIKit
+#endif
+
+private struct CasesManifest: Decodable {
+    let cases: [VisualCase]
+}
+
+private struct ViewportSpec: Decodable {
+    let width: Double
+    let height: Double
+}
+
+private struct VisualCase: Decodable {
+    let id: String
+    let direction: String
+    let viewport: ViewportSpec?
+    let scale: Double?
+    let colorScheme: String?
+    let media: String?
+    let maxAeRatio: Double?
+    let uaDashBandRects: [[Int]]?
+    let theme: [String: String]
+    let root: ElementNode
+}
+
+private func hasViewportSizedClass(_ node: ElementNode) -> Bool {
+    let vpSuffixes = ["-screen", "-svw", "-lvw", "-dvw", "-svh", "-lvh", "-dvh"]
+    if (node.classes ?? []).contains(where: { cls in vpSuffixes.contains(where: { cls.hasSuffix($0) }) }) {
+        return true
+    }
+    return (node.children ?? []).contains(where: hasViewportSizedClass)
+}
+
+private func hasContainerQuery(_ node: ElementNode) -> Bool {
+    if (node.classes ?? []).contains(where: { $0 == "@container" || $0.hasPrefix("@container/") }) { return true }
+    return (node.children ?? []).contains(where: hasContainerQuery)
+}
+
+private struct BoxStyle: Decodable {
+    let width: Double?
+    let height: Double?
+    let background: String?
+}
+
+private struct ElementNode: Decodable {
+    let type: String
+    let classes: [String]?
+    let style: BoxStyle?
+    let children: [ElementNode]?
+}
+
+@Suite
+struct VisualParityTests {
+    @Test
+    @MainActor
+    func visualParityMatchesBrowser() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let refDirPath = env["VISUAL_PARITY_DIR"], !refDirPath.isEmpty else {
+            Issue.record("VISUAL_PARITY_DIR is not set. Run via `mise run test`.")
+            return
+        }
+
+        let refDir = URL(fileURLWithPath: refDirPath, isDirectory: true)
+        let casesURL = refDir.appendingPathComponent("cases.json")
+        let browserDir = refDir.appendingPathComponent("browser", isDirectory: true)
+        guard FileManager.default.fileExists(atPath: casesURL.path) else {
+            Issue.record("Missing reference cases manifest: \(casesURL.path). Run `mise run prepare-visual-parity`.")
+            return
+        }
+
+        let data = try Data(contentsOf: casesURL)
+        let manifest = try JSONDecoder().decode(CasesManifest.self, from: data)
+        let failureDir = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent(".build/visual-parity-failures", isDirectory: true)
+        try? FileManager.default.removeItem(at: failureDir)
+
+        var passed = 0
+        var failed = 0
+
+        for visualCase in manifest.cases {
+            let browserPNG = browserDir.appendingPathComponent("\(visualCase.id).png")
+            guard FileManager.default.fileExists(atPath: browserPNG.path) else {
+                Issue.record("MISSING reference browser PNG for \(visualCase.id): \(browserPNG.path)")
+                failed += 1
+                continue
+            }
+
+            let lengths = parseThemeLengths(visualCase.theme)
+            let colors = parseThemeColors(visualCase.theme)
+            let containers = parseThemePrefixLengths(visualCase.theme, prefix: "--container-")
+            let breakpoints = parseThemePrefixLengths(visualCase.theme, prefix: "--breakpoint-")
+            let direction: LayoutDirection = visualCase.direction == "rtl" ? .rightToLeft : .leftToRight
+            let scheme: ColorScheme = visualCase.colorScheme == "dark" ? .dark : .light
+            let isPrint = visualCase.media == "print"
+            let rootView = try buildNode(visualCase.root, theme: visualCase.theme)
+                .theme(colors: colors, breakpoints: breakpoints, containers: containers, lengths: lengths)
+                .environment(\.layoutDirection, direction)
+                .environment(\.colorScheme, scheme)
+                .printMode(isPrint)
+
+            let cgImage: CGImage
+            if let viewport = visualCase.viewport {
+                let fitContent = !hasViewportSizedClass(visualCase.root)
+                cgImage = try renderInViewport(rootView, width: viewport.width, height: viewport.height, fitContent: fitContent, caseId: visualCase.id)
+            } else if hasContainerQuery(visualCase.root) {
+                cgImage = try renderInViewport(rootView, width: 1200, height: 1024, fitContent: true, caseId: visualCase.id)
+            } else {
+                let renderer = ImageRenderer(content: rootView)
+                renderer.scale = visualCase.scale ?? 1
+                guard let rendered = renderer.cgImage else {
+                    Issue.record("Failed to render image for case \(visualCase.id)")
+                    failed += 1
+                    continue
+                }
+                cgImage = rendered
+            }
+
+            let srgbImage = try normalizeToSRGB(cgImage)
+            let browserRGBA = try loadPNGAsRGBA(browserPNG)
+            let nativeRGBA = try cgImageToRGBA(srgbImage)
+            let result = compareRGBAImages(
+                browser: browserRGBA,
+                native: nativeRGBA,
+                maxAeRatio: visualCase.maxAeRatio ?? 0,
+                uaDashBandRects: visualCase.uaDashBandRects
+            )
+            switch result {
+            case .pass:
+                passed += 1
+            case .fail(let reason):
+                failed += 1
+                try? FileManager.default.createDirectory(at: failureDir, withIntermediateDirectories: true)
+                try? writePNG(srgbImage, to: failureDir.appendingPathComponent("\(visualCase.id)-native.png"))
+                try? writeDiffPNG(browser: browserRGBA, native: nativeRGBA, to: failureDir.appendingPathComponent("\(visualCase.id)-diff.png"))
+                Issue.record("MISMATCH \(visualCase.id): \(reason) (artifacts in \(failureDir.path))")
+            }
+        }
+
+        print("Visual parity (SwiftUI): \(passed)/\(manifest.cases.count) passed")
+        #expect(failed == 0, "Visual parity failed for \(failed)/\(manifest.cases.count) cases")
+    }
+}
+
+private struct VisualRenderError: LocalizedError {
+    let message: String
+    var errorDescription: String? { message }
+}
+
+@MainActor
+private func renderInViewport<V: View>(_ content: V, width: Double, height: Double, fitContent: Bool = false, caseId: String) throws -> CGImage {
+    #if os(macOS)
+    let _ = NSApplication.shared
+    let measuredSize = ViewportSizeBox()
+    let sizedContent: AnyView = fitContent ? AnyView(content.fixedSize()) : AnyView(content)
+    let hostView = NSHostingView(
+        rootView: sizedContent
+            .onGeometryChange(for: CGSize.self, of: { $0.size }) { measuredSize.size = $0 }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .frame(width: width, height: height, alignment: .topLeading)
+            .queryViewport()
+    )
+    hostView.frame = NSRect(x: 0, y: 0, width: width, height: height)
+    let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: width, height: height),
+        styleMask: [.borderless],
+        backing: .buffered,
+        defer: false
+    )
+    window.isOpaque = false
+    window.backgroundColor = .clear
+    window.contentView = hostView
+
+    for _ in 0..<4 {
+        hostView.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+    }
+
+    let contentSize = measuredSize.size ?? hostView.fittingSize
+    let cropW = max(1, Int(ceil(contentSize.width)))
+    let cropH = max(1, Int(ceil(contentSize.height)))
+    let fullW = max(cropW, Int(ceil(width)))
+    let fullH = max(cropH, Int(ceil(height)))
+
+    guard let rep = NSBitmapImageRep(
+        bitmapDataPlanes: nil,
+        pixelsWide: fullW,
+        pixelsHigh: fullH,
+        bitsPerSample: 8,
+        samplesPerPixel: 4,
+        hasAlpha: true,
+        isPlanar: false,
+        colorSpaceName: .deviceRGB,
+        bytesPerRow: fullW * 4,
+        bitsPerPixel: 32
+    ) else {
+        throw VisualRenderError(message: "Failed to allocate bitmap rep for viewport case \(caseId)")
+    }
+    rep.size = NSSize(width: fullW, height: fullH)
+    hostView.cacheDisplay(in: NSRect(x: 0, y: 0, width: fullW, height: fullH), to: rep)
+    guard let fullImage = rep.cgImage else {
+        throw VisualRenderError(message: "Failed to capture CGImage for viewport case \(caseId)")
+    }
+    if cropW == fullW && cropH == fullH {
+        return fullImage
+    }
+    guard let cropped = fullImage.cropping(to: CGRect(x: 0, y: 0, width: cropW, height: cropH)) else {
+        throw VisualRenderError(message: "Failed to crop viewport image for case \(caseId)")
+    }
+    return cropped
+    #elseif os(iOS) || os(tvOS)
+    let measuredSize = ViewportSizeBox()
+    let sizedContent: AnyView = fitContent ? AnyView(content.fixedSize()) : AnyView(content)
+    let hostController = UIHostingController(
+        rootView: sizedContent
+            .onGeometryChange(for: CGSize.self, of: { $0.size }) { measuredSize.size = $0 }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .frame(width: width, height: height, alignment: .topLeading)
+            .queryViewport()
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .ignoresSafeArea()
+    )
+    hostController.safeAreaRegions = []
+    guard let hostView = hostController.view else {
+        throw VisualRenderError(message: "Failed to create UIHostingController view for viewport case \(caseId)")
+    }
+    hostView.isOpaque = false
+    hostView.backgroundColor = .clear
+    hostView.clipsToBounds = false
+    let initialBounds = CGRect(x: 0, y: 0, width: width, height: height)
+    hostView.frame = initialBounds
+
+    let window = UIWindow(frame: initialBounds)
+    window.isOpaque = false
+    window.backgroundColor = .clear
+    window.clipsToBounds = false
+    window.rootViewController = hostController
+    window.isHidden = false
+    defer {
+        window.rootViewController = nil
+        window.isHidden = true
+    }
+
+    for _ in 0..<4 {
+        hostView.setNeedsLayout()
+        hostView.layoutIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+    }
+
+    let contentSize = measuredSize.size ?? hostController.sizeThatFits(in: CGSize(width: width, height: height))
+    let cropW = max(1, Int(ceil(contentSize.width)))
+    let cropH = max(1, Int(ceil(contentSize.height)))
+    let fullW = max(cropW, Int(ceil(width)))
+    let fullH = max(cropH, Int(ceil(height)))
+
+    let fullBounds = CGRect(x: 0, y: 0, width: fullW, height: fullH)
+    if hostView.bounds.size != fullBounds.size {
+        window.frame = fullBounds
+        hostView.frame = fullBounds
+        hostView.setNeedsLayout()
+        hostView.layoutIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+    }
+
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    format.opaque = false
+    format.preferredRange = .standard
+    let renderer = UIGraphicsImageRenderer(size: fullBounds.size, format: format)
+    let rendered = renderer.image { ctx in
+        if !hostView.drawHierarchy(in: fullBounds, afterScreenUpdates: true) {
+            hostView.layer.render(in: ctx.cgContext)
+        }
+    }
+    guard let fullImage = rendered.cgImage else {
+        throw VisualRenderError(message: "Failed to capture CGImage for viewport case \(caseId)")
+    }
+    if cropW == fullW && cropH == fullH {
+        return fullImage
+    }
+    guard let cropped = fullImage.cropping(to: CGRect(x: 0, y: 0, width: cropW, height: cropH)) else {
+        throw VisualRenderError(message: "Failed to crop viewport image for case \(caseId)")
+    }
+    return cropped
+    #else
+    let renderer = ImageRenderer(content: content.frame(width: width, height: height, alignment: .topLeading).queryViewport())
+    renderer.scale = 1
+    guard let img = renderer.cgImage else {
+        throw VisualRenderError(message: "Failed to render viewport case \(caseId)")
+    }
+    return img
+    #endif
+}
+
+private final class ViewportSizeBox {
+    var size: CGSize?
+}
+
+private func parseThemeLengths(_ theme: [String: String]) -> [String: Double] {
+    var result: [String: Double] = [:]
+    for (key, value) in theme {
+        guard key.hasPrefix("--"), let px = parseCSSLengthPx(value) else { continue }
+        result[String(key.dropFirst(2))] = px
+    }
+    return result
+}
+
+private func parseThemePrefixLengths(_ theme: [String: String], prefix: String) -> [String: Double] {
+    var result: [String: Double] = [:]
+    for (key, value) in theme {
+        guard key.hasPrefix(prefix), let px = parseCSSLengthPx(value) else { continue }
+        result[String(key.dropFirst(prefix.count))] = px
+    }
+    return result
+}
+
+private func parseThemeColors(_ theme: [String: String]) -> [String: Color] {
+    var result: [String: Color] = [:]
+    for (key, value) in theme {
+        guard key.hasPrefix("--"), let color = try? parseHexColor(value) else { continue }
+        result[String(key.dropFirst(2))] = color
+    }
+    return result
+}
+
+private func parseCSSLengthPx(_ raw: String) -> Double? {
+    let s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    if s.hasSuffix("px"), let v = Double(s.dropLast(2)) { return v }
+    if s.hasSuffix("rem"), let v = Double(s.dropLast(3)) { return v * 16 }
+    return nil
+}
+
+private func parseHexColor(_ raw: String) throws -> Color {
+    let s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard s.hasPrefix("#") else {
+        throw VisualRenderError(message: "Unsupported color: \(raw)")
+    }
+    let hex = String(s.dropFirst())
+    guard hex.count == 6, let value = UInt32(hex, radix: 16) else {
+        throw VisualRenderError(message: "Unsupported hex color: \(raw)")
+    }
+    let r = Double((value >> 16) & 0xFF) / 255.0
+    let g = Double((value >> 8) & 0xFF) / 255.0
+    let b = Double(value & 0xFF) / 255.0
+    return Color(.sRGB, red: r, green: g, blue: b, opacity: 1)
+}
+
+private func parseAlphaPercent(_ raw: String) throws -> Double {
+    if raw.hasPrefix("[") && raw.hasSuffix("]") {
+        let inner = String(raw.dropFirst().dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
+        if inner.hasSuffix("%"), let v = Double(inner.dropLast()) {
+            return v
+        }
+        if let v = Double(inner) {
+            return v * 100.0
+        }
+        throw VisualRenderError(message: "Unsupported alpha modifier: \(raw)")
+    }
+    guard let v = Double(raw) else {
+        throw VisualRenderError(message: "Unsupported alpha modifier: \(raw)")
+    }
+    return v
+}
+
+private enum ColorValue {
+    case direct(Color)
+    case theme(TW.ThemeColor)
+}
+
+private func parseColorToken(_ raw: String, namespace: String, theme: [String: String]) throws -> ColorValue {
+    let parts = raw.split(separator: "/", maxSplits: 1).map(String.init)
+    let base = parts[0]
+    let alphaPercent = parts.count > 1 ? try parseAlphaPercent(parts[1]) : 100.0
+
+    if base == "current" {
+        let c = TW.Palette.black
+        return .direct(alphaPercent < 100.0 ? c.opacity(alphaPercent / 100.0) : c)
+    }
+    if base == "[black]" {
+        let c = TW.Palette.black
+        return .direct(alphaPercent < 100.0 ? c.opacity(alphaPercent / 100.0) : c)
+    }
+    if base == "[white]" {
+        let c = TW.Palette.white
+        return .direct(alphaPercent < 100.0 ? c.opacity(alphaPercent / 100.0) : c)
+    }
+    if base.hasPrefix("[") && base.hasSuffix("]") {
+        let inner = String(base.dropFirst().dropLast())
+        let c = try parseHexColor(inner)
+        return .direct(alphaPercent < 100.0 ? c.opacity(alphaPercent / 100.0) : c)
+    }
+
+    let nsKey = "--\(namespace)-\(base)"
+    if let val = theme[nsKey], let fallback = try? parseHexColor(val) {
+        return .theme(TW.ThemeColor("\(namespace)-\(base)", fallback: fallback, opacityPercent: alphaPercent))
+    }
+    let colorKey = "--color-\(base)"
+    if let val = theme[colorKey], let fallback = try? parseHexColor(val) {
+        return .theme(TW.ThemeColor("color-\(base)", fallback: fallback, opacityPercent: alphaPercent))
+    }
+    if let palette = visualParityPaletteColors[base] {
+        return .direct(alphaPercent < 100.0 ? palette.opacity(alphaPercent / 100.0) : palette)
+    }
+    throw VisualRenderError(message: "Unsupported color token in SwiftUI renderer: \(raw)")
+}
+
+private enum LengthValue {
+    case scale(Double)
+    case theme(TW.ThemeLength)
+}
+
+private func parseUtilityLength(
+    _ arg: String,
+    theme: [String: String],
+    extraNamespaces: [String] = []
+) throws -> LengthValue {
+    if arg.hasPrefix("[") && arg.hasSuffix("]") {
+        let inner = String(arg.dropFirst().dropLast())
+        guard let px = parseCSSLengthPx(inner) else {
+            throw VisualRenderError(message: "Unsupported arbitrary length: \(arg)")
+        }
+        return .theme(TW.ThemeLength("arbitrary-\(px)", fallback: px))
+    }
+    if let num = Double(arg) {
+        if let override = theme["--spacing-\(arg)"], let px = parseCSSLengthPx(override) {
+            return .theme(TW.ThemeLength("spacing-\(arg)", fallback: px))
+        }
+        if let baseRaw = theme["--spacing"], let basePx = parseCSSLengthPx(baseRaw), basePx != 4 {
+            return .theme(TW.ThemeLength("scaled-\(num * basePx)", fallback: num * basePx))
+        }
+        return .scale(num)
+    }
+    for ns in ["spacing"] + extraNamespaces {
+        if let raw = theme["--\(ns)-\(arg)"], let px = parseCSSLengthPx(raw) {
+            return .theme(TW.ThemeLength("\(ns)-\(arg)", fallback: px))
+        }
+    }
+    throw VisualRenderError(message: "Unsupported length token: \(arg)")
+}
+
+private func parseFraction(_ raw: String) -> Double? {
+    let parts = raw.split(separator: "/")
+    guard parts.count == 2, let num = Double(parts[0]), let den = Double(parts[1]), den > 0 else { return nil }
+    return num / den
+}
+
+private func parseAspect(_ arg: String, theme: [String: String]) throws -> CGFloat {
+    let expr: String
+    if arg.hasPrefix("[") && arg.hasSuffix("]") {
+        expr = String(arg.dropFirst().dropLast())
+    } else if let themed = theme["--aspect-\(arg)"] {
+        expr = themed
+    } else {
+        expr = arg
+    }
+    let parts = expr.split(separator: "/").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+    guard parts.count == 2, let num = Double(parts[0]), let den = Double(parts[1]), num > 0, den > 0 else {
+        throw VisualRenderError(message: "Unsupported aspect ratio: \(arg)")
+    }
+    return CGFloat(num / den)
+}
+
+private func resolvePoints(_ value: LengthValue) -> Double {
+    switch value {
+    case let .scale(n): return n * TW.spacingUnit
+    case let .theme(token): return token.fallback
+    }
+}
+
+private func parseLineStyle(_ raw: String) -> TW.LineStyle? {
+    switch raw {
+    case "solid": return .solid
+    case "dashed": return .dashed
+    case "dotted": return .dotted
+    case "double": return .double
+    case "none", "hidden": return TW.LineStyle.none
+    default: return nil
+    }
+}
+
+private func parseLineWidth(_ arg: String, theme: [String: String], defaultVar: String) -> CGFloat? {
+    if arg.isEmpty {
+        if let raw = theme[defaultVar], let px = parseCSSLengthPx(raw) { return CGFloat(px) }
+        return 1
+    }
+    if let n = Double(arg), n >= 0 { return CGFloat(n) }
+    if arg.hasPrefix("[") && arg.hasSuffix("]") {
+        let inner = String(arg.dropFirst().dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
+        switch inner {
+        case "thin": return 1
+        case "medium": return 3
+        case "thick": return 5
+        default:
+            if let n = Double(inner), n >= 0 { return CGFloat(n) }
+            if let px = parseCSSLengthPx(inner), px >= 0 { return CGFloat(px) }
+            return nil
+        }
+    }
+    return nil
+}
+
+private func parseRadius(_ arg: String, theme: [String: String]) throws -> TW.Radius {
+    if arg.isEmpty {
+        if let raw = theme["--radius"], let px = parseCSSLengthPx(raw) { return TW.Radius(px) }
+        return .sm
+    }
+    if arg == "none" {
+        if let raw = theme["--radius-none"], let px = parseCSSLengthPx(raw) { return TW.Radius(px) }
+        return .none
+    }
+    if arg == "full" { return .full }
+    if arg.hasPrefix("[") && arg.hasSuffix("]") {
+        let inner = String(arg.dropFirst().dropLast())
+        guard let px = parseCSSLengthPx(inner) else {
+            throw VisualRenderError(message: "Unsupported arbitrary radius: \(arg)")
+        }
+        return TW.Radius(px)
+    }
+    if let raw = theme["--radius-\(arg)"], let px = parseCSSLengthPx(raw) {
+        return TW.Radius(px)
+    }
+    switch arg {
+    case "xs": return .xs
+    case "sm": return .sm
+    case "md": return .md
+    case "lg": return .lg
+    case "xl": return .xl
+    case "2xl": return .xxl
+    case "3xl": return .xxxl
+    case "4xl": return .x4l
+    default:
+        throw VisualRenderError(message: "Unsupported radius token: \(arg)")
+    }
+}
+
+private enum RoundedTarget {
+    case all, t, r, b, l, s, e, tl, tr, br, bl, ss, se, ee, es
+}
+
+private struct DivideSpec {
+    var horizontal: Bool
+    var width: CGFloat
+    var color: ColorValue
+    var style: TW.LineStyle
+    var reverse: Bool
+}
+
+private enum ElementModifierOp {
+    case p(LengthValue)
+    case px(LengthValue)
+    case py(LengthValue)
+    case pt(LengthValue)
+    case pr(LengthValue)
+    case pb(LengthValue)
+    case pl(LengthValue)
+    case ps(LengthValue)
+    case pe(LengthValue)
+    case pbs(LengthValue)
+    case pbe(LengthValue)
+    case w(LengthValue)
+    case h(LengthValue)
+    case size(LengthValue)
+    case inlineSize(LengthValue)
+    case blockSize(LengthValue)
+    case minW(LengthValue)
+    case maxW(LengthValue)
+    case minH(LengthValue)
+    case maxH(LengthValue)
+    case minInline(LengthValue)
+    case maxInline(LengthValue)
+    case minBlock(LengthValue)
+    case maxBlock(LengthValue)
+    case wFull
+    case hFull
+    case inlineFull
+    case blockFull
+    case wFraction(Double)
+    case hFraction(Double)
+    case inlineFraction(Double)
+    case blockFraction(Double)
+    case wAuto
+    case hAuto
+    case wMax
+    case hMax
+    case maxWNone
+    case maxHNone
+    case wScreen
+    case hScreen
+    case minHScreen
+    case maxHScreen
+    case aspect(CGFloat)
+    case boxBorder
+    case boxContent
+    case bg(ColorValue)
+    case opacityPercent(Double)
+    case rounded(RoundedTarget, TW.Radius)
+    case borderEdges(Set<TW.Edge>, ColorValue, CGFloat, TW.LineStyle)
+    case outline(ColorValue, CGFloat, CGFloat, TW.LineStyle)
+    case ring(ColorValue, CGFloat, Bool)
+    case divideX(ColorValue, Int, Int, CGFloat, Bool, TW.LineStyle)
+    case divideY(ColorValue, Int, Int, CGFloat, Bool, TW.LineStyle)
+    case overflowHidden
+    case invisible(Bool)
+    case displayNone(Bool)
+    case isolate
+    case z(Int)
+    case zAuto
+    case subgridColumns
+    case subgridRows
+    // Outer layout ops (applied after element-internal ops in SwiftUI)
+    case m(LengthValue, negative: Bool)
+    case mx(LengthValue, negative: Bool)
+    case my(LengthValue, negative: Bool)
+    case mt(LengthValue, negative: Bool)
+    case mr(LengthValue, negative: Bool)
+    case mb(LengthValue, negative: Bool)
+    case ml(LengthValue, negative: Bool)
+    case ms(LengthValue, negative: Bool)
+    case me(LengthValue, negative: Bool)
+    case mbs(LengthValue, negative: Bool)
+    case mbe(LengthValue, negative: Bool)
+    case autoMargins(Set<TW.Edge>)
+    case spaceX(Double, Int, Int, Bool)
+    case spaceY(Double, Int, Int, Bool)
+    case grow(Double)
+    case shrink(Double)
+    case basis(TW.FlexBasis)
+    case flexShorthand(Double, Double, TW.FlexBasis)
+    case order(Int)
+    case selfAlign(TW.Align, Bool)
+    case gridItem(GridItemSpec)
+    case absolutePos(PositionSpec)
+    case relativePos(PositionSpec)
+    case bgClipped(Color, TW.BackgroundBox)
+    case bgGradient(GradientSpec)
+    case outerShadow([TW.ShadowLayer], Color)
+    case innerShadow([TW.ShadowLayer], Color)
+    case filterOp(FilterOp)
+    case blendModeOp(BlendMode)
+    case maskLinearWhiteToClear
+    case transformOp(TransformSpec, perspective: Double?)
+    case queryContainerOp(name: String?)
+}
+
+private func resolveDirectColor(_ cv: ColorValue) -> Color {
+    switch cv {
+    case let .direct(c): return c
+    case let .theme(t): return TW.Theme().color(t)
+    }
+}
+
+private let viewportWidthTokens: Set<String> = ["screen", "svw", "lvw", "dvw"]
+private let viewportHeightTokens: Set<String> = ["screen", "svh", "lvh", "dvh"]
+
+private func parseBorderEdges(_ cls: String) -> (Set<TW.Edge>, String)? {
+    let prefixes: [(String, Set<TW.Edge>)] = [
+        ("border-bs", [.top]),
+        ("border-be", [.bottom]),
+        ("border-x", [.left, .right]),
+        ("border-y", [.top, .bottom]),
+        ("border-t", [.top]),
+        ("border-r", [.right]),
+        ("border-b", [.bottom]),
+        ("border-l", [.left]),
+        ("border-s", [.start]),
+        ("border-e", [.end]),
+        ("border", [.top, .right, .bottom, .left]),
+    ]
+    for (p, edges) in prefixes {
+        if cls == p { return (edges, "") }
+        if cls.hasPrefix("\(p)-") { return (edges, String(cls.dropFirst(p.count + 1))) }
+    }
+    return nil
+}
+
+private func parseRoundedOp(_ cls: String, theme: [String: String]) throws -> ElementModifierOp? {
+    let prefixes: [(String, RoundedTarget)] = [
+        ("rounded-tl", .tl), ("rounded-tr", .tr), ("rounded-br", .br), ("rounded-bl", .bl),
+        ("rounded-ss", .ss), ("rounded-se", .se), ("rounded-ee", .ee), ("rounded-es", .es),
+        ("rounded-t", .t), ("rounded-r", .r), ("rounded-b", .b), ("rounded-l", .l),
+        ("rounded-s", .s), ("rounded-e", .e), ("rounded", .all),
+    ]
+    for (p, target) in prefixes {
+        if cls == p { return .rounded(target, try parseRadius("", theme: theme)) }
+        if cls.hasPrefix("\(p)-") { return .rounded(target, try parseRadius(String(cls.dropFirst(p.count + 1)), theme: theme)) }
+    }
+    return nil
+}
+
+private func parseDivideSpec(_ classes: [String], theme: [String: String]) throws -> DivideSpec? {
+    var horizontal: Bool? = nil
+    var width: CGFloat? = nil
+    var color: ColorValue = .direct(TW.Palette.black)
+    var style: TW.LineStyle = .solid
+    var reverse = false
+
+    for cls in classes where cls.hasPrefix("divide-") {
+        if cls == "divide-x-reverse" { horizontal = true; reverse = true; continue }
+        if cls == "divide-y-reverse" { horizontal = false; reverse = true; continue }
+        if cls == "divide-x" { horizontal = true; width = parseLineWidth("", theme: theme, defaultVar: "--default-border-width") ?? 1; continue }
+        if cls == "divide-y" { horizontal = false; width = parseLineWidth("", theme: theme, defaultVar: "--default-border-width") ?? 1; continue }
+        if cls.hasPrefix("divide-x-") {
+            horizontal = true
+            width = parseLineWidth(String(cls.dropFirst(9)), theme: theme, defaultVar: "--default-border-width")
+            continue
+        }
+        if cls.hasPrefix("divide-y-") {
+            horizontal = false
+            width = parseLineWidth(String(cls.dropFirst(9)), theme: theme, defaultVar: "--default-border-width")
+            continue
+        }
+        let rest = String(cls.dropFirst(7))
+        if let s = parseLineStyle(rest) { style = s; continue }
+        color = try parseColorToken(rest, namespace: "border-color", theme: theme)
+    }
+    guard let h = horizontal, let w = width else { return nil }
+    return DivideSpec(horizontal: h, width: w, color: color, style: style, reverse: reverse)
+}
+
+private func collectModifierOps(
+    node: ElementNode,
+    theme: [String: String],
+    divide: (DivideSpec, Int, Int)? = nil,
+    space: (SpaceSpec, Int, Int)? = nil,
+    gridParent: GridChildDefaults? = nil,
+    parentPerspective: Double? = nil
+) throws -> [ElementModifierOp] {
+    var innerOps: [ElementModifierOp] = []
+    var outerOps: [ElementModifierOp] = []
+
+    if let width = node.style?.width {
+        innerOps.append(.w(.theme(TW.ThemeLength("style-w-\(width)", fallback: width))))
+    }
+    if let height = node.style?.height {
+        innerOps.append(.h(.theme(TW.ThemeLength("style-h-\(height)", fallback: height))))
+    }
+    if let bgHex = node.style?.background {
+        innerOps.append(.bg(.direct(try parseHexColor(bgHex))))
+    }
+
+    // Aggregate border / outline / ring / position / grid item declarations on this element
+    var borderWidth: CGFloat? = nil
+    var borderEdges: Set<TW.Edge> = []
+    var borderColor: ColorValue = .direct(TW.Palette.black)
+    var borderStyle: TW.LineStyle = .solid
+
+    var hasOutline = false
+    var outlineWidth: CGFloat = 1
+    var outlineColor: ColorValue = .direct(TW.Palette.black)
+    var outlineStyle: TW.LineStyle = .solid
+    var outlineOffset: CGFloat = 0
+
+    var hasOutsetRing = false
+    var ringWidth: CGFloat = 1
+    var ringColor: ColorValue = .direct(TW.Palette.black)
+    var ringInset = false
+
+    var hasInsetRing = false
+    var insetRingWidth: CGFloat = 1
+    var insetRingColor: ColorValue = .direct(TW.Palette.black)
+
+    var posSpec = PositionSpec()
+    var hasInsetProp = false
+
+    var gridSpec: GridItemSpec? = gridParent.map { defaults in
+        GridItemSpec(
+            alignment: gridUnitPoint(justify: defaults.justifyItems, align: defaults.alignItems),
+            stretchWidth: defaults.justifyItems == "stretch",
+            stretchHeight: defaults.alignItems == "stretch",
+            justifySafe: defaults.justifySafe,
+            alignSafe: defaults.alignSafe
+        )
+    }
+    var gridJustifySelf = gridParent?.justifyItems ?? "stretch"
+    var gridAlignSelf = gridParent?.alignItems ?? "stretch"
+    var gridJustifySafe = gridParent?.justifySafe ?? false
+    var gridAlignSafe = gridParent?.alignSafe ?? false
+
+    var gradSpec = GradientSpec()
+    var hasBgClip = false
+    var clippedBgColor: Color? = nil
+    var outerShadowSpec = ShadowSpec()
+    var innerShadowSpec = ShadowSpec()
+    var blendModeVal: BlendMode? = nil
+    var hasMaskWhiteToClear = false
+
+    let resolveColorClosure: (String, String?) throws -> Color = { raw, ns in
+        let cv = try parseColorToken(raw, namespace: ns ?? "color", theme: theme)
+        return resolveDirectColor(cv)
+    }
+    let filterOps = try parseFilterClasses(node.classes ?? [], theme: theme, resolveColor: resolveColorClosure)
+    let transformSpec = parseTransformSpec(node.classes ?? [], theme: theme, boxW: node.style?.width ?? 0, boxH: node.style?.height ?? 0)
+    let hasTransform = transformSpec.translateX != nil || transformSpec.translateY != nil
+        || transformSpec.rotateZ != nil || transformSpec.rotateX != nil || transformSpec.rotateY != nil
+        || transformSpec.scaleX != nil || transformSpec.scaleY != nil
+        || transformSpec.skewX != nil || transformSpec.skewY != nil
+
+    for cls in node.classes ?? [] {
+        if node.type == "flex" && isFlexContainerClass(cls) { continue }
+        if node.type == "grid" && isGridContainerClass(cls) { continue }
+        if node.type == "table" && (cls.hasPrefix("table-") || cls == "border-collapse" || cls == "border-separate" || cls.hasPrefix("border-spacing")) { continue }
+        if node.type == "columns" && (cls.hasPrefix("columns-") || cls == "col-gap-16") { continue }
+        if cls == "break-inside-avoid" || cls == "flex-col-root" || cls == "w-fit" || isVariantClass(cls) { continue }
+        if cls.hasPrefix("divide-") || isSpaceClass(cls) { continue }
+
+        // Effects (gradients, clip/origin, shadow, inset-shadow, filters, blend, mask, transforms, perspective)
+        if cls == "mask-none" || cls.hasPrefix("perspective-") || cls.hasPrefix("origin-") { continue }
+        if cls == "mask-[linear-gradient(#ffff,#0000)]" { hasMaskWhiteToClear = true; continue }
+        if let bm = parseBlendModeSwift(cls) { blendModeVal = bm; continue }
+        if cls.hasPrefix("bg-clip-") {
+            if let b = parseBackgroundBox(String(cls.dropFirst(8))) { gradSpec.clip = b; hasBgClip = true }
+            continue
+        }
+        if try parseGradientClass(cls, spec: &gradSpec, resolveColor: resolveColorClosure) { continue }
+        if try parseShadowClass(cls, inset: true, spec: &innerShadowSpec, resolveColor: resolveColorClosure) { continue }
+        if try parseShadowClass(cls, inset: false, spec: &outerShadowSpec, resolveColor: resolveColorClosure) { continue }
+        if isEffectsClass(cls) { continue }
+
+        // Display / visibility / isolation / overflow
+        if cls == "block" || cls == "isolation-auto" || cls == "overflow-visible" || cls == "overflow-x-visible" || cls == "overflow-y-visible" || cls == "static" { continue }
+        if cls == "isolate" { innerOps.append(.isolate); continue }
+        if cls == "overflow-hidden" || cls == "overflow-clip" || cls == "overflow-x-hidden" || cls == "overflow-x-clip" || cls == "overflow-y-hidden" || cls == "overflow-y-clip" { innerOps.append(.overflowHidden); continue }
+        if cls == "visible" { innerOps.append(.invisible(false)); continue }
+        if cls == "invisible" || cls == "collapse" { innerOps.append(.invisible(true)); continue }
+        if cls == "hidden" { innerOps.append(.displayNone(true)); continue }
+
+        // Z-index
+        if cls == "z-auto" {
+            if let themed = theme["--z-index-auto"], let n = Int(themed.trimmingCharacters(in: .whitespaces)) {
+                innerOps.append(.z(n))
+            } else {
+                innerOps.append(.zAuto)
+            }
+            continue
+        }
+        if cls.hasPrefix("z-") || cls.hasPrefix("-z-") {
+            let neg = cls.hasPrefix("-")
+            var raw = String(cls.dropFirst(neg ? 3 : 2))
+            if raw.hasPrefix("[") && raw.hasSuffix("]") { raw = String(raw.dropFirst().dropLast()) }
+            guard let n = Int(raw) else { throw VisualRenderError(message: "Unsupported z-index: \(cls)") }
+            innerOps.append(.z(neg ? -n : n))
+            continue
+        }
+
+        // Position & Insets
+        if cls == "relative" { posSpec.isRelative = true; continue }
+        if cls == "absolute" { posSpec.isAbsolute = true; continue }
+        if try applyInsetClass(cls, to: &posSpec, theme: theme) {
+            hasInsetProp = true
+            continue
+        }
+
+        // Order
+        if cls == "order-first" {
+            let n = theme["--order-first"].flatMap { Int($0.trimmingCharacters(in: .whitespaces)) } ?? -9999
+            outerOps.append(.order(n)); continue
+        }
+        if cls == "order-last" {
+            let n = theme["--order-last"].flatMap { Int($0.trimmingCharacters(in: .whitespaces)) } ?? 9999
+            outerOps.append(.order(n)); continue
+        }
+        if cls == "order-none" {
+            let n = theme["--order-none"].flatMap { Int($0.trimmingCharacters(in: .whitespaces)) } ?? 0
+            outerOps.append(.order(n)); continue
+        }
+        if cls.hasPrefix("order-") || cls.hasPrefix("-order-") {
+            let neg = cls.hasPrefix("-")
+            var raw = String(cls.dropFirst(neg ? 7 : 6))
+            if raw.hasPrefix("[") && raw.hasSuffix("]") { raw = String(raw.dropFirst().dropLast()) }
+            guard let n = Int(raw) else { throw VisualRenderError(message: "Unsupported order: \(cls)") }
+            outerOps.append(.order(neg ? -n : n))
+            continue
+        }
+
+        // Flex item utilities
+        if cls == "flex-auto" { outerOps.append(.flexShorthand(1, 1, .auto)); continue }
+        if cls == "flex-initial" { outerOps.append(.flexShorthand(0, 1, .auto)); continue }
+        if cls == "flex-none" { outerOps.append(.flexShorthand(0, 0, .auto)); continue }
+        if cls.hasPrefix("flex-") && node.type != "flex" {
+            let arg = String(cls.dropFirst(5))
+            if let frac = parseFraction(arg) {
+                outerOps.append(.flexShorthand(1, 1, .fraction(frac)))
+                continue
+            }
+            var raw = arg
+            if raw.hasPrefix("[") && raw.hasSuffix("]") { raw = String(raw.dropFirst().dropLast()) }
+            if let n = Double(raw) {
+                outerOps.append(.flexShorthand(n, 1, .fraction(0)))
+                continue
+            }
+        }
+        if cls == "grow" { outerOps.append(.grow(1)); continue }
+        if cls.hasPrefix("grow-") {
+            var raw = String(cls.dropFirst(5))
+            if raw.hasPrefix("[") && raw.hasSuffix("]") { raw = String(raw.dropFirst().dropLast()) }
+            guard let n = Double(raw) else { throw VisualRenderError(message: "Unsupported grow: \(cls)") }
+            outerOps.append(.grow(n))
+            continue
+        }
+        if cls == "shrink" { outerOps.append(.shrink(1)); continue }
+        if cls.hasPrefix("shrink-") {
+            var raw = String(cls.dropFirst(7))
+            if raw.hasPrefix("[") && raw.hasSuffix("]") { raw = String(raw.dropFirst().dropLast()) }
+            guard let n = Double(raw) else { throw VisualRenderError(message: "Unsupported shrink: \(cls)") }
+            outerOps.append(.shrink(n))
+            continue
+        }
+        if cls.hasPrefix("basis-") {
+            let arg = String(cls.dropFirst(6))
+            if arg == "auto" { outerOps.append(.basis(.auto)); continue }
+            if arg == "full" { outerOps.append(.basis(.fraction(1))); continue }
+            if let frac = parseFraction(arg) { outerOps.append(.basis(.fraction(frac))); continue }
+            let len = try parseUtilityLength(arg, theme: theme, extraNamespaces: ["container"])
+            outerOps.append(.basis(.spacing(resolvePoints(len) / TW.spacingUnit)))
+            continue
+        }
+
+        // Grid item placement & alignment
+        if gridParent != nil {
+            if cls.hasPrefix("col-") || cls.hasPrefix("-col-") || cls.hasPrefix("row-") || cls.hasPrefix("-row-") {
+                if var spec = gridSpec {
+                    applyGridPlacementClass(cls, to: &spec, theme: theme)
+                    gridSpec = spec
+                    continue
+                }
+            }
+            if cls.hasPrefix("place-self-") {
+                let raw = String(cls.dropFirst("place-self-".count))
+                let safe = raw.hasSuffix("-safe")
+                let base = safe ? String(raw.dropLast(5)) : raw
+                if base == "auto" {
+                    gridJustifySelf = gridParent?.justifyItems ?? "stretch"
+                    gridAlignSelf = gridParent?.alignItems ?? "stretch"
+                } else {
+                    gridJustifySelf = base
+                    gridAlignSelf = base
+                    gridJustifySafe = safe
+                    gridAlignSafe = safe
+                }
+                continue
+            }
+            if cls.hasPrefix("justify-self-") {
+                let raw = String(cls.dropFirst("justify-self-".count))
+                let safe = raw.hasSuffix("-safe")
+                let base = safe ? String(raw.dropLast(5)) : raw
+                if base == "auto" {
+                    gridJustifySelf = gridParent?.justifyItems ?? "stretch"
+                } else {
+                    gridJustifySelf = base
+                    gridJustifySafe = safe
+                }
+                continue
+            }
+            if cls.hasPrefix("self-") {
+                let raw = String(cls.dropFirst("self-".count))
+                let safe = raw.hasSuffix("-safe")
+                let base = safe ? String(raw.dropLast(5)) : raw
+                if base == "auto" {
+                    gridAlignSelf = gridParent?.alignItems ?? "stretch"
+                } else {
+                    gridAlignSelf = base
+                    gridAlignSafe = safe
+                }
+                continue
+            }
+        } else if cls.hasPrefix("self-") {
+            let raw = String(cls.dropFirst(5))
+            if raw != "auto", let (align, safe) = parseAlignValue(raw) {
+                outerOps.append(.selfAlign(align, safe))
+            }
+            continue
+        }
+
+        // Rounded
+        if let rOp = try parseRoundedOp(cls, theme: theme) {
+            innerOps.append(rOp)
+            continue
+        }
+
+        // Border
+        if let (edges, arg) = parseBorderEdges(cls) {
+            if edges.count == 4, let s = parseLineStyle(arg) {
+                borderStyle = s
+            } else if let w = parseLineWidth(arg, theme: theme, defaultVar: "--default-border-width") {
+                borderWidth = w
+                borderEdges.formUnion(edges)
+            } else {
+                borderColor = try parseColorToken(arg, namespace: "border-color", theme: theme)
+            }
+            continue
+        }
+
+        // Outline
+        if cls == "outline" || cls.hasPrefix("outline-") || cls.hasPrefix("-outline-offset-") {
+            if cls.hasPrefix("-outline-offset-") {
+                let raw = String(cls.dropFirst("-outline-offset-".count))
+                guard let n = Double(raw) else { throw VisualRenderError(message: "Unsupported outline-offset: \(cls)") }
+                outlineOffset = CGFloat(-n)
+                continue
+            }
+            if cls.hasPrefix("outline-offset-") {
+                let raw = String(cls.dropFirst("outline-offset-".count))
+                guard let n = Double(raw) else { throw VisualRenderError(message: "Unsupported outline-offset: \(cls)") }
+                outlineOffset = CGFloat(n)
+                continue
+            }
+            hasOutline = true
+            let arg = cls == "outline" ? "" : String(cls.dropFirst("outline-".count))
+            if let s = parseLineStyle(arg) {
+                outlineStyle = s
+            } else if let w = parseLineWidth(arg, theme: theme, defaultVar: "--default-outline-width") {
+                outlineWidth = w
+            } else {
+                outlineColor = try parseColorToken(arg, namespace: "outline-color", theme: theme)
+            }
+            continue
+        }
+
+        // Inset ring
+        if cls == "inset-ring" || cls.hasPrefix("inset-ring-") {
+            hasInsetRing = true
+            let arg = cls == "inset-ring" ? "" : String(cls.dropFirst("inset-ring-".count))
+            if let w = parseLineWidth(arg, theme: theme, defaultVar: "--default-inset-ring-width") {
+                insetRingWidth = w
+            } else {
+                insetRingColor = try parseColorToken(arg, namespace: "inset-ring-color", theme: theme)
+            }
+            continue
+        }
+
+        // Ring
+        if cls == "ring" || cls.hasPrefix("ring-") {
+            hasOutsetRing = true
+            if cls == "ring-inset" { ringInset = true; continue }
+            let arg = cls == "ring" ? "" : String(cls.dropFirst("ring-".count))
+            if let w = parseLineWidth(arg, theme: theme, defaultVar: "--default-ring-width") {
+                ringWidth = w
+            } else {
+                ringColor = try parseColorToken(arg, namespace: "ring-color", theme: theme)
+            }
+            continue
+        }
+        // Box sizing
+        if cls == "box-border" { innerOps.append(.boxBorder); continue }
+        if cls == "box-content" { innerOps.append(.boxContent); continue }
+
+        // Aspect ratio
+        if cls.hasPrefix("aspect-") {
+            innerOps.insert(.aspect(try parseAspect(String(cls.dropFirst(7)), theme: theme)), at: 0)
+            continue
+        }
+
+        // Opacity
+        if cls.hasPrefix("opacity-") {
+            guard let pct = Double(cls.dropFirst(8)) else {
+                throw VisualRenderError(message: "Unsupported opacity: \(cls)")
+            }
+            innerOps.append(.opacityPercent(pct))
+            continue
+        }
+
+        // Background color
+        if cls.hasPrefix("bg-") {
+            let token = String(cls.dropFirst(3))
+            let colorVal = try parseColorToken(token, namespace: "background-color", theme: theme)
+            if hasBgClip || (node.classes ?? []).contains(where: { $0.hasPrefix("bg-clip-") }) {
+                clippedBgColor = resolveDirectColor(colorVal)
+            } else {
+                innerOps.append(.bg(colorVal))
+            }
+            continue
+        }
+
+        // Margins (positive & negative)
+        let isNegative = cls.hasPrefix("-")
+        let bodyCls = isNegative ? String(cls.dropFirst()) : cls
+        if let marginOp = try parseMarginOp(bodyCls, negative: isNegative, theme: theme) {
+            outerOps.append(marginOp)
+            continue
+        }
+
+        // Padding
+        if cls.hasPrefix("pbs-") { innerOps.append(.pbs(try parseUtilityLength(String(cls.dropFirst(4)), theme: theme))) }
+        else if cls.hasPrefix("pbe-") { innerOps.append(.pbe(try parseUtilityLength(String(cls.dropFirst(4)), theme: theme))) }
+        else if cls.hasPrefix("px-") { innerOps.append(.px(try parseUtilityLength(String(cls.dropFirst(3)), theme: theme))) }
+        else if cls.hasPrefix("py-") { innerOps.append(.py(try parseUtilityLength(String(cls.dropFirst(3)), theme: theme))) }
+        else if cls.hasPrefix("pt-") { innerOps.append(.pt(try parseUtilityLength(String(cls.dropFirst(3)), theme: theme))) }
+        else if cls.hasPrefix("pr-") { innerOps.append(.pr(try parseUtilityLength(String(cls.dropFirst(3)), theme: theme))) }
+        else if cls.hasPrefix("pb-") { innerOps.append(.pb(try parseUtilityLength(String(cls.dropFirst(3)), theme: theme))) }
+        else if cls.hasPrefix("pl-") { innerOps.append(.pl(try parseUtilityLength(String(cls.dropFirst(3)), theme: theme))) }
+        else if cls.hasPrefix("ps-") { innerOps.append(.ps(try parseUtilityLength(String(cls.dropFirst(3)), theme: theme))) }
+        else if cls.hasPrefix("pe-") { innerOps.append(.pe(try parseUtilityLength(String(cls.dropFirst(3)), theme: theme))) }
+        else if cls.hasPrefix("p-") { innerOps.append(.p(try parseUtilityLength(String(cls.dropFirst(2)), theme: theme))) }
+        // Sizing
+        else if cls.hasPrefix("min-inline-") {
+            let arg = String(cls.dropFirst(11))
+            innerOps.append(.minInline(try parseUtilityLength(arg, theme: theme, extraNamespaces: ["container"])))
+        } else if cls.hasPrefix("max-inline-") {
+            let arg = String(cls.dropFirst(11))
+            if arg == "none" { innerOps.append(.maxWNone) }
+            else { innerOps.append(.maxInline(try parseUtilityLength(arg, theme: theme, extraNamespaces: ["container"]))) }
+        } else if cls.hasPrefix("min-block-") {
+            let arg = String(cls.dropFirst(10))
+            if viewportHeightTokens.contains(arg) { innerOps.append(.minHScreen) }
+            else { innerOps.append(.minBlock(try parseUtilityLength(arg, theme: theme))) }
+        } else if cls.hasPrefix("max-block-") {
+            let arg = String(cls.dropFirst(10))
+            if arg == "none" { innerOps.append(.maxHNone) }
+            else if viewportHeightTokens.contains(arg) { innerOps.append(.maxHScreen) }
+            else { innerOps.append(.maxBlock(try parseUtilityLength(arg, theme: theme))) }
+        } else if cls.hasPrefix("min-w-") {
+            let arg = String(cls.dropFirst(6))
+            innerOps.append(.minW(try parseUtilityLength(arg, theme: theme, extraNamespaces: ["container"])))
+        } else if cls.hasPrefix("max-w-") {
+            let arg = String(cls.dropFirst(6))
+            if arg == "none" { innerOps.append(.maxWNone) }
+            else { innerOps.append(.maxW(try parseUtilityLength(arg, theme: theme, extraNamespaces: ["container"]))) }
+        } else if cls.hasPrefix("min-h-") {
+            let arg = String(cls.dropFirst(6))
+            if viewportHeightTokens.contains(arg) { innerOps.append(.minHScreen) }
+            else { innerOps.append(.minH(try parseUtilityLength(arg, theme: theme))) }
+        } else if cls.hasPrefix("max-h-") {
+            let arg = String(cls.dropFirst(6))
+            if arg == "none" { innerOps.append(.maxHNone) }
+            else if viewportHeightTokens.contains(arg) { innerOps.append(.maxHScreen) }
+            else { innerOps.append(.maxH(try parseUtilityLength(arg, theme: theme))) }
+        } else if cls.hasPrefix("inline-") {
+            let arg = String(cls.dropFirst(7))
+            if arg == "full" { innerOps.append(.inlineFull) }
+            else if arg == "auto" { innerOps.append(.wAuto) }
+            else if arg == "max" { innerOps.append(.wMax) }
+            else if viewportWidthTokens.contains(arg) { innerOps.append(.wScreen) }
+            else if let frac = parseFraction(arg) { innerOps.append(.inlineFraction(frac)) }
+            else { innerOps.append(.inlineSize(try parseUtilityLength(arg, theme: theme, extraNamespaces: ["width", "container"]))) }
+        } else if cls.hasPrefix("block-") {
+            let arg = String(cls.dropFirst(6))
+            if arg == "full" { innerOps.append(.blockFull) }
+            else if arg == "auto" { innerOps.append(.hAuto) }
+            else if arg == "max" { innerOps.append(.hMax) }
+            else if viewportHeightTokens.contains(arg) { innerOps.append(.hScreen) }
+            else if let frac = parseFraction(arg) { innerOps.append(.blockFraction(frac)) }
+            else { innerOps.append(.blockSize(try parseUtilityLength(arg, theme: theme, extraNamespaces: ["height"]))) }
+        } else if cls.hasPrefix("w-") {
+            let arg = String(cls.dropFirst(2))
+            if arg == "full" { innerOps.append(.wFull) }
+            else if arg == "auto" { innerOps.append(.wAuto) }
+            else if arg == "max" { innerOps.append(.wMax) }
+            else if viewportWidthTokens.contains(arg) { innerOps.append(.wScreen) }
+            else if let frac = parseFraction(arg) { innerOps.append(.wFraction(frac)) }
+            else { innerOps.append(.w(try parseUtilityLength(arg, theme: theme, extraNamespaces: ["width", "container"]))) }
+        } else if cls.hasPrefix("h-") {
+            let arg = String(cls.dropFirst(2))
+            if arg == "full" { innerOps.append(.hFull) }
+            else if arg == "auto" { innerOps.append(.hAuto) }
+            else if arg == "max" { innerOps.append(.hMax) }
+            else if viewportHeightTokens.contains(arg) { innerOps.append(.hScreen) }
+            else if let frac = parseFraction(arg) { innerOps.append(.hFraction(frac)) }
+            else { innerOps.append(.h(try parseUtilityLength(arg, theme: theme, extraNamespaces: ["height"]))) }
+        } else if cls.hasPrefix("size-") {
+            let arg = String(cls.dropFirst(5))
+            if arg == "full" { innerOps.append(.wFull); innerOps.append(.hFull) }
+            else if arg == "auto" { innerOps.append(.wAuto); innerOps.append(.hAuto) }
+            else if arg == "max" { innerOps.append(.wMax); innerOps.append(.hMax) }
+            else if let frac = parseFraction(arg) { innerOps.append(.wFraction(frac)); innerOps.append(.hFraction(frac)) }
+            else { innerOps.append(.size(try parseUtilityLength(arg, theme: theme))) }
+        } else {
+            throw VisualRenderError(message: "Unsupported Tailwind class in SwiftUI renderer: \(cls)")
+        }
+    }
+    if let c = clippedBgColor, hasBgClip {
+        innerOps.append(.bgClipped(c, gradSpec.clip))
+    }
+    if gradSpec.kind != nil {
+        innerOps.append(.bgGradient(gradSpec))
+    }
+    if let bw = borderWidth {
+        innerOps.append(.borderEdges(borderEdges, borderColor, bw, borderStyle))
+    }
+    if let layers = innerShadowSpec.layers, !innerShadowSpec.isNone {
+        innerOps.append(.innerShadow(layers, innerShadowSpec.color))
+    }
+    if let layers = outerShadowSpec.layers, !outerShadowSpec.isNone {
+        innerOps.append(.outerShadow(layers, outerShadowSpec.color))
+    }
+    if hasOutline {
+        innerOps.append(.outline(outlineColor, outlineWidth, outlineOffset, outlineStyle))
+    }
+    if hasInsetRing {
+        innerOps.append(.ring(insetRingColor, insetRingWidth, true))
+    }
+    if hasOutsetRing {
+        innerOps.append(.ring(ringColor, ringWidth, ringInset))
+    }
+    if hasMaskWhiteToClear {
+        innerOps.append(.maskLinearWhiteToClear)
+    }
+    for fop in filterOps {
+        innerOps.append(.filterOp(fop))
+    }
+    if let bm = blendModeVal {
+        innerOps.append(.blendModeOp(bm))
+    }
+    if hasTransform {
+        innerOps.append(.transformOp(transformSpec, perspective: parentPerspective))
+    }
+    let cq = parseContainerName(node.classes ?? [])
+    if cq.enabled {
+        outerOps.append(.queryContainerOp(name: cq.name))
+    }
+    if let (spec, idx, cnt) = divide {
+        if spec.horizontal {
+            innerOps.append(.divideX(spec.color, idx, cnt, spec.width, spec.reverse, spec.style))
+        } else {
+            innerOps.append(.divideY(spec.color, idx, cnt, spec.width, spec.reverse, spec.style))
+        }
+    }
+    if let (spec, idx, cnt) = space {
+        if spec.horizontal {
+            outerOps.append(.spaceX(spec.units, idx, cnt, spec.reverse))
+        } else {
+            outerOps.append(.spaceY(spec.units, idx, cnt, spec.reverse))
+        }
+    }
+    if var spec = gridSpec {
+        spec.alignment = gridUnitPoint(justify: gridJustifySelf, align: gridAlignSelf)
+        spec.stretchWidth = gridJustifySelf == "stretch"
+        spec.stretchHeight = gridAlignSelf == "stretch"
+        spec.justifySafe = gridJustifySafe
+        spec.alignSafe = gridAlignSafe
+        outerOps.append(.gridItem(spec))
+    }
+    if posSpec.isAbsolute {
+        outerOps.append(.absolutePos(posSpec))
+    } else if posSpec.isRelative && hasInsetProp {
+        outerOps.append(.relativePos(posSpec))
+    }
+    if node.type == "grid" {
+        if (node.classes ?? []).contains("grid-cols-subgrid") { innerOps.append(.subgridColumns) }
+        if (node.classes ?? []).contains("grid-rows-subgrid") { innerOps.append(.subgridRows) }
+    }
+    return innerOps + outerOps
+}
+
+private func applyInsetClass(_ cls: String, to spec: inout PositionSpec, theme: [String: String]) throws -> Bool {
+    let neg = cls.hasPrefix("-")
+    let body = neg ? String(cls.dropFirst()) : cls
+    if body == "inset-ring" || body.hasPrefix("inset-ring-") || body == "inset-shadow" || body.hasPrefix("inset-shadow-") {
+        return false
+    }
+    let prefixes = ["inset-bs-", "inset-be-", "inset-x-", "inset-y-", "inset-s-", "inset-e-", "inset-", "top-", "right-", "bottom-", "left-"]
+    for prefix in prefixes {
+        if body.hasPrefix(prefix) {
+            let arg = String(body.dropFirst(prefix.count))
+            if arg == "auto" { return true }
+            let len = try parseUtilityLength(arg, theme: theme)
+            let units = (neg ? -1.0 : 1.0) * resolvePoints(len) / TW.spacingUnit
+            switch prefix {
+            case "inset-": spec.top = units; spec.right = units; spec.bottom = units; spec.left = units
+            case "inset-x-": spec.start = units; spec.end = units
+            case "inset-y-": spec.top = units; spec.bottom = units
+            case "inset-s-": spec.start = units
+            case "inset-e-": spec.end = units
+            case "inset-bs-", "top-": spec.top = units
+            case "inset-be-", "bottom-": spec.bottom = units
+            case "right-": spec.right = units
+            case "left-": spec.left = units
+            default: break
+            }
+            return true
+        }
+    }
+    return false
+}
+
+private func applyGridPlacementClass(_ cls: String, to spec: inout GridItemSpec, theme: [String: String]) {
+    let neg = cls.hasPrefix("-")
+    let body = neg ? String(cls.dropFirst()) : cls
+    if body == "col-auto" {
+        if let themed = theme["--grid-column-auto"], let n = Int(themed.trimmingCharacters(in: .whitespaces)) {
+            spec.column = n; spec.columnEnd = 0; spec.columnSpan = nil
+        } else {
+            spec.column = 0; spec.columnEnd = 0; spec.columnSpan = nil
+        }
+        return
+    }
+    if body == "row-auto" {
+        if let themed = theme["--grid-row-auto"], let n = Int(themed.trimmingCharacters(in: .whitespaces)) {
+            spec.row = n; spec.rowEnd = 0; spec.rowSpan = nil
+        } else {
+            spec.row = 0; spec.rowEnd = 0; spec.rowSpan = nil
+        }
+        return
+    }
+    if body == "col-span-full" { spec.column = 1; spec.columnEnd = -1; return }
+    if body == "row-span-full" { spec.row = 1; spec.rowEnd = -1; return }
+    if body.hasPrefix("col-span-"), let n = Int(body.dropFirst(9)) { spec.columnSpan = n; return }
+    if body.hasPrefix("row-span-"), let n = Int(body.dropFirst(9)) { spec.rowSpan = n; return }
+    if body.hasPrefix("col-start-") {
+        let raw = String(body.dropFirst(10))
+        if raw == "auto" {
+            spec.column = theme["--grid-column-start-auto"].flatMap { Int($0.trimmingCharacters(in: .whitespaces)) } ?? 0
+        }
+        else if let n = Int(raw) { spec.column = neg ? -n : n }
+        return
+    }
+    if body.hasPrefix("col-end-") {
+        let raw = String(body.dropFirst(8))
+        if raw == "auto" {
+            spec.columnEnd = theme["--grid-column-end-auto"].flatMap { Int($0.trimmingCharacters(in: .whitespaces)) } ?? 0
+        }
+        else if let n = Int(raw) { spec.columnEnd = neg ? -n : n }
+        return
+    }
+    if body.hasPrefix("row-start-") {
+        let raw = String(body.dropFirst(10))
+        if raw == "auto" {
+            spec.row = theme["--grid-row-start-auto"].flatMap { Int($0.trimmingCharacters(in: .whitespaces)) } ?? 0
+        }
+        else if let n = Int(raw) { spec.row = neg ? -n : n }
+        return
+    }
+    if body.hasPrefix("row-end-") {
+        let raw = String(body.dropFirst(8))
+        if raw == "auto" {
+            spec.rowEnd = theme["--grid-row-end-auto"].flatMap { Int($0.trimmingCharacters(in: .whitespaces)) } ?? 0
+        }
+        else if let n = Int(raw) { spec.rowEnd = neg ? -n : n }
+        return
+    }
+    if body.hasPrefix("col-"), let n = Int(body.dropFirst(4)) {
+        spec.column = neg ? -n : n
+        return
+    }
+    if body.hasPrefix("row-"), let n = Int(body.dropFirst(4)) {
+        spec.row = neg ? -n : n
+        return
+    }
+}
+
+private func parseMarginOp(_ cls: String, negative: Bool, theme: [String: String]) throws -> ElementModifierOp? {
+    if !negative {
+        if cls == "m-auto" { return .autoMargins([.top, .right, .bottom, .left]) }
+        if cls == "mx-auto" { return .autoMargins([.start, .end]) }
+        if cls == "my-auto" { return .autoMargins([.top, .bottom]) }
+        if cls == "mt-auto" || cls == "mbs-auto" { return .autoMargins([.top]) }
+        if cls == "mb-auto" || cls == "mbe-auto" { return .autoMargins([.bottom]) }
+        if cls == "ml-auto" { return .autoMargins([.left]) }
+        if cls == "mr-auto" { return .autoMargins([.right]) }
+        if cls == "ms-auto" { return .autoMargins([.start]) }
+        if cls == "me-auto" { return .autoMargins([.end]) }
+    }
+    if cls.hasPrefix("mbs-") { return .mbs(try parseUtilityLength(String(cls.dropFirst(4)), theme: theme), negative: negative) }
+    if cls.hasPrefix("mbe-") { return .mbe(try parseUtilityLength(String(cls.dropFirst(4)), theme: theme), negative: negative) }
+    if cls.hasPrefix("mx-") { return .mx(try parseUtilityLength(String(cls.dropFirst(3)), theme: theme), negative: negative) }
+    if cls.hasPrefix("my-") { return .my(try parseUtilityLength(String(cls.dropFirst(3)), theme: theme), negative: negative) }
+    if cls.hasPrefix("mt-") { return .mt(try parseUtilityLength(String(cls.dropFirst(3)), theme: theme), negative: negative) }
+    if cls.hasPrefix("mr-") { return .mr(try parseUtilityLength(String(cls.dropFirst(3)), theme: theme), negative: negative) }
+    if cls.hasPrefix("mb-") { return .mb(try parseUtilityLength(String(cls.dropFirst(3)), theme: theme), negative: negative) }
+    if cls.hasPrefix("ml-") { return .ml(try parseUtilityLength(String(cls.dropFirst(3)), theme: theme), negative: negative) }
+    if cls.hasPrefix("ms-") { return .ms(try parseUtilityLength(String(cls.dropFirst(3)), theme: theme), negative: negative) }
+    if cls.hasPrefix("me-") { return .me(try parseUtilityLength(String(cls.dropFirst(3)), theme: theme), negative: negative) }
+    if cls.hasPrefix("m-") { return .m(try parseUtilityLength(String(cls.dropFirst(2)), theme: theme), negative: negative) }
+    return nil
+}
+
+/// Applies modifiers without intervening AnyView type erasure so TailwindSwiftUI's
+/// shared element declaration chain remains intact across padding, sizing, and background.
+@MainActor
+private func applyOps<V: View>(_ view: V, _ ops: ArraySlice<ElementModifierOp>) -> AnyView {
+    guard let op = ops.first else {
+        return AnyView(view)
+    }
+    let rest = ops.dropFirst()
+    switch op {
+    case let .p(.scale(n)): return applyOps(view.p(n), rest)
+    case let .p(.theme(t)): return applyOps(view.p(t), rest)
+    case let .px(.scale(n)): return applyOps(view.px(n), rest)
+    case let .px(.theme(t)): return applyOps(view.px(t), rest)
+    case let .py(.scale(n)): return applyOps(view.py(n), rest)
+    case let .py(.theme(t)): return applyOps(view.py(t), rest)
+    case let .pt(.scale(n)): return applyOps(view.pt(n), rest)
+    case let .pt(.theme(t)): return applyOps(view.pt(t), rest)
+    case let .pr(.scale(n)): return applyOps(view.pr(n), rest)
+    case let .pr(.theme(t)): return applyOps(view.pr(t), rest)
+    case let .pb(.scale(n)): return applyOps(view.pb(n), rest)
+    case let .pb(.theme(t)): return applyOps(view.pb(t), rest)
+    case let .pl(.scale(n)): return applyOps(view.pl(n), rest)
+    case let .pl(.theme(t)): return applyOps(view.pl(t), rest)
+    case let .ps(.scale(n)): return applyOps(view.ps(n), rest)
+    case let .ps(.theme(t)): return applyOps(view.ps(t), rest)
+    case let .pe(.scale(n)): return applyOps(view.pe(n), rest)
+    case let .pe(.theme(t)): return applyOps(view.pe(t), rest)
+    case let .pbs(.scale(n)): return applyOps(view.pbs(n), rest)
+    case let .pbs(.theme(t)): return applyOps(view.pbs(t), rest)
+    case let .pbe(.scale(n)): return applyOps(view.pbe(n), rest)
+    case let .pbe(.theme(t)): return applyOps(view.pbe(t), rest)
+    case let .w(.scale(n)): return applyOps(view.w(n), rest)
+    case let .w(.theme(t)): return applyOps(view.w(t), rest)
+    case let .h(.scale(n)): return applyOps(view.h(n), rest)
+    case let .h(.theme(t)): return applyOps(view.h(t), rest)
+    case let .size(.scale(n)): return applyOps(view.size(n), rest)
+    case let .size(.theme(t)): return applyOps(view.size(t), rest)
+    case let .inlineSize(.scale(n)): return applyOps(view.inlineSize(n), rest)
+    case let .inlineSize(.theme(t)): return applyOps(view.inlineSize(t), rest)
+    case let .blockSize(.scale(n)): return applyOps(view.blockSize(n), rest)
+    case let .blockSize(.theme(t)): return applyOps(view.blockSize(t), rest)
+    case let .minW(.scale(n)): return applyOps(view.minW(n), rest)
+    case let .minW(.theme(t)): return applyOps(view.minW(t), rest)
+    case let .maxW(.scale(n)): return applyOps(view.maxW(n), rest)
+    case let .maxW(.theme(t)): return applyOps(view.maxW(t), rest)
+    case let .minH(.scale(n)): return applyOps(view.minH(n), rest)
+    case let .minH(.theme(t)): return applyOps(view.minH(t), rest)
+    case let .maxH(.scale(n)): return applyOps(view.maxH(n), rest)
+    case let .maxH(.theme(t)): return applyOps(view.maxH(t), rest)
+    case let .minInline(.scale(n)): return applyOps(view.minInlineSize(n), rest)
+    case let .minInline(.theme(t)): return applyOps(view.minInlineSize(t), rest)
+    case let .maxInline(.scale(n)): return applyOps(view.maxInlineSize(n), rest)
+    case let .maxInline(.theme(t)): return applyOps(view.maxInlineSize(t), rest)
+    case let .minBlock(.scale(n)): return applyOps(view.minBlockSize(n), rest)
+    case let .minBlock(.theme(t)): return applyOps(view.minBlockSize(t), rest)
+    case let .maxBlock(.scale(n)): return applyOps(view.maxBlockSize(n), rest)
+    case let .maxBlock(.theme(t)): return applyOps(view.maxBlockSize(t), rest)
+    case .wFull: return applyOps(view.wFull(), rest)
+    case .hFull: return applyOps(view.hFull(), rest)
+    case .inlineFull: return applyOps(view.inlineFull(), rest)
+    case .blockFull: return applyOps(view.blockFull(), rest)
+    case let .wFraction(f): return applyOps(view.wFraction(f), rest)
+    case let .hFraction(f): return applyOps(view.hFraction(f), rest)
+    case let .inlineFraction(f): return applyOps(view.inlineFraction(f), rest)
+    case let .blockFraction(f): return applyOps(view.blockFraction(f), rest)
+    case .wAuto: return applyOps(view.wAuto(), rest)
+    case .hAuto: return applyOps(view.hAuto(), rest)
+    case .wMax: return applyOps(view.wMax(), rest)
+    case .hMax: return applyOps(view.hMax(), rest)
+    case .maxWNone: return applyOps(view.maxWNone(), rest)
+    case .maxHNone: return applyOps(view.maxHNone(), rest)
+    case .wScreen: return applyOps(view.wScreen(), rest)
+    case .hScreen: return applyOps(view.hScreen(), rest)
+    case .minHScreen: return applyOps(view.minHScreen(), rest)
+    case .maxHScreen: return applyOps(view.maxHScreen(), rest)
+    case let .aspect(ratio): return applyOps(view.aspect(ratio), rest)
+    case .boxBorder: return applyOps(view.boxBorder(), rest)
+    case .boxContent: return applyOps(view.boxContent(), rest)
+    case let .bg(.direct(color)): return applyOps(view.bg(color), rest)
+    case let .bg(.theme(token)): return applyOps(view.bg(token), rest)
+    case let .opacityPercent(pct): return applyOps(view.opacityPercent(pct), rest)
+    case let .rounded(target, radius):
+        switch target {
+        case .all: return applyOps(view.rounded(radius), rest)
+        case .t: return applyOps(view.roundedT(radius), rest)
+        case .r: return applyOps(view.roundedR(radius), rest)
+        case .b: return applyOps(view.roundedB(radius), rest)
+        case .l: return applyOps(view.roundedL(radius), rest)
+        case .s: return applyOps(view.roundedS(radius), rest)
+        case .e: return applyOps(view.roundedE(radius), rest)
+        case .tl: return applyOps(view.roundedTL(radius), rest)
+        case .tr: return applyOps(view.roundedTR(radius), rest)
+        case .br: return applyOps(view.roundedBR(radius), rest)
+        case .bl: return applyOps(view.roundedBL(radius), rest)
+        case .ss: return applyOps(view.roundedSS(radius), rest)
+        case .se: return applyOps(view.roundedSE(radius), rest)
+        case .ee: return applyOps(view.roundedEE(radius), rest)
+        case .es: return applyOps(view.roundedES(radius), rest)
+        }
+    case let .borderEdges(edges, .direct(color), width, style):
+        return applyOps(view.borderEdges(edges, color, width: width, style: style), rest)
+    case let .borderEdges(edges, .theme(token), width, style):
+        return applyOps(view.borderEdges(edges, token, width: width, style: style), rest)
+    case let .outline(.direct(color), width, offset, style):
+        return applyOps(view.outline(color, width: width, offset: offset, style: style), rest)
+    case let .outline(.theme(token), width, offset, style):
+        return applyOps(view.outline(token, width: width, offset: offset, style: style), rest)
+    case let .ring(.direct(color), width, inset):
+        return applyOps(view.ring(color, width: width, inset: inset), rest)
+    case let .ring(.theme(token), width, inset):
+        return applyOps(view.ring(token, width: width, inset: inset), rest)
+    case let .divideX(.direct(color), idx, cnt, width, rev, style):
+        return applyOps(view.divideX(color, index: idx, count: cnt, width: width, reverse: rev, style: style), rest)
+    case let .divideX(.theme(token), idx, cnt, width, rev, style):
+        return applyOps(view.divideX(token, index: idx, count: cnt, width: width, reverse: rev, style: style), rest)
+    case let .divideY(.direct(color), idx, cnt, width, rev, style):
+        return applyOps(view.divideY(color, index: idx, count: cnt, width: width, reverse: rev, style: style), rest)
+    case let .divideY(.theme(token), idx, cnt, width, rev, style):
+        return applyOps(view.divideY(token, index: idx, count: cnt, width: width, reverse: rev, style: style), rest)
+    case .overflowHidden: return applyOps(view.overflowHidden(), rest)
+    case let .invisible(hidden): return applyOps(view.invisible(hidden), rest)
+    case let .displayNone(hidden): return applyOps(view.displayNone(hidden), rest)
+    case .isolate: return applyOps(view.isolate(), rest)
+    case let .z(v): return applyOps(view.z(v), rest)
+    case .zAuto: return applyOps(view.zAuto(), rest)
+    case .subgridColumns: return applyOps(view.subgridColumns(), rest)
+    case .subgridRows: return applyOps(view.subgridRows(), rest)
+    case let .m(.scale(n), neg): return applyOps(view.m(neg ? -n : n), rest)
+    case let .m(.theme(t), neg): return applyOps(view.m(t, negative: neg), rest)
+    case let .mx(.scale(n), neg): return applyOps(view.mx(neg ? -n : n), rest)
+    case let .mx(.theme(t), neg): return applyOps(view.mx(t, negative: neg), rest)
+    case let .my(.scale(n), neg): return applyOps(view.my(neg ? -n : n), rest)
+    case let .my(.theme(t), neg): return applyOps(view.my(t, negative: neg), rest)
+    case let .mt(.scale(n), neg): return applyOps(view.mt(neg ? -n : n), rest)
+    case let .mt(.theme(t), neg): return applyOps(view.mt(t, negative: neg), rest)
+    case let .mr(.scale(n), neg): return applyOps(view.mr(neg ? -n : n), rest)
+    case let .mr(.theme(t), neg): return applyOps(view.mr(t, negative: neg), rest)
+    case let .mb(.scale(n), neg): return applyOps(view.mb(neg ? -n : n), rest)
+    case let .mb(.theme(t), neg): return applyOps(view.mb(t, negative: neg), rest)
+    case let .ml(.scale(n), neg): return applyOps(view.ml(neg ? -n : n), rest)
+    case let .ml(.theme(t), neg): return applyOps(view.ml(t, negative: neg), rest)
+    case let .ms(.scale(n), neg): return applyOps(view.ms(neg ? -n : n), rest)
+    case let .ms(.theme(t), neg): return applyOps(view.ms(t, negative: neg), rest)
+    case let .me(.scale(n), neg): return applyOps(view.me(neg ? -n : n), rest)
+    case let .me(.theme(t), neg): return applyOps(view.me(t, negative: neg), rest)
+    case let .mbs(.scale(n), neg): return applyOps(view.mbs(neg ? -n : n), rest)
+    case let .mbs(.theme(t), neg): return applyOps(view.mbs(t, negative: neg), rest)
+    case let .mbe(.scale(n), neg): return applyOps(view.mbe(neg ? -n : n), rest)
+    case let .mbe(.theme(t), neg): return applyOps(view.mbe(t, negative: neg), rest)
+    case let .autoMargins(edges): return applyOps(view.autoMargins(edges), rest)
+    case let .spaceX(u, idx, cnt, rev): return applyOps(view.spaceX(u, index: idx, count: cnt, reverse: rev), rest)
+    case let .spaceY(u, idx, cnt, rev): return applyOps(view.spaceY(u, index: idx, count: cnt, reverse: rev), rest)
+    case let .grow(g): return applyOps(view.grow(g), rest)
+    case let .shrink(s): return applyOps(view.shrink(s), rest)
+    case let .basis(b): return applyOps(view.basis(b), rest)
+    case let .flexShorthand(g, s, b): return applyOps(view.flex(g, shrink: s, basis: b), rest)
+    case let .order(o): return applyOps(view.order(o), rest)
+    case let .selfAlign(a, safe): return applyOps(view.selfAlign(a, safe: safe), rest)
+    case let .gridItem(spec):
+        return applyOps(view.gridItem(
+            row: spec.row, column: spec.column, rowSpan: spec.rowSpan, columnSpan: spec.columnSpan,
+            alignment: spec.alignment, rowEnd: spec.rowEnd, columnEnd: spec.columnEnd,
+            stretchWidth: spec.stretchWidth, stretchHeight: spec.stretchHeight,
+            justifySafe: spec.justifySafe, alignSafe: spec.alignSafe
+        ), rest)
+    case let .absolutePos(p):
+        return applyOps(view.absolute(top: p.top, right: p.right, bottom: p.bottom, left: p.left, start: p.start, end: p.end), rest)
+    case let .relativePos(p):
+        return applyOps(view.relativeInset(top: p.top, right: p.right, bottom: p.bottom, left: p.left, start: p.start, end: p.end), rest)
+    case let .bgClipped(color, clipBox):
+        return applyOps(view.bg(color, clip: clipBox), rest)
+    case let .bgGradient(spec):
+        let stops = buildGradientStops(spec)
+        switch spec.kind! {
+        case let .linear(deg):
+            return applyOps(view.bgLinear(stops, degrees: deg, interpolation: spec.interpolation, origin: spec.origin, clip: spec.clip), rest)
+        case let .radial(center, shape):
+            return applyOps(view.bgRadial(stops, center: center, shape: shape, interpolation: spec.interpolation, origin: spec.origin, clip: spec.clip), rest)
+        case let .conic(center, deg):
+            return applyOps(view.bgConic(stops, center: center, degrees: deg, interpolation: spec.interpolation, origin: spec.origin, clip: spec.clip), rest)
+        }
+    case let .outerShadow(layers, color):
+        return applyOps(view.shadow(layers: layers, color: color), rest)
+    case let .innerShadow(layers, color):
+        return applyOps(view.insetShadow(layers: layers, color: color), rest)
+    case let .filterOp(fop):
+        switch fop {
+        case let .blur(px): return applyOps(view.blur(px), rest)
+        case let .brightness(pct): return applyOps(view.brightnessPercent(pct), rest)
+        case let .contrast(pct): return applyOps(view.contrastPercent(pct), rest)
+        case let .grayscale(pct): return applyOps(view.grayscalePercent(pct), rest)
+        case let .hueRotate(deg): return applyOps(view.hueRotate(deg), rest)
+        case let .invert(pct): return applyOps(view.invert(pct), rest)
+        case let .saturate(pct): return applyOps(view.saturate(pct), rest)
+        case let .sepia(pct): return applyOps(view.sepia(pct), rest)
+        case let .dropShadow(c, b, x, y): return applyOps(view.dropShadow(color: c, blur: b, x: x, y: y), rest)
+        }
+    case let .blendModeOp(bm):
+        return applyOps(view.blendMode(bm), rest)
+    case .maskLinearWhiteToClear:
+        let stops: [Gradient.Stop] = [.init(color: .white, location: 0), .init(color: .clear, location: 1)]
+        return applyOps(view.maskLinear(stops, degrees: 180, interpolation: .sRGB), rest)
+    case let .transformOp(t, persp):
+        var v = AnyView(view)
+        if let sx = t.skewX { v = AnyView(v.skewX(sx, origin: t.origin)) }
+        if let sy = t.skewY { v = AnyView(v.skewY(sy, origin: t.origin)) }
+        if let sx = t.scaleX, let sy = t.scaleY, sx == sy {
+            v = AnyView(v.scale(sx, origin: t.origin))
+        } else {
+            if let sx = t.scaleX { v = AnyView(v.scaleX(sx, origin: t.origin)) }
+            if let sy = t.scaleY { v = AnyView(v.scaleY(sy, origin: t.origin)) }
+        }
+        if t.rotateX != nil || t.rotateY != nil {
+            v = AnyView(v.rotate3D(x: t.rotateX ?? 0, y: t.rotateY ?? 0, z: t.rotateZ ?? 0, perspective: persp, origin: t.origin))
+        } else if let rz = t.rotateZ {
+            v = AnyView(v.rotate(rz, origin: t.origin))
+        }
+        if let tx = t.translateX { v = AnyView(v.translateX(tx / TW.spacingUnit)) }
+        if let ty = t.translateY { v = AnyView(v.translateY(ty / TW.spacingUnit)) }
+        return applyOps(v, rest)
+    case let .queryContainerOp(name):
+        return applyOps(view.queryContainer(name: name), rest)
+    }
+}
+
+@MainActor
+private func buildNode(
+    _ node: ElementNode,
+    theme: [String: String],
+    divide: (DivideSpec, Int, Int)? = nil,
+    space: (SpaceSpec, Int, Int)? = nil,
+    gridParent: GridChildDefaults? = nil,
+    parentPerspective: Double? = nil,
+    siblingIndex: Int = 0,
+    siblingCount: Int = 1
+) throws -> AnyView {
+    let classes = node.classes ?? []
+    let children = node.children ?? []
+    let ops = try collectModifierOps(node: node, theme: theme, divide: divide, space: space, gridParent: gridParent, parentPerspective: parentPerspective)
+    let childDivide = try parseDivideSpec(classes, theme: theme)
+    let childSpace = parseSpaceSpec(classes, theme: theme) { raw in
+        (try? parseUtilityLength(raw, theme: theme)).map(resolvePoints)
+    }
+    let ownPerspective = parsePerspectivePx(classes, theme: theme)
+
+    if node.type == "flex" {
+        var direction: TW.FlexDirection = .row
+        var wrap: TW.FlexWrap = .nowrap
+        var gapX: Double = 0
+        var gapY: Double = 0
+        var justify: TW.Justify = .start
+        var justifySafe = false
+        var items: TW.Align = .stretch
+        var itemsSafe = false
+        var contentAlign: TW.AlignContent = .stretch
+        var alignSafe = false
+
+        for cls in classes {
+            switch cls {
+            case "flex", "flex-row": direction = .row
+            case "flex-col": direction = .column
+            case "flex-row-reverse": direction = .rowReverse
+            case "flex-col-reverse": direction = .columnReverse
+            case "flex-nowrap": wrap = .nowrap
+            case "flex-wrap": wrap = .wrap
+            case "flex-wrap-reverse": wrap = .wrapReverse
+            default:
+                if cls.hasPrefix("gap-x-") {
+                    let v = try parseUtilityLength(String(cls.dropFirst(6)), theme: theme)
+                    gapX = resolvePoints(v) / TW.spacingUnit
+                } else if cls.hasPrefix("gap-y-") {
+                    let v = try parseUtilityLength(String(cls.dropFirst(6)), theme: theme)
+                    gapY = resolvePoints(v) / TW.spacingUnit
+                } else if cls.hasPrefix("gap-") {
+                    let v = try parseUtilityLength(String(cls.dropFirst(4)), theme: theme)
+                    let units = resolvePoints(v) / TW.spacingUnit
+                    gapX = units
+                    gapY = units
+                } else if cls.hasPrefix("justify-") {
+                    let (j, safe) = parseJustifyValue(String(cls.dropFirst(8)))
+                    justify = j; justifySafe = safe
+                } else if cls.hasPrefix("items-") {
+                    if let (a, safe) = parseAlignValue(String(cls.dropFirst(6))) {
+                        items = a; itemsSafe = safe
+                    }
+                } else if cls.hasPrefix("content-") {
+                    let (c, safe) = parseAlignContentValue(String(cls.dropFirst(8)))
+                    contentAlign = c; alignSafe = safe
+                }
+            }
+        }
+
+        let builtChildren = try children.enumerated().map { idx, child in
+            try buildNode(
+                child, theme: theme,
+                divide: childDivide.map { ($0, idx, children.count) },
+                space: childSpace.map { ($0, idx, children.count) },
+                siblingIndex: idx,
+                siblingCount: children.count
+            )
+        }
+        let flexView = TWFlex(
+            direction: direction, wrap: wrap, gapX: gapX, gapY: gapY,
+            justify: justify, items: items, contentAlignment: contentAlign,
+            justifySafe: justifySafe, alignSafe: alignSafe, itemsSafe: itemsSafe
+        ) {
+            ForEach(Array(builtChildren.enumerated()), id: \.offset) { _, child in
+                child
+            }
+        }
+        return applyOps(flexView, ops[...])
+    } else if node.type == "grid" {
+        var columns: [TW.GridTrack] = []
+        var rows: [TW.GridTrack] = []
+        var flow: TW.GridFlow = .row
+        var autoCols: [TW.GridTrack] = [.auto]
+        var autoRows: [TW.GridTrack] = []
+        var gapX: Double? = nil
+        var gapY: Double? = nil
+        var justifyContent: TW.Justify = .stretch
+        var alignContent: TW.Justify = .stretch
+        var justifySafe = false
+        var alignSafe = false
+        var defaults = GridChildDefaults()
+
+        for cls in classes {
+            if cls.hasPrefix("grid-cols-") {
+                let arg = String(cls.dropFirst(10))
+                if let tracks = parseGridTemplateTracks(arg, theme: theme, namespace: "grid-template-columns") { columns = tracks }
+                else if arg == "none" { columns = [] }
+            } else if cls.hasPrefix("grid-rows-") {
+                let arg = String(cls.dropFirst(10))
+                if let tracks = parseGridTemplateTracks(arg, theme: theme, namespace: "grid-template-rows") { rows = tracks }
+                else if arg == "none" { rows = [] }
+            } else if cls == "grid-flow-row" { flow = .row }
+            else if cls == "grid-flow-col" { flow = .column }
+            else if cls == "grid-flow-dense" || cls == "grid-flow-row-dense" { flow = .rowDense }
+            else if cls == "grid-flow-col-dense" { flow = .columnDense }
+            else if cls.hasPrefix("auto-cols-") {
+                if let t = parseGridTrack(String(cls.dropFirst(10)), theme: theme, namespace: "grid-auto-columns") { autoCols = [t] }
+            } else if cls.hasPrefix("auto-rows-") {
+                if let t = parseGridTrack(String(cls.dropFirst(10)), theme: theme, namespace: "grid-auto-rows") { autoRows = [t] }
+            } else if cls.hasPrefix("gap-x-") {
+                let v = try parseUtilityLength(String(cls.dropFirst(6)), theme: theme)
+                gapX = resolvePoints(v) / TW.spacingUnit
+            } else if cls.hasPrefix("gap-y-") {
+                let v = try parseUtilityLength(String(cls.dropFirst(6)), theme: theme)
+                gapY = resolvePoints(v) / TW.spacingUnit
+            } else if cls.hasPrefix("gap-") {
+                let v = try parseUtilityLength(String(cls.dropFirst(4)), theme: theme)
+                let u = resolvePoints(v) / TW.spacingUnit
+                gapX = u; gapY = u
+            } else if cls.hasPrefix("place-content-") {
+                let (j, safe) = parseGridContentJustify(String(cls.dropFirst(14)))
+                justifyContent = j; alignContent = j; justifySafe = safe; alignSafe = safe
+            } else if cls.hasPrefix("justify-items-") {
+                let raw = String(cls.dropFirst(14))
+                let safe = raw.hasSuffix("-safe")
+                defaults.justifyItems = safe ? String(raw.dropLast(5)) : raw
+                defaults.justifySafe = safe
+            } else if cls.hasPrefix("place-items-") {
+                let raw = String(cls.dropFirst(12))
+                let safe = raw.hasSuffix("-safe")
+                let base = safe ? String(raw.dropLast(5)) : raw
+                defaults.justifyItems = base; defaults.alignItems = base
+                defaults.justifySafe = safe; defaults.alignSafe = safe
+            } else if cls.hasPrefix("items-") {
+                let raw = String(cls.dropFirst(6))
+                let safe = raw.hasSuffix("-safe")
+                defaults.alignItems = safe ? String(raw.dropLast(5)) : raw
+                defaults.alignSafe = safe
+            } else if cls.hasPrefix("justify-") {
+                let (j, safe) = parseGridContentJustify(String(cls.dropFirst(8)))
+                justifyContent = j; justifySafe = safe
+            } else if cls.hasPrefix("content-") {
+                let (j, safe) = parseGridContentJustify(String(cls.dropFirst(8)))
+                alignContent = j; alignSafe = safe
+            }
+        }
+
+        let builtChildren = try children.enumerated().map { idx, child in
+            try buildNode(
+                child, theme: theme,
+                divide: childDivide.map { ($0, idx, children.count) },
+                space: childSpace.map { ($0, idx, children.count) },
+                gridParent: defaults
+            )
+        }
+        let gridLayout = TWGridLayout(
+            columns: columns, rows: rows, flow: flow,
+            gapX: gapX, gapY: gapY, autoRows: autoRows, autoColumns: autoCols,
+            justifyContent: justifyContent, alignContent: alignContent,
+            justifySafe: justifySafe, alignSafe: alignSafe
+        )
+        let gridView = gridLayout {
+            ForEach(Array(builtChildren.enumerated()), id: \.offset) { _, child in
+                child
+            }
+        }
+        return applyOps(gridView, ops[...])
+    } else if node.type == "table" {
+        var mode: TW.TableLayoutMode = .auto
+        var borderModel: TW.TableBorderModel = .separate
+        var spacingX: Double = 0
+        var spacingY: Double = 0
+        for cls in classes {
+            if cls == "table-fixed" { mode = .fixed }
+            else if cls == "table-auto" { mode = .auto }
+            else if cls == "border-collapse" { borderModel = .collapse }
+            else if cls == "border-separate" { borderModel = .separate }
+            else if cls.hasPrefix("border-spacing-x-") {
+                let v = try parseUtilityLength(String(cls.dropFirst(17)), theme: theme)
+                spacingX = resolvePoints(v) / TW.spacingUnit
+            } else if cls.hasPrefix("border-spacing-y-") {
+                let v = try parseUtilityLength(String(cls.dropFirst(17)), theme: theme)
+                spacingY = resolvePoints(v) / TW.spacingUnit
+            } else if cls.hasPrefix("border-spacing-") {
+                let v = try parseUtilityLength(String(cls.dropFirst(15)), theme: theme)
+                let u = resolvePoints(v) / TW.spacingUnit
+                spacingX = u; spacingY = u
+            }
+        }
+        let cellBorder = TW.TableCellBorders(TW.TableBorder(try parseHexColor("#1e293b"), width: 2, style: .solid))
+        let tableLayout = TWTableLayout(
+            columns: 2,
+            mode: mode,
+            width: node.style?.width.map { CGFloat($0) },
+            borderModel: borderModel,
+            borderSpacingX: spacingX,
+            borderSpacingY: spacingY
+        )
+        let builtCells: [AnyView] = try children.map { cell in
+            let bg = try cell.style?.background.map(parseHexColor) ?? .clear
+            let h = cell.style?.height ?? 20
+            let w = cell.style?.width.map { CGFloat($0 + 4) }
+            let v = Color.clear
+                .h(TW.ThemeLength("cell-h-\(h)", fallback: h))
+                .bg(bg)
+                .tableCell(width: w, borders: cellBorder)
+            return AnyView(v)
+        }
+        let tableView = tableLayout {
+            ForEach(Array(builtCells.enumerated()), id: \.offset) { _, cell in
+                cell
+            }
+        }
+        return applyOps(tableView, ops[...])
+    } else if node.type == "columns" {
+        var count: Int? = nil
+        var colWidth: CGFloat? = nil
+        for cls in classes {
+            if cls == "columns-auto" {
+                if let themed = theme["--columns-auto"], let n = Int(themed.trimmingCharacters(in: .whitespaces)), n > 0 {
+                    count = n; colWidth = nil
+                } else {
+                    count = nil; colWidth = nil
+                }
+            }
+            else if cls == "columns-3xs" { colWidth = CGFloat(TW.Container.xxxs.rawValue) }
+            else if cls.hasPrefix("columns-"), let n = Int(cls.dropFirst(8)), n > 0 { count = n }
+        }
+        let builtChildren = try children.map { child in
+            try buildNode(child, theme: theme)
+        }
+        let colView = TW.columns(count: count, columnWidth: colWidth, columnGap: 16) {
+            ForEach(Array(builtChildren.enumerated()), id: \.offset) { _, child in
+                child
+            }
+        }
+        return applyOps(colView, ops[...])
+    } else if let variantCls = classes.first(where: { $0.hasSuffix(":flex") }) {
+        let builtChildren = try children.enumerated().map { idx, child in
+            try buildNode(
+                child, theme: theme,
+                divide: childDivide.map { ($0, idx, children.count) },
+                space: childSpace.map { ($0, idx, children.count) },
+                parentPerspective: ownPerspective,
+                siblingIndex: idx,
+                siblingCount: children.count
+            )
+        }
+        let wrapped = wrapVariantFlex(variantClass: variantCls, index: siblingIndex, count: siblingCount, theme: theme, children: builtChildren)
+        return applyOps(wrapped, ops[...])
+    } else if children.isEmpty {
+        let hasAspect = ops.contains { if case .aspect = $0 { return true }; return false }
+        if hasAspect {
+            return applyOps(Color.clear, ops[...])
+        }
+        return applyOps(Color.clear.frame(width: 0, height: 0), ops[...])
+    } else if children.count == 1 {
+        let child = try buildNode(
+            children[0], theme: theme,
+            divide: childDivide.map { ($0, 0, 1) },
+            space: childSpace.map { ($0, 0, 1) },
+            parentPerspective: ownPerspective
+        )
+        return applyOps(child, ops[...])
+    } else {
+        let builtChildren = try children.enumerated().map { idx, child in
+            try buildNode(
+                child, theme: theme,
+                divide: childDivide.map { ($0, idx, children.count) },
+                space: childSpace.map { ($0, idx, children.count) },
+                parentPerspective: ownPerspective
+            )
+        }
+        let stack = VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(builtChildren.enumerated()), id: \.offset) { _, child in
+                child
+            }
+        }
+        return applyOps(stack, ops[...])
+    }
+}
+
+private func normalizeToSRGB(_ image: CGImage) throws -> CGImage {
+    let width = image.width
+    let height = image.height
+    guard let srgb = CGColorSpace(name: CGColorSpace.sRGB),
+          let context = CGContext(
+              data: nil,
+              width: width,
+              height: height,
+              bitsPerComponent: 8,
+              bytesPerRow: width * 4,
+              space: srgb,
+              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+          )
+    else {
+        throw VisualRenderError(message: "Failed to create sRGB bitmap context")
+    }
+    context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+    guard let out = context.makeImage() else {
+        throw VisualRenderError(message: "Failed to materialize sRGB image")
+    }
+    return out
+}
+
+private func writePNG(_ image: CGImage, to url: URL) throws {
+    guard let destination = CGImageDestinationCreateWithURL(
+        url as CFURL,
+        UTType.png.identifier as CFString,
+        1,
+        nil
+    ) else {
+        throw VisualRenderError(message: "Failed to create PNG destination at \(url.path)")
+    }
+    CGImageDestinationAddImage(destination, image, nil)
+    guard CGImageDestinationFinalize(destination) else {
+        throw VisualRenderError(message: "Failed to write PNG at \(url.path)")
+    }
+}

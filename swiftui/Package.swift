@@ -3,10 +3,11 @@ import PackageDescription
 
 let package = Package(
     name: "TailwindSwiftUI",
-    platforms: [.iOS(.v26), .macOS(.v26), .tvOS(.v26), .watchOS(.v26)],
+    platforms: [.iOS(.v26), .macOS(.v26), .tvOS(.v26)],
     products: [.library(name: "TailwindSwiftUI", targets: ["TailwindSwiftUI"])],
     targets: [
-        .target(name: "TailwindSwiftUI", resources: [.copy("Resources/LICENSE.tailwind")])
+        .target(name: "TailwindSwiftUI", resources: [.copy("Resources/LICENSE.tailwind")]),
+        .testTarget(name: "TailwindSwiftUITests", dependencies: ["TailwindSwiftUI"])
     ],
     swiftLanguageModes: [.v6]
 )

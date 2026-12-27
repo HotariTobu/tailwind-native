@@ -15,9 +15,13 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
         // Robolectric's documented JDK 17+ reflection requirement, scoped to tests.
+        val visualParityDir = providers.gradleProperty("visualParityDir")
         unitTests.all {
             it.jvmArgs("--add-opens=java.base/jdk.internal.access=ALL-UNNAMED",
                 "--enable-native-access=ALL-UNNAMED")
+            visualParityDir.orNull?.let { dir ->
+                it.systemProperty("visualParityDir", dir)
+            }
         }
     }
     compileOptions {
