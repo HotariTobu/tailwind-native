@@ -20,6 +20,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: jdx/mise-action@v5
+        env:
+          ANDROID_SDK_ACCEPT_LICENSES: '1'
         with:
           version: '2026.10.25'
           working_directory: jetpackcompose
