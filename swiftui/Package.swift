@@ -2,11 +2,11 @@
 import PackageDescription
 
 let package = Package(
-    name: "TailwindNative",
+    name: "TailwindSwiftUI",
     platforms: [.iOS(.v26), .macOS(.v26), .tvOS(.v26), .watchOS(.v26)],
-    products: [.library(name: "swiftui", targets: ["swiftui"])],
+    products: [.library(name: "TailwindSwiftUI", targets: ["TailwindSwiftUI"])],
     targets: [
-        .target(name: "swiftui", resources: [.copy("Resources/LICENSE.tailwind")])
+        .target(name: "TailwindSwiftUI", resources: [.copy("Resources/LICENSE.tailwind")])
     ],
     swiftLanguageModes: [.v6]
 )

@@ -5,10 +5,10 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     id("maven-publish")
 }
-group = "dev.tailwind"
+group = "io.github.hotaritobu"
 version = "0.1.0"
 android {
-    namespace = "dev.tailwind.nativeui"
+    namespace = "io.github.hotaritobu.tailwind.jetpackcompose"
     compileSdk = 37
     defaultConfig { minSdk = 31 }
     buildFeatures { compose = true }
@@ -54,8 +54,8 @@ afterEvaluate {
 // AGP's source archive omits Android resources; preserve the upstream notice there too.
 tasks.withType<org.gradle.jvm.tasks.Jar>().configureEach {
     if (name == "sourceReleaseJar") {
-        from("src/main/resources/META-INF/tailwind-native/LICENSE.tailwind") {
-            into("META-INF/tailwind-native")
+        from("src/main/resources/META-INF/tailwind-jetpackcompose/LICENSE.tailwind") {
+            into("META-INF/tailwind-jetpackcompose")
         }
     }
 }

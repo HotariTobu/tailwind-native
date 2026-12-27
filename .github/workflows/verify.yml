@@ -51,4 +51,4 @@ jobs:
       - name: Test iOS Simulator
         working-directory: swiftui
         run: |
-          xcodebuild test -scheme TailwindNative -destination "platform=iOS Simulator,name=iPhone Duo,OS=27.1"
+          xcodebuild test -scheme TailwindSwiftUI -destination "platform=iOS Simulator,name=iPhone Duo,OS=27.1"
