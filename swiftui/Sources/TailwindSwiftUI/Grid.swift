@@ -836,7 +836,15 @@ public struct TWGridLayout: Layout {
 
     public func sizeThatFits(proposal: ProposedViewSize, subviews allSubviews: Subviews, cache: inout ()) -> CGSize {
         let subviews = twDisplayedSubviews(allSubviews)
-        return geometry(proposal, subviews).size
+        var transient = self
+        transient.transientSubgridMeasurement = true
+        let result = transient.geometry(proposal, subviews).size
+        for child in subviews {
+            let traits = TWSizingTraits(child)
+            traits.subgridColumns?.clearQuery()
+            traits.subgridRows?.clearQuery()
+        }
+        return result
     }
     public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews allSubviews: Subviews, cache: inout ()) {
         let subviews = twDisplayedSubviews(allSubviews)

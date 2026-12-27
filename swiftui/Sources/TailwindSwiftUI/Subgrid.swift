@@ -43,6 +43,9 @@ final class TWSubgridTracksContext: Observable, Sendable, Equatable {
         observation.access(self, keyPath: \.configuration)
         return query.withLock { $0 } ?? storage.withLock { $0 }
     }
+    func clearQuery() {
+        query.withLock { $0 = nil }
+    }
     func configure(sizes: [CGFloat], gap: CGFloat, rtl: Bool, intrinsic: Bool = false, transient: Bool = false) {
         let value = TWSubgridTracksConfiguration(sizes: sizes, gap: gap, rtl: rtl, intrinsic: intrinsic)
         if intrinsic || transient { query.withLock { $0 = value }; return }
