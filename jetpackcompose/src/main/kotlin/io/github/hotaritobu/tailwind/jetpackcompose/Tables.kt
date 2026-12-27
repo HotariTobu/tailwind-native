@@ -69,7 +69,7 @@ private class TWTableCellNode(initial: TWTableCellData) : Modifier.Node(), Paren
     }
     override fun Density.modifyParentData(parentData: Any?): Any {
         if (parentData != null && parentData !is TWLayoutData) return parentData
-        return (parentData as? TWLayoutData ?: TWLayoutData()).copy(tableCell = data)
+        return (parentData ?: TWLayoutData()).copy(tableCell = data)
     }
     override fun SemanticsPropertyReceiver.applySemantics() {
         val row = resolvedRow ?: data.row.takeIf { it > 0 }?.minus(1)

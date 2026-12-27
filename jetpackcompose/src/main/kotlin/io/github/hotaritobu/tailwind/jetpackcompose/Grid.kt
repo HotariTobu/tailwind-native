@@ -26,7 +26,7 @@ internal data class GridCell(val row: Int = 0, val column: Int = 0, val rowSpan:
                             val stretchWidth: Boolean = false, val stretchHeight: Boolean = false) : ParentDataModifier {
     override fun Density.modifyParentData(parentData: Any?): Any {
         if (parentData != null && parentData !is TWLayoutData) return parentData
-        return (parentData as? TWLayoutData ?: TWLayoutData()).copy(grid = this@GridCell)
+        return (parentData ?: TWLayoutData()).copy(grid = this@GridCell)
     }
 }
 
@@ -283,7 +283,7 @@ private fun gridMeasurePolicy(columns: List<TW.GridTrack>, rows: List<TW.GridTra
             val span = cells[index].columnSpan
             val state = data[index]?.subgridColumns?.takeIf { it.enabled }
             if (state != null) {
-                state.configureColumns(List(span) { 0 }, gx.toFloat(), layoutDirection == LayoutDirection.Rtl, intrinsic = true)
+                state.configureColumns(List(span) { 0 }, gx, layoutDirection == LayoutDirection.Rtl, intrinsic = true)
                 measurables[index].maxIntrinsicWidth(Constraints.Infinity)
                 state.columnContributions.map { value -> value.copy(range = (start + value.range.first)..(start + value.range.last)) }
             } else {
@@ -298,7 +298,7 @@ private fun gridMeasurePolicy(columns: List<TW.GridTrack>, rows: List<TW.GridTra
                 }
             }
         }
-        val limits = gridResolveIntrinsic(fixed, definitions, columnValues, gx.toFloat(), density)
+        val limits = gridResolveIntrinsic(fixed, definitions, columnValues, gx, density)
         gridMaximize(fixed, limits, if (constraints.hasBoundedWidth) (constraints.maxWidth - gapsWidth).toFloat() else null)
         val unit = if (constraints.hasBoundedWidth) {
             gridFraction(fixed, factors, (constraints.maxWidth - gapsWidth).toFloat())
@@ -308,7 +308,7 @@ private fun gridMeasurePolicy(columns: List<TW.GridTrack>, rows: List<TW.GridTra
             val factor = range.sumOf { factors[it].toDouble() }.toFloat()
             if (factor <= 0f) 0f else {
                 gridFraction(range.map { fixed[it] }, range.map { factors[it] },
-                    (intrinsicWidth(index) - gx * (cell.columnSpan - 1)).toFloat())
+                    intrinsicWidth(index) - gx * (cell.columnSpan - 1))
             }
         } ?: 0f
         val intrinsicUnit = if (constraints.hasBoundedWidth) 0f else fixed.indices.maxOfOrNull { if (factors[it] > 0) fixed[it] / factors[it].coerceAtLeast(1f) else 0f } ?: 0f
@@ -344,7 +344,7 @@ private fun gridMeasurePolicy(columns: List<TW.GridTrack>, rows: List<TW.GridTra
                 cell.autoMargins.none { it == TW.Edge.Left || it == TW.Edge.Right || it == TW.Edge.Start || it == TW.Edge.End }
             val low = size?.minWidth?.roundToPx() ?: 0
             val high = size?.maxWidth?.roundToPx()?.coerceAtLeast(low) ?: Constraints.Infinity
-            data[index]?.subgridRows?.configureRows(List(cell.rowSpan) { 0 }, gy.toFloat(), intrinsic = true)
+            data[index]?.subgridRows?.configureRows(List(cell.rowSpan) { 0 }, gy, intrinsic = true)
             return measurables[index].maxIntrinsicHeight(if (stretchX) cellWidth(index).coerceIn(low, high) else cellWidth(index))
         }
         fun measureCell(index: Int, height: Int?): Placeable {
@@ -395,12 +395,12 @@ private fun gridMeasurePolicy(columns: List<TW.GridTrack>, rows: List<TW.GridTra
             if (state != null) state.rowContributions.map { it.copy(range = (start + it.range.first)..(start + it.range.last)) }
             else listOf(SubgridContribution(start until start + cells[index].rowSpan, ideals[index].toFloat(), ideals[index].toFloat(), minimumIdeals[index]))
         } else emptyList()
-        if (inheritedRows?.intrinsic == true) subgridRows?.reportRows(rowValues, gy.toFloat())
+        if (inheritedRows?.intrinsic == true) subgridRows?.reportRows(rowValues, gy)
         val rowGroups = rowValues.indices.groupBy { rowValues[it].range.count() }.toSortedMap().values
         if (explicitRows) {
             val tracks = rowDefinitions.map { it ?: TW.GridTrack.Auto }
             val fixedY = tracks.map { ((it.minimumSizing as? TW.GridMinimum.Points)?.value ?: 0f) * density }.toMutableList()
-            val limitsY = gridResolveIntrinsic(fixedY, tracks, rowValues, gy.toFloat(), density)
+            val limitsY = gridResolveIntrinsic(fixedY, tracks, rowValues, gy, density)
             gridMaximize(fixedY, limitsY, if (constraints.hasBoundedHeight) (constraints.maxHeight - verticalGaps).toFloat() else null)
             val unitY = if (constraints.hasBoundedHeight) {
                 gridFraction(fixedY, factorsY, (constraints.maxHeight - verticalGaps).toFloat())
@@ -410,7 +410,7 @@ private fun gridMeasurePolicy(columns: List<TW.GridTrack>, rows: List<TW.GridTra
                 val factor = range.sumOf { factorsY[it].toDouble() }.toFloat()
                 if (factor <= 0f) 0f else {
                     gridFraction(range.map { fixedY[it] }, range.map { factorsY[it] },
-                        (ideals[index] - gy * (cell.rowSpan - 1)).toFloat())
+                        ideals[index] - gy * (cell.rowSpan - 1))
                 }
             } ?: 0f
             val intrinsicUnitY = if (constraints.hasBoundedHeight) 0f else fixedY.indices.maxOfOrNull { if (factorsY[it] > 0) fixedY[it] / factorsY[it].coerceAtLeast(1f) else 0f } ?: 0f
@@ -454,7 +454,7 @@ private fun gridMeasurePolicy(columns: List<TW.GridTrack>, rows: List<TW.GridTra
                     val start = placement.cells[index].row
                     (start until start + cells[index].rowSpan) to (placeables[index]?.height ?: intrinsicHeight(index)).toFloat()
                 }
-                gridGrowIntrinsic(natural, List(heights.size) { true }, contributions, gy.toFloat())
+                gridGrowIntrinsic(natural, List(heights.size) { true }, contributions, gy)
             }
             var edge = 0.0
             heights.indices.forEach { index ->

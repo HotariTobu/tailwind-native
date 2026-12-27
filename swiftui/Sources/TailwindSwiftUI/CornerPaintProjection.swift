@@ -17,24 +17,24 @@ private struct TWCornerColorPaint: View {
     }
 }
 extension Color: TWNativeCornerProjectionSource {
-    func twProjectNativeCorners(_ declarations: [TWCornerDeclaration]) -> some View {
+    @MainActor func twProjectNativeCorners(_ declarations: [TWCornerDeclaration]) -> some View {
         TWCornerColorPaint(color: self, declarations: declarations)
     }
 }
 extension Image: TWNativeCornerProjectionSource {
-    func twProjectNativeCorners(_ declarations: [TWCornerDeclaration]) -> some View {
+    @MainActor func twProjectNativeCorners(_ declarations: [TWCornerDeclaration]) -> some View {
         TWCornerReplacedContent(content: self, declarations: declarations)
     }
 }
 #if os(macOS) || os(iOS) || os(visionOS)
 extension TextField: TWNativeCornerProjectionSource {
-    func twProjectNativeCorners(_ declarations: [TWCornerDeclaration]) -> some View { TWCornerReplacedContent(content: self, declarations: declarations) }
+    @MainActor func twProjectNativeCorners(_ declarations: [TWCornerDeclaration]) -> some View { TWCornerReplacedContent(content: self, declarations: declarations) }
 }
 extension SecureField: TWNativeCornerProjectionSource {
-    func twProjectNativeCorners(_ declarations: [TWCornerDeclaration]) -> some View { TWCornerReplacedContent(content: self, declarations: declarations) }
+    @MainActor func twProjectNativeCorners(_ declarations: [TWCornerDeclaration]) -> some View { TWCornerReplacedContent(content: self, declarations: declarations) }
 }
 extension TextEditor: TWNativeCornerProjectionSource {
-    func twProjectNativeCorners(_ declarations: [TWCornerDeclaration]) -> some View { TWCornerReplacedContent(content: self, declarations: declarations) }
+    @MainActor func twProjectNativeCorners(_ declarations: [TWCornerDeclaration]) -> some View { TWCornerReplacedContent(content: self, declarations: declarations) }
 }
 #endif
 struct TWCornerReplacedContent<Content: View>: View {
@@ -48,7 +48,7 @@ struct TWCornerReplacedContent<Content: View>: View {
     }
 }
 extension ModifiedContent: TWNativeCornerProjectionSource where Content: TWNativeCornerProjectionSource, Modifier: ViewModifier {
-    func twProjectNativeCorners(_ declarations: [TWCornerDeclaration]) -> ModifiedContent<Content.ProjectedCornerContent, Modifier> {
+    @MainActor func twProjectNativeCorners(_ declarations: [TWCornerDeclaration]) -> ModifiedContent<Content.ProjectedCornerContent, Modifier> {
         let original = (modifier as? any TWCornerConsumerModifier)?.twApplyingCornerDeclarations(declarations) as? Modifier ?? modifier
         return ModifiedContent<Content.ProjectedCornerContent, Modifier>(content: content.twProjectNativeCorners(declarations), modifier: original)
     }

@@ -9,7 +9,7 @@ internal data class TWFloatChildData(val side: TW.FloatSide = TW.FloatSide.None,
 private data class FloatChildModifier(val data: TWFloatChildData) : ParentDataModifier {
     override fun Density.modifyParentData(parentData: Any?): Any {
         if (parentData != null && parentData !is TWLayoutData) return parentData
-        return (parentData as? TWLayoutData ?: TWLayoutData()).copy(floatChild = data)
+        return (parentData ?: TWLayoutData()).copy(floatChild = data)
     }
 }
 private fun Modifier.floatChild(update: (TWFloatChildData) -> TWFloatChildData): Modifier {

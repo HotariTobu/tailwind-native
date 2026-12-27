@@ -21,7 +21,7 @@ internal data class TWColumnFragment(val before: Boolean = false, val after: Boo
 private data class ColumnFragmentModifier(val before: Boolean? = null, val after: Boolean? = null, val spansAll: Boolean? = null) : ParentDataModifier {
     override fun Density.modifyParentData(parentData: Any?): Any {
         if (parentData != null && parentData !is TWLayoutData) return parentData
-        val data = parentData as? TWLayoutData ?: TWLayoutData()
+        val data = parentData ?: TWLayoutData()
         val previous = data.columnFragment ?: TWColumnFragment()
         return data.copy(columnFragment = previous.copy(before = before ?: previous.before,
             after = after ?: previous.after, spansAll = spansAll ?: previous.spansAll))

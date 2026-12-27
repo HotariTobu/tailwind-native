@@ -246,7 +246,8 @@ private struct TWGridItem: ViewModifier {
         let nativeInlineStretch = axes.contains(.horizontal) && cell.ownedInlineStretchContext == nil
         let resolved: TWGridCell = { var value = cell; value.stretchContext = context; value.sourceAware = sourceAware; return value }()
         if sourceAware {
-            TWTextIntrinsicProjectionLayout(minimum: { minimumContext.minimum(includeAutomatic: $0) }, horizontal: axes.contains(.horizontal)) {
+            let minimum = minimumContext
+            TWTextIntrinsicProjectionLayout(minimum: { minimum.minimum(includeAutomatic: $0) }, horizontal: axes.contains(.horizontal)) {
                 TWGridMinimumBridge(context: minimumContext, traitsContext: context) { content }
                     .frame(minWidth: nativeInlineStretch ? 0 : nil, maxWidth: nativeInlineStretch ? .infinity : nil,
                            minHeight: axes.contains(.vertical) ? 0 : nil, maxHeight: axes.contains(.vertical) ? .infinity : nil, alignment: .topLeading)

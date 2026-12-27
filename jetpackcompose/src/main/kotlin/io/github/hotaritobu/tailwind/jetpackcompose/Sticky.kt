@@ -55,9 +55,9 @@ fun Modifier.sticky(top: Number? = null, right: Number? = null, bottom: Number? 
                     val parentStart = parent?.let { own.localPositionOf(it, Offset.Zero) }
                     val edges = position.horizontal(rtl)
                     IntOffset(stickyAxis(own.size.width.toFloat(), viewStart.x, viewStart.x + port.size.width,
-                        parentStart?.x, parentStart?.x?.plus(parent?.size?.width ?: 0), edges.first?.toPx(), edges.second?.toPx(), rtl).roundToInt(),
+                        parentStart?.x, parentStart?.x?.plus(parent.size.width), edges.first?.toPx(), edges.second?.toPx(), rtl).roundToInt(),
                         stickyAxis(own.size.height.toFloat(), viewStart.y, viewStart.y + port.size.height,
-                            parentStart?.y, parentStart?.y?.plus(parent?.size?.height ?: 0), position.top?.toPx(), position.bottom?.toPx()).roundToInt())
+                            parentStart?.y, parentStart?.y?.plus(parent.size.height), position.top?.toPx(), position.bottom?.toPx()).roundToInt())
                 }
             }.layout { measurable, constraints ->
                 val child = measurable.measure(constraints)

@@ -49,7 +49,7 @@ private class TWDisplayNode(var hidden: Boolean) : Modifier.Node(), ParentDataMo
     LayoutModifierNode, SemanticsModifierNode, FocusPropertiesModifierNode {
     override fun Density.modifyParentData(parentData: Any?): Any? {
         if (parentData != null && parentData !is TWLayoutData) return parentData
-        return (parentData as? TWLayoutData ?: TWLayoutData()).copy(displayNone = hidden)
+        return (parentData ?: TWLayoutData()).copy(displayNone = hidden)
     }
     override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
         val child = measurable.measure(constraints)

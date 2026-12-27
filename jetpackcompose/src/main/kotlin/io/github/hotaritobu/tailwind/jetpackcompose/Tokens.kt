@@ -459,6 +459,7 @@ object TW {
     }
 
     /** Physical alignment for the standard Image composable's alignment parameter. */
+    @ConsistentCopyVisibility
     data class ObjectPosition private constructor(val x: Float, val y: Float,
         internal val offsetXPx: Float, internal val offsetYPx: Float) : Alignment {
         constructor(x: Float = .5f, y: Float = .5f) : this(x, y, 0f, 0f)

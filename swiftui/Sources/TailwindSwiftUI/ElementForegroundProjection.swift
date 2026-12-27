@@ -63,28 +63,28 @@ extension ModifiedContent: TWElementUnpaintedNativeControl
 }
 
 extension Color: TWElementLeafProjectionSource {
-    func twElementLeaf(_ corners: [TWCornerDeclaration]) -> some View { twProjectNativeCorners(corners) }
+    @MainActor func twElementLeaf(_ corners: [TWCornerDeclaration]) -> some View { twProjectNativeCorners(corners) }
 }
 extension Image: TWElementLeafProjectionSource {
-    func twElementLeaf(_ corners: [TWCornerDeclaration]) -> some View { twProjectNativeCorners(corners) }
+    @MainActor func twElementLeaf(_ corners: [TWCornerDeclaration]) -> some View { twProjectNativeCorners(corners) }
 }
 #if os(macOS) || os(iOS) || os(visionOS)
 extension TextField: TWElementLeafProjectionSource {
-    func twElementLeaf(_ corners: [TWCornerDeclaration]) -> some View { twProjectNativeCorners(corners) }
+    @MainActor func twElementLeaf(_ corners: [TWCornerDeclaration]) -> some View { twProjectNativeCorners(corners) }
 }
 extension SecureField: TWElementLeafProjectionSource {
-    func twElementLeaf(_ corners: [TWCornerDeclaration]) -> some View { twProjectNativeCorners(corners) }
+    @MainActor func twElementLeaf(_ corners: [TWCornerDeclaration]) -> some View { twProjectNativeCorners(corners) }
 }
 extension TextEditor: TWElementLeafProjectionSource {
-    func twElementLeaf(_ corners: [TWCornerDeclaration]) -> some View { twProjectNativeCorners(corners) }
+    @MainActor func twElementLeaf(_ corners: [TWCornerDeclaration]) -> some View { twProjectNativeCorners(corners) }
 }
 #endif
 extension ModifiedContent: TWElementLeafProjectionSource where Content: TWElementLeafProjectionSource, Modifier: ViewModifier {
-    func twElementLeaf(_ corners: [TWCornerDeclaration]) -> ModifiedContent<Content.ElementLeaf, Modifier> {
+    @MainActor func twElementLeaf(_ corners: [TWCornerDeclaration]) -> ModifiedContent<Content.ElementLeaf, Modifier> {
         ModifiedContent<Content.ElementLeaf, Modifier>(content: content.twElementLeaf(corners), modifier: modifier)
     }
 
-    func twFramedElementControl(_ corners: [TWCornerDeclaration]) -> AnyView? {
+    @MainActor func twFramedElementControl(_ corners: [TWCornerDeclaration]) -> AnyView? {
         if (Modifier.self == _FrameLayout.self || Modifier.self == _FlexFrameLayout.self),
            (content as? any TWElementUnpaintedNativeControl)?.twIsUnpaintedNativeControl == true {
             return AnyView(TWCornerReplacedContent(content: self, declarations: corners))

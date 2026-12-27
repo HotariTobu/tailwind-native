@@ -93,7 +93,7 @@ private class TWSizingNode(initial: TWSizing) : Modifier.Node(), ParentDataModif
     override fun Density.modifyParentData(parentData: Any?): Any? {
         // Leave native Row, FlexBox, and other parent-specific data intact.
         if (parentData != null && parentData !is TWLayoutData) return parentData
-        val data = parentData as? TWLayoutData ?: TWLayoutData()
+        val data = parentData ?: TWLayoutData()
         return data.copy(flex = (data.flex ?: TWFlexCell()).withSizing(sizing), sizing = sizing)
     }
 

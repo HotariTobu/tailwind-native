@@ -29,7 +29,7 @@ internal data class TWFlexCell(
 ) : ParentDataModifier {
     override fun Density.modifyParentData(parentData: Any?): Any {
         if (parentData != null && parentData !is TWLayoutData) return parentData
-        val data = parentData as? TWLayoutData ?: TWLayoutData()
+        val data = parentData ?: TWLayoutData()
         return data.copy(flex = data.sizing?.let { this@TWFlexCell.withSizing(it) } ?: this@TWFlexCell)
     }
 }

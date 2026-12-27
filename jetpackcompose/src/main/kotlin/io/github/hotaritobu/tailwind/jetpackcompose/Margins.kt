@@ -114,6 +114,6 @@ internal data class TWLayoutData(
 private data class AutoMargins(val edges: Set<TW.Edge>) : androidx.compose.ui.layout.ParentDataModifier {
     override fun androidx.compose.ui.unit.Density.modifyParentData(parentData: Any?): Any {
         if (parentData != null && parentData !is TWLayoutData) return parentData
-        return (parentData as? TWLayoutData ?: TWLayoutData()).copy(autoMargins = edges)
+        return (parentData ?: TWLayoutData()).copy(autoMargins = edges)
     }
 }

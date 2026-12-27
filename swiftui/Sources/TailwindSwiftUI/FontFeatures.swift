@@ -66,7 +66,8 @@ public extension AttributedString {
                 font = explicit
             } else {
                 #if os(macOS)
-                if let native = run.appKit.font { font = Font(native) }
+                let nsRun = NSAttributedString(AttributedString(self[run.range]))
+                if nsRun.length > 0, let native = nsRun.attribute(.font, at: 0, effectiveRange: nil) as? NSFont { font = Font(native) }
                 else { font = environment.font ?? .body }
                 #elseif os(iOS) || os(tvOS) || os(visionOS)
                 if let native = run.uiKit.font { font = Font(native) }

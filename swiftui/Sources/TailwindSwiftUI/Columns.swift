@@ -43,7 +43,7 @@ private struct TWColumnContent<Content: View>: View {
 public extension TW {
     /// Flow atomic native blocks into columns. The default gap is one em of the container's inherited font.
     /// Use TWColumnsLayout with an explicit gap when a native Layout value is needed, for example in AnyLayout.
-    static func columns<Content: View>(count: Int? = nil, columnWidth: CGFloat? = nil,
+    @MainActor static func columns<Content: View>(count: Int? = nil, columnWidth: CGFloat? = nil,
         columnGap: CGFloat? = nil, fill: ColumnFill = .balance, @ViewBuilder content: () -> Content) -> some View {
         TWColumnContent(count: count, columnWidth: columnWidth, columnGap: columnGap, fill: fill, content: content())
     }

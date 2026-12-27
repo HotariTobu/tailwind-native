@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.nativePaint
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -141,7 +142,7 @@ private class BackdropNode(var source: TWBackdrop, effects: List<BackdropColorEf
     }
 
     private fun paints(effects: List<BackdropColorEffect>) = effects.sortedByDescending { it.order }.map {
-        Paint().apply { colorFilter = ColorFilter.colorMatrix(ColorMatrix(it.matrix.toFloatArray())) }.asFrameworkPaint()
+        Paint().apply { colorFilter = ColorFilter.colorMatrix(ColorMatrix(it.matrix.toFloatArray())) }.nativePaint
     }
 }
 

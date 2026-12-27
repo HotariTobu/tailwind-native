@@ -64,14 +64,14 @@ fun Modifier.subgridRows(state: TWSubgridState): Modifier = then(SubgridRowsData
 private data class SubgridRowsData(val state: TWSubgridState) : ParentDataModifier {
     override fun Density.modifyParentData(parentData: Any?): Any {
         if (parentData != null && parentData !is TWLayoutData) return parentData
-        return (parentData as? TWLayoutData ?: TWLayoutData()).copy(subgridRows = state)
+        return (parentData ?: TWLayoutData()).copy(subgridRows = state)
     }
 }
 
 private data class SubgridColumnsData(val state: TWSubgridState) : ParentDataModifier {
     override fun Density.modifyParentData(parentData: Any?): Any {
         if (parentData != null && parentData !is TWLayoutData) return parentData
-        return (parentData as? TWLayoutData ?: TWLayoutData()).copy(subgridColumns = state)
+        return (parentData ?: TWLayoutData()).copy(subgridColumns = state)
     }
 }
 

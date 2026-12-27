@@ -11,6 +11,7 @@ import androidx.compose.ui.modifier.modifierLocalConsumer
 import android.graphics.BitmapShader
 import android.graphics.RectF
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.nativePaint
 import kotlin.math.floor
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -165,7 +166,7 @@ internal fun CacheDrawScope.elementBackgroundImagePainter(parameters: TWElementB
         withBackgroundRadius(radiusPath) { clipRect(paintBox.left, paintBox.top, paintBox.right, paintBox.bottom) {
             if (paint != null && spaced) clipRect {
                 drawIntoCanvas { canvas ->
-                    val bitmapPaint = paint.asFrameworkPaint()
+                    val bitmapPaint = paint.nativePaint
                     for (top in ys) for (left in xs) {
                         canvas.nativeCanvas.drawBitmap(image.asAndroidBitmap(), null,
                             RectF(left, top, left + tile.width, top + tile.height), bitmapPaint)

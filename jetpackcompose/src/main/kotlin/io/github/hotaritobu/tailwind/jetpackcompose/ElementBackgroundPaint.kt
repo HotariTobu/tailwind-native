@@ -69,7 +69,7 @@ internal fun CacheDrawScope.elementBackgroundPainter(layer: TWElementBackgroundL
     // background. A mask is needed only for an actual inner/custom clipping area.
     val colorOutline=color?.takeIf { it.boxes.clip==TW.BackgroundBox.Border && it.boxes.clipShape===RectangleShape }
         ?.let { radius.createOutline(geometry.borderBox.size,layoutDirection,this) }
-    val colorClip=colorBox?.let { backgroundClipPath(color!!.boxes.clipShape,it,layoutDirection) }
+    val colorClip=colorBox?.let { backgroundClipPath(color.boxes.clipShape,it,layoutDirection) }
     val colorRadius=colorBox?.let { backgroundRadiusClipPath(radius,geometry.borderBox.size,it,layoutDirection) }
     val image=when(layer) {
         null -> null

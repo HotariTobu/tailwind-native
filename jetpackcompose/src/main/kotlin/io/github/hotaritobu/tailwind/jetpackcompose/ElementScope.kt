@@ -11,6 +11,7 @@ import androidx.compose.ui.draw.CacheDrawModifierNode
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.nativePaint
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
@@ -238,7 +239,7 @@ private class TWElementNode(initial: TWResolvedElementRecord) : DelegatingNode()
         val source=owner()
         val values=TWElementState(source.records(),requireLayoutDirection()).borderSizing()
             .copy(widthAllocation=source.allocation(true),heightAllocation=source.allocation(false))
-        val data=parentData as? TWLayoutData ?: TWLayoutData()
+        val data=parentData ?: TWLayoutData()
         return data.copy(flex=(data.flex ?: TWFlexCell()).withSizing(values),sizing=values)
     }
     private fun refreshOwner() {
@@ -438,7 +439,7 @@ private class TWElementNode(initial: TWResolvedElementRecord) : DelegatingNode()
         val compositePaint = if (isOwner) {
             val opacity = (state.opacity * 255).roundToInt().coerceIn(0, 255)
             if (state.isolated || state.blendMode != BlendMode.SrcOver || opacity != 255) {
-                Paint().apply { blendMode = state.blendMode }.asFrameworkPaint().apply { alpha = opacity }
+                Paint().apply { blendMode = state.blendMode }.nativePaint.apply { alpha = opacity }
             } else null
         } else null
         onDrawWithContent {

@@ -63,9 +63,9 @@ internal fun CacheDrawScope.elementShapePaint(fill: TWElementShapeFill?, stroke:
     val strokeOutline = paintedStroke?.let { copyOutline(it.shape.createOutline(box, layoutDirection, this)) }
     val strokeStyle = Stroke(width = pixelWidth, miter = 4f)
     return TWElementShapePaint(
-        fill = { if (fillOutline != null && fill != null) drawOutline(fillOutline, fill.brush) },
+        fill = { if (fillOutline != null) drawOutline(fillOutline, fill.brush) },
         stroke = {
-            if (strokeOutline != null && paintedStroke != null)
+            if (strokeOutline != null)
                 drawOutline(strokeOutline, paintedStroke.brush, style = strokeStyle)
         })
 }
