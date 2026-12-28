@@ -11,13 +11,13 @@ swift package-registry set --scope hotaritobu https://swift.cloudsmith.io/hotari
 Add the package dependency to `Package.swift`:
 
 ```swift
-.package(id: "hotaritobu.tailwind-native", from: "0.1.0")
+.package(id: "hotaritobu.tailwind-swiftui", from: "0.1.0")
 ```
 
 Add the `TailwindSwiftUI` product to your target's dependencies:
 
 ```swift
-.product(name: "TailwindSwiftUI", package: "hotaritobu.tailwind-native")
+.product(name: "TailwindSwiftUI", package: "hotaritobu.tailwind-swiftui")
 ```
 
 ```swift
