@@ -1,9 +1,23 @@
 # Tailwind Native for SwiftUI
 
-Clone this repository and add this directory as a local Swift Package dependency. Link the `TailwindSwiftUI` product. Requires Swift 6.4 and macOS 26 / iOS 26 / tvOS 26 or later.
+Requires Swift 6.4 and macOS 26 / iOS 26 / tvOS 26 or later.
+
+Configure the registry in your consuming project:
+
+```sh
+swift package-registry set --scope hotaritobu https://swift.cloudsmith.io/hotaritobu/tailwind-native/
+```
+
+Add the package dependency to `Package.swift`:
 
 ```swift
-.package(path: "../tailwind-native/swiftui")
+.package(id: "hotaritobu.tailwind-swiftui", from: "0.1.0")
+```
+
+Add the `TailwindSwiftUI` product to your target's dependencies:
+
+```swift
+.product(name: "TailwindSwiftUI", package: "hotaritobu.tailwind-swiftui")
 ```
 
 ```swift

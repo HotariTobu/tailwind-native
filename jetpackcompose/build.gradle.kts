@@ -6,7 +6,7 @@ plugins {
     id("maven-publish")
 }
 group = "io.github.hotaritobu"
-version = "0.1.0"
+version = providers.gradleProperty("releaseVersion").getOrElse("0.1.0")
 android {
     namespace = "io.github.hotaritobu.tailwind.jetpackcompose"
     compileSdk = 37
@@ -46,6 +46,16 @@ dependencies {
 }
 afterEvaluate {
     publishing {
+        repositories {
+            maven {
+                name = "Cloudsmith"
+                url = uri("https://maven.cloudsmith.io/hotaritobu/tailwind-native/")
+                credentials {
+                    username = System.getenv("REGISTRY_USERNAME")
+                    password = System.getenv("REGISTRY_PASSWORD")
+                }
+            }
+        }
         publications {
             register<MavenPublication>("release") {
                 from(components["release"])
