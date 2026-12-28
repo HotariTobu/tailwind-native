@@ -20,3 +20,9 @@ Install [mise](https://mise.jdx.dev/) and initialize the `tailwindcss` submodule
 ```sh
 git submodule update --init
 ```
+
+## Hosting
+
+[![OSS hosting by Cloudsmith](https://img.shields.io/badge/OSS%20hosting%20by-cloudsmith-blue?logo=cloudsmith&style=flat-square)](https://cloudsmith.com)
+
+Package repository hosting is graciously provided by [Cloudsmith](https://cloudsmith.com).
