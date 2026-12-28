@@ -1,5 +1,7 @@
 # Tailwind Native
 
+[![OSS hosting by Cloudsmith](https://img.shields.io/badge/OSS%20hosting%20by-cloudsmith-blue?logo=cloudsmith&style=flat-square)](https://cloudsmith.com)
+
 ## Goal
 
 Strip default styling from native UI frameworks, and write Tailwind CSS-style utility modifiers as native method chains.
