@@ -8,7 +8,15 @@ Strip default styling from native UI frameworks, and write Tailwind CSS-style ut
 
 Avoid the app size bloat of UI libraries and cross-platform frameworks like React Native and Flutter.
 
-## Platforms
+## Frameworks
 
 - [Jetpack Compose](jetpackcompose/)
 - [SwiftUI](swiftui/)
+
+## Development
+
+Install [mise](https://mise.jdx.dev/) and initialize the `tailwindcss` submodule before running tasks in each framework directory:
+
+```sh
+git submodule update --init
+```

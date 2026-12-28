@@ -1,0 +1,28 @@
+{
+  "id": "auto-margins-and-space-reverse",
+  "direction": "ltr",
+  "root": {
+    "type": "flex",
+    "classes": ["flex", "flex-col", "gap-3", "p-3", "bg-slate-100"],
+    "style": { "width": 144 },
+    "children": [
+      {
+        "type": "flex",
+        "classes": ["flex", "bg-white", "p-2"],
+        "children": [
+          { "type": "box", "classes": ["w-5", "h-5", "bg-red-500"] },
+          { "type": "box", "classes": ["w-5", "h-5", "ml-auto", "bg-blue-600"] }
+        ]
+      },
+      {
+        "type": "flex",
+        "classes": ["flex", "flex-row-reverse", "space-x-3", "space-x-reverse", "bg-white", "p-2"],
+        "children": [
+          { "type": "box", "classes": ["w-5", "h-5", "bg-emerald-500"] },
+          { "type": "box", "classes": ["w-5", "h-5", "bg-amber-500"] },
+          { "type": "box", "classes": ["w-5", "h-5", "bg-indigo-500"] }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,174 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { chromium } from '../tailwindcss/node_modules/@playwright/test/index.mjs'
+
+interface BoxStyle {
+  width?: number
+  height?: number
+  background?: string
+}
+
+interface ElementNode {
+  type: string
+  classes?: string[]
+  style?: BoxStyle
+  children?: ElementNode[]
+}
+
+interface VisualCase {
+  id: string
+  direction?: 'ltr' | 'rtl'
+  viewport?: { width: number; height: number }
+  scale?: number
+  colorScheme?: 'light' | 'dark'
+  media?: 'screen' | 'print'
+  css?: string
+  root: ElementNode
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#x27;')
+}
+
+function renderNode(node: ElementNode, isRoot = false): string {
+  const classes = node.classes ?? []
+  const styleObj = node.style ?? {}
+  const styleParts: string[] = []
+
+  if (isRoot && styleObj.width === undefined) {
+    const hasWidthClass = classes.some(
+      (c) => c.startsWith('w-') || c.startsWith('inline-') || c.startsWith('size-'),
+    )
+    if (!hasWidthClass) {
+      styleParts.push('width: fit-content')
+    }
+  }
+  if (styleObj.width !== undefined) styleParts.push(`width: ${styleObj.width}px`)
+  if (styleObj.height !== undefined) styleParts.push(`height: ${styleObj.height}px`)
+  if (styleObj.background !== undefined) styleParts.push(`background-color: ${styleObj.background}`)
+
+  const attrs: string[] = []
+  if (isRoot) attrs.push('id="case-root"')
+  if (classes.length > 0) attrs.push(`class="${escapeHtml(classes.join(' '))}"`)
+  if (styleParts.length > 0) attrs.push(`style="${escapeHtml(styleParts.join('; '))}"`)
+
+  const children = node.children ?? []
+  const attrStr = attrs.length > 0 ? ` ${attrs.join(' ')}` : ''
+  if (node.type === 'table') {
+    const rowsHtml: string[] = []
+    for (let idx = 0; idx < children.length; idx += 2) {
+      const rowCells: string[] = []
+      for (const cell of children.slice(idx, idx + 2)) {
+        const cStyle = cell.style ?? {}
+        const tdStyle: string[] = []
+        if (cStyle.width !== undefined) tdStyle.push(`width: ${cStyle.width}px`)
+        if (cStyle.height !== undefined) tdStyle.push(`height: ${cStyle.height}px`)
+        if (cStyle.background !== undefined) tdStyle.push(`background-color: ${cStyle.background}`)
+        const tdAttr = tdStyle.length > 0 ? ` style="${escapeHtml(tdStyle.join('; '))}"` : ''
+        rowCells.push(`<td${tdAttr}></td>`)
+      }
+      rowsHtml.push(`<tr>${rowCells.join('')}</tr>`)
+    }
+    return `<table${attrStr}><tbody>${rowsHtml.join('')}</tbody></table>`
+  }
+
+  const childrenHtml = children.map((child) => renderNode(child)).join('')
+  return `<div${attrStr}>${childrenHtml}</div>`
+}
+
+function buildDocument(visualCase: VisualCase): string {
+  const direction = visualCase.direction ?? 'ltr'
+  const css = visualCase.css ?? ''
+  const rootHtml = renderNode(visualCase.root, true)
+  return `<!doctype html>
+<html dir="${escapeHtml(direction)}">
+<head>
+<meta charset="utf-8">
+<style>
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: transparent; color: #000000; }
+${css}
+</style>
+</head>
+<body>${rootHtml}</body>
+</html>`
+}
+
+async function main(): Promise<void> {
+  const args = process.argv.slice(2)
+  if (args.length !== 2) {
+    console.error('Usage: node render-browser.mts <cases.json> <output-dir>')
+    process.exit(1)
+  }
+
+  const [casesPath, outputDir] = args
+  fs.rmSync(outputDir, { recursive: true, force: true })
+  fs.mkdirSync(outputDir, { recursive: true })
+
+  const manifest = JSON.parse(fs.readFileSync(casesPath, 'utf8')) as { cases: VisualCase[] }
+  const cases = manifest.cases
+  const concurrency = Math.max(1, Math.min(4, os.cpus().length, cases.length))
+
+  const browser = await chromium.launch()
+  try {
+    let cursor = 0
+    const worker = async () => {
+      let currentViewport = { width: 4096, height: 4096 }
+      let currentScale = 1
+      let context = await browser.newContext({
+        viewport: currentViewport,
+        deviceScaleFactor: currentScale,
+      })
+      let page = await context.newPage()
+
+      try {
+        while (true) {
+          const idx = cursor++
+          if (idx >= cases.length) break
+          const visualCase = cases[idx]
+          const vp = visualCase.viewport ?? { width: 4096, height: 4096 }
+          const scale = visualCase.scale ?? 1
+
+          if (scale !== currentScale) {
+            await context.close()
+            currentViewport = vp
+            currentScale = scale
+            context = await browser.newContext({
+              viewport: currentViewport,
+              deviceScaleFactor: currentScale,
+            })
+            page = await context.newPage()
+          } else if (vp.width !== currentViewport.width || vp.height !== currentViewport.height) {
+            await page.setViewportSize(vp)
+            currentViewport = vp
+          }
+
+          await page.emulateMedia({
+            colorScheme: visualCase.colorScheme ?? 'light',
+            media: visualCase.media ?? 'screen',
+          })
+          await page.setContent(buildDocument(visualCase), { waitUntil: 'load' })
+          await page.locator('#case-root').screenshot({
+            path: path.join(outputDir, `${visualCase.id}.png`),
+            omitBackground: true,
+            animations: 'disabled',
+          })
+        }
+      } finally {
+        await context.close()
+      }
+    }
+
+    await Promise.all(Array.from({ length: concurrency }, () => worker()))
+  } finally {
+    await browser.close()
+  }
+}
+
+await main()

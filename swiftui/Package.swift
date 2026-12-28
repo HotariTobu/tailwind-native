@@ -2,12 +2,12 @@
 import PackageDescription
 
 let package = Package(
-    name: "TailwindNative",
-    platforms: [.iOS(.v16), .macOS(.v14), .tvOS(.v16), .watchOS(.v9)],
-    products: [.library(name: "swiftui", targets: ["swiftui"])],
+    name: "TailwindSwiftUI",
+    platforms: [.macOS(.v26), .iOS(.v26), .tvOS(.v26)],
+    products: [.library(name: "TailwindSwiftUI", targets: ["TailwindSwiftUI"])],
     targets: [
-        .target(name: "swiftui", resources: [.copy("Resources/LICENSE.tailwind")]),
-        .testTarget(name: "swiftuiTests", dependencies: ["swiftui"])
+        .target(name: "TailwindSwiftUI", resources: [.copy("Resources/LICENSE.tailwind")]),
+        .testTarget(name: "TailwindSwiftUITests", dependencies: ["TailwindSwiftUI"])
     ],
     swiftLanguageModes: [.v6]
 )
