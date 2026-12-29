@@ -19,6 +19,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -67,6 +70,7 @@ private data class ElementNode(
     val type: String,
     val columns: Int? = null,
     val text: String? = null,
+    val image: String? = null,
     val classes: List<String>,
     val style: BoxStyle?,
     val children: List<ElementNode>,
@@ -301,6 +305,7 @@ private fun parseNode(obj: JSONObject): ElementNode {
         type = obj.getString("type"),
         columns = if (obj.has("columns")) obj.getInt("columns") else null,
         text = if (obj.has("text")) obj.getString("text") else null,
+        image = if (obj.has("image")) obj.getString("image") else null,
         classes = classes,
         style = style,
         children = children,
@@ -460,6 +465,13 @@ private fun resolveDp(value: LengthValue): Double = when (value) {
 
 private val viewportWidthTokens = setOf("screen", "svw", "lvw", "dvw")
 private val viewportHeightTokens = setOf("screen", "svh", "lvh", "dvh")
+
+private fun parseViewportWidthFraction(arg: String): Float? {
+    if (!arg.startsWith("[") || !arg.endsWith("]")) return null
+    val inner = arg.substring(1, arg.length - 1).trim()
+    if (!inner.endsWith("vw")) return null
+    return inner.removeSuffix("vw").toFloatOrNull()?.div(100f)
+}
 
 private fun isMarginClass(cls: String): Boolean {
     val body = cls.removePrefix("-")
@@ -854,8 +866,11 @@ private fun RenderElement(
         if (node.type == "grid" && isGridContainerClass(cls)) continue
         if (node.type == "table" && (cls.startsWith("table-") || cls == "border-collapse" || cls == "border-separate" || cls.startsWith("border-spacing"))) continue
         if (node.type == "columns" && (cls.startsWith("columns-") || cls == "col-gap-16" || cls.startsWith("gap-x-") || cls.startsWith("gap-"))) continue
+        if (node.type == "img" && isImageObjectClass(cls)) continue
         if (cls == "break-inside-avoid" || cls == "[column-span:all]" || cls == "flex-col-root" || isVariantClassKt(cls)) continue
         if (cls == "truncate" || cls.startsWith("line-clamp-") || cls.startsWith("text-shadow-") || cls.startsWith("leading-")) continue
+        if (cls == "wrap-normal" || cls == "wrap-anywhere" || cls == "wrap-break-word") continue
+        if ((node.type == "text" || node.text != null) && cls == "w-min") continue
         if (cls == "font-sans" || cls == "font-serif" || cls == "font-mono" || cls == "font-medium" || cls == "font-semibold" || cls == "font-bold") continue
         if (cls == "text-xs" || cls == "text-sm" || cls == "text-base" || cls == "text-lg") continue
         if (cls == "block" || cls == "isolation-auto" || cls == "overflow-visible" || cls == "overflow-x-visible" || cls == "overflow-y-visible" || cls == "static" || cls == "relative" || cls == "absolute") continue
@@ -1390,13 +1405,49 @@ private fun RenderElement(
             modifier = modifier,
             measurePolicy = TW.columns(count = count, columnWidth = colWidth, columnGap = columnGap),
         )
+    } else if (node.type == "img") {
+        var contentScale: ContentScale = TW.ObjectFit.Fill
+        var alignment: Alignment = TW.ObjectPosition.Center
+        for (cls in node.classes) {
+            when (cls) {
+                "object-contain" -> contentScale = TW.ObjectFit.Contain
+                "object-cover" -> contentScale = TW.ObjectFit.Cover
+                "object-fill" -> contentScale = TW.ObjectFit.Fill
+                "object-none" -> contentScale = TW.ObjectFit.None
+                "object-scale-down" -> contentScale = TW.ObjectFit.ScaleDown
+                "object-center" -> alignment = TW.ObjectPosition.Center
+                "object-top" -> alignment = TW.ObjectPosition.Top
+                "object-bottom" -> alignment = TW.ObjectPosition.Bottom
+                "object-left" -> alignment = TW.ObjectPosition.Left
+                "object-right" -> alignment = TW.ObjectPosition.Right
+                "object-top-left", "object-left-top" -> alignment = TW.ObjectPosition.TopLeft
+                "object-top-right", "object-right-top" -> alignment = TW.ObjectPosition.TopRight
+                "object-bottom-left", "object-left-bottom" -> alignment = TW.ObjectPosition.BottomLeft
+                "object-bottom-right", "object-right-bottom" -> alignment = TW.ObjectPosition.BottomRight
+            }
+        }
+        val imageName = node.image ?: "quadrant-2x1"
+        val bitmap = remember(imageName) { makeTestImageBitmap(imageName) }
+        TW.Image(
+            bitmap = bitmap,
+            contentDescription = null,
+            contentScale = contentScale,
+            alignment = alignment,
+            modifier = modifier,
+        )
     } else if (node.type == "text" || node.text != null) {
         var style = textStyle
         var isTruncate = false
         var lineClamp: Int? = null
         var textShadowLayers: List<TW.TextShadow>? = null
+        var hasWMin = false
+        var overflowWrap = TW.OverflowWrap.Normal
         for (cls in node.classes) {
             when {
+                cls == "w-min" -> hasWMin = true
+                cls == "wrap-normal" -> overflowWrap = TW.OverflowWrap.Normal
+                cls == "wrap-anywhere" -> overflowWrap = TW.OverflowWrap.Anywhere
+                cls == "wrap-break-word" -> overflowWrap = TW.OverflowWrap.BreakWord
                 cls == "text-xs" -> style = style.text(TW.TextSize.Xs)
                 cls == "text-sm" -> style = style.text(TW.TextSize.Sm)
                 cls == "text-base" -> style = style.text(TW.TextSize.Base)
@@ -1446,24 +1497,37 @@ private fun RenderElement(
         val softWrap = !isTruncate
         val overflow = if (isTruncate || lineClamp != null) TextOverflow.Ellipsis else TextOverflow.Clip
         val layers = textShadowLayers
-        if (layers != null) {
+        if (layers != null || hasWMin) {
             var layoutResult by remember(textContent, style) { mutableStateOf<TextLayoutResult?>(null) }
-            val prepared = TW.textShadow(
-                text = AnnotatedString(textContent),
-                modifier = modifier,
-                layout = { layoutResult },
-                style = style,
-                layers = layers,
-            )
-            BasicText(
-                text = prepared.text,
-                modifier = prepared.modifier,
-                style = prepared.style,
-                softWrap = softWrap,
-                overflow = overflow,
-                maxLines = maxLines,
-                onTextLayout = { layoutResult = it },
-            )
+            val sizedModifier = if (hasWMin) modifier.wMin(layoutResult, overflowWrap = overflowWrap) else modifier
+            if (layers != null) {
+                val prepared = TW.textShadow(
+                    text = AnnotatedString(textContent),
+                    modifier = sizedModifier,
+                    layout = { layoutResult },
+                    style = style,
+                    layers = layers,
+                )
+                BasicText(
+                    text = prepared.text,
+                    modifier = prepared.modifier,
+                    style = prepared.style,
+                    softWrap = softWrap,
+                    overflow = overflow,
+                    maxLines = maxLines,
+                    onTextLayout = { layoutResult = it },
+                )
+            } else {
+                BasicText(
+                    text = textContent,
+                    modifier = sizedModifier,
+                    style = style,
+                    softWrap = softWrap,
+                    overflow = overflow,
+                    maxLines = maxLines,
+                    onTextLayout = { layoutResult = it },
+                )
+            }
         } else {
             BasicText(
                 text = textContent,
@@ -1523,6 +1587,31 @@ private fun RenderElement(
         }
     }
     }
+}
+
+private fun isImageObjectClass(cls: String): Boolean = cls in setOf(
+    "object-contain", "object-cover", "object-fill", "object-none", "object-scale-down",
+    "object-center", "object-top", "object-bottom", "object-left", "object-right",
+    "object-top-left", "object-top-right", "object-bottom-left", "object-bottom-right",
+    "object-left-top", "object-right-top", "object-left-bottom", "object-right-bottom",
+)
+
+private fun makeTestImageBitmap(name: String): ImageBitmap {
+    require(name == "quadrant-2x1") { "Unsupported test image: $name" }
+    val width = 192
+    val height = 96
+    val pixels = IntArray(width * height)
+    for (y in 0 until height) {
+        val row = y * width
+        for (x in 0 until width) {
+            pixels[row + x] = if (y < 48) {
+                if (x < 96) 0xFF4F46E5.toInt() else 0xFFF43F5E.toInt()
+            } else {
+                if (x < 96) 0xFF10B981.toInt() else 0xFFF59E0B.toInt()
+            }
+        }
+    }
+    return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888).asImageBitmap()
 }
 
 private fun tryParseInset(cls: String, spec: PositionSpec, theme: Map<String, String>): PositionSpec? {
@@ -1848,6 +1937,7 @@ private fun applyInnerClass(
                 arg == "auto" -> modifier.wAuto()
                 arg == "max" || arg == "fit" -> modifier.wMax()
                 arg in viewportWidthTokens -> modifier.wScreen()
+                parseViewportWidthFraction(arg) != null -> modifier.wViewport(parseViewportWidthFraction(arg)!!)
                 parseFraction(arg) != null -> modifier.wFraction(parseFraction(arg)!!)
                 else -> when (val v = parseUtilityLength(arg, theme, listOf("width", "container"))) {
                     is LengthValue.Scale -> modifier.w(v.units)

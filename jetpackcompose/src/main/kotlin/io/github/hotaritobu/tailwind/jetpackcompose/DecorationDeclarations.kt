@@ -19,3 +19,6 @@ internal fun Modifier.backgroundDeclaration(color: Color): Modifier =
 
 internal fun Modifier.overflowDeclaration(hidden: Boolean = true): Modifier =
     elementDeclaration(TWResolvedElementRecord.Decoration(TWElementDecorationOperation.Overflow(hidden)))
+
+internal fun Modifier.replacedContentDeclaration(): Modifier =
+    elementDeclaration(TWResolvedElementRecord.Decoration(TWElementDecorationOperation.ReplacedContent))

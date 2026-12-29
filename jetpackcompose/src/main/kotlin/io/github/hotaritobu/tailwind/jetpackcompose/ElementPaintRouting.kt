@@ -43,6 +43,7 @@ internal fun elementPaintSlots(
     var fill: Int? = null
     var stroke: Int? = null
     var overflow: Int? = null
+    var replaced: Int? = null
 
     for ((index, record) in records.withIndex()) {
         if (startsInterval[index]) anchor = null
@@ -67,6 +68,7 @@ internal fun elementPaintSlots(
             is TWElementDecorationOperation.Ring -> replaceAtFirstSlot(
                 if (operation.inset) TWPaintChannel.InsetRing else TWPaintChannel.OuterRing, index, operation)
             is TWElementDecorationOperation.Overflow -> overflow = if (operation.hidden) slot else null
+            TWElementDecorationOperation.ReplacedContent -> replaced = slot
             is TWElementDecorationOperation.Corners -> Unit
             is TWElementDecorationOperation.Border -> {
                 for (edge in operation.edges ?: physicalEdges) {
@@ -90,16 +92,18 @@ internal fun elementPaintSlots(
     val bordersBySlot = borderSlots.entries.groupBy({ it.value }, { it.key })
     val borders = allDecorations.filterIsInstance<TWElementDecorationOperation.Border>()
         .map { it.copy(radius = null) }
-    val slots = (decorationsBySlot.keys + bordersBySlot.keys + listOfNotNull(fill, stroke, overflow)).sorted()
+    val slots = (decorationsBySlot.keys + bordersBySlot.keys + listOfNotNull(fill, stroke, overflow, replaced)).sorted()
     // Foreground clipping is applied after the last owned decoration so it never
     // clips an outer shadow or border belonging to this same element.
     val clipSlot = if (overflow != null) slots.lastOrNull() else null
+    val replacedClipSlot = if (replaced != null && radii.any { it != TW.Radius.None }) slots.lastOrNull() else null
     return slots.map { index ->
         val borderSides = bordersBySlot[index].orEmpty().toSet()
         // Each slot paints only its sides using the element's complete border contour.
         val decorations = cornerOperations + decorationsBySlot[index].orEmpty() +
             borders.takeIf { borderSides.isNotEmpty() }.orEmpty() +
-            if (index == clipSlot) listOf(TWElementDecorationOperation.Overflow(true)) else emptyList()
+            (if (index == clipSlot) listOf(TWElementDecorationOperation.Overflow(true)) else emptyList()) +
+            (if (index == replacedClipSlot) listOf(TWElementDecorationOperation.ReplacedContent) else emptyList())
         TWElementPaintSlot(index, decorations, borderSides, index == fill, index == stroke)
     }
 }

@@ -21,6 +21,7 @@ internal sealed interface TWElementDecorationOperation {
     data class OuterShadow(val parameters: TWElementBoxShadowParameters) : TWElementDecorationOperation
     data class InsetShadow(val parameters: TWElementBoxShadowParameters) : TWElementDecorationOperation
     data class Overflow(val hidden: Boolean) : TWElementDecorationOperation
+    data object ReplacedContent : TWElementDecorationOperation
 }
 
 /** Empty layers clear the channel; null means there was no declaration. */
@@ -41,6 +42,7 @@ internal data class TWElementDecorationState(
     val outerShadow: TWElementBoxShadowParameters?,
     val insetShadow: TWElementBoxShadowParameters?,
     val overflowHidden: Boolean,
+    val replacedContent: Boolean = false,
 ) {
     fun shape(): Shape = if (cornerRadii.all { it == TW.Radius.None }) RectangleShape
         else TW.roundedShape(cornerRadii[0], cornerRadii[1], cornerRadii[2], cornerRadii[3])
@@ -68,6 +70,7 @@ internal fun List<TWElementDecorationOperation>.resolveElementDecorations(
     var outer: TWElementBoxShadowParameters? = null
     var inset: TWElementBoxShadowParameters? = null
     var overflow = false
+    var replaced = false
     fun setCorner(target: TWCorner, radius: TW.Radius) {
         val index = when (target) {
             TWCorner.TL -> 0; TWCorner.TR -> 1; TWCorner.BR -> 2; TWCorner.BL -> 3
@@ -94,9 +97,10 @@ internal fun List<TWElementDecorationOperation>.resolveElementDecorations(
         is TWElementDecorationOperation.Ring -> if (operation.inset) insetRing = operation else outerRing = operation
         is TWElementDecorationOperation.InsetShadow -> inset = operation.parameters
         is TWElementDecorationOperation.Overflow -> overflow = operation.hidden
+        TWElementDecorationOperation.ReplacedContent -> replaced = true
     }
     return TWElementDecorationState(background, backgroundLayer, corners.toList(), border.toList(), outline,
-        outerRing, insetRing, outer, inset, overflow)
+        outerRing, insetRing, outer, inset, overflow, replaced)
 }
 
 /** Same source-order physical/logical field reduction as the native border painter. */

@@ -29,7 +29,7 @@ private struct VisualCase: Decodable {
 }
 
 private func hasViewportSizedClass(_ node: ElementNode) -> Bool {
-    let vpSuffixes = ["-screen", "-svw", "-lvw", "-dvw", "-svh", "-lvh", "-dvh"]
+    let vpSuffixes = ["-screen", "-svw", "-lvw", "-dvw", "-svh", "-lvh", "-dvh", "vw]", "vh]"]
     if (node.classes ?? []).contains(where: { cls in vpSuffixes.contains(where: { cls.hasSuffix($0) }) }) {
         return true
     }
@@ -51,6 +51,7 @@ private struct ElementNode: Decodable {
     let type: String
     let columns: Int?
     let text: String?
+    let image: String?
     let classes: [String]?
     let style: BoxStyle?
     let children: [ElementNode]?
@@ -108,7 +109,7 @@ struct VisualParityTests {
 
             let cgImage: CGImage
             if let viewport = visualCase.viewport {
-                let fitContent = !hasViewportSizedClass(visualCase.root)
+                let fitContent = !hasViewportSizedClass(visualCase.root) || visualCase.root.type == "flex"
                 cgImage = try await renderInViewport(rootView, width: viewport.width, height: viewport.height, fitContent: fitContent, caseId: visualCase.id)
             } else if hasContainerQuery(visualCase.root) {
                 cgImage = try await renderInViewport(rootView, width: 1200, height: 1024, fitContent: true, caseId: visualCase.id)
@@ -552,6 +553,7 @@ private enum ElementModifierOp {
     case maxWNone
     case maxHNone
     case wScreen
+    case wViewport(Double)
     case hScreen
     case minHScreen
     case maxHScreen
@@ -628,6 +630,13 @@ private func resolveDirectColor(_ cv: ColorValue) -> Color {
 
 private let viewportWidthTokens: Set<String> = ["screen", "svw", "lvw", "dvw"]
 private let viewportHeightTokens: Set<String> = ["screen", "svh", "lvh", "dvh"]
+
+private func parseViewportWidthFraction(_ arg: String) -> Double? {
+    guard arg.hasPrefix("[") && arg.hasSuffix("]") else { return nil }
+    let inner = String(arg.dropFirst().dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
+    guard inner.hasSuffix("vw"), let pct = Double(inner.dropLast(2)) else { return nil }
+    return pct / 100.0
+}
 
 private func parseBorderEdges(_ cls: String) -> (Set<TW.Edge>, String)? {
     let prefixes: [(String, Set<TW.Edge>)] = [
@@ -781,8 +790,11 @@ private func collectModifierOps(
         if node.type == "grid" && isGridContainerClass(cls) { continue }
         if node.type == "table" && (cls.hasPrefix("table-") || cls == "border-collapse" || cls == "border-separate" || cls.hasPrefix("border-spacing")) { continue }
         if node.type == "columns" && (cls.hasPrefix("columns-") || cls == "col-gap-16" || cls.hasPrefix("gap-x-") || cls.hasPrefix("gap-")) { continue }
+        if node.type == "img" && isImageObjectClass(cls) { continue }
         if cls == "break-inside-avoid" || cls == "[column-span:all]" || cls == "flex-col-root" || cls == "w-fit" || isVariantClass(cls) { continue }
         if cls == "truncate" || cls.hasPrefix("line-clamp-") || cls.hasPrefix("text-shadow-") || cls.hasPrefix("leading-") { continue }
+        if cls == "wrap-normal" || cls == "wrap-anywhere" || cls == "wrap-break-word" { continue }
+        if (node.type == "text" || node.text != nil) && cls == "w-min" { continue }
         if cls == "font-sans" || cls == "font-serif" || cls == "font-mono" || cls == "font-medium" || cls == "font-semibold" || cls == "font-bold" { continue }
         if cls == "text-xs" || cls == "text-sm" || cls == "text-base" || cls == "text-lg" { continue }
         if cls.hasPrefix("divide-") || isSpaceClass(cls) { continue }
@@ -1195,6 +1207,7 @@ private func collectModifierOps(
             else if arg == "auto" { innerOps.append(.wAuto) }
             else if arg == "max" { innerOps.append(.wMax) }
             else if viewportWidthTokens.contains(arg) { innerOps.append(.wScreen) }
+            else if let vpFrac = parseViewportWidthFraction(arg) { innerOps.append(.wViewport(vpFrac)) }
             else if let frac = parseFraction(arg) { innerOps.append(.wFraction(frac)) }
             else { innerOps.append(.w(try parseUtilityLength(arg, theme: theme, extraNamespaces: ["width", "container"]))) }
         } else if cls.hasPrefix("h-") {
@@ -1500,6 +1513,7 @@ private func applyOps<V: View>(_ view: V, _ ops: ArraySlice<ElementModifierOp>) 
     case .maxWNone: return applyOps(view.maxWNone(), rest)
     case .maxHNone: return applyOps(view.maxHNone(), rest)
     case .wScreen: return applyOps(view.wScreen(), rest)
+    case let .wViewport(fraction): return applyOps(view.wViewport(fraction), rest)
     case .hScreen: return applyOps(view.hScreen(), rest)
     case .minHScreen: return applyOps(view.minHScreen(), rest)
     case .maxHScreen: return applyOps(view.maxHScreen(), rest)
@@ -1964,8 +1978,45 @@ private func buildNode(
             }
         }
         return applyOps(colView, ops[...])
+    } else if node.type == "img" {
+        var fit: TW.ObjectFit = .fill
+        var position: TW.ObjectPosition? = nil
+        for cls in classes {
+            switch cls {
+            case "object-contain": fit = .contain
+            case "object-cover": fit = .cover
+            case "object-fill": fit = .fill
+            case "object-none": fit = .none
+            case "object-scale-down": fit = .scaleDown
+            case "object-center": position = .center
+            case "object-top": position = .top
+            case "object-bottom": position = .bottom
+            case "object-left": position = .left
+            case "object-right": position = .right
+            case "object-top-left", "object-left-top": position = .topLeft
+            case "object-top-right", "object-right-top": position = .topRight
+            case "object-bottom-left", "object-left-bottom": position = .bottomLeft
+            case "object-bottom-right", "object-right-bottom": position = .bottomRight
+            default: break
+            }
+        }
+        let img = try makeTestImage(node.image ?? "quadrant-2x1").objectFit(fit, position: position)
+        return applyOps(img, ops[...])
     } else if node.type == "text" || node.text != nil {
-        var textView: AnyView = AnyView(Text(node.text ?? ""))
+        let textStr = node.text ?? ""
+        let hasWMin = classes.contains("w-min")
+        var overflowWrap: TW.OverflowWrap = .normal
+        for cls in classes {
+            switch cls {
+            case "wrap-normal": overflowWrap = .normal
+            case "wrap-anywhere": overflowWrap = .anywhere
+            case "wrap-break-word": overflowWrap = .breakWord
+            default: break
+            }
+        }
+        var textView: AnyView = hasWMin
+            ? AnyView(Text(textStr).wMin(AttributedString(textStr), overflowWrap: overflowWrap))
+            : AnyView(Text(textStr))
         for cls in classes {
             switch cls {
             case "text-xs": textView = AnyView(textView.text(.xs))
@@ -2066,6 +2117,61 @@ private func buildNode(
         }
         return applyOps(stack, ops[...])
     }
+}
+
+private func isImageObjectClass(_ cls: String) -> Bool {
+    switch cls {
+    case "object-contain", "object-cover", "object-fill", "object-none", "object-scale-down",
+         "object-center", "object-top", "object-bottom", "object-left", "object-right",
+         "object-top-left", "object-top-right", "object-bottom-left", "object-bottom-right",
+         "object-left-top", "object-right-top", "object-left-bottom", "object-right-bottom":
+        return true
+    default:
+        return false
+    }
+}
+
+private func makeTestImage(_ name: String) throws -> Image {
+    guard name == "quadrant-2x1" else {
+        throw VisualRenderError(message: "Unsupported test image: \(name)")
+    }
+    let width = 192
+    let height = 96
+    var bytes = [UInt8](repeating: 0, count: width * height * 4)
+    for y in 0..<height {
+        for x in 0..<width {
+            let (r, g, b): (UInt8, UInt8, UInt8)
+            if y < 48 {
+                (r, g, b) = x < 96 ? (0x4f, 0x46, 0xe5) : (0xf4, 0x3f, 0x5e)
+            } else {
+                (r, g, b) = x < 96 ? (0x10, 0xb9, 0x81) : (0xf5, 0x9e, 0x0b)
+            }
+            let idx = (y * width + x) * 4
+            bytes[idx] = r
+            bytes[idx + 1] = g
+            bytes[idx + 2] = b
+            bytes[idx + 3] = 255
+        }
+    }
+    guard let srgb = CGColorSpace(name: CGColorSpace.sRGB),
+          let provider = CGDataProvider(data: Data(bytes) as CFData),
+          let cgImage = CGImage(
+              width: width,
+              height: height,
+              bitsPerComponent: 8,
+              bitsPerPixel: 32,
+              bytesPerRow: width * 4,
+              space: srgb,
+              bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
+              provider: provider,
+              decode: nil,
+              shouldInterpolate: false,
+              intent: .defaultIntent
+          )
+    else {
+        throw VisualRenderError(message: "Failed to build test CGImage: \(name)")
+    }
+    return Image(decorative: cgImage, scale: 1)
 }
 
 private func normalizeToSRGB(_ image: CGImage) throws -> CGImage {
