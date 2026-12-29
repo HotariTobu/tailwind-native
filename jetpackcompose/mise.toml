@@ -8,7 +8,10 @@ android-sdk = { version = "24.0", packages = ["platform-tools", "platforms;andro
 run = "ktfmt --kotlinlang-style src build.gradle.kts settings.gradle.kts"
 
 [tasks.lint]
-run = "ktfmt --kotlinlang-style --dry-run --set-exit-if-changed src build.gradle.kts settings.gradle.kts && gradle lintRelease"
+run = [
+  "ktfmt --kotlinlang-style --dry-run --set-exit-if-changed src build.gradle.kts settings.gradle.kts",
+  "gradle lintRelease",
+]
 
 [tasks.build]
 run = "gradle assembleRelease"
