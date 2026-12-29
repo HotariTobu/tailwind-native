@@ -184,7 +184,11 @@ fun TW.flexLayout(direction: TW.FlexDirection = TW.FlexDirection.Row, wrap: TW.F
             groups.last().add(i); used += hypothetical
         }
         val naturalMain = groups.maxOfOrNull { group -> group.sumOf { bases[it].coerceIn(minima[it], maxima[it]) } + mainGap * (group.size - 1) } ?: 0.0
-        val mainSize = if (mainMax == Constraints.Infinity) naturalMain.roundToInt().coerceAtLeast(mainMin) else mainMax
+        val mainSize = if (mainMax == Constraints.Infinity || (!horizontal && mainMin != mainMax)) {
+            naturalMain.roundToInt().coerceIn(mainMin, mainMax)
+        } else {
+            mainMax
+        }
         val intrinsicCrossSizes = IntArray(measurables.size)
         val lines = groups.map { group ->
             val lengths = flexLengths(group.map { TWFlexLength(bases[it], cells[it].grow, cells[it].shrink, minima[it], maxima[it]) }, mainSize.toDouble(), mainGap.toDouble())
