@@ -22,3 +22,7 @@ Install [mise](https://mise.jdx.dev/) and initialize the `tailwindcss` submodule
 ```sh
 git submodule update --init
 ```
+
+## Testing
+
+Put static layout and rendering cases in `visual-parity/extra-cases/`. Put tests that require interaction, animation, or native controls in each framework's `Behavior` (`behavior`) test directory.
