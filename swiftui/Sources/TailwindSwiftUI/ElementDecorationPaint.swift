@@ -318,8 +318,8 @@ private struct TWElementDecorationCanvas: View, Animatable {
                 }
                 if layers.contains(.background), let color = decoration.background ?? fallbackBackground {
                     var drawing = context
-                    drawing.clip(to: twElementBackgroundClip(geometry, configuration: decoration.backgroundGeometry,
-                        corners: decoration.corners))
+                    twClipElementBackground(&drawing, geometry: geometry, configuration: decoration.backgroundGeometry,
+                        corners: decoration.corners)
                     drawing.fill(Path(geometry.borderBox), with: .color(color))
                 }
                 if layers.contains(.background), var image = decoration.backgroundImage {

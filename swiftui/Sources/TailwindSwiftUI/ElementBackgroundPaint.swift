@@ -93,16 +93,16 @@ func twElementBackgroundBoxes(_ geometry: TWElementGeometry, configuration: TWEl
         content: inset(paddingBox, by: padding), borderInsets: border, paddingInsets: padding)
 }
 
-func twElementBackgroundClip(_ geometry: TWElementGeometry, configuration: TWElementBackgroundGeometry,
-    corners: [TW.Radius]) -> Path {
+func twClipElementBackground(_ context: inout GraphicsContext, geometry: TWElementGeometry,
+    configuration: TWElementBackgroundGeometry, corners: [TW.Radius]) {
     let boxes = twElementBackgroundBoxes(geometry, configuration: configuration)
     let rect = boxes.rect(configuration.clip)
     let nativeCorner = twElementDecorationContour(geometry.borderBox, corners: corners, insets: boxes.insets(configuration.clip))
         .intersection(Path(rect))
+    context.clip(to: nativeCorner)
     if let shape = configuration.shape {
-        return nativeCorner.intersection(twBackgroundClipPath(shape, in: rect, direction: configuration.direction))
+        context.clip(to: twBackgroundClipPath(shape, in: rect, direction: configuration.direction))
     }
-    return nativeCorner
 }
 
 private func twDrawElementGradient(_ gradient: TWElementBackgroundGradient, tile: CGRect, context: inout GraphicsContext) {
@@ -161,7 +161,7 @@ func twDrawElementBackgroundImage(_ paint: TWElementBackgroundPaint, geometry: T
     if paint.repeatY == .round && paint.repeatX != .round && automatic.width { tile.width *= tile.height / initial.height }
     guard tile.width > 0 && tile.height > 0 else { return }
     var drawing = context
-    drawing.clip(to: twElementBackgroundClip(geometry, configuration: paint.geometry, corners: corners))
+    twClipElementBackground(&drawing, geometry: geometry, configuration: paint.geometry, corners: corners)
     let visible = drawing.clipBoundingRect.intersection(painting)
     guard !visible.isNull && !visible.isEmpty else { return }
     let xs = twBackgroundTilePositions(length: reference.width, tile: tile.width, position: paint.position.x,
