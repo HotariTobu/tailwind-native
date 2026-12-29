@@ -8,10 +8,11 @@ struct TWVariantDeclarations {
     var neutralizesVisibility = false
     var neutralizesTextColor = false
 }
-protocol TWVariantDeclarationSource: TWPaddingSource, TWOpacityDeclarationSource, TWVisibilityDeclarationSource, TWTextColorDeclarationSource, TWCornerDeclarationSource, TWNativeCornerProjectionSource, TWElementDeclarationSource where ProjectedCornerContent == Self {
+protocol TWVariantDeclarationSource: TWPaddingSource, TWOpacityDeclarationSource, TWVisibilityDeclarationSource, TWTextColorDeclarationSource, TWCornerDeclarationSource, TWNativeCornerProjectionSource, TWElementDeclarationSource, TWStaticElementDeclarationSource where ProjectedCornerContent == Self {
     var twVariantDeclarations: TWVariantDeclarations { get set }
 }
 extension TWVariantDeclarationSource {
+    static var twStaticallyHasElementScope: Bool { true }
     var twHasElementScope: Bool { true }
     func twAppendingElementRecords(_ records:[TWResolvedElementRecord]) -> Self {
         var copy=self;copy.twVariantDeclarations.elementRecords += records;return copy
@@ -70,9 +71,15 @@ struct TWVariantContent<Content: View>: View {
 }
 
 
-private struct TWVariantCornerContent<Content: View>: View, TWElementDeclarationSource {
+private struct TWVariantCornerContent<Content: View>: View, TWElementDeclarationSource, TWStaticElementDeclarationSource, TWElementConditionalRelaySource {
     var content: Content
     let later: [TWCornerDeclaration]
+    static var twStaticallyHasElementScope: Bool {
+        (Content.self as? any TWStaticElementDeclarationSource.Type)?.twStaticallyHasElementScope == true
+    }
+    var twHasConditionalElementScope: Bool {
+        (content as? any TWElementConditionalRelaySource)?.twHasConditionalElementScope == true
+    }
     var twHasElementScope: Bool { (content as? any TWElementDeclarationSource)?.twHasElementScope == true }
     func twAppendingElementRecords(_ records:[TWResolvedElementRecord]) -> Self {
         var copy=self;copy.content=twElementAppending(content,records);return copy

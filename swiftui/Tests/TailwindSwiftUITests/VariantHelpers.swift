@@ -25,6 +25,25 @@ func parseChildCondition(_ prefix: String) -> TW.ChildCondition? {
     }
 }
 
+func parseContainerToken(_ token: String) -> TW.Container? {
+    switch token {
+    case "3xs": return .xxxs
+    case "2xs": return .xxs
+    case "xs": return .xs
+    case "sm": return .sm
+    case "md": return .md
+    case "lg": return .lg
+    case "xl": return .xl
+    case "2xl": return .xxl
+    case "3xl": return .xxxl
+    case "4xl": return .x4l
+    case "5xl": return .x5l
+    case "6xl": return .x6l
+    case "7xl": return .x7l
+    default: return nil
+    }
+}
+
 func parseContainerName(_ classes: [String]) -> (enabled: Bool, name: String?) {
     for cls in classes {
         if cls == "@container" { return (true, nil) }

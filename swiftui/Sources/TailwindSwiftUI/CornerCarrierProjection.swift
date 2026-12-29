@@ -79,9 +79,39 @@ extension TWCornerProjection: TWTextColorDeclarationSource where Content: TWText
     func twNeutralizingTextColorDeclaration() -> Self { var copy = self; copy.content = content.twNeutralizingTextColorDeclaration(); return copy }
 }
 
-extension TWCornerProjection: TWElementDeclarationSource {
+extension TWCornerProjection: TWElementDeclarationSource, TWStaticElementDeclarationSource, TWElementConditionalRelaySource {
+    static var twStaticallyHasElementScope: Bool {
+        (Content.self as? any TWStaticElementDeclarationSource.Type)?.twStaticallyHasElementScope == true
+    }
+    var twHasConditionalElementScope: Bool {
+        (content as? any TWElementConditionalRelaySource)?.twHasConditionalElementScope == true
+    }
     var twHasElementScope: Bool { (content as? any TWElementDeclarationSource)?.twHasElementScope == true }
     func twAppendingElementRecords(_ records:[TWResolvedElementRecord]) -> Self {
         var copy=self;copy.content=twElementAppending(content,records);return copy
+    }
+}
+extension TWOpacityDeclaration: TWStaticElementDeclarationSource, TWElementConditionalRelaySource {
+    static var twStaticallyHasElementScope: Bool {
+        (Content.self as? any TWStaticElementDeclarationSource.Type)?.twStaticallyHasElementScope == true
+    }
+    var twHasConditionalElementScope: Bool {
+        (content as? any TWElementConditionalRelaySource)?.twHasConditionalElementScope == true
+    }
+}
+extension TWVisibilityDeclaration: TWStaticElementDeclarationSource, TWElementConditionalRelaySource {
+    static var twStaticallyHasElementScope: Bool {
+        (Content.self as? any TWStaticElementDeclarationSource.Type)?.twStaticallyHasElementScope == true
+    }
+    var twHasConditionalElementScope: Bool {
+        (content as? any TWElementConditionalRelaySource)?.twHasConditionalElementScope == true
+    }
+}
+extension TWTextColorDeclaration: TWStaticElementDeclarationSource, TWElementConditionalRelaySource {
+    static var twStaticallyHasElementScope: Bool {
+        (Content.self as? any TWStaticElementDeclarationSource.Type)?.twStaticallyHasElementScope == true
+    }
+    var twHasConditionalElementScope: Bool {
+        (content as? any TWElementConditionalRelaySource)?.twHasConditionalElementScope == true
     }
 }

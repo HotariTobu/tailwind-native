@@ -189,10 +189,11 @@ func twElementRecordsAcrossNativeGeometry(_ records: [TWResolvedElementRecord], 
 /// Its original installed native environment resolves the declaration before
 /// forwarding to the shared scope. A color background relayed back from a
 /// native size boundary is painted at the original consumer's extent.
-private struct TWElementDecorationDeclaration<Content: View>: View, TWElementDeclarationSource {
+private struct TWElementDecorationDeclaration<Content: View>: View, TWElementDeclarationSource, TWStaticElementDeclarationSource {
     @Environment(\.layoutDirection) private var direction
     @Environment(\.twTheme) private var theme
     @Environment(\.self) private var environment
+    @Environment(\.twInheritedElementRecords) private var inherited
     @State private var backgroundScope = UUID()
     var content: Content
     let operation: TWElementAuthoredDecoration
@@ -200,6 +201,7 @@ private struct TWElementDecorationDeclaration<Content: View>: View, TWElementDec
     init(content: Content, operation: TWElementAuthoredDecoration) {
         self.content = content; self.operation = operation
     }
+    static var twStaticallyHasElementScope: Bool { true }
     var twHasElementScope: Bool { true }
     func twAppendingElementRecords(_ records: [TWResolvedElementRecord]) -> Self {
         var copy = self; copy.later += records; return copy
@@ -208,7 +210,7 @@ private struct TWElementDecorationDeclaration<Content: View>: View, TWElementDec
         let resolved = operation.resolve(theme: theme, direction: direction, environment: environment)
         if case .background = operation, case let .background(color) = resolved {
             let scope = backgroundScope
-            foreground([.backgroundConsumer(scope, color)] + later)
+            twElementForward(content: content, records: [.backgroundConsumer(scope, color)] + later + inherited)
                 .backgroundPreferenceValue(TWElementBackgroundScopePreference.self) { scopes in
                     if let corners = scopes[scope] {
                         TWElementRelayedBackgroundShape(corners: corners).fill(color).allowsHitTesting(false)
@@ -216,14 +218,7 @@ private struct TWElementDecorationDeclaration<Content: View>: View, TWElementDec
                 }
                 .transformPreference(TWElementBackgroundScopePreference.self) { $0.removeValue(forKey: scope) }
         } else {
-            foreground([.decoration(resolved)] + later)
-        }
-    }
-    @ViewBuilder private func foreground(_ records: [TWResolvedElementRecord]) -> some View {
-        if (content as? any TWElementDeclarationSource)?.twHasElementScope == true {
-            twElementAppending(content, records)
-        } else {
-            TWElementScope(content: content, records: records)
+            twElementForward(content: content, records: [.decoration(resolved)] + later + inherited)
         }
     }
 }

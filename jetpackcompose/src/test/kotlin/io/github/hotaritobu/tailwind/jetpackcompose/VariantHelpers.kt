@@ -25,6 +25,23 @@ internal fun parseChildConditionKt(prefix: String): TW.ChildCondition? = when (p
     else -> null
 }
 
+internal fun parseContainerTokenKt(token: String): TW.Container? = when (token) {
+    "3xs" -> TW.Container.Xxxs
+    "2xs" -> TW.Container.Xxs
+    "xs" -> TW.Container.Xs
+    "sm" -> TW.Container.Sm
+    "md" -> TW.Container.Md
+    "lg" -> TW.Container.Lg
+    "xl" -> TW.Container.Xl
+    "2xl" -> TW.Container.Xxl
+    "3xl" -> TW.Container.Xxxl
+    "4xl" -> TW.Container.X4l
+    "5xl" -> TW.Container.X5l
+    "6xl" -> TW.Container.X6l
+    "7xl" -> TW.Container.X7l
+    else -> null
+}
+
 internal fun parseContainerNameKt(classes: List<String>): Pair<Boolean, String?> {
     for (cls in classes) {
         if (cls == "@container") return true to null
