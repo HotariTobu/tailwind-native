@@ -1,7 +1,7 @@
 import SwiftUI
 
-public extension TW {
-    enum InsetShadow: CaseIterable, Sendable {
+extension TW {
+    public enum InsetShadow: CaseIterable, Sendable {
         case none, xxs, xs, sm
         public var layers: [ShadowLayer] {
             switch self {
@@ -14,18 +14,20 @@ public extension TW {
     }
 }
 
-public extension View {
+extension View {
     /// Declares the element's inset shadows above its background and below its native foreground.
-    func insetShadow(_ token: TW.InsetShadow, color: Color = .black) -> some View {
+    public func insetShadow(_ token: TW.InsetShadow, color: Color = .black) -> some View {
         twElementDecoration(.insetShadow(TWElementBoxShadowParameters(layers: token.layers, color: color)))
     }
-    func insetShadow(_ token: TW.InsetShadow, color: Color = .black, radius: TW.Radius) -> some View {
-        twElementDecoration(.insetShadow(TWElementBoxShadowParameters(layers: token.layers, color: color, radiusOverride: radius)))
+    public func insetShadow(_ token: TW.InsetShadow, color: Color = .black, radius: TW.Radius) -> some View {
+        twElementDecoration(
+            .insetShadow(TWElementBoxShadowParameters(layers: token.layers, color: color, radiusOverride: radius)))
     }
-    func insetShadow(layers: [TW.ShadowLayer], color: Color = .black) -> some View {
+    public func insetShadow(layers: [TW.ShadowLayer], color: Color = .black) -> some View {
         twElementDecoration(.insetShadow(TWElementBoxShadowParameters(layers: layers, color: color)))
     }
-    func insetShadow(layers: [TW.ShadowLayer], color: Color = .black, radius: TW.Radius) -> some View {
-        twElementDecoration(.insetShadow(TWElementBoxShadowParameters(layers: layers, color: color, radiusOverride: radius)))
+    public func insetShadow(layers: [TW.ShadowLayer], color: Color = .black, radius: TW.Radius) -> some View {
+        twElementDecoration(
+            .insetShadow(TWElementBoxShadowParameters(layers: layers, color: color, radiusOverride: radius)))
     }
 }

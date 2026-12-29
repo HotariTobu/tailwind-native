@@ -35,8 +35,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w800dp-h1200dp-xhdpi")
 class FloatTest {
-    @get:Rule
-    val composeRule = createComposeRule()
+    @get:Rule val composeRule = createComposeRule()
 
     @Test
     fun floatLeftRightAndClearBothLayout() {
@@ -48,22 +47,22 @@ class FloatTest {
                 modifier = Modifier.width(300.dp),
             ) {
                 Box(
-                    modifier = Modifier
-                        .size(width = 80.dp, height = 60.dp)
-                        .floatLeft()
-                        .testTag("float-left"),
+                    modifier =
+                        Modifier.size(width = 80.dp, height = 60.dp)
+                            .floatLeft()
+                            .testTag("float-left"),
                 )
                 Box(
-                    modifier = Modifier
-                        .size(width = 80.dp, height = 90.dp)
-                        .floatRight()
-                        .testTag("float-right"),
+                    modifier =
+                        Modifier.size(width = 80.dp, height = 90.dp)
+                            .floatRight()
+                            .testTag("float-right"),
                 )
                 Box(
-                    modifier = Modifier
-                        .size(width = 100.dp, height = 40.dp)
-                        .clearBoth()
-                        .testTag("clear-both"),
+                    modifier =
+                        Modifier.size(width = 100.dp, height = 40.dp)
+                            .clearBoth()
+                            .testTag("clear-both"),
                 )
             }
         }
@@ -95,9 +94,15 @@ class FloatTest {
         val rawText =
             "First paragraph demonstrates first-line indentation together with fragmentation rules so short paragraphs stay intact across column breaks.\n" +
                 "Second paragraph verifies widows and orphans enforcement when balancing two columns with an explicit paragraph break between blocks."
-        val spannable = SpannableString(rawText).apply {
-            setSpan(LeadingMarginSpan.Standard(24, 0), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
+        val spannable =
+            SpannableString(rawText).apply {
+                setSpan(
+                    LeadingMarginSpan.Standard(24, 0),
+                    0,
+                    length,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                )
+            }
         val source = SpannedString(spannable)
         val paint = TextPaint().apply { textSize = 24f }
         val policy = TW.ParagraphFragmentation(avoidInside = true, widows = 2, orphans = 2)
@@ -105,26 +110,30 @@ class FloatTest {
         val widthPx = 960
         val gapPx = 48
         val geometry = columnGeometry(widthPx, count = 2, preferredWidth = null, gap = gapPx)
-        val plan = nativeFloatColumnsPlan(
-            source = source,
-            paint = paint,
-            width = widthPx,
-            geometry = geometry,
-            gap = gapPx,
-            fill = TW.ColumnFill.Balance,
-            maximum = null,
-            direction = LayoutDirection.Ltr,
-            originalChildren = emptyList(),
-            policy = policy,
-            ranges = emptyList(),
-        )
+        val plan =
+            nativeFloatColumnsPlan(
+                source = source,
+                paint = paint,
+                width = widthPx,
+                geometry = geometry,
+                gap = gapPx,
+                fill = TW.ColumnFill.Balance,
+                maximum = null,
+                direction = LayoutDirection.Ltr,
+                originalChildren = emptyList(),
+                policy = policy,
+                ranges = emptyList(),
+            )
 
         assertEquals(2, plan.flow.geometry.count)
         assertTrue("Expected lines in column 0", plan.flow.lines.any { it.column == 0 })
         assertTrue("Expected lines in column 1", plan.flow.lines.any { it.column == 1 })
         assertTrue("Expected positive balanced height", plan.height > 0)
         val physical = checkNotNull(plan.flow.physicalBounds)
-        assertTrue("Physical bounds should not overflow container width", physical.right <= widthPx + 1f)
+        assertTrue(
+            "Physical bounds should not overflow container width",
+            physical.right <= widthPx + 1f,
+        )
 
         composeRule.setContent {
             TW.Float(
@@ -133,9 +142,7 @@ class FloatTest {
                 count = 2,
                 columnGap = 24.dp,
                 fragmentation = policy,
-                modifier = Modifier
-                    .width(480.dp)
-                    .testTag("fragmented-float"),
+                modifier = Modifier.width(480.dp).testTag("fragmented-float"),
             ) {}
         }
 

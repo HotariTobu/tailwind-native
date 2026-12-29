@@ -23,8 +23,8 @@ protocol TWForEachSizingRoot: View {
 
 extension ModifiedContent: TWForEachSizingRoot where Content: TWForEachSizingRoot, Modifier: ViewModifier {
     static var twCanProjectForEachSizing: Bool {
-        Content.twCanProjectForEachSizing && Modifier.Body.self == Never.self &&
-        Modifier.self != _FrameLayout.self && Modifier.self != _FlexFrameLayout.self && Modifier.self != _PaddingLayout.self
+        Content.twCanProjectForEachSizing && Modifier.Body.self == Never.self && Modifier.self != _FrameLayout.self
+            && Modifier.self != _FlexFrameLayout.self && Modifier.self != _PaddingLayout.self
     }
     func twProjectForEachSizing(_ token: UUID) -> Self {
         var copy = self
@@ -48,27 +48,33 @@ struct TWForEachSizingValue: Equatable, Sendable {
     let intrinsicText: Bool
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-        let a = lhs.options, b = rhs.options
-        return lhs.token == rhs.token && lhs.context == rhs.context && lhs.intrinsicText == rhs.intrinsicText &&
-            a.width == b.width && a.height == b.height && a.minWidth == b.minWidth && a.maxWidth == b.maxWidth &&
-            a.minHeight == b.minHeight && a.maxHeight == b.maxHeight &&
-            a.widthFraction == b.widthFraction && a.heightFraction == b.heightFraction &&
-            a.widthMaxContent == b.widthMaxContent && a.heightMaxContent == b.heightMaxContent &&
-            a.widthMinContent == b.widthMinContent && a.widthMinContentMinimum == b.widthMinContentMinimum &&
-            a.widthInset == b.widthInset && a.heightInset == b.heightInset &&
-            a.widthFractionInset == b.widthFractionInset && a.heightFractionInset == b.heightFractionInset
+        let a = lhs.options
+        let b = rhs.options
+        return lhs.token == rhs.token && lhs.context == rhs.context && lhs.intrinsicText == rhs.intrinsicText
+            && a.width == b.width && a.height == b.height && a.minWidth == b.minWidth && a.maxWidth == b.maxWidth
+            && a.minHeight == b.minHeight && a.maxHeight == b.maxHeight && a.widthFraction == b.widthFraction
+            && a.heightFraction == b.heightFraction && a.widthMaxContent == b.widthMaxContent
+            && a.heightMaxContent == b.heightMaxContent && a.widthMinContent == b.widthMinContent
+            && a.widthMinContentMinimum == b.widthMinContentMinimum && a.widthInset == b.widthInset
+            && a.heightInset == b.heightInset && a.widthFractionInset == b.widthFractionInset
+            && a.heightFractionInset == b.heightFractionInset
     }
 
     var traits: TWSizingTraits {
         var value = context.traits
         let declared = options.traits()
-        value.width = declared.width ?? (options.widthFraction != nil || options.widthMaxContent || options.widthMinContent ? nil : value.width)
+        value.width =
+            declared.width
+            ?? (options.widthFraction != nil || options.widthMaxContent || options.widthMinContent ? nil : value.width)
         value.minWidth = declared.minWidth ?? value.minWidth
         value.maxWidth = declared.maxWidth ?? value.maxWidth
         value.minHeight = declared.minHeight ?? value.minHeight
         value.maxHeight = declared.maxHeight ?? value.maxHeight
-        value.widthFraction = declared.widthFraction ?? (options.width != nil || options.widthMaxContent || options.widthMinContent ? nil : value.widthFraction)
-        value.heightFraction = declared.heightFraction ?? (options.height != nil || options.heightMaxContent ? nil : value.heightFraction)
+        value.widthFraction =
+            declared.widthFraction
+            ?? (options.width != nil || options.widthMaxContent || options.widthMinContent ? nil : value.widthFraction)
+        value.heightFraction =
+            declared.heightFraction ?? (options.height != nil || options.heightMaxContent ? nil : value.heightFraction)
         value.hasWidth = declared.hasWidth || value.hasWidth
         value.hasHeight = declared.hasHeight || value.hasHeight
         return value
@@ -77,7 +83,9 @@ struct TWForEachSizingValue: Equatable, Sendable {
 
 struct TWForEachSizingPreference: PreferenceKey {
     static var defaultValue: [TWForEachSizingValue] { [] }
-    static func reduce(value: inout [TWForEachSizingValue], nextValue: () -> [TWForEachSizingValue]) { value += nextValue() }
+    static func reduce(value: inout [TWForEachSizingValue], nextValue: () -> [TWForEachSizingValue]) {
+        value += nextValue()
+    }
 }
 
 struct TWForEachSizingSnapshot: Equatable, Sendable {
@@ -146,21 +154,23 @@ private struct TWForEachSizingLeaf: View {
         // The same mounted row already has a parent receiver before its first
         // preference arrives. The token prevents unrelated nested scopes from
         // treating that receiver as their own.
-        content.environment(\.twElementSizingReceiver,TWElementSizingReceiver(context:context,projectionToken:token))
-            .onPreferenceChange(TWForEachSizingPreference.self) { values in
-                let matches = values.filter { $0.token == token }
-                let next = matches.count == 1 ? matches.first : nil
-                if selected?.context !== next?.context {
-                    if let previous = selected?.context, let original = priorConfiguration {
-                        previous.configure(original)
-                    }
-                    priorConfiguration = next?.context.configuration
-                    let configuration = registered.configuration
-                    next?.context.configure(configuration)
+        content.environment(
+            \.twElementSizingReceiver, TWElementSizingReceiver(context: context, projectionToken: token)
+        )
+        .onPreferenceChange(TWForEachSizingPreference.self) { values in
+            let matches = values.filter { $0.token == token }
+            let next = matches.count == 1 ? matches.first : nil
+            if selected?.context !== next?.context {
+                if let previous = selected?.context, let original = priorConfiguration {
+                    previous.configure(original)
                 }
-                registered.inherit(next?.traits ?? TWSizingTraits())
-                if next != selected { selected = next }
+                priorConfiguration = next?.context.configuration
+                let configuration = registered.configuration
+                next?.context.configure(configuration)
             }
+            registered.inherit(next?.traits ?? TWSizingTraits())
+            if next != selected { selected = next }
+        }
         .layoutValue(key: TWFractionContextKey.self, value: context)
         .layoutValue(key: TWPreferredWidthKey.self, value: traits?.hasWidth == true ? context : nil)
         .layoutValue(key: TWPreferredHeightKey.self, value: traits?.hasHeight == true ? context : nil)
@@ -178,22 +188,29 @@ struct TWLayoutSourceRoot<Content: View>: View, TWForEachSizingRoot {
     private var hasMountedElementReceiver = false
     init(content: Content) { self.content = content }
     static var twCanProjectForEachSizing: Bool { Content.self is any TWSizingSource.Type }
-    func twProjectForEachSizing(_ token: UUID) -> Self { var copy = self; copy.token = token; return copy }
+    func twProjectForEachSizing(_ token: UUID) -> Self {
+        var copy = self
+        copy.token = token
+        return copy
+    }
     @ViewBuilder var body: some View {
         if hasMountedElementReceiver {
             content
         } else if let source = content as? any TWSizingSource {
             twLayoutSourceRootContent(source, token: token)
         } else if (content as? any TWElementDeclarationSource)?.twHasElementScope == true {
-            let root = TWPreferredSize(content:content,options:TWSizeOptions())
+            let root = TWPreferredSize(content: content, options: TWSizeOptions())
             token.map { root.twProjectForEachSizing($0) } ?? root
         } else if let collection = content as? any TWForEachSizingSource {
             collection.twProjectedForEachSizing()
-        } else { content }
+        } else {
+            content
+        }
     }
 }
 @MainActor private func twLayoutSourceRootContent<Source: TWSizingSource>(_ source: Source, token: UUID?) -> AnyView {
-    let root = TWPreferredSize(content: TWNativeSizingRoot(source: source, capturesIntrinsicText: true), options: TWSizeOptions())
+    let root = TWPreferredSize(
+        content: TWNativeSizingRoot(source: source, capturesIntrinsicText: true), options: TWSizeOptions())
     return token.map { AnyView(root.twProjectForEachSizing($0)) } ?? AnyView(root)
 }
 extension TWLayoutSourceRoot: TWSizingSource where Content: TWSizingSource {
@@ -204,12 +221,16 @@ extension TWLayoutSourceRoot: TWSizingSource where Content: TWSizingSource {
     }
     var twNativeSizingInsets: TWNativeSizingInsets { nativeRoot.twNativeSizingInsets }
     var twSizeOptions: TWSizeOptions { nativeRoot.twSizeOptions }
-    func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
-                        context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
+    func twSizedContent(
+        _ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+        context: TWPreferredSizeContext, theme: TW.Theme
+    ) -> AnyView {
         nativeRoot.twSizedContent(options, metadata: metadata, context: context, theme: theme)
     }
-    func twSizedGridContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
-                            context: TWPreferredSizeContext, theme: TW.Theme, cell: TWGridCell) -> AnyView {
+    func twSizedGridContent(
+        _ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+        context: TWPreferredSizeContext, theme: TW.Theme, cell: TWGridCell
+    ) -> AnyView {
         nativeRoot.twSizedGridContent(options, metadata: metadata, context: context, theme: theme, cell: cell)
     }
 }
@@ -220,34 +241,44 @@ extension TWLayoutSourceRoot: TWTextIntrinsicSource where Content: TWTextIntrins
 extension TWLayoutSourceRoot: TWPaddingSource where Content: TWPaddingSource {
     var twHasPadding: Bool { content.twHasPadding }
     func twAppendingPadding(_ values: [TWResolvedPadding]) -> Self {
-        var copy = self; copy.content = content.twAppendingPadding(values); return copy
+        var copy = self
+        copy.content = content.twAppendingPadding(values)
+        return copy
     }
 }
 extension TWLayoutSourceRoot: TWOpacityDeclarationSource where Content: TWOpacityDeclarationSource {
     func twNeutralizingOpacityDeclaration() -> Self {
-        var copy = self; copy.content = content.twNeutralizingOpacityDeclaration(); return copy
+        var copy = self
+        copy.content = content.twNeutralizingOpacityDeclaration()
+        return copy
     }
 }
 extension TWLayoutSourceRoot: TWVisibilityDeclarationSource where Content: TWVisibilityDeclarationSource {
     func twNeutralizingVisibilityDeclaration() -> Self {
-        var copy = self; copy.content = content.twNeutralizingVisibilityDeclaration(); return copy
+        var copy = self
+        copy.content = content.twNeutralizingVisibilityDeclaration()
+        return copy
     }
 }
 extension TWLayoutSourceRoot: TWTextColorDeclarationSource where Content: TWTextColorDeclarationSource {
     func twNeutralizingTextColorDeclaration() -> Self {
-        var copy = self; copy.content = content.twNeutralizingTextColorDeclaration(); return copy
+        var copy = self
+        copy.content = content.twNeutralizingTextColorDeclaration()
+        return copy
     }
 }
 
 extension TWLayoutSourceRoot: TWElementDeclarationSource {
     var twHasElementScope: Bool { (content as? any TWElementDeclarationSource)?.twHasElementScope == true }
-    func twAppendingElementRecords(_ records:[TWResolvedElementRecord]) -> Self {
-        var copy=self
+    func twAppendingElementRecords(_ records: [TWResolvedElementRecord]) -> Self {
+        var copy = self
         if records.contains(where: { record in
-            if case let .sizingTransport(value) = record { return value.context != nil }
+            if case .sizingTransport(let value) = record { return value.context != nil }
             return false
-        }) { copy.hasMountedElementReceiver = true }
-        copy.content=twElementAppending(content,records)
+        }) {
+            copy.hasMountedElementReceiver = true
+        }
+        copy.content = twElementAppending(content, records)
         return copy
     }
 }

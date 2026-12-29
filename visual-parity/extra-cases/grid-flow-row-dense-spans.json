@@ -8,7 +8,15 @@
     "children": [
       {
         "type": "grid",
-        "classes": ["grid", "grid-cols-4", "grid-flow-row-dense", "gap-3", "bg-white", "p-3", "rounded-lg"],
+        "classes": [
+          "grid",
+          "grid-cols-4",
+          "grid-flow-row-dense",
+          "gap-3",
+          "bg-white",
+          "p-3",
+          "rounded-lg"
+        ],
         "style": { "width": 236 },
         "children": [
           { "type": "box", "classes": ["col-span-2", "h-10", "rounded", "bg-blue-500"] },

@@ -28,8 +28,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w800dp-h1200dp-xhdpi")
 class AnimationTest {
-    @get:Rule
-    val composeRule = createComposeRule()
+    @get:Rule val composeRule = createComposeRule()
 
     @Test
     fun transitionAdvancesFromInitialThroughMidpointToFinalValue() {
@@ -39,12 +38,13 @@ class AnimationTest {
         var current = -1f
 
         composeRule.setContent {
-            val animated by TW.transition(
-                targetValue = target,
-                typeConverter = Float.VectorConverter,
-                duration = 200,
-                ease = TW.Ease.InOut,
-            )
+            val animated by
+                TW.transition(
+                    targetValue = target,
+                    typeConverter = Float.VectorConverter,
+                    duration = 200,
+                    ease = TW.Ease.InOut,
+                )
             current = animated
         }
 

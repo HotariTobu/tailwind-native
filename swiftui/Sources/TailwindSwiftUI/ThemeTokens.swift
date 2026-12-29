@@ -1,9 +1,9 @@
 // Tailwind CSS v4.3.3 tokens; distributed under the accompanying MIT license.
 import SwiftUI
 
-public extension TW {
-    static let spacingUnit: Double = 4
-    struct Radius: RawRepresentable, Hashable, Sendable {
+extension TW {
+    public static let spacingUnit: Double = 4
+    public struct Radius: RawRepresentable, Hashable, Sendable {
         public let rawValue: Double
         public init(_ points: Double) {
             precondition(!points.isNaN && points >= 0, "Radius must be nonnegative")
@@ -25,7 +25,7 @@ public extension TW {
         public static let full = Self(.infinity)
         public static let presets: [Self] = [.none, .xs, .sm, .md, .lg, .xl, .xxl, .xxxl, .x4l, .full]
     }
-    enum TextSize: Double, CaseIterable, Sendable {
+    public enum TextSize: Double, CaseIterable, Sendable {
         case xs = 12
         case sm = 14
         case base = 16
@@ -57,7 +57,7 @@ public extension TW {
             }
         }
     }
-    enum Weight: Double, CaseIterable, Sendable {
+    public enum Weight: Double, CaseIterable, Sendable {
         case thin = 100
         case extralight = 200
         case light = 300
@@ -81,7 +81,7 @@ public extension TW {
             }
         }
     }
-    enum Tracking: Double, CaseIterable, Sendable {
+    public enum Tracking: Double, CaseIterable, Sendable {
         case tighter = -0.05
         case tight = -0.025
         case `normal` = 0
@@ -89,7 +89,7 @@ public extension TW {
         case wider = 0.05
         case widest = 0.1
     }
-    enum Leading: Double, CaseIterable, Sendable {
+    public enum Leading: Double, CaseIterable, Sendable {
         case none = 1
         case tight = 1.25
         case snug = 1.375
@@ -97,7 +97,7 @@ public extension TW {
         case relaxed = 1.625
         case loose = 2
     }
-    enum Container: Double, CaseIterable, Sendable {
+    public enum Container: Double, CaseIterable, Sendable {
         case xxxs = 256
         case xxs = 288
         case xs = 320
@@ -112,7 +112,7 @@ public extension TW {
         case x6l = 1152
         case x7l = 1280
     }
-    enum Breakpoint: Double, CaseIterable, Sendable {
+    public enum Breakpoint: Double, CaseIterable, Sendable {
         case sm = 640
         case md = 768
         case lg = 1024
@@ -120,7 +120,7 @@ public extension TW {
         case xxl = 1536
         public func matches(width: Double) -> Bool { width >= rawValue }
     }
-    enum Blur: Double, CaseIterable, Sendable {
+    public enum Blur: Double, CaseIterable, Sendable {
         case none = 0
         case xs = 4
         case sm = 8
@@ -130,24 +130,46 @@ public extension TW {
         case xxl = 40
         case xxxl = 64
     }
-    struct ShadowLayer: Sendable, Equatable {
+    public struct ShadowLayer: Sendable, Equatable {
         public let x, y, blur, spread, opacity: Double
         public init(x: Double, y: Double, blur: Double, spread: Double, opacity: Double) {
-            precondition([x, y, blur, spread, opacity].allSatisfy { $0.isFinite } && blur >= 0 && (0...1).contains(opacity), "Invalid shadow layer")
-            self.x = x; self.y = y; self.blur = blur; self.spread = spread; self.opacity = opacity
+            precondition(
+                [x, y, blur, spread, opacity].allSatisfy { $0.isFinite } && blur >= 0 && (0...1).contains(opacity),
+                "Invalid shadow layer")
+            self.x = x
+            self.y = y
+            self.blur = blur
+            self.spread = spread
+            self.opacity = opacity
         }
     }
-    enum Shadow: CaseIterable, Sendable {
+    public enum Shadow: CaseIterable, Sendable {
         case none, xxs, xs, sm, md, lg, xl, xxl
         public var layers: [ShadowLayer] {
             switch self {
             case .none: []
             case .xxs: [.init(x: 0, y: 1, blur: 0, spread: 0, opacity: 0.05)]
             case .xs: [.init(x: 0, y: 1, blur: 2, spread: 0, opacity: 0.05)]
-            case .sm: [.init(x: 0, y: 1, blur: 3, spread: 0, opacity: 0.1), .init(x: 0, y: 1, blur: 2, spread: -1, opacity: 0.1)]
-            case .md: [.init(x: 0, y: 4, blur: 6, spread: -1, opacity: 0.1), .init(x: 0, y: 2, blur: 4, spread: -2, opacity: 0.1)]
-            case .lg: [.init(x: 0, y: 10, blur: 15, spread: -3, opacity: 0.1), .init(x: 0, y: 4, blur: 6, spread: -4, opacity: 0.1)]
-            case .xl: [.init(x: 0, y: 20, blur: 25, spread: -5, opacity: 0.1), .init(x: 0, y: 8, blur: 10, spread: -6, opacity: 0.1)]
+            case .sm:
+                [
+                    .init(x: 0, y: 1, blur: 3, spread: 0, opacity: 0.1),
+                    .init(x: 0, y: 1, blur: 2, spread: -1, opacity: 0.1),
+                ]
+            case .md:
+                [
+                    .init(x: 0, y: 4, blur: 6, spread: -1, opacity: 0.1),
+                    .init(x: 0, y: 2, blur: 4, spread: -2, opacity: 0.1),
+                ]
+            case .lg:
+                [
+                    .init(x: 0, y: 10, blur: 15, spread: -3, opacity: 0.1),
+                    .init(x: 0, y: 4, blur: 6, spread: -4, opacity: 0.1),
+                ]
+            case .xl:
+                [
+                    .init(x: 0, y: 20, blur: 25, spread: -5, opacity: 0.1),
+                    .init(x: 0, y: 8, blur: 10, spread: -6, opacity: 0.1),
+                ]
             case .xxl: [.init(x: 0, y: 25, blur: 50, spread: -12, opacity: 0.25)]
             }
         }

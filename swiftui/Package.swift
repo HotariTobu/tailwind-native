@@ -7,7 +7,7 @@ let package = Package(
     products: [.library(name: "TailwindSwiftUI", targets: ["TailwindSwiftUI"])],
     targets: [
         .target(name: "TailwindSwiftUI", resources: [.copy("Resources/LICENSE.tailwind")]),
-        .testTarget(name: "TailwindSwiftUITests", dependencies: ["TailwindSwiftUI"])
+        .testTarget(name: "TailwindSwiftUITests", dependencies: ["TailwindSwiftUI"]),
     ],
     swiftLanguageModes: [.v6]
 )

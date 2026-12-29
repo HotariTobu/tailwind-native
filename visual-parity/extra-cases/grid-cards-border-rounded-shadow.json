@@ -14,16 +14,12 @@
           {
             "type": "box",
             "classes": ["p-4", "bg-white", "border", "border-slate-200", "rounded-xl", "shadow-md"],
-            "children": [
-              { "type": "box", "classes": ["w-10", "h-5", "bg-indigo-500"] }
-            ]
+            "children": [{ "type": "box", "classes": ["w-10", "h-5", "bg-indigo-500"] }]
           },
           {
             "type": "box",
             "classes": ["p-4", "bg-white", "border", "border-slate-200", "rounded-xl", "shadow-md"],
-            "children": [
-              { "type": "box", "classes": ["w-10", "h-5", "bg-emerald-500"] }
-            ]
+            "children": [{ "type": "box", "classes": ["w-10", "h-5", "bg-emerald-500"] }]
           }
         ]
       }

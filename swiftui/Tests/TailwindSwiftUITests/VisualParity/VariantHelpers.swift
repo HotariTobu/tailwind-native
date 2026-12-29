@@ -60,7 +60,7 @@ func wrapVariantFlex(
     theme: [String: String],
     children: [AnyView]
 ) -> AnyView {
-    let prefix = String(variantClass.dropLast(5)) // strip ":flex"
+    let prefix = String(variantClass.dropLast(5))  // strip ":flex"
 
     @ViewBuilder func layoutFor(_ matched: Bool) -> some View {
         if matched {
@@ -122,7 +122,9 @@ func wrapVariantFlex(
             let maxW = theme["--container-lg"].flatMap(parseCSSLengthSimple) ?? TW.Container.lg.rawValue
             return AnyView(Color.clear.atContainer(maxWidth: maxW, name: name) { _, matched in layoutFor(matched) })
         }
-        if condStr.hasPrefix("[") && condStr.hasSuffix("]"), let px = parseCSSLengthSimple(String(condStr.dropFirst().dropLast())) {
+        if condStr.hasPrefix("[") && condStr.hasSuffix("]"),
+            let px = parseCSSLengthSimple(String(condStr.dropFirst().dropLast()))
+        {
             return AnyView(Color.clear.atContainer(minWidth: px, name: name) { _, matched in layoutFor(matched) })
         }
     }

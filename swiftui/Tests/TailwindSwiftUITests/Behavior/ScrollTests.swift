@@ -1,6 +1,7 @@
 import SwiftUI
-@testable import TailwindSwiftUI
 import Testing
+
+@testable import TailwindSwiftUI
 
 @Suite
 struct ScrollTests {
@@ -49,26 +50,26 @@ struct ScrollTests {
     }
 
     #if os(macOS)
-    @Test
-    @MainActor
-    func horizontalSnapScrollViewHostsCleanly() {
-        let view = ScrollView(.horizontal) {
-            HStack(spacing: 12) {
-                ForEach(0..<5, id: \.self) { index in
-                    Text("Card \(index)")
-                        .frame(width: 120, height: 80)
-                        .bg(Color.blue)
-                        .snapTarget(margin: TW.scrollMargin(x: 2))
+        @Test
+        @MainActor
+        func horizontalSnapScrollViewHostsCleanly() {
+            let view = ScrollView(.horizontal) {
+                HStack(spacing: 12) {
+                    ForEach(0..<5, id: \.self) { index in
+                        Text("Card \(index)")
+                            .frame(width: 120, height: 80)
+                            .bg(Color.blue)
+                            .snapTarget(margin: TW.scrollMargin(x: 2))
+                    }
                 }
+                .snapTargetLayout()
             }
-            .snapTargetLayout()
-        }
-        .snap(.start, padding: TW.scrollPadding(x: 4))
-        .frame(width: 320, height: 120)
+            .snap(.start, padding: TW.scrollPadding(x: 4))
+            .frame(width: 320, height: 120)
 
-        let hosted = hostAndMeasure(view, size: CGSize(width: 320, height: 120))
-        #expect(hosted.bounds.width == 320)
-        #expect(hosted.bounds.height == 120)
-    }
+            let hosted = hostAndMeasure(view, size: CGSize(width: 320, height: 120))
+            #expect(hosted.bounds.width == 320)
+            #expect(hosted.bounds.height == 120)
+        }
     #endif
 }

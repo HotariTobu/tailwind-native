@@ -28,39 +28,58 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 
-private val emptyClip = object : Shape {
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density) = Outline.Rectangle(Rect.Zero)
-}
+private val emptyClip =
+    object : Shape {
+        override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density) =
+            Outline.Rectangle(Rect.Zero)
+    }
 
 /** Visibility declarations share their first position on the same native layout. */
 fun Modifier.invisible(hidden: Boolean = true): Modifier = then(TWVisibilityElement(hidden))
 
-private data class TWVisibilityElement(val hidden: Boolean) : ModifierNodeElement<TWVisibilityNode>() {
+private data class TWVisibilityElement(val hidden: Boolean) :
+    ModifierNodeElement<TWVisibilityNode>() {
     override fun create() = TWVisibilityNode(hidden)
-    override fun update(node: TWVisibilityNode) { node.update(hidden) }
-    override fun InspectorInfo.inspectableProperties() { name = "invisible"; properties["hidden"] = hidden }
+
+    override fun update(node: TWVisibilityNode) {
+        node.update(hidden)
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "invisible"
+        properties["hidden"] = hidden
+    }
 }
+
 private object TWVisibilityKey
+
 private class TWVisibilityNode(var hidden: Boolean) :
     Modifier.Node(),
     TraversableNode,
     LayoutModifierNode,
     FocusPropertiesModifierNode,
     SemanticsModifierNode {
-    override val traverseKey: Any get() = TWVisibilityKey
+    override val traverseKey: Any
+        get() = TWVisibilityKey
+
     private var participating = false
 
     private fun effective(): Boolean {
         val layout = requireLayoutCoordinates().parentLayoutCoordinates
         var first = true
         traverseAncestors(TWVisibilityKey) { candidate ->
-            if ((candidate as TWVisibilityNode).participating && candidate.requireLayoutCoordinates().parentLayoutCoordinates === layout) first = false
+            if (
+                (candidate as TWVisibilityNode).participating &&
+                    candidate.requireLayoutCoordinates().parentLayoutCoordinates === layout
+            )
+                first = false
             true
         }
         if (!first || !participating) return false
         var value = hidden
         traverseDescendants(TWVisibilityKey) { candidate ->
-            if (candidate.requireLayoutCoordinates().parentLayoutCoordinates !== layout) TraverseDescendantsAction.SkipSubtreeAndContinueTraversal
+            if (candidate.requireLayoutCoordinates().parentLayoutCoordinates !== layout)
+                TraverseDescendantsAction.SkipSubtreeAndContinueTraversal
             else {
                 if ((candidate as TWVisibilityNode).participating) value = candidate.hidden
                 TraverseDescendantsAction.ContinueTraversal
@@ -69,7 +88,10 @@ private class TWVisibilityNode(var hidden: Boolean) :
         return value
     }
 
-    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
+    override fun MeasureScope.measure(
+        measurable: Measurable,
+        constraints: Constraints,
+    ): MeasureResult {
         val placeable = measurable.measure(constraints)
         return layout(placeable.width, placeable.height) {
             placeable.placeWithLayer(0, 0) {
@@ -99,12 +121,17 @@ private class TWVisibilityNode(var hidden: Boolean) :
         val layout = requireLayoutCoordinates().parentLayoutCoordinates
         refreshNative()
         traverseAncestors(TWVisibilityKey) { candidate ->
-            if (candidate.requireLayoutCoordinates().parentLayoutCoordinates === layout) (candidate as TWVisibilityNode).refreshNative()
+            if (candidate.requireLayoutCoordinates().parentLayoutCoordinates === layout)
+                (candidate as TWVisibilityNode).refreshNative()
             true
         }
         traverseDescendants(TWVisibilityKey) { candidate ->
-            if (candidate.requireLayoutCoordinates().parentLayoutCoordinates !== layout) TraverseDescendantsAction.SkipSubtreeAndContinueTraversal
-            else { (candidate as TWVisibilityNode).refreshNative(); TraverseDescendantsAction.ContinueTraversal }
+            if (candidate.requireLayoutCoordinates().parentLayoutCoordinates !== layout)
+                TraverseDescendantsAction.SkipSubtreeAndContinueTraversal
+            else {
+                (candidate as TWVisibilityNode).refreshNative()
+                TraverseDescendantsAction.ContinueTraversal
+            }
         }
     }
 
@@ -113,6 +140,13 @@ private class TWVisibilityNode(var hidden: Boolean) :
         if (isAttached) refreshLayoutDeclarations()
     }
 
-    override fun onAttach() { participating = true; refreshLayoutDeclarations() }
-    override fun onDetach() { participating = false; refreshLayoutDeclarations() }
+    override fun onAttach() {
+        participating = true
+        refreshLayoutDeclarations()
+    }
+
+    override fun onDetach() {
+        participating = false
+        refreshLayoutDeclarations()
+    }
 }

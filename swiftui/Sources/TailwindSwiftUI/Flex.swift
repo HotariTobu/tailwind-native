@@ -1,13 +1,13 @@
 import SwiftUI
 import Synchronization
 
-public extension TW {
-    enum FlexDirection: Sendable { case row, rowReverse, column, columnReverse }
-    enum FlexWrap: Sendable { case nowrap, wrap, wrapReverse }
-    enum Justify: Sendable { case start, end, center, between, around, evenly, stretch }
-    enum Align: Sendable, Equatable { case start, end, center, stretch, baseline }
-    enum AlignContent: Sendable { case start, end, center, stretch, between, around, evenly }
-    enum FlexBasis: Sendable, Equatable {
+extension TW {
+    public enum FlexDirection: Sendable { case row, rowReverse, column, columnReverse }
+    public enum FlexWrap: Sendable { case nowrap, wrap, wrapReverse }
+    public enum Justify: Sendable { case start, end, center, between, around, evenly, stretch }
+    public enum Align: Sendable, Equatable { case start, end, center, stretch, baseline }
+    public enum AlignContent: Sendable { case start, end, center, stretch, between, around, evenly }
+    public enum FlexBasis: Sendable, Equatable {
         case auto
         case spacing(Double)
         case fraction(Double)
@@ -25,41 +25,47 @@ struct TWMaxWidthKey: LayoutValueKey { static let defaultValue: CGFloat? = nil }
 struct TWMinHeightKey: LayoutValueKey { static let defaultValue: CGFloat? = nil }
 struct TWMaxHeightKey: LayoutValueKey { static let defaultValue: CGFloat? = nil }
 
-public extension View {
-    func grow(_ factor: Double = 1) -> some View {
+extension View {
+    public func grow(_ factor: Double = 1) -> some View {
         precondition(factor.isFinite && factor >= 0, "Flex grow must be finite and nonnegative")
-        return TWElementDeclaration(content:TWLayoutSourceRoot(content:self).layoutValue(key:TWGrowKey.self,value:factor),
-            own:[.layoutTrait(.grow(factor))])
+        return TWElementDeclaration(
+            content: TWLayoutSourceRoot(content: self).layoutValue(key: TWGrowKey.self, value: factor),
+            own: [.layoutTrait(.grow(factor))])
     }
-    func shrink(_ factor: Double = 1) -> some View {
+    public func shrink(_ factor: Double = 1) -> some View {
         precondition(factor.isFinite && factor >= 0, "Flex shrink must be finite and nonnegative")
-        return TWElementDeclaration(content:TWLayoutSourceRoot(content:self).layoutValue(key:TWShrinkKey.self,value:factor),
-            own:[.layoutTrait(.shrink(factor))])
+        return TWElementDeclaration(
+            content: TWLayoutSourceRoot(content: self).layoutValue(key: TWShrinkKey.self, value: factor),
+            own: [.layoutTrait(.shrink(factor))])
     }
-    func basis(_ value: Double) -> some View { basis(TW.FlexBasis.spacing(value)) }
-    func basis(_ value: TW.FlexBasis) -> some View {
+    public func basis(_ value: Double) -> some View { basis(TW.FlexBasis.spacing(value)) }
+    public func basis(_ value: TW.FlexBasis) -> some View {
         switch value {
         case .auto: break
         case .spacing(let units): _ = TW.spacing(units)
         case .fraction(let fraction):
             precondition(fraction.isFinite && fraction >= 0, "Flex basis fraction must be finite and nonnegative")
         }
-        return TWElementDeclaration(content:TWLayoutSourceRoot(content:self).layoutValue(key:TWBasisKey.self,value:value),
-            own:[.layoutTrait(.basis(value))])
+        return TWElementDeclaration(
+            content: TWLayoutSourceRoot(content: self).layoutValue(key: TWBasisKey.self, value: value),
+            own: [.layoutTrait(.basis(value))])
     }
-    func flex(_ grow: Double = 1, shrink: Double = 1, basis: TW.FlexBasis = .fraction(0)) -> some View {
+    public func flex(_ grow: Double = 1, shrink: Double = 1, basis: TW.FlexBasis = .fraction(0)) -> some View {
         self.grow(grow).shrink(shrink).basis(basis)
     }
-    func flexAuto() -> some View { flex(1, shrink: 1, basis: .auto) }
-    func flexInitial() -> some View { flex(0, shrink: 1, basis: .auto) }
-    func flexNone() -> some View { flex(0, shrink: 0, basis: .auto) }
-    func order(_ value: Int) -> some View {
-        TWElementDeclaration(content:TWLayoutSourceRoot(content:self).layoutValue(key:TWOrderKey.self,value:value),
-            own:[.layoutTrait(.order(value))])
+    public func flexAuto() -> some View { flex(1, shrink: 1, basis: .auto) }
+    public func flexInitial() -> some View { flex(0, shrink: 1, basis: .auto) }
+    public func flexNone() -> some View { flex(0, shrink: 0, basis: .auto) }
+    public func order(_ value: Int) -> some View {
+        TWElementDeclaration(
+            content: TWLayoutSourceRoot(content: self).layoutValue(key: TWOrderKey.self, value: value),
+            own: [.layoutTrait(.order(value))])
     }
-    func selfAlign(_ value: TW.Align, safe: Bool = false) -> some View {
-        TWElementDeclaration(content:TWLayoutSourceRoot(content:self).layoutValue(key:TWAlignKey.self,value:value)
-            .layoutValue(key:TWAlignSafeKey.self,value:safe),own:[.layoutTrait(.selfAlignment(value,safe:safe))])
+    public func selfAlign(_ value: TW.Align, safe: Bool = false) -> some View {
+        TWElementDeclaration(
+            content: TWLayoutSourceRoot(content: self).layoutValue(key: TWAlignKey.self, value: value)
+                .layoutValue(key: TWAlignSafeKey.self, value: safe),
+            own: [.layoutTrait(.selfAlignment(value, safe: safe))])
     }
 }
 
@@ -93,26 +99,51 @@ public struct TWFlex<Content: View>: View {
     private let contentAlignment: TW.AlignContent
     private let content: Content
 
-    public init(direction: TW.FlexDirection = .row, wrap: TW.FlexWrap = .nowrap,
-                gap: Double = 0, gapX: Double? = nil, gapY: Double? = nil,
-                justify: TW.Justify = .start, items: TW.Align = .stretch,
-                contentAlignment: TW.AlignContent = .stretch, justifySafe: Bool = false, alignSafe: Bool = false, itemsSafe: Bool = false,
-                @TWLayoutContentBuilder content: () -> Content) {
-        self.direction = direction; self.wrap = wrap
-        self.gapX = TW.spacing(gapX ?? gap); self.gapY = TW.spacing(gapY ?? gap)
-        self.justify = justify; self.justifySafe = justifySafe; self.alignSafe = alignSafe; self.itemsSafe = itemsSafe; self.items = items; self.contentAlignment = contentAlignment
+    public init(
+        direction: TW.FlexDirection = .row, wrap: TW.FlexWrap = .nowrap,
+        gap: Double = 0, gapX: Double? = nil, gapY: Double? = nil,
+        justify: TW.Justify = .start, items: TW.Align = .stretch,
+        contentAlignment: TW.AlignContent = .stretch, justifySafe: Bool = false, alignSafe: Bool = false,
+        itemsSafe: Bool = false,
+        @TWLayoutContentBuilder content: () -> Content
+    ) {
+        self.direction = direction
+        self.wrap = wrap
+        self.gapX = TW.spacing(gapX ?? gap)
+        self.gapY = TW.spacing(gapY ?? gap)
+        self.justify = justify
+        self.justifySafe = justifySafe
+        self.alignSafe = alignSafe
+        self.itemsSafe = itemsSafe
+        self.items = items
+        self.contentAlignment = contentAlignment
         self.content = content()
     }
 
     public func gap(_ token: TW.ThemeLength) -> Self {
-        var copy = self; copy.themedGapX = token; copy.themedGapY = token; return copy
+        var copy = self
+        copy.themedGapX = token
+        copy.themedGapY = token
+        return copy
     }
-    public func gapX(_ token: TW.ThemeLength) -> Self { var copy = self; copy.themedGapX = token; return copy }
-    public func gapY(_ token: TW.ThemeLength) -> Self { var copy = self; copy.themedGapY = token; return copy }
+    public func gapX(_ token: TW.ThemeLength) -> Self {
+        var copy = self
+        copy.themedGapX = token
+        return copy
+    }
+    public func gapY(_ token: TW.ThemeLength) -> Self {
+        var copy = self
+        copy.themedGapY = token
+        return copy
+    }
 
     public var body: some View {
-        TWFlexLayout(direction: direction, wrap: wrap, gapX: themedGapX.map { CGFloat(theme.length($0)) } ?? gapX, gapY: themedGapY.map { CGFloat(theme.length($0)) } ?? gapY,
-                     justify: justify, items: items, contentAlignment: contentAlignment, justifySafe: justifySafe, alignSafe: alignSafe, itemsSafe: itemsSafe, displayScale: displayScale, allocation: allocation) {
+        TWFlexLayout(
+            direction: direction, wrap: wrap, gapX: themedGapX.map { CGFloat(theme.length($0)) } ?? gapX,
+            gapY: themedGapY.map { CGFloat(theme.length($0)) } ?? gapY,
+            justify: justify, items: items, contentAlignment: contentAlignment, justifySafe: justifySafe,
+            alignSafe: alignSafe, itemsSafe: itemsSafe, displayScale: displayScale, allocation: allocation
+        ) {
             TWLayoutSizingContent(content: content)
         }
         .layoutValue(key: TWFlexAllocationKey.self, value: allocation)
@@ -140,13 +171,16 @@ func twFlexLengths(_ items: [TWFlexItem], available: CGFloat, gap: CGFloat) -> [
         (growing ? items[$0].grow : items[$0].shrink) > 0
             && (growing ? bases[$0] <= sizes[$0] : bases[$0] >= sizes[$0])
     }
-    let initialFree = available - items.indices.reduce(CGFloat.zero) {
-        $0 + (active.contains($1) ? bases[$1] : sizes[$1])
-    } - gaps
+    let initialFree =
+        available
+        - items.indices.reduce(CGFloat.zero) {
+            $0 + (active.contains($1) ? bases[$1] : sizes[$1])
+        } - gaps
     // Freeze constrained items and redistribute their unused share to the remaining items.
     while !active.isEmpty {
         let frozen = items.indices.filter { !active.contains($0) }.reduce(CGFloat.zero) { $0 + sizes[$1] }
-        var free = available - frozen - active.reduce(CGFloat.zero) { $0 + bases[$1] }
+        var free =
+            available - frozen - active.reduce(CGFloat.zero) { $0 + bases[$1] }
             - gap * CGFloat(items.count - 1)
         let factors = active.reduce(0.0) { $0 + (growing ? items[$1].grow : items[$1].shrink) }
         if factors < 1 && abs(initialFree * factors) < abs(free) { free = initialFree * factors }
@@ -183,8 +217,10 @@ func twFlexDistribution(_ mode: TW.Justify, free: CGFloat, count: Int) -> (start
     }
 }
 
-func twFlexAbsoluteOffset(parent: CGSize, child: CGSize, direction: TW.FlexDirection, wrap: TW.FlexWrap,
-                          justify: TW.Justify, alignment: TW.Align, justifySafe: Bool = false, alignmentSafe: Bool = false) -> CGPoint {
+func twFlexAbsoluteOffset(
+    parent: CGSize, child: CGSize, direction: TW.FlexDirection, wrap: TW.FlexWrap,
+    justify: TW.Justify, alignment: TW.Align, justifySafe: Bool = false, alignmentSafe: Bool = false
+) -> CGPoint {
     let horizontal = direction == .row || direction == .rowReverse
     let reverse = direction == .rowReverse || direction == .columnReverse
     let mainFree = horizontal ? parent.width - child.width : parent.height - child.height
@@ -194,7 +230,8 @@ func twFlexAbsoluteOffset(parent: CGSize, child: CGSize, direction: TW.FlexDirec
     var main = twFlexDistribution(mode, free: mainFree, count: 1).start
     if reverse && !safe { main = mainFree - main }
     let cross: CGFloat
-    let crossAlignment: TW.Align = alignmentSafe && crossFree < 0 && (alignment == .center || alignment == .end) ? .start : alignment
+    let crossAlignment: TW.Align =
+        alignmentSafe && crossFree < 0 && (alignment == .center || alignment == .end) ? .start : alignment
     switch crossAlignment {
     case .center: cross = crossFree / 2
     case .start: cross = wrap == .wrapReverse ? crossFree : 0
@@ -213,14 +250,20 @@ struct TWFlexAutoMargins {
     var mainCount: Int { (before ? 1 : 0) + (after ? 1 : 0) }
 }
 
-func twFlexAutoMargins(_ edges: Set<TW.Edge>, horizontal: Bool, reverse: Bool,
-                       wrapReverse: Bool, rtl: Bool) -> TWFlexAutoMargins {
+func twFlexAutoMargins(
+    _ edges: Set<TW.Edge>, horizontal: Bool, reverse: Bool,
+    wrapReverse: Bool, rtl: Bool
+) -> TWFlexAutoMargins {
     let leading = edges.contains(.start) || edges.contains(rtl ? .right : .left)
     let trailing = edges.contains(.end) || edges.contains(rtl ? .left : .right)
-    let top = edges.contains(.top), bottom = edges.contains(.bottom)
-    let before = horizontal ? leading : top, after = horizontal ? trailing : bottom
-    let crossBefore = horizontal ? top : leading, crossAfter = horizontal ? bottom : trailing
-    return TWFlexAutoMargins(before: reverse ? after : before, after: reverse ? before : after,
+    let top = edges.contains(.top)
+    let bottom = edges.contains(.bottom)
+    let before = horizontal ? leading : top
+    let after = horizontal ? trailing : bottom
+    let crossBefore = horizontal ? top : leading
+    let crossAfter = horizontal ? bottom : trailing
+    return TWFlexAutoMargins(
+        before: reverse ? after : before, after: reverse ? before : after,
         crossBefore: wrapReverse ? crossAfter : crossBefore, crossAfter: wrapReverse ? crossBefore : crossAfter)
 }
 
@@ -286,19 +329,23 @@ struct TWFlexLayout: Layout {
         let referenceMain = horizontal ? referenceWidth : referenceHeight
         for child in subviews {
             #if DEBUG
-            if ProcessInfo.processInfo.environment["TW_ELEMENT_DIAGNOSTIC"] == "1" {
-                print("ELEMENT_FLEX_COLD_DIAGNOSTIC", "proposal", proposed,
-                    "fraction", TWSizingTraits(child).widthFraction as Any,
-                    "context", child[TWFractionContextKey.self].map(ObjectIdentifier.init) as Any)
-            }
+                if ProcessInfo.processInfo.environment["TW_ELEMENT_DIAGNOSTIC"] == "1" {
+                    print(
+                        "ELEMENT_FLEX_COLD_DIAGNOSTIC", "proposal", proposed,
+                        "fraction", TWSizingTraits(child).widthFraction as Any,
+                        "context", child[TWFractionContextKey.self].map(ObjectIdentifier.init) as Any)
+                }
             #endif
             let positioned = TWSizingTraits(child).absolutePosition != nil
             let axes: Axis.Set = positioned ? [] : (horizontal ? .horizontal : .vertical)
             // A finite line or item proposal made during placement need not
             // be the containing block's percentage reference.
-            var configuration = TWSizingConfiguration(axes:axes,width:referenceWidth,height:referenceHeight,
-                allowsProposalFractionReference:false, preservesIntrinsicTextBlockSize: !horizontal)
-            let contexts = [child[TWPreferredWidthKey.self], child[TWPreferredHeightKey.self], child[TWFractionContextKey.self]]
+            var configuration = TWSizingConfiguration(
+                axes: axes, width: referenceWidth, height: referenceHeight,
+                allowsProposalFractionReference: false, preservesIntrinsicTextBlockSize: !horizontal)
+            let contexts = [
+                child[TWPreferredWidthKey.self], child[TWPreferredHeightKey.self], child[TWFractionContextKey.self],
+            ]
             for context in contexts { context?.configure(configuration) }
             child[TWFlexAllocationKey.self]?.setExpandsHeightToProposal(false)
             if child[TWFractionContextKey.self] != nil {
@@ -315,71 +362,97 @@ struct TWFlexLayout: Layout {
             trait.gridCell?.stretchContext?.configure([], width: nil, height: nil)
         }
         #if DEBUG
-        if ProcessInfo.processInfo.environment["TW_ELEMENT_DIAGNOSTIC"] == "1" {
-            print("ELEMENT_FLEX_WARM_DIAGNOSTIC", "reference", referenceWidth as Any,
-                "fractions", traits.map(\.widthFraction),
-                "contexts", subviews.map { $0[TWFractionContextKey.self].map(ObjectIdentifier.init) })
-        }
+            if ProcessInfo.processInfo.environment["TW_ELEMENT_DIAGNOSTIC"] == "1" {
+                print(
+                    "ELEMENT_FLEX_WARM_DIAGNOSTIC", "reference", referenceWidth as Any,
+                    "fractions", traits.map(\.widthFraction),
+                    "contexts", subviews.map { $0[TWFractionContextKey.self].map(ObjectIdentifier.init) })
+            }
         #endif
         let margins = traits.map {
-            twFlexAutoMargins($0.autoMargins ?? [], horizontal: horizontal, reverse: reverse,
-                              wrapReverse: wrap == .wrapReverse, rtl: subviews.layoutDirection == .rightToLeft)
+            twFlexAutoMargins(
+                $0.autoMargins ?? [], horizontal: horizontal, reverse: reverse,
+                wrapReverse: wrap == .wrapReverse, rtl: subviews.layoutDirection == .rightToLeft)
         }
         let indices = subviews.indices.filter { traits[$0].absolutePosition == nil }.sorted {
-            let left = traits[$0].order ?? 0, right = traits[$1].order ?? 0
+            let left = traits[$0].order ?? 0
+            let right = traits[$1].order ?? 0
             return left == right ? $0 < $1 : left < right
         }
-        let bases: [Int: CGFloat] = Dictionary(uniqueKeysWithValues: indices.map { index in
-            let value: CGFloat
-            switch traits[index].basis ?? .auto {
-            case .auto:
-                if let fraction = horizontal ? traits[index].widthFraction : traits[index].heightFraction, let referenceMain {
-                    value = referenceMain * fraction
-                } else { value = main(subviews[index].sizeThatFits(proposal(nil, crossLimit))) }
-            case .spacing(let units): value = TW.spacing(units)
-            case .fraction(let fraction):
-                value = referenceMain.map { $0 * fraction } ?? main(subviews[index].sizeThatFits(proposal(nil, crossLimit)))
-            }
-            return (index, value.isFinite ? max(0, value) : 0)
-        })
-        let sourceMinima: [Int: CGFloat] = horizontal ? Dictionary(uniqueKeysWithValues: indices.compactMap { index in
-            let child = subviews[index]
-            guard let content = twTextIntrinsicContentMinimum(child) ?? twTextIntrinsicMinimum(child, includeAutomatic: true) else { return nil }
-            let declared = TWSizingTraits(child)
-            guard declared.minWidth == nil else { return nil }
-            let specified = declared.width ?? declared.widthFraction.flatMap { fraction in referenceWidth.map { $0 * fraction } }
-            return (index, min(content, min(specified ?? .infinity, declared.maxWidth ?? .infinity)))
-        }) : [:]
+        let bases: [Int: CGFloat] = Dictionary(
+            uniqueKeysWithValues: indices.map { index in
+                let value: CGFloat
+                switch traits[index].basis ?? .auto {
+                case .auto:
+                    if let fraction = horizontal ? traits[index].widthFraction : traits[index].heightFraction,
+                        let referenceMain
+                    {
+                        value = referenceMain * fraction
+                    } else {
+                        value = main(subviews[index].sizeThatFits(proposal(nil, crossLimit)))
+                    }
+                case .spacing(let units): value = TW.spacing(units)
+                case .fraction(let fraction):
+                    value =
+                        referenceMain.map { $0 * fraction }
+                        ?? main(subviews[index].sizeThatFits(proposal(nil, crossLimit)))
+                }
+                return (index, value.isFinite ? max(0, value) : 0)
+            })
+        let sourceMinima: [Int: CGFloat] =
+            horizontal
+            ? Dictionary(
+                uniqueKeysWithValues: indices.compactMap { index in
+                    let child = subviews[index]
+                    guard
+                        let content = twTextIntrinsicContentMinimum(child)
+                            ?? twTextIntrinsicMinimum(child, includeAutomatic: true)
+                    else { return nil }
+                    let declared = TWSizingTraits(child)
+                    guard declared.minWidth == nil else { return nil }
+                    let specified =
+                        declared.width
+                        ?? declared.widthFraction.flatMap { fraction in referenceWidth.map { $0 * fraction } }
+                    return (index, min(content, min(specified ?? .infinity, declared.maxWidth ?? .infinity)))
+                }) : [:]
         func limits(_ index: Int) -> (minimum: CGFloat, maximum: CGFloat) {
             let minimum = (horizontal ? traits[index].minWidth : traits[index].minHeight) ?? sourceMinima[index] ?? 0
             let maximum = (horizontal ? traits[index].maxWidth : traits[index].maxHeight) ?? .infinity
             return (minimum, max(minimum, maximum))
         }
-        let hypothetical = Dictionary(uniqueKeysWithValues: indices.map {
-            let constraint = limits($0)
-            return ($0, min(constraint.maximum, max(constraint.minimum, bases[$0]!)))
-        })
+        let hypothetical = Dictionary(
+            uniqueKeysWithValues: indices.map {
+                let constraint = limits($0)
+                return ($0, min(constraint.maximum, max(constraint.minimum, bases[$0]!)))
+            })
         var groups: [[Int]] = []
         var used: CGFloat = 0
         for index in indices {
             if groups.isEmpty { groups.append([]) }
             if wrap != .nowrap, let limit, !groups[groups.count - 1].isEmpty,
-               used + mainGap + hypothetical[index]! > limit {
-                groups.append([]); used = 0
+                used + mainGap + hypothetical[index]! > limit
+            {
+                groups.append([])
+                used = 0
             }
             if !groups[groups.count - 1].isEmpty { used += mainGap }
             groups[groups.count - 1].append(index)
             used += hypothetical[index]!
         }
-        let naturalMain = groups.map { group in group.reduce(CGFloat.zero) { $0 + hypothetical[$1]! } + mainGap * CGFloat(max(0, group.count - 1)) }.max() ?? 0
+        let naturalMain =
+            groups.map { group in
+                group.reduce(CGFloat.zero) { $0 + hypothetical[$1]! } + mainGap * CGFloat(max(0, group.count - 1))
+            }.max() ?? 0
         let mainSize = limit ?? naturalMain
         var lines = groups.map { group -> Line in
-            let lengths = twFlexLengths(group.map {
-                let constraint = limits($0)
-                return TWFlexItem(basis: bases[$0]!, grow: traits[$0].grow ?? 0,
-                                  shrink: traits[$0].shrink ?? 1, minimum: constraint.minimum,
-                                  maximum: constraint.maximum)
-            }, available: mainSize, gap: mainGap)
+            let lengths = twFlexLengths(
+                group.map {
+                    let constraint = limits($0)
+                    return TWFlexItem(
+                        basis: bases[$0]!, grow: traits[$0].grow ?? 0,
+                        shrink: traits[$0].shrink ?? 1, minimum: constraint.minimum,
+                        maximum: constraint.maximum)
+                }, available: mainSize, gap: mainGap)
             var line = Line(items: [], cross: 0, baseline: 0)
             var descent: CGFloat = 0
             for (offset, index) in group.enumerated() {
@@ -392,10 +465,14 @@ struct TWFlexLayout: Layout {
                 let baseline = horizontal ? dimensions[.firstTextBaseline] : c
                 let intrinsicMain: CGFloat =
                     (traits[index].basis ?? .auto) == .auto
-                    && (horizontal ? traits[index].widthFraction : traits[index].heightFraction) == nil
-                    && lengths[offset] >= bases[index]!
+                        && (horizontal ? traits[index].widthFraction : traits[index].heightFraction) == nil
+                        && lengths[offset] >= bases[index]!
                     ? bases[index]! : 0
-                line.items.append(Item(index: index, length: lengths[offset], intrinsicMain: intrinsicMain, cross: c, baseline: baseline, alignment: traits[index].alignment ?? items, autoMargins: margins[index], proposal: p))
+                line.items.append(
+                    Item(
+                        index: index, length: lengths[offset], intrinsicMain: intrinsicMain, cross: c,
+                        baseline: baseline, alignment: traits[index].alignment ?? items, autoMargins: margins[index],
+                        proposal: p))
                 line.cross = max(line.cross, c)
                 if (traits[index].alignment ?? items) == .baseline && margins[index].crossCount == 0 {
                     line.baseline = max(line.baseline, baseline)
@@ -407,8 +484,9 @@ struct TWFlexLayout: Layout {
         }
         let naturalCross = lines.reduce(CGFloat.zero) { $0 + $1.cross } + crossGap * CGFloat(max(0, lines.count - 1))
         let crossSize = crossLimit ?? naturalCross
-        if wrap == .nowrap, !lines.isEmpty { lines[0].cross = crossSize }
-        else if contentAlignment == .stretch, !lines.isEmpty, crossSize > naturalCross {
+        if wrap == .nowrap, !lines.isEmpty {
+            lines[0].cross = crossSize
+        } else if contentAlignment == .stretch, !lines.isEmpty, crossSize > naturalCross {
             for i in lines.indices { lines[i].cross += (crossSize - naturalCross) / CGFloat(lines.count) }
         }
         return Plan(lines: lines, main: mainSize, cross: crossSize)
@@ -440,7 +518,9 @@ struct TWFlexLayout: Layout {
         cache.sizes[key] = measured
         return measured
     }
-    func placeSubviews(in bounds: CGRect, proposal proposed: ProposedViewSize, subviews allSubviews: Subviews, cache: inout Cache) {
+    func placeSubviews(
+        in bounds: CGRect, proposal proposed: ProposedViewSize, subviews allSubviews: Subviews, cache: inout Cache
+    ) {
         let subviews = twDisplayedSubviews(allSubviews)
         // A measured native bound does not make an unspecified axis definite.
         // Explicit intrinsic sizing utilities supply their resolved proposal.
@@ -457,38 +537,50 @@ struct TWFlexLayout: Layout {
         case .around: crossMode = .around
         case .evenly: crossMode = .evenly
         }
-        let crossUsed = result.lines.reduce(CGFloat.zero) { $0 + $1.cross } + crossGap * CGFloat(max(0, result.lines.count - 1))
+        let crossUsed =
+            result.lines.reduce(CGFloat.zero) { $0 + $1.cross } + crossGap * CGFloat(max(0, result.lines.count - 1))
         let crossFree = result.cross - crossUsed
-        let crossDistribution = twFlexDistribution(crossMode, free: alignSafe ? max(0, crossFree) : crossFree, count: result.lines.count)
+        let crossDistribution = twFlexDistribution(
+            crossMode, free: alignSafe ? max(0, crossFree) : crossFree, count: result.lines.count)
         var linePosition = wrap == .nowrap ? 0 : crossDistribution.start
         for line in result.lines {
-            let free = result.main - line.items.reduce(CGFloat.zero) { $0 + $1.length } - mainGap * CGFloat(max(0, line.items.count - 1))
+            let free =
+                result.main - line.items.reduce(CGFloat.zero) { $0 + $1.length } - mainGap
+                * CGFloat(max(0, line.items.count - 1))
             let autoCount = line.items.reduce(0) { $0 + $1.autoMargins.mainCount }
             let autoShare = free > 0 && autoCount > 0 ? free / CGFloat(autoCount) : 0
-            let distribution = twFlexDistribution(justify, free: autoShare > 0 ? 0 : (justifySafe ? max(0, free) : free), count: line.items.count)
+            let distribution = twFlexDistribution(
+                justify, free: autoShare > 0 ? 0 : (justifySafe ? max(0, free) : free), count: line.items.count)
             var position = distribution.start
             for item in line.items {
                 let child = subviews[item.index]
                 let itemTraits = TWSizingTraits(child)
                 let alignmentSafe = itemTraits.alignmentSafe ?? itemsSafe
-                let align: TW.Align = alignmentSafe && line.cross < item.cross && (item.alignment == .center || item.alignment == .end) ? .start : item.alignment
+                let align: TW.Align =
+                    alignmentSafe && line.cross < item.cross && (item.alignment == .center || item.alignment == .end)
+                    ? .start : item.alignment
                 let c: CGFloat
                 let margins = item.autoMargins
                 let stretch = align == .stretch && margins.crossCount == 0
-                let hasExplicitCross = horizontal
+                let hasExplicitCross =
+                    horizontal
                     ? (itemTraits.hasHeight || itemTraits.heightFraction != nil)
                     : (itemTraits.hasWidth || itemTraits.widthFraction != nil)
                 let stretchCross = stretch && !hasExplicitCross
                 if margins.crossCount > 0 {
                     let remaining = line.cross - item.cross
-                    c = remaining > 0 ? (margins.crossBefore ? remaining / CGFloat(margins.crossCount) : 0)
+                    c =
+                        remaining > 0
+                        ? (margins.crossBefore ? remaining / CGFloat(margins.crossCount) : 0)
                         : (wrap == .wrapReverse ? remaining : 0)
-                } else { switch align {
-                case .start, .stretch: c = 0
-                case .end: c = line.cross - item.cross
-                case .center: c = (line.cross - item.cross) / 2
-                case .baseline: c = line.baseline - item.baseline
-                } }
+                } else {
+                    switch align {
+                    case .start, .stretch: c = 0
+                    case .end: c = line.cross - item.cross
+                    case .center: c = (line.cross - item.cross) / 2
+                    case .baseline: c = line.baseline - item.baseline
+                    }
+                }
                 if margins.before { position += autoShare }
                 let stretchedCross: CGFloat?
                 if stretchCross {
@@ -502,7 +594,10 @@ struct TWFlexLayout: Layout {
                         allowsProposalFractionReference: false,
                         preservesIntrinsicTextBlockSize: !horizontal
                     )
-                    for context in [child[TWPreferredWidthKey.self], child[TWPreferredHeightKey.self], child[TWFractionContextKey.self]] {
+                    for context in [
+                        child[TWPreferredWidthKey.self], child[TWPreferredHeightKey.self],
+                        child[TWFractionContextKey.self],
+                    ] {
                         context?.configure(stretchConfig)
                     }
                     stretchedCross = targetCross
@@ -510,7 +605,8 @@ struct TWFlexLayout: Layout {
                     stretchedCross = stretch ? line.cross : nil
                 }
                 child[TWFlexAllocationKey.self]?.setExpandsHeightToProposal(!horizontal || stretchCross)
-                let childCross = stretch
+                let childCross =
+                    stretch
                     ? cross(child.sizeThatFits(proposal(item.length, stretchedCross))) : item.cross
                 let scale = max(1, displayScale)
                 let m = reverse ? result.main - position - item.length : position
@@ -519,8 +615,10 @@ struct TWFlexLayout: Layout {
                 let snappedMain = max(0, snappedEnd - snappedStart)
                 let placedMain = max(item.intrinsicMain, snappedMain)
                 let n = wrap == .wrapReverse ? result.cross - linePosition - c - childCross : linePosition + c
-                let x = horizontal ? snappedStart : n, y = horizontal ? n : snappedStart
-                child.place(at: CGPoint(x: bounds.minX + x, y: bounds.minY + y),
+                let x = horizontal ? snappedStart : n
+                let y = horizontal ? n : snappedStart
+                child.place(
+                    at: CGPoint(x: bounds.minX + x, y: bounds.minY + y),
                     anchor: .topLeading, proposal: proposal(placedMain, stretchedCross))
                 position += item.length + mainGap + distribution.gap + (margins.after ? autoShare : 0)
             }
@@ -528,10 +626,13 @@ struct TWFlexLayout: Layout {
         }
         for child in subviews {
             if let position = TWSizingTraits(child).absolutePosition {
-                twPlaceAbsolute(child, position: position, bounds: bounds, rtl: subviews.layoutDirection == .rightToLeft,
+                twPlaceAbsolute(
+                    child, position: position, bounds: bounds, rtl: subviews.layoutDirection == .rightToLeft,
                     staticOffset: { used in
-                        twFlexAbsoluteOffset(parent: bounds.size, child: used, direction: direction, wrap: wrap,
-                                             justify: justify, alignment: TWSizingTraits(child).alignment ?? items, justifySafe: justifySafe, alignmentSafe: TWSizingTraits(child).alignmentSafe ?? itemsSafe)
+                        twFlexAbsoluteOffset(
+                            parent: bounds.size, child: used, direction: direction, wrap: wrap,
+                            justify: justify, alignment: TWSizingTraits(child).alignment ?? items,
+                            justifySafe: justifySafe, alignmentSafe: TWSizingTraits(child).alignmentSafe ?? itemsSafe)
                     })
             }
         }

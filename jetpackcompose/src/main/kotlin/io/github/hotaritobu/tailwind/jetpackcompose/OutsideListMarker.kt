@@ -30,17 +30,25 @@ fun TW.listDecimal(itemNumber: Int = 1, style: TextStyle = TextStyle.Default): T
 /** Draw a native text marker outside the content; null hides only the marker. */
 fun Modifier.listOutside(marker: TextLayoutResult?): Modifier = then(TWOutsideMarkerElement(marker))
 
-private data class TWOutsideMarkerElement(val marker: TextLayoutResult?) : ModifierNodeElement<TWOutsideMarkerNode>() {
+private data class TWOutsideMarkerElement(val marker: TextLayoutResult?) :
+    ModifierNodeElement<TWOutsideMarkerNode>() {
     override fun create() = TWOutsideMarkerNode(marker)
-    override fun update(node: TWOutsideMarkerNode) { node.updateMarker(marker) }
+
+    override fun update(node: TWOutsideMarkerNode) {
+        node.updateMarker(marker)
+    }
+
     override fun androidx.compose.ui.platform.InspectorInfo.inspectableProperties() {
         name = "listOutside"
         properties["marker"] = marker
     }
 }
 
-private class TWOutsideMarkerNode(private var marker: TextLayoutResult?) : Modifier.Node(), LayoutAwareModifierNode, DrawModifierNode {
-    override val shouldAutoInvalidate: Boolean get() = false
+private class TWOutsideMarkerNode(private var marker: TextLayoutResult?) :
+    Modifier.Node(), LayoutAwareModifierNode, DrawModifierNode {
+    override val shouldAutoInvalidate: Boolean
+        get() = false
+
     private var firstBaseline = 0
 
     fun updateMarker(value: TextLayoutResult?) {
@@ -50,7 +58,9 @@ private class TWOutsideMarkerNode(private var marker: TextLayoutResult?) : Modif
     }
 
     override fun onPlaced(coordinates: LayoutCoordinates) {
-        val baseline = coordinates[FirstBaseline].takeUnless { it == AlignmentLine.Unspecified } ?: coordinates.size.height
+        val baseline =
+            coordinates[FirstBaseline].takeUnless { it == AlignmentLine.Unspecified }
+                ?: coordinates.size.height
         if (firstBaseline != baseline) {
             firstBaseline = baseline
             invalidateDraw()
@@ -59,7 +69,8 @@ private class TWOutsideMarkerNode(private var marker: TextLayoutResult?) : Modif
 
     override fun ContentDrawScope.draw() {
         marker?.let {
-            val x = if (layoutDirection == LayoutDirection.Ltr) -it.size.width.toFloat() else size.width
+            val x =
+                if (layoutDirection == LayoutDirection.Ltr) -it.size.width.toFloat() else size.width
             drawText(it, topLeft = Offset(x, firstBaseline - it.firstBaseline))
         }
         drawContent()

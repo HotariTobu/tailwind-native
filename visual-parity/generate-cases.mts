@@ -34,7 +34,19 @@ interface ViewportSpec {
 }
 
 interface ElementNode {
-  type: 'box' | 'flex' | 'grid' | 'table' | 'columns' | 'img' | 'svg' | 'text' | 'span' | 'ol' | 'ul' | 'li'
+  type:
+    | 'box'
+    | 'flex'
+    | 'grid'
+    | 'table'
+    | 'columns'
+    | 'img'
+    | 'svg'
+    | 'text'
+    | 'span'
+    | 'ol'
+    | 'ul'
+    | 'li'
   image?: string
   bgImage?: string
   shape?: string
@@ -151,7 +163,7 @@ function parseFraction(raw: string): number | null {
 
 function parseAspectRatio(raw: string, theme: Record<string, string>): number | null {
   const bracket = /^\[(.+)\]$/.exec(raw)
-  const expr = bracket ? bracket[1].trim() : theme[`--aspect-${raw}`] ?? raw
+  const expr = bracket ? bracket[1].trim() : (theme[`--aspect-${raw}`] ?? raw)
   const m = /^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/.exec(expr)
   if (!m) return null
   const num = Number.parseFloat(m[1])
@@ -191,7 +203,8 @@ function isSupportedColorArg(
   const alphaRaw = slashIdx >= 0 ? rest.slice(slashIdx + 1) : null
   if (alphaRaw !== null && parseAlpha(alphaRaw) === null) return false
 
-  if (base === 'transparent' || base === 'black' || base === 'white' || base === 'current') return true
+  if (base === 'transparent' || base === 'black' || base === 'white' || base === 'current')
+    return true
   if (/^\[#[0-9a-fA-F]{6}\]$/.test(base)) return true
   if (base === '[black]' || base === '[white]') return true
   for (const ns of [...extraNamespaces, 'color']) {
@@ -205,7 +218,11 @@ function isSupportedBgColorCandidate(candidate: string, theme: Record<string, st
   return isSupportedColorArg(candidate.slice(3), theme, ['background-color'])
 }
 
-function parseLineWidthPx(raw: string | undefined, theme: Record<string, string>, defaultVar: string): number | null {
+function parseLineWidthPx(
+  raw: string | undefined,
+  theme: Record<string, string>,
+  defaultVar: string,
+): number | null {
   if (!raw) {
     const def = theme[defaultVar]
     return def ? parseCssLengthValue(def) : 1
@@ -224,22 +241,62 @@ function parseLineWidthPx(raw: string | undefined, theme: Record<string, string>
 }
 
 const ROUNDED_TESTS = new Set([
-  'rounded', 'rounded-s', 'rounded-e', 'rounded-t', 'rounded-r', 'rounded-b', 'rounded-l',
-  'rounded-ss', 'rounded-se', 'rounded-ee', 'rounded-es', 'rounded-tl', 'rounded-tr', 'rounded-br', 'rounded-bl',
+  'rounded',
+  'rounded-s',
+  'rounded-e',
+  'rounded-t',
+  'rounded-r',
+  'rounded-b',
+  'rounded-l',
+  'rounded-ss',
+  'rounded-se',
+  'rounded-ee',
+  'rounded-es',
+  'rounded-tl',
+  'rounded-tr',
+  'rounded-br',
+  'rounded-bl',
 ])
 
 const BORDER_SIDE_TESTS: Record<string, { prefix: string; cssWidth: string }> = {
   'border-*': { prefix: 'border', cssWidth: 'border-width: 4px; border-style: solid;' },
-  'border-x-*': { prefix: 'border-x', cssWidth: 'border-inline-width: 4px; border-inline-style: solid;' },
-  'border-y-*': { prefix: 'border-y', cssWidth: 'border-block-width: 4px; border-block-style: solid;' },
-  'border-s-*': { prefix: 'border-s', cssWidth: 'border-inline-start-width: 4px; border-inline-start-style: solid;' },
-  'border-e-*': { prefix: 'border-e', cssWidth: 'border-inline-end-width: 4px; border-inline-end-style: solid;' },
-  'border-bs-*': { prefix: 'border-bs', cssWidth: 'border-block-start-width: 4px; border-block-start-style: solid;' },
-  'border-be-*': { prefix: 'border-be', cssWidth: 'border-block-end-width: 4px; border-block-end-style: solid;' },
+  'border-x-*': {
+    prefix: 'border-x',
+    cssWidth: 'border-inline-width: 4px; border-inline-style: solid;',
+  },
+  'border-y-*': {
+    prefix: 'border-y',
+    cssWidth: 'border-block-width: 4px; border-block-style: solid;',
+  },
+  'border-s-*': {
+    prefix: 'border-s',
+    cssWidth: 'border-inline-start-width: 4px; border-inline-start-style: solid;',
+  },
+  'border-e-*': {
+    prefix: 'border-e',
+    cssWidth: 'border-inline-end-width: 4px; border-inline-end-style: solid;',
+  },
+  'border-bs-*': {
+    prefix: 'border-bs',
+    cssWidth: 'border-block-start-width: 4px; border-block-start-style: solid;',
+  },
+  'border-be-*': {
+    prefix: 'border-be',
+    cssWidth: 'border-block-end-width: 4px; border-block-end-style: solid;',
+  },
   'border-t-*': { prefix: 'border-t', cssWidth: 'border-top-width: 4px; border-top-style: solid;' },
-  'border-r-*': { prefix: 'border-r', cssWidth: 'border-right-width: 4px; border-right-style: solid;' },
-  'border-b-*': { prefix: 'border-b', cssWidth: 'border-bottom-width: 4px; border-bottom-style: solid;' },
-  'border-l-*': { prefix: 'border-l', cssWidth: 'border-left-width: 4px; border-left-style: solid;' },
+  'border-r-*': {
+    prefix: 'border-r',
+    cssWidth: 'border-right-width: 4px; border-right-style: solid;',
+  },
+  'border-b-*': {
+    prefix: 'border-b',
+    cssWidth: 'border-bottom-width: 4px; border-bottom-style: solid;',
+  },
+  'border-l-*': {
+    prefix: 'border-l',
+    cssWidth: 'border-left-width: 4px; border-left-style: solid;',
+  },
 }
 
 const LINE_STYLES = new Set(['solid', 'dashed', 'dotted', 'double', 'none', 'hidden'])
@@ -247,7 +304,19 @@ const LINE_STYLES = new Set(['solid', 'dashed', 'dotted', 'double', 'none', 'hid
 const PADDING_TESTS = new Set(['p', 'px', 'py', 'pt', 'pr', 'pb', 'pl', 'ps', 'pe', 'pbs', 'pbe'])
 const PADDING_CANDIDATE_RE = /^(p|px|py|pt|pr|pb|pl|ps|pe|pbs|pbe)-(.+)$/
 
-const MARGIN_TESTS = new Set(['margin', 'mx', 'my', 'mt', 'mr', 'mb', 'ml', 'ms', 'me', 'mbs', 'mbe'])
+const MARGIN_TESTS = new Set([
+  'margin',
+  'mx',
+  'my',
+  'mt',
+  'mr',
+  'mb',
+  'ml',
+  'ms',
+  'me',
+  'mbs',
+  'mbe',
+])
 const MARGIN_CANDIDATE_RE = /^(-?)(m|mx|my|mt|mr|mb|ml|ms|me|mbs|mbe)-(.+)$/
 
 const FLEX_WRAP_CANDIDATES = new Set(['flex-nowrap', 'flex-wrap', 'flex-wrap-reverse'])
@@ -386,7 +455,9 @@ function buildTailwindCases(records: CollectedRecord[]): {
                     type: 'box',
                     classes: [candidate],
                     style: { height: 24, background: '#1d4ed8' },
-                    children: [{ type: 'box', style: { width: 4, height: 24, background: '#3b82f6' } }],
+                    children: [
+                      { type: 'box', style: { width: 4, height: 24, background: '#3b82f6' } },
+                    ],
                   },
                 ],
               },
@@ -477,7 +548,12 @@ function buildTailwindCases(records: CollectedRecord[]): {
       } else if (rec.test === 'margin sort order') {
         cases.push({
           id: nextId('tw-margin-sort-order'),
-          source: { kind: 'tailwind', file: rec.file, test: rec.test, candidate: rec.candidates.join(' ') },
+          source: {
+            kind: 'tailwind',
+            file: rec.file,
+            test: rec.test,
+            candidate: rec.candidates.join(' '),
+          },
           direction: 'ltr',
           theme,
           css: `.flex { display: flex; }\n${rec.css}`,
@@ -603,7 +679,9 @@ function buildTailwindCases(records: CollectedRecord[]): {
                     type: 'box',
                     classes: [candidate],
                     style: { background: '#dbeafe' },
-                    children: [{ type: 'box', style: { width: 28, height: 24, background: '#1d4ed8' } }],
+                    children: [
+                      { type: 'box', style: { width: 28, height: 24, background: '#1d4ed8' } },
+                    ],
                   },
                 ],
               },
@@ -686,7 +764,9 @@ function buildTailwindCases(records: CollectedRecord[]): {
                     type: 'box',
                     classes: [candidate],
                     style: { background: '#dbeafe' },
-                    children: [{ type: 'box', style: { width: 24, height: 28, background: '#1d4ed8' } }],
+                    children: [
+                      { type: 'box', style: { width: 24, height: 28, background: '#1d4ed8' } },
+                    ],
                   },
                 ],
               },
@@ -753,7 +833,9 @@ function buildTailwindCases(records: CollectedRecord[]): {
                     type: 'box',
                     classes: [candidate],
                     style: { background: '#dbeafe' },
-                    children: [{ type: 'box', style: { width: 28, height: 20, background: '#1d4ed8' } }],
+                    children: [
+                      { type: 'box', style: { width: 28, height: 20, background: '#1d4ed8' } },
+                    ],
                   },
                 ],
               },
@@ -801,7 +883,9 @@ function buildTailwindCases(records: CollectedRecord[]): {
                   type: 'box',
                   classes: [candidate],
                   style: { background: '#dbeafe' },
-                  children: [{ type: 'box', style: { width: 2, height: 24, background: '#1d4ed8' } }],
+                  children: [
+                    { type: 'box', style: { width: 2, height: 24, background: '#1d4ed8' } },
+                  ],
                 },
               ],
             },
@@ -904,7 +988,9 @@ function buildTailwindCases(records: CollectedRecord[]): {
                   type: 'box',
                   classes: [candidate],
                   style: { background: '#dbeafe' },
-                  children: [{ type: 'box', style: { width: 24, height: 2, background: '#1d4ed8' } }],
+                  children: [
+                    { type: 'box', style: { width: 24, height: 2, background: '#1d4ed8' } },
+                  ],
                 },
               ],
             },
@@ -1065,7 +1151,10 @@ function buildTailwindCases(records: CollectedRecord[]): {
         }
       }
       // 14.6 Borders (all sides, custom default width, styles)
-      else if (rec.test in BORDER_SIDE_TESTS || rec.test === 'border with custom default border width') {
+      else if (
+        rec.test in BORDER_SIDE_TESTS ||
+        rec.test === 'border with custom default border width'
+      ) {
         const info = BORDER_SIDE_TESTS[rec.test] ?? BORDER_SIDE_TESTS['border-*']
         const prefix = info.prefix
         for (const candidate of rec.candidates) {
@@ -1148,7 +1237,11 @@ function buildTailwindCases(records: CollectedRecord[]): {
           const arg = candidate === 'outline' ? '' : candidate.slice('outline-'.length)
           const isStyle = LINE_STYLES.has(arg)
           const widthPx = isStyle ? null : parseLineWidthPx(arg, theme, '--default-outline-width')
-          const isColor = !isStyle && widthPx === null && arg !== '' && isSupportedColorArg(arg, theme, ['outline-color'])
+          const isColor =
+            !isStyle &&
+            widthPx === null &&
+            arg !== '' &&
+            isSupportedColorArg(arg, theme, ['outline-color'])
           if (!isStyle && widthPx === null && !isColor) continue
 
           const classes = widthPx !== null ? [candidate] : ['outline-6', candidate]
@@ -1226,8 +1319,16 @@ function buildTailwindCases(records: CollectedRecord[]): {
           const isInsetFlag = !isInset && candidate === 'ring-inset'
           const widthPx = isInsetFlag
             ? null
-            : parseLineWidthPx(arg, theme, isInset ? '--default-inset-ring-width' : '--default-ring-width')
-          const isColor = !isInsetFlag && widthPx === null && arg !== '' && isSupportedColorArg(arg, theme, [`${prefix}-color`])
+            : parseLineWidthPx(
+                arg,
+                theme,
+                isInset ? '--default-inset-ring-width' : '--default-ring-width',
+              )
+          const isColor =
+            !isInsetFlag &&
+            widthPx === null &&
+            arg !== '' &&
+            isSupportedColorArg(arg, theme, [`${prefix}-color`])
           if (!isInsetFlag && widthPx === null && !isColor) continue
 
           const classes = widthPx !== null ? [candidate] : [`${prefix}-4`, candidate]
@@ -1289,7 +1390,9 @@ function buildTailwindCases(records: CollectedRecord[]): {
             rec.test === 'divide-style' ||
             rec.test === 'divide-color'
           const baseClasses: string[] = isY ? ['flex', 'flex-col'] : ['flex']
-          let baseCss = isY ? '.flex { display: flex; } .flex-col { flex-direction: column; }' : '.flex { display: flex; }'
+          let baseCss = isY
+            ? '.flex { display: flex; } .flex-col { flex-direction: column; }'
+            : '.flex { display: flex; }'
           if (needsBaseWidth) {
             if (isY) {
               baseClasses.push('divide-y-6')
@@ -1303,7 +1406,8 @@ function buildTailwindCases(records: CollectedRecord[]): {
           }
           baseClasses.push(candidate)
           const isUaDash =
-            rec.test === 'divide-style' && (candidate === 'divide-dashed' || candidate === 'divide-dotted')
+            rec.test === 'divide-style' &&
+            (candidate === 'divide-dashed' || candidate === 'divide-dotted')
           cases.push({
             id: nextId(`tw-${rec.test}-${candidate}`),
             source: { kind: 'tailwind', file: rec.file, test: rec.test, candidate },
@@ -1385,7 +1489,8 @@ function buildTailwindCases(records: CollectedRecord[]): {
       // 17. Flex direction
       else if (rec.test === 'flex-direction') {
         for (const candidate of rec.candidates) {
-          if (!['flex-row', 'flex-row-reverse', 'flex-col', 'flex-col-reverse'].includes(candidate)) continue
+          if (!['flex-row', 'flex-row-reverse', 'flex-col', 'flex-col-reverse'].includes(candidate))
+            continue
           cases.push({
             id: nextId(`tw-flex-direction-${candidate}`),
             source: { kind: 'tailwind', file: rec.file, test: rec.test, candidate },
@@ -1425,16 +1530,32 @@ function buildTailwindCases(records: CollectedRecord[]): {
               style: { width: containerW, height: 32, background: '#f1f5f9' },
               children: isRatio
                 ? [
-                    { type: 'box', classes: [candidate], style: { height: 20, background: '#ef4444' } },
-                    { type: 'box', classes: ['flex-1'], style: { height: 20, background: '#3b82f6' } },
+                    {
+                      type: 'box',
+                      classes: [candidate],
+                      style: { height: 20, background: '#ef4444' },
+                    },
+                    {
+                      type: 'box',
+                      classes: ['flex-1'],
+                      style: { height: 20, background: '#3b82f6' },
+                    },
                   ]
                 : isOverflow
                   ? [
-                      { type: 'box', classes: [candidate], style: { width: 60, height: 20, background: '#ef4444' } },
+                      {
+                        type: 'box',
+                        classes: [candidate],
+                        style: { width: 60, height: 20, background: '#ef4444' },
+                      },
                       { type: 'box', style: { width: 80, height: 20, background: '#3b82f6' } },
                     ]
                   : [
-                      { type: 'box', classes: [candidate], style: { width: 30, height: 20, background: '#ef4444' } },
+                      {
+                        type: 'box',
+                        classes: [candidate],
+                        style: { width: 30, height: 20, background: '#ef4444' },
+                      },
                       { type: 'box', style: { width: 30, height: 20, background: '#3b82f6' } },
                     ],
             },
@@ -1455,8 +1576,16 @@ function buildTailwindCases(records: CollectedRecord[]): {
               classes: ['flex'],
               style: { width: 160, height: 32, background: '#f1f5f9' },
               children: [
-                { type: 'box', classes: [candidate], style: { width: 24, height: 20, background: '#ef4444' } },
-                { type: 'box', classes: ['grow'], style: { width: 24, height: 20, background: '#3b82f6' } },
+                {
+                  type: 'box',
+                  classes: [candidate],
+                  style: { width: 24, height: 20, background: '#ef4444' },
+                },
+                {
+                  type: 'box',
+                  classes: ['grow'],
+                  style: { width: 24, height: 20, background: '#3b82f6' },
+                },
               ],
             },
           })
@@ -1476,7 +1605,11 @@ function buildTailwindCases(records: CollectedRecord[]): {
               classes: ['flex'],
               style: { width: 96, height: 32, background: '#f1f5f9' },
               children: [
-                { type: 'box', classes: [candidate], style: { width: 64, height: 20, background: '#ef4444' } },
+                {
+                  type: 'box',
+                  classes: [candidate],
+                  style: { width: 64, height: 20, background: '#ef4444' },
+                },
                 { type: 'box', style: { width: 64, height: 20, background: '#3b82f6' } },
               ],
             },
@@ -1504,7 +1637,9 @@ function buildTailwindCases(records: CollectedRecord[]): {
                   type: 'box',
                   classes: ['shrink-0', candidate],
                   style: { height: 20, background: '#ef4444' },
-                  children: [{ type: 'box', style: { width: 24, height: 20, background: '#1d4ed8' } }],
+                  children: [
+                    { type: 'box', style: { width: 24, height: 20, background: '#1d4ed8' } },
+                  ],
                 },
               ],
             },
@@ -1526,9 +1661,21 @@ function buildTailwindCases(records: CollectedRecord[]): {
               classes: ['flex'],
               style: { width: 96, height: 32, background: '#f1f5f9' },
               children: [
-                { type: 'box', classes: ['order-2'], style: { width: 24, height: 20, background: '#ef4444' } },
-                { type: 'box', classes: [candidate], style: { width: 24, height: 20, background: '#22c55e' } },
-                { type: 'box', classes: ['order-10'], style: { width: 24, height: 20, background: '#3b82f6' } },
+                {
+                  type: 'box',
+                  classes: ['order-2'],
+                  style: { width: 24, height: 20, background: '#ef4444' },
+                },
+                {
+                  type: 'box',
+                  classes: [candidate],
+                  style: { width: 24, height: 20, background: '#22c55e' },
+                },
+                {
+                  type: 'box',
+                  classes: ['order-10'],
+                  style: { width: 24, height: 20, background: '#3b82f6' },
+                },
               ],
             },
           })
@@ -1552,9 +1699,21 @@ function buildTailwindCases(records: CollectedRecord[]): {
               classes: isSafe ? ['flex', 'overflow-hidden', candidate] : ['flex', candidate],
               style: { width: containerW, height: 32, background: '#f1f5f9' },
               children: [
-                { type: 'box', classes: ['shrink-0'], style: { width: 24, height: 20, background: '#ef4444' } },
-                { type: 'box', classes: ['shrink-0'], style: { width: 24, height: 20, background: '#22c55e' } },
-                { type: 'box', classes: ['shrink-0'], style: { width: 24, height: 20, background: '#3b82f6' } },
+                {
+                  type: 'box',
+                  classes: ['shrink-0'],
+                  style: { width: 24, height: 20, background: '#ef4444' },
+                },
+                {
+                  type: 'box',
+                  classes: ['shrink-0'],
+                  style: { width: 24, height: 20, background: '#22c55e' },
+                },
+                {
+                  type: 'box',
+                  classes: ['shrink-0'],
+                  style: { width: 24, height: 20, background: '#3b82f6' },
+                },
               ],
             },
           })
@@ -1581,12 +1740,17 @@ function buildTailwindCases(records: CollectedRecord[]): {
                       {
                         type: 'box',
                         style: { background: '#ef4444' },
-                        children: [{ type: 'box', style: { width: 24, height: 16, background: '#b91c1c' } }],
+                        children: [
+                          { type: 'box', style: { width: 24, height: 16, background: '#b91c1c' } },
+                        ],
                       },
                       { type: 'box', style: { width: 24, height: 32, background: '#3b82f6' } },
                     ]
                   : [
-                      { type: 'box', style: { width: 24, height: isSafe ? 40 : 16, background: '#ef4444' } },
+                      {
+                        type: 'box',
+                        style: { width: 24, height: isSafe ? 40 : 16, background: '#ef4444' },
+                      },
                       { type: 'box', style: { width: 24, height: 32, background: '#3b82f6' } },
                     ],
             },
@@ -1606,7 +1770,9 @@ function buildTailwindCases(records: CollectedRecord[]): {
             css: `.flex { display: flex; } .flex-wrap { flex-wrap: wrap; } .overflow-hidden { overflow: hidden; }\n${rec.css}`,
             root: {
               type: 'flex',
-              classes: isSafe ? ['flex', 'flex-wrap', 'overflow-hidden', candidate] : ['flex', 'flex-wrap', candidate],
+              classes: isSafe
+                ? ['flex', 'flex-wrap', 'overflow-hidden', candidate]
+                : ['flex', 'flex-wrap', candidate],
               style: { width: 72, height: isSafe ? 24 : 96, background: '#f1f5f9' },
               children: [
                 { type: 'box', style: { width: 32, height: 16, background: '#ef4444' } },
@@ -1631,7 +1797,9 @@ function buildTailwindCases(records: CollectedRecord[]): {
             css: `.flex { display: flex; } .items-start { align-items: flex-start; } .overflow-hidden { overflow: hidden; }\n${rec.css}`,
             root: {
               type: 'flex',
-              classes: isSafe ? ['flex', 'items-start', 'overflow-hidden'] : ['flex', 'items-start'],
+              classes: isSafe
+                ? ['flex', 'items-start', 'overflow-hidden']
+                : ['flex', 'items-start'],
               style: { width: 96, height: isSafe ? 24 : 64, background: '#f1f5f9' },
               children: [
                 { type: 'box', style: { width: 24, height: 16, background: '#ef4444' } },
@@ -1640,7 +1808,9 @@ function buildTailwindCases(records: CollectedRecord[]): {
                       type: 'box',
                       classes: [candidate],
                       style: { background: '#3b82f6' },
-                      children: [{ type: 'box', style: { width: 24, height: 16, background: '#1d4ed8' } }],
+                      children: [
+                        { type: 'box', style: { width: 24, height: 16, background: '#1d4ed8' } },
+                      ],
                     }
                   : {
                       type: 'box',
@@ -1677,7 +1847,8 @@ function buildTailwindCases(records: CollectedRecord[]): {
           }
           baseClasses.push(candidate)
           const isUaDash =
-            rec.test === 'divide-style' && (candidate === 'divide-dashed' || candidate === 'divide-dotted')
+            rec.test === 'divide-style' &&
+            (candidate === 'divide-dashed' || candidate === 'divide-dotted')
           cases.push({
             id: nextId(`tw-${rec.test}-${candidate}`),
             source: { kind: 'tailwind', file: rec.file, test: rec.test, candidate },
@@ -1853,29 +2024,44 @@ function buildTailwindCases(records: CollectedRecord[]): {
             root: {
               type: 'grid',
               classes: ['grid', isCols ? 'grid-flow-col' : 'grid-flow-row', candidate],
-              style: isCols ? { width: 160, height: 32, background: '#f1f5f9' } : { width: 64, height: 160, background: '#f1f5f9' },
+              style: isCols
+                ? { width: 160, height: 32, background: '#f1f5f9' }
+                : { width: 64, height: 160, background: '#f1f5f9' },
               children: [
                 {
                   type: 'box',
                   style: { background: '#ef4444' },
-                  children: [{ type: 'box', style: { width: 20, height: 16, background: '#b91c1c' } }],
+                  children: [
+                    { type: 'box', style: { width: 20, height: 16, background: '#b91c1c' } },
+                  ],
                 },
                 {
                   type: 'box',
                   style: { background: '#3b82f6' },
-                  children: [{ type: 'box', style: { width: 32, height: 24, background: '#1d4ed8' } }],
+                  children: [
+                    { type: 'box', style: { width: 32, height: 24, background: '#1d4ed8' } },
+                  ],
                 },
               ],
             },
           })
           mappedAny = true
         }
-      } else if (['col', 'col-start', 'col-end', 'row', 'row-start', 'row-end'].includes(rec.test)) {
+      } else if (
+        ['col', 'col-start', 'col-end', 'row', 'row-start', 'row-end'].includes(rec.test)
+      ) {
         const isRow = rec.test.startsWith('row')
         for (const candidate of rec.candidates) {
           if (!cssContainsCandidate(rec.css, candidate)) continue
-          if (candidate.includes('var(') || candidate.includes('custom') || candidate.includes('123') || candidate.includes('99')) continue
-          const needsMany = candidate.includes('17') || candidate.includes('11') || candidate.includes('12')
+          if (
+            candidate.includes('var(') ||
+            candidate.includes('custom') ||
+            candidate.includes('123') ||
+            candidate.includes('99')
+          )
+            continue
+          const needsMany =
+            candidate.includes('17') || candidate.includes('11') || candidate.includes('12')
           const count = needsMany ? 18 : 6
           const trackClass = isRow ? `grid-rows-${count}` : `grid-cols-${count}`
           const trackCss = isRow
@@ -1891,7 +2077,9 @@ function buildTailwindCases(records: CollectedRecord[]): {
             root: {
               type: 'grid',
               classes: ['grid', trackClass],
-              style: isRow ? { width: 48, height: size, background: '#f1f5f9' } : { width: size, height: 48, background: '#f1f5f9' },
+              style: isRow
+                ? { width: 48, height: size, background: '#f1f5f9' }
+                : { width: size, height: 48, background: '#f1f5f9' },
               children: [
                 { type: 'box', classes: [candidate], style: { background: '#ef4444' } },
                 { type: 'box', style: { background: '#3b82f6' } },
@@ -1913,8 +2101,18 @@ function buildTailwindCases(records: CollectedRecord[]): {
             css: `.grid { display: grid; } .grid-cols-\\[24px_24px\\] { grid-template-columns: 24px 24px; } .grid-rows-\\[16px_16px\\] { grid-template-rows: 16px 16px; } .overflow-hidden { overflow: hidden; }\n${rec.css}`,
             root: {
               type: 'grid',
-              classes: isSafe ? ['grid', 'grid-cols-[24px_24px]', 'grid-rows-[16px_16px]', 'overflow-hidden', candidate] : ['grid', 'grid-cols-[24px_24px]', 'grid-rows-[16px_16px]', candidate],
-              style: isSafe ? { width: 32, height: 24, background: '#f1f5f9' } : { width: 96, height: 72, background: '#f1f5f9' },
+              classes: isSafe
+                ? [
+                    'grid',
+                    'grid-cols-[24px_24px]',
+                    'grid-rows-[16px_16px]',
+                    'overflow-hidden',
+                    candidate,
+                  ]
+                : ['grid', 'grid-cols-[24px_24px]', 'grid-rows-[16px_16px]', candidate],
+              style: isSafe
+                ? { width: 32, height: 24, background: '#f1f5f9' }
+                : { width: 96, height: 72, background: '#f1f5f9' },
               children: [
                 { type: 'box', style: { width: 24, height: 16, background: '#ef4444' } },
                 { type: 'box', style: { width: 24, height: 16, background: '#22c55e' } },
@@ -1939,23 +2137,38 @@ function buildTailwindCases(records: CollectedRecord[]): {
             css: `.grid { display: grid; } .grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .overflow-hidden { overflow: hidden; }\n${rec.css}`,
             root: {
               type: 'grid',
-              classes: isSafe ? ['grid', 'grid-cols-2', 'overflow-hidden', candidate] : ['grid', 'grid-cols-2', candidate],
-              style: isSafe ? { width: 48, height: 24, background: '#f1f5f9' } : { width: 96, height: 64, background: '#f1f5f9' },
+              classes: isSafe
+                ? ['grid', 'grid-cols-2', 'overflow-hidden', candidate]
+                : ['grid', 'grid-cols-2', candidate],
+              style: isSafe
+                ? { width: 48, height: 24, background: '#f1f5f9' }
+                : { width: 96, height: 64, background: '#f1f5f9' },
               children: isStretch
                 ? [
                     {
                       type: 'box',
                       style: { background: '#ef4444' },
-                      children: [{ type: 'box', style: { width: 16, height: 16, background: '#b91c1c' } }],
+                      children: [
+                        { type: 'box', style: { width: 16, height: 16, background: '#b91c1c' } },
+                      ],
                     },
                     {
                       type: 'box',
                       style: { background: '#3b82f6' },
-                      children: [{ type: 'box', style: { width: 16, height: 16, background: '#1d4ed8' } }],
+                      children: [
+                        { type: 'box', style: { width: 16, height: 16, background: '#1d4ed8' } },
+                      ],
                     },
                   ]
                 : [
-                    { type: 'box', style: { width: isSafe ? 32 : 20, height: isSafe ? 32 : 20, background: '#ef4444' } },
+                    {
+                      type: 'box',
+                      style: {
+                        width: isSafe ? 32 : 20,
+                        height: isSafe ? 32 : 20,
+                        background: '#ef4444',
+                      },
+                    },
                     { type: 'box', style: { width: 20, height: 20, background: '#3b82f6' } },
                   ],
             },
@@ -1976,20 +2189,30 @@ function buildTailwindCases(records: CollectedRecord[]): {
             css: `.grid { display: grid; } .grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .overflow-hidden { overflow: hidden; }\n${rec.css}`,
             root: {
               type: 'grid',
-              classes: isSafe ? ['grid', 'grid-cols-2', 'overflow-hidden'] : ['grid', 'grid-cols-2'],
-              style: isSafe ? { width: 48, height: 24, background: '#f1f5f9' } : { width: 96, height: 64, background: '#f1f5f9' },
+              classes: isSafe
+                ? ['grid', 'grid-cols-2', 'overflow-hidden']
+                : ['grid', 'grid-cols-2'],
+              style: isSafe
+                ? { width: 48, height: 24, background: '#f1f5f9' }
+                : { width: 96, height: 64, background: '#f1f5f9' },
               children: [
                 isStretch
                   ? {
                       type: 'box',
                       classes: [candidate],
                       style: { background: '#ef4444' },
-                      children: [{ type: 'box', style: { width: 16, height: 16, background: '#b91c1c' } }],
+                      children: [
+                        { type: 'box', style: { width: 16, height: 16, background: '#b91c1c' } },
+                      ],
                     }
                   : {
                       type: 'box',
                       classes: [candidate],
-                      style: { width: isSafe ? 32 : 20, height: isSafe ? 32 : 20, background: '#ef4444' },
+                      style: {
+                        width: isSafe ? 32 : 20,
+                        height: isSafe ? 32 : 20,
+                        background: '#ef4444',
+                      },
                     },
                 { type: 'box', style: { width: 20, height: 20, background: '#3b82f6' } },
               ],
@@ -2014,7 +2237,11 @@ function buildTailwindCases(records: CollectedRecord[]): {
               style: { background: '#f1f5f9' },
               children: [
                 { type: 'box', style: { width: 24, height: 24, background: '#ef4444' } },
-                { type: 'box', classes: [candidate], style: { width: 24, height: 24, background: '#22c55e' } },
+                {
+                  type: 'box',
+                  classes: [candidate],
+                  style: { width: 24, height: 24, background: '#22c55e' },
+                },
                 { type: 'box', style: { width: 24, height: 24, background: '#3b82f6' } },
               ],
             },
@@ -2037,7 +2264,11 @@ function buildTailwindCases(records: CollectedRecord[]): {
                 style: { background: '#f1f5f9' },
                 children: [
                   { type: 'box', style: { width: 24, height: 24, background: '#ef4444' } },
-                  { type: 'box', classes: ['hidden'], style: { width: 24, height: 24, background: '#22c55e' } },
+                  {
+                    type: 'box',
+                    classes: ['hidden'],
+                    style: { width: 24, height: 24, background: '#22c55e' },
+                  },
                   { type: 'box', style: { width: 24, height: 24, background: '#3b82f6' } },
                 ],
               },
@@ -2079,9 +2310,18 @@ function buildTailwindCases(records: CollectedRecord[]): {
           })
           mappedAny = true
         }
-      } else if (rec.test === 'overflow' || rec.test === 'overflow-x' || rec.test === 'overflow-y') {
+      } else if (
+        rec.test === 'overflow' ||
+        rec.test === 'overflow-x' ||
+        rec.test === 'overflow-y'
+      ) {
         for (const candidate of rec.candidates) {
-          if (!candidate.endsWith('-hidden') && !candidate.endsWith('-clip') && !candidate.endsWith('-visible')) continue
+          if (
+            !candidate.endsWith('-hidden') &&
+            !candidate.endsWith('-clip') &&
+            !candidate.endsWith('-visible')
+          )
+            continue
           if (rec.test !== 'overflow') continue // Native overflowHidden clips both axes uniformly
           cases.push({
             id: nextId(`tw-${rec.test}-${candidate}`),
@@ -2098,7 +2338,9 @@ function buildTailwindCases(records: CollectedRecord[]): {
                   type: 'box',
                   classes: [candidate],
                   style: { width: 40, height: 32, background: '#dbeafe' },
-                  children: [{ type: 'box', style: { width: 64, height: 48, background: '#1d4ed8' } }],
+                  children: [
+                    { type: 'box', style: { width: 64, height: 48, background: '#1d4ed8' } },
+                  ],
                 },
               ],
             },
@@ -2119,8 +2361,16 @@ function buildTailwindCases(records: CollectedRecord[]): {
               classes: ['flex', 'relative', 'isolate'],
               style: { width: 64, height: 64, background: '#f1f5f9' },
               children: [
-                { type: 'box', classes: ['absolute', 'top-4', 'left-4', candidate], style: { width: 32, height: 32, background: '#ef4444' } },
-                { type: 'box', classes: ['absolute', 'top-0', 'left-0', 'z-0'], style: { width: 32, height: 32, background: '#1d4ed8' } },
+                {
+                  type: 'box',
+                  classes: ['absolute', 'top-4', 'left-4', candidate],
+                  style: { width: 32, height: 32, background: '#ef4444' },
+                },
+                {
+                  type: 'box',
+                  classes: ['absolute', 'top-0', 'left-0', 'z-0'],
+                  style: { width: 32, height: 32, background: '#1d4ed8' },
+                },
               ],
             },
           })
@@ -2152,9 +2402,19 @@ function buildTailwindCases(records: CollectedRecord[]): {
           mappedAny = true
         }
       } else if (
-        ['inset', 'inset-x', 'inset-y', 'inset-s', 'inset-e', 'inset-bs', 'inset-be', 'top', 'right', 'bottom', 'left'].includes(
-          rec.test,
-        )
+        [
+          'inset',
+          'inset-x',
+          'inset-y',
+          'inset-s',
+          'inset-e',
+          'inset-bs',
+          'inset-be',
+          'top',
+          'right',
+          'bottom',
+          'left',
+        ].includes(rec.test)
       ) {
         const prefix = rec.test
         for (const candidate of rec.candidates) {
@@ -2180,7 +2440,11 @@ function buildTailwindCases(records: CollectedRecord[]): {
                     classes: ['flex', 'relative'],
                     style: { width: 96, height: 64, background: '#f1f5f9' },
                     children: [
-                      { type: 'box', classes: ['absolute', candidate], style: { width: 24, height: 20, background: '#1d4ed8' } },
+                      {
+                        type: 'box',
+                        classes: ['absolute', candidate],
+                        style: { width: 24, height: 20, background: '#1d4ed8' },
+                      },
                     ],
                   },
                 ],

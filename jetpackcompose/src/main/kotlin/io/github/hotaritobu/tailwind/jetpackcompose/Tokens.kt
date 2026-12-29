@@ -1,57 +1,89 @@
 // Tailwind CSS v4.3.3 tokens; distributed under the accompanying MIT license.
 package io.github.hotaritobu.tailwind.jetpackcompose
 
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.ScaleFactor
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.ScaleFactor
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
 object TW {
     /** Offsets and CSS text-shadow blur radius are in dp. */
-    data class TextShadow(val color: Color, val blur: Number = 0, val x: Number = 0, val y: Number = 0) {
+    data class TextShadow(
+        val color: Color,
+        val blur: Number = 0,
+        val x: Number = 0,
+        val y: Number = 0,
+    ) {
         init {
             require(finiteNumber(blur) >= 0) { "Text shadow blur must be nonnegative" }
-            nativeFloat(finiteNumber(blur)); nativeFloat(finiteNumber(x)); nativeFloat(finiteNumber(y))
+            nativeFloat(finiteNumber(blur))
+            nativeFloat(finiteNumber(x))
+            nativeFloat(finiteNumber(y))
         }
     }
 
     /** A sequential drop-shadow filter; blur is a Gaussian standard deviation in dp. */
-    data class DropShadowLayer(val color: Color, val blur: Number = 0, val x: Number = 0, val y: Number = 0) {
+    data class DropShadowLayer(
+        val color: Color,
+        val blur: Number = 0,
+        val x: Number = 0,
+        val y: Number = 0,
+    ) {
         init {
             require(finiteNumber(blur) >= 0) { "Drop shadow blur must be nonnegative" }
-            nativeFloat(finiteNumber(blur)); nativeFloat(finiteNumber(x)); nativeFloat(finiteNumber(y))
+            nativeFloat(finiteNumber(blur))
+            nativeFloat(finiteNumber(x))
+            nativeFloat(finiteNumber(y))
         }
     }
 
     enum class DropShadow(val y: Float, val blur: Float, val opacity: Float) {
-        None(0f, 0f, 0f), Xs(1f, 1f, .05f), Sm(1f, 2f, .15f), Md(3f, 3f, .12f),
-        Lg(4f, 4f, .15f), Xl(9f, 7f, .1f), Xxl(25f, 25f, .15f)
+        None(0f, 0f, 0f),
+        Xs(1f, 1f, .05f),
+        Sm(1f, 2f, .15f),
+        Md(3f, 3f, .12f),
+        Lg(4f, 4f, .15f),
+        Xl(9f, 7f, .1f),
+        Xxl(25f, 25f, .15f),
     }
 
-    enum class BackgroundAttachment { Scroll, Fixed }
+    enum class BackgroundAttachment {
+        Scroll,
+        Fixed,
+    }
+
     sealed interface ChildCondition {
         data object First : ChildCondition
+
         data object Last : ChildCondition
+
         data object Only : ChildCondition
+
         data object Odd : ChildCondition
+
         data object Even : ChildCondition
+
         data class Nth(val a: Int, val b: Int) : ChildCondition
+
         data class NthLast(val a: Int, val b: Int) : ChildCondition
+
         data class Not(val condition: ChildCondition) : ChildCondition
+
         data class All(val conditions: List<ChildCondition>) : ChildCondition
+
         data class Any(val conditions: List<ChildCondition>) : ChildCondition
     }
 
@@ -61,8 +93,10 @@ object TW {
                 "Bezier control points must be finite; x must be between zero and one"
             }
         }
+
         val native: androidx.compose.animation.core.Easing
             get() = androidx.compose.animation.core.CubicBezierEasing(x1, y1, x2, y2)
+
         companion object {
             val Linear = Ease(0f, 0f, 1f, 1f)
             val In = Ease(.4f, 0f, 1f, 1f)
@@ -70,14 +104,21 @@ object TW {
             val InOut = Ease(.4f, 0f, .2f, 1f)
         }
     }
+
     enum class FontFamily(val native: androidx.compose.ui.text.font.FontFamily) {
         Sans(androidx.compose.ui.text.font.FontFamily.SansSerif),
         Serif(androidx.compose.ui.text.font.FontFamily.Serif),
-        Mono(androidx.compose.ui.text.font.FontFamily.Monospace);
+        Mono(androidx.compose.ui.text.font.FontFamily.Monospace),
     }
+
     /** Pass directly to the standard Image composable's contentScale parameter. */
     enum class ObjectFit : ContentScale {
-        Contain, Cover, Fill, None, ScaleDown;
+        Contain,
+        Cover,
+        Fill,
+        None,
+        ScaleDown;
+
         override fun computeScaleFactor(srcSize: Size, dstSize: Size): ScaleFactor =
             when (this) {
                 Contain -> ContentScale.Fit
@@ -87,231 +128,566 @@ object TW {
                 ScaleDown -> ContentScale.Inside
             }.computeScaleFactor(srcSize, dstSize)
     }
-    enum class Edge { Top, Bottom, Left, Right, Start, End }
+
+    enum class Edge {
+        Top,
+        Bottom,
+        Left,
+        Right,
+        Start,
+        End,
+    }
+
     sealed interface BackgroundDimension {
         data object Auto : BackgroundDimension
+
         data class Points(val value: Float) : BackgroundDimension {
-            init { require(value.isFinite() && value >= 0) { "Background dimension must be finite and nonnegative" } }
+            init {
+                require(value.isFinite() && value >= 0) {
+                    "Background dimension must be finite and nonnegative"
+                }
+            }
         }
+
         data class Fraction(val value: Float) : BackgroundDimension {
-            init { require(value.isFinite() && value >= 0) { "Background dimension must be finite and nonnegative" } }
+            init {
+                require(value.isFinite() && value >= 0) {
+                    "Background dimension must be finite and nonnegative"
+                }
+            }
         }
     }
+
     sealed interface BackgroundSize {
         data object Auto : BackgroundSize
+
         data object Contain : BackgroundSize
+
         data object Cover : BackgroundSize
-        data class Dimensions(val width: BackgroundDimension = BackgroundDimension.Auto,
-                              val height: BackgroundDimension = BackgroundDimension.Auto) : BackgroundSize
+
+        data class Dimensions(
+            val width: BackgroundDimension = BackgroundDimension.Auto,
+            val height: BackgroundDimension = BackgroundDimension.Auto,
+        ) : BackgroundSize
+
         data class Points(val width: Float? = null, val height: Float? = null) : BackgroundSize {
-            init { require(listOfNotNull(width, height).all { it.isFinite() && it >= 0 }) {
-                "Background image dimensions must be finite and nonnegative"
-            } }
+            init {
+                require(listOfNotNull(width, height).all { it.isFinite() && it >= 0 }) {
+                    "Background image dimensions must be finite and nonnegative"
+                }
+            }
         }
+
         data class Fraction(val width: Float? = null, val height: Float? = null) : BackgroundSize {
-            init { require(listOfNotNull(width, height).all { it.isFinite() && it >= 0 }) {
-                "Background image dimensions must be finite and nonnegative"
-            } }
+            init {
+                require(listOfNotNull(width, height).all { it.isFinite() && it >= 0 }) {
+                    "Background image dimensions must be finite and nonnegative"
+                }
+            }
         }
     }
-    enum class BackgroundAxisRepeat { Repeat, NoRepeat, Space, Round }
-    enum class BackgroundRepeat { Repeat, RepeatX, RepeatY, NoRepeat, Space, Round }
 
-    enum class Backface { Visible, Hidden }
+    enum class BackgroundAxisRepeat {
+        Repeat,
+        NoRepeat,
+        Space,
+        Round,
+    }
 
-    enum class ScrollbarWidth { Auto, Thin, None }
-    enum class SnapAlign { Start, Center, End }
-    enum class SnapStrictness { Mandatory, Proximity }
+    enum class BackgroundRepeat {
+        Repeat,
+        RepeatX,
+        RepeatY,
+        NoRepeat,
+        Space,
+        Round,
+    }
 
-    enum class Resize { None, Both, X, Y, Inline, Block }
+    enum class Backface {
+        Visible,
+        Hidden,
+    }
+
+    enum class ScrollbarWidth {
+        Auto,
+        Thin,
+        None,
+    }
+
+    enum class SnapAlign {
+        Start,
+        Center,
+        End,
+    }
+
+    enum class SnapStrictness {
+        Mandatory,
+        Proximity,
+    }
+
+    enum class Resize {
+        None,
+        Both,
+        X,
+        Y,
+        Inline,
+        Block,
+    }
 
     enum class Cursor {
-        Default, Pointer, Text, VerticalText, Crosshair, Grab, Grabbing,
-        ZoomIn, ZoomOut, ColResize, RowResize, None,
-        ContextMenu, Alias, Copy, NoDrop, NotAllowed,
-        NResize, EResize, SResize, WResize, NeResize, NwResize, SeResize, SwResize,
-        EwResize, NsResize, NeswResize, NwseResize
+        Default,
+        Pointer,
+        Text,
+        VerticalText,
+        Crosshair,
+        Grab,
+        Grabbing,
+        ZoomIn,
+        ZoomOut,
+        ColResize,
+        RowResize,
+        None,
+        ContextMenu,
+        Alias,
+        Copy,
+        NoDrop,
+        NotAllowed,
+        NResize,
+        EResize,
+        SResize,
+        WResize,
+        NeResize,
+        NwResize,
+        SeResize,
+        SwResize,
+        EwResize,
+        NsResize,
+        NeswResize,
+        NwseResize,
     }
 
     enum class AnimationFillMode {
-        None, Forwards, Backwards, Both;
-        internal val fillsBefore get() = this == Backwards || this == Both
-        internal val fillsAfter get() = this == Forwards || this == Both
+        None,
+        Forwards,
+        Backwards,
+        Both;
+
+        internal val fillsBefore
+            get() = this == Backwards || this == Both
+
+        internal val fillsAfter
+            get() = this == Forwards || this == Both
     }
+
     enum class AnimationDirection {
-        Normal, Reverse, Alternate, AlternateReverse;
-        internal fun reverses(cycle: Int): Boolean = when (this) {
-            Normal -> false
-            Reverse -> true
-            Alternate -> cycle % 2 == 1
-            AlternateReverse -> cycle % 2 == 0
-        }
-        internal val alternates: Boolean get() = this == Alternate || this == AlternateReverse
+        Normal,
+        Reverse,
+        Alternate,
+        AlternateReverse;
+
+        internal fun reverses(cycle: Int): Boolean =
+            when (this) {
+                Normal -> false
+                Reverse -> true
+                Alternate -> cycle % 2 == 1
+                AlternateReverse -> cycle % 2 == 0
+            }
+
+        internal val alternates: Boolean
+            get() = this == Alternate || this == AlternateReverse
     }
 
     /** Absolute milliseconds; ease applies to the segment ending at this frame. */
     data class Keyframe(val value: Float, val time: Int, val ease: Ease = Ease.InOut) {
-        init { require(value.isFinite() && time >= 0) { "Keyframe values must be finite and times nonnegative" } }
+        init {
+            require(value.isFinite() && time >= 0) {
+                "Keyframe values must be finite and times nonnegative"
+            }
+        }
     }
 
-    enum class LineStyle { Solid, Dashed, Dotted, Double, None }
-    enum class GradientInterpolation { Oklab, Srgb, LinearRgb }
-    enum class RadialShape { Ellipse, Circle }
-    enum class MaskMode { Alpha, Luminance }
-    enum class MaskComposite { Add, Subtract, Intersect, Exclude }
+    enum class LineStyle {
+        Solid,
+        Dashed,
+        Dotted,
+        Double,
+        None,
+    }
+
+    enum class GradientInterpolation {
+        Oklab,
+        Srgb,
+        LinearRgb,
+    }
+
+    enum class RadialShape {
+        Ellipse,
+        Circle,
+    }
+
+    enum class MaskMode {
+        Alpha,
+        Luminance,
+    }
+
+    enum class MaskComposite {
+        Add,
+        Subtract,
+        Intersect,
+        Exclude,
+    }
+
     /** Flexible tracks use a zero minimum, matching Tailwind numbered grid tracks. */
     sealed interface GridMinimum {
         data class Points(val value: Float) : GridMinimum {
-            init { require(value.isFinite() && value >= 0) { "Grid track values must be finite and nonnegative" } }
-        }
-        data class Percent(val value: Float) : GridMinimum {
-            init { require(value.isFinite() && value >= 0) { "Grid percentages must be finite and nonnegative" } }
-        }
-        data object Auto : GridMinimum
-        data object MinContent : GridMinimum
-        data object MaxContent : GridMinimum
-    }
-    sealed interface GridMaximum {
-        data class Points(val value: Float) : GridMaximum
-        data class Percent(val value: Float) : GridMaximum {
-            init { require(value.isFinite() && value >= 0) { "Grid percentages must be finite and nonnegative" } }
-        }
-        data class Fr(val value: Float) : GridMaximum
-        data object Auto : GridMaximum
-        data object MinContent : GridMaximum
-        data object MaxContent : GridMaximum
-    }
-    sealed interface GridTrack {
-        data object MinContent : GridTrack
-        /** Content-sized track capped in dp, without reducing its automatic minimum. */
-        data class FitContent(val value: Float) : GridTrack {
-            init { require(value.isFinite() && value >= 0) { "Grid track values must be finite and nonnegative" } }
-        }
-        /** Content-sized track capped by a percentage of the container axis before gaps. */
-        data class FitContentPercent(val value: Float) : GridTrack {
-            init { require(value.isFinite() && value >= 0) { "Grid percentages must be finite and nonnegative" } }
-        }
-        data object MaxContent : GridTrack
-        data object Auto : GridTrack
-        /** Percentage of the container axis before gaps; 100 means the full axis. */
-        data class Percent(val value: Float) : GridTrack {
-            init { require(value.isFinite() && value >= 0) { "Grid percentages must be finite and nonnegative" } }
-        }
-        data class Points(val value: Float) : GridTrack {
-            init { require(value.isFinite() && value >= 0) { "Grid track values must be finite and nonnegative" } }
-        }
-        data class MinMax(val minimum: GridMinimum, val maximum: GridMaximum) : GridTrack {
-            constructor(minimum: Float, maximum: GridMaximum) : this(GridMinimum.Points(minimum), maximum)
-            constructor(minimum: Float, fr: Float) : this(GridMinimum.Points(minimum), GridMaximum.Fr(fr))
-            constructor(minimum: GridMinimum, fr: Float) : this(minimum, GridMaximum.Fr(fr))
-            val fr: Float get() = (maximum as? GridMaximum.Fr)?.value ?: 0f
             init {
-                val value = when (maximum) { is GridMaximum.Points -> maximum.value; is GridMaximum.Percent -> maximum.value; is GridMaximum.Fr -> maximum.value; GridMaximum.Auto, GridMaximum.MinContent, GridMaximum.MaxContent -> 0f }
-                require(value.isFinite() && value >= 0) { "Grid track values must be finite and nonnegative" }
+                require(value.isFinite() && value >= 0) {
+                    "Grid track values must be finite and nonnegative"
+                }
             }
         }
+
+        data class Percent(val value: Float) : GridMinimum {
+            init {
+                require(value.isFinite() && value >= 0) {
+                    "Grid percentages must be finite and nonnegative"
+                }
+            }
+        }
+
+        data object Auto : GridMinimum
+
+        data object MinContent : GridMinimum
+
+        data object MaxContent : GridMinimum
+    }
+
+    sealed interface GridMaximum {
+        data class Points(val value: Float) : GridMaximum
+
+        data class Percent(val value: Float) : GridMaximum {
+            init {
+                require(value.isFinite() && value >= 0) {
+                    "Grid percentages must be finite and nonnegative"
+                }
+            }
+        }
+
+        data class Fr(val value: Float) : GridMaximum
+
+        data object Auto : GridMaximum
+
+        data object MinContent : GridMaximum
+
+        data object MaxContent : GridMaximum
+    }
+
+    sealed interface GridTrack {
+        data object MinContent : GridTrack
+
+        /** Content-sized track capped in dp, without reducing its automatic minimum. */
+        data class FitContent(val value: Float) : GridTrack {
+            init {
+                require(value.isFinite() && value >= 0) {
+                    "Grid track values must be finite and nonnegative"
+                }
+            }
+        }
+
+        /** Content-sized track capped by a percentage of the container axis before gaps. */
+        data class FitContentPercent(val value: Float) : GridTrack {
+            init {
+                require(value.isFinite() && value >= 0) {
+                    "Grid percentages must be finite and nonnegative"
+                }
+            }
+        }
+
+        data object MaxContent : GridTrack
+
+        data object Auto : GridTrack
+
+        /** Percentage of the container axis before gaps; 100 means the full axis. */
+        data class Percent(val value: Float) : GridTrack {
+            init {
+                require(value.isFinite() && value >= 0) {
+                    "Grid percentages must be finite and nonnegative"
+                }
+            }
+        }
+
+        data class Points(val value: Float) : GridTrack {
+            init {
+                require(value.isFinite() && value >= 0) {
+                    "Grid track values must be finite and nonnegative"
+                }
+            }
+        }
+
+        data class MinMax(val minimum: GridMinimum, val maximum: GridMaximum) : GridTrack {
+            constructor(
+                minimum: Float,
+                maximum: GridMaximum,
+            ) : this(GridMinimum.Points(minimum), maximum)
+
+            constructor(
+                minimum: Float,
+                fr: Float,
+            ) : this(GridMinimum.Points(minimum), GridMaximum.Fr(fr))
+
+            constructor(minimum: GridMinimum, fr: Float) : this(minimum, GridMaximum.Fr(fr))
+
+            val fr: Float
+                get() = (maximum as? GridMaximum.Fr)?.value ?: 0f
+
+            init {
+                val value =
+                    when (maximum) {
+                        is GridMaximum.Points -> maximum.value
+                        is GridMaximum.Percent -> maximum.value
+                        is GridMaximum.Fr -> maximum.value
+                        GridMaximum.Auto,
+                        GridMaximum.MinContent,
+                        GridMaximum.MaxContent -> 0f
+                    }
+                require(value.isFinite() && value >= 0) {
+                    "Grid track values must be finite and nonnegative"
+                }
+            }
+        }
+
         data class Fr(val value: Float) : GridTrack {
-            init { require(value.isFinite() && value >= 0) { "Grid track values must be finite and nonnegative" } }
+            init {
+                require(value.isFinite() && value >= 0) {
+                    "Grid track values must be finite and nonnegative"
+                }
+            }
         }
     }
+
     data class ThemeColor(val name: String, val fallback: Color, val opacityPercent: Float = 100f) {
-        init { require(opacityPercent.isFinite() && opacityPercent in 0f..100f) { "Opacity must be between zero and one hundred" } }
+        init {
+            require(opacityPercent.isFinite() && opacityPercent in 0f..100f) {
+                "Opacity must be between zero and one hundred"
+            }
+        }
+
         fun opacityPercent(value: Float) = copy(opacityPercent = value)
     }
+
     data class ThemeBreakpoint(val name: String, val fallback: Float) {
-        init { require(fallback.isFinite() && fallback >= 0) { "Breakpoint must be finite and nonnegative" } }
-    }
-    data class ThemeContainer(val name: String, val fallback: Float) {
-        init { require(fallback.isFinite() && fallback >= 0) { "Container threshold must be finite and nonnegative" } }
-    }
-    data class ThemeLength(val name: String, val fallback: Float) {
-        init { require(fallback.isFinite() && fallback >= 0) { "Length must be finite and nonnegative" } }
-    }
-    data class Theme(val colors: Map<String, Color> = emptyMap(), val breakpoints: Map<String, Float> = emptyMap(), val containers: Map<String, Float> = emptyMap(), val lengths: Map<String, Float> = emptyMap()) {
         init {
-            require(breakpoints.values.all { it.isFinite() && it >= 0 }) { "Breakpoints must be finite and nonnegative" }
-            require(containers.values.all { it.isFinite() && it >= 0 }) { "Container thresholds must be finite and nonnegative" }
-            require(lengths.values.all { it.isFinite() && it >= 0 }) { "Lengths must be finite and nonnegative" }
+            require(fallback.isFinite() && fallback >= 0) {
+                "Breakpoint must be finite and nonnegative"
+            }
         }
+    }
+
+    data class ThemeContainer(val name: String, val fallback: Float) {
+        init {
+            require(fallback.isFinite() && fallback >= 0) {
+                "Container threshold must be finite and nonnegative"
+            }
+        }
+    }
+
+    data class ThemeLength(val name: String, val fallback: Float) {
+        init {
+            require(fallback.isFinite() && fallback >= 0) {
+                "Length must be finite and nonnegative"
+            }
+        }
+    }
+
+    data class Theme(
+        val colors: Map<String, Color> = emptyMap(),
+        val breakpoints: Map<String, Float> = emptyMap(),
+        val containers: Map<String, Float> = emptyMap(),
+        val lengths: Map<String, Float> = emptyMap(),
+    ) {
+        init {
+            require(breakpoints.values.all { it.isFinite() && it >= 0 }) {
+                "Breakpoints must be finite and nonnegative"
+            }
+            require(containers.values.all { it.isFinite() && it >= 0 }) {
+                "Container thresholds must be finite and nonnegative"
+            }
+            require(lengths.values.all { it.isFinite() && it >= 0 }) {
+                "Lengths must be finite and nonnegative"
+            }
+        }
+
         fun color(token: ThemeColor): Color {
             val resolved = colors[token.name] ?: token.fallback
             return resolved.copy(alpha = resolved.alpha * token.opacityPercent / 100)
         }
+
         fun length(token: ThemeLength): Float = lengths[token.name] ?: token.fallback
+
         fun container(token: ThemeContainer): Float = containers[token.name] ?: token.fallback
+
         fun breakpoint(token: ThemeBreakpoint): Float = breakpoints[token.name] ?: token.fallback
     }
+
     sealed interface PeerCondition {
         data object Hover : PeerCondition
+
         data object Pressed : PeerCondition
+
         data object Focus : PeerCondition
+
         data object Disabled : PeerCondition
+
         data object Checked : PeerCondition
+
         data object Selected : PeerCondition
+
         data object Invalid : PeerCondition
+
         data object Valid : PeerCondition
+
         data object Empty : PeerCondition
+
         data object PlaceholderShown : PeerCondition
+
         data object ReadOnly : PeerCondition
+
         data object Required : PeerCondition
+
         data class Not(val condition: PeerCondition) : PeerCondition
+
         data class All(val conditions: List<PeerCondition>) : PeerCondition
+
         data class Any(val conditions: List<PeerCondition>) : PeerCondition
     }
+
     sealed interface GroupCondition {
         data object Hover : GroupCondition
+
         data object Pressed : GroupCondition
+
         data object Focus : GroupCondition
+
         data object Disabled : GroupCondition
+
         data object Checked : GroupCondition
+
         data object Selected : GroupCondition
+
         data object Invalid : GroupCondition
+
         data class Not(val condition: GroupCondition) : GroupCondition
+
         data class All(val conditions: List<GroupCondition>) : GroupCondition
+
         data class Any(val conditions: List<GroupCondition>) : GroupCondition
     }
+
     enum class Orientation {
-        Portrait, Landscape;
+        Portrait,
+        Landscape;
+
         fun matches(width: Float, height: Float): Boolean {
-            require(width.isFinite() && height.isFinite() && width >= 0 && height >= 0) { "Size must be finite and nonnegative" }
+            require(width.isFinite() && height.isFinite() && width >= 0 && height >= 0) {
+                "Size must be finite and nonnegative"
+            }
             return if (this == Portrait) height >= width else width > height
         }
     }
-    enum class GridFlow { Row, Column, RowDense, ColumnDense }
-    enum class FlexDirection { Row, RowReverse, Column, ColumnReverse }
-    enum class FlexWrap { NoWrap, Wrap, WrapReverse }
-    enum class Justify { Start, End, Center, Between, Around, Evenly, Stretch }
-    enum class Align { Start, End, Center, Stretch, Baseline }
-    enum class AlignContent { Start, End, Center, Stretch, Between, Around, Evenly }
+
+    enum class GridFlow {
+        Row,
+        Column,
+        RowDense,
+        ColumnDense,
+    }
+
+    enum class FlexDirection {
+        Row,
+        RowReverse,
+        Column,
+        ColumnReverse,
+    }
+
+    enum class FlexWrap {
+        NoWrap,
+        Wrap,
+        WrapReverse,
+    }
+
+    enum class Justify {
+        Start,
+        End,
+        Center,
+        Between,
+        Around,
+        Evenly,
+        Stretch,
+    }
+
+    enum class Align {
+        Start,
+        End,
+        Center,
+        Stretch,
+        Baseline,
+    }
+
+    enum class AlignContent {
+        Start,
+        End,
+        Center,
+        Stretch,
+        Between,
+        Around,
+        Evenly,
+    }
+
     sealed interface FlexBasis {
         data object Auto : FlexBasis
+
         data class Spacing(val value: Double) : FlexBasis {
-            init { spacing(value) }
+            init {
+                spacing(value)
+            }
         }
+
         data class Fraction(val value: Double) : FlexBasis {
-            init { require(value.isFinite() && value >= 0) }
+            init {
+                require(value.isFinite() && value >= 0)
+            }
         }
     }
+
     const val spacingUnit: Double = 4.0
+
     fun spacing(value: Number): androidx.compose.ui.unit.Dp {
         require(value.toDouble() >= 0) { "Spacing must be nonnegative" }
         return signedSpacing(value)
     }
+
     fun signedSpacing(value: Number): androidx.compose.ui.unit.Dp {
         val points = finiteNumber(value) * spacingUnit
         return nativeFloat(points).dp
     }
+
     class Radius(points: Number) {
         val points: Float
+
         init {
             val value = points.toDouble()
             require(!value.isNaN() && value >= 0) { "Radius must be nonnegative" }
-            this.points = if (value == Double.POSITIVE_INFINITY) Float.POSITIVE_INFINITY
+            this.points =
+                if (value == Double.POSITIVE_INFINITY) Float.POSITIVE_INFINITY
                 else nativeFloat(if (value == 0.0) 0.0 else value)
         }
+
         override fun equals(other: Any?): Boolean = other is Radius && points == other.points
+
         override fun hashCode(): Int = points.hashCode()
+
         override fun toString(): String = "Radius($points)"
+
         companion object {
             val None = Radius(0)
             val Xs = Radius(2)
@@ -326,6 +702,7 @@ object TW {
             val presets = listOf(None, Xs, Sm, Md, Lg, Xl, Xxl, Xxxl, X4l, Full)
         }
     }
+
     enum class TextSize(val points: Int) {
         Xs(12),
         Sm(14),
@@ -340,23 +717,29 @@ object TW {
         X7l(72),
         X8l(96),
         X9l(128);
-        val native get() = points.sp
-        val lineHeight: Int get() = when (this) {
-            Xs -> 16
-            Sm -> 20
-            Base -> 24
-            Lg -> 28
-            Xl -> 28
-            Xxl -> 32
-            Xxxl -> 36
-            X4l -> 40
-            X5l -> 48
-            X6l -> 60
-            X7l -> 72
-            X8l -> 96
-            X9l -> 128
-        }
+
+        val native
+            get() = points.sp
+
+        val lineHeight: Int
+            get() =
+                when (this) {
+                    Xs -> 16
+                    Sm -> 20
+                    Base -> 24
+                    Lg -> 28
+                    Xl -> 28
+                    Xxl -> 32
+                    Xxxl -> 36
+                    X4l -> 40
+                    X5l -> 48
+                    X6l -> 60
+                    X7l -> 72
+                    X8l -> 96
+                    X9l -> 128
+                }
     }
+
     enum class Weight(val points: Int) {
         Thin(100),
         Extralight(200),
@@ -367,24 +750,29 @@ object TW {
         Bold(700),
         Extrabold(800),
         Black(900);
-        val native get() = FontWeight(points)
+
+        val native
+            get() = FontWeight(points)
     }
+
     enum class Tracking(val em: Float) {
         Tighter(-0.05f),
         Tight(-0.025f),
         Normal(0f),
         Wide(0.025f),
         Wider(0.05f),
-        Widest(0.1f);
+        Widest(0.1f),
     }
+
     enum class Leading(val em: Float) {
         None(1f),
         Tight(1.25f),
         Snug(1.375f),
         Normal(1.5f),
         Relaxed(1.625f),
-        Loose(2f);
+        Loose(2f),
     }
+
     enum class Container(val points: Int) {
         Xxxs(256),
         Xxs(288),
@@ -398,16 +786,19 @@ object TW {
         X4l(896),
         X5l(1024),
         X6l(1152),
-        X7l(1280);
+        X7l(1280),
     }
+
     enum class Breakpoint(val points: Int) {
         Sm(640),
         Md(768),
         Lg(1024),
         Xl(1280),
         Xxl(1536);
+
         fun matches(width: Float) = width >= points
     }
+
     enum class Blur(val points: Int) {
         None(0),
         Xs(4),
@@ -416,19 +807,34 @@ object TW {
         Lg(16),
         Xl(24),
         Xxl(40),
-        Xxxl(64);
+        Xxxl(64),
     }
-    data class ShadowLayer(val x: Float, val y: Float, val blur: Float, val spread: Float, val opacity: Float) {
+
+    data class ShadowLayer(
+        val x: Float,
+        val y: Float,
+        val blur: Float,
+        val spread: Float,
+        val opacity: Float,
+    ) {
         init {
-            require(listOf(x, y, blur, spread, opacity).all { it.isFinite() } && blur >= 0 && opacity in 0f..1f) { "Invalid shadow layer" }
+            require(
+                listOf(x, y, blur, spread, opacity).all { it.isFinite() } &&
+                    blur >= 0 &&
+                    opacity in 0f..1f,
+            ) {
+                "Invalid shadow layer"
+            }
         }
     }
+
     enum class InsetShadow(val layers: List<ShadowLayer>) {
         None(emptyList()),
         Xxs(listOf(ShadowLayer(0f, 1f, 0f, 0f, .05f))),
         Xs(listOf(ShadowLayer(0f, 1f, 1f, 0f, .05f))),
-        Sm(listOf(ShadowLayer(0f, 2f, 4f, 0f, .05f)));
+        Sm(listOf(ShadowLayer(0f, 2f, 4f, 0f, .05f))),
     }
+
     enum class Shadow(val layers: List<ShadowLayer>) {
         None(listOf()),
         Xxs(listOf(ShadowLayer(0f, 1f, 0f, 0f, 0.05f))),
@@ -437,36 +843,92 @@ object TW {
         Md(listOf(ShadowLayer(0f, 4f, 6f, -1f, 0.1f), ShadowLayer(0f, 2f, 4f, -2f, 0.1f))),
         Lg(listOf(ShadowLayer(0f, 10f, 15f, -3f, 0.1f), ShadowLayer(0f, 4f, 6f, -4f, 0.1f))),
         Xl(listOf(ShadowLayer(0f, 20f, 25f, -5f, 0.1f), ShadowLayer(0f, 8f, 10f, -6f, 0.1f))),
-        Xxl(listOf(ShadowLayer(0f, 25f, 50f, -12f, 0.25f)));
+        Xxl(listOf(ShadowLayer(0f, 25f, 50f, -12f, 0.25f))),
     }
+
     /** The native layout's background positioning or painting box. */
-    enum class BackgroundBox { Border, Padding, Content }
+    enum class BackgroundBox {
+        Border,
+        Padding,
+        Content,
+    }
 
     /** The nine CSS font-width classes, as percentages of the normal design width. */
     enum class FontStretch(val percent: Float) {
-        UltraCondensed(50f), ExtraCondensed(62.5f), Condensed(75f), SemiCondensed(87.5f),
-        Normal(100f), SemiExpanded(112.5f), Expanded(125f), ExtraExpanded(150f), UltraExpanded(200f)
+        UltraCondensed(50f),
+        ExtraCondensed(62.5f),
+        Condensed(75f),
+        SemiCondensed(87.5f),
+        Normal(100f),
+        SemiExpanded(112.5f),
+        Expanded(125f),
+        ExtraExpanded(150f),
+        UltraExpanded(200f),
     }
 
-    class MaskLayer(val composite: MaskComposite = MaskComposite.Add, val mode: MaskMode = MaskMode.Alpha, internal val draw: DrawScope.() -> Unit) {
-        constructor(shape: Shape, composite: MaskComposite = MaskComposite.Add) : this(composite, MaskMode.Alpha, {
-            drawOutline(shape.createOutline(size, layoutDirection, this), Color.White)
-        })
-        constructor(painter: Painter, composite: MaskComposite = MaskComposite.Add, mode: MaskMode = MaskMode.Alpha) : this(composite, mode, {
-            with(painter) { draw(size) }
-        })
-        constructor(brush: Brush, composite: MaskComposite = MaskComposite.Add, mode: MaskMode = MaskMode.Alpha) : this(composite, mode, { drawRect(brush) })
+    class MaskLayer(
+        val composite: MaskComposite = MaskComposite.Add,
+        val mode: MaskMode = MaskMode.Alpha,
+        internal val draw: DrawScope.() -> Unit,
+    ) {
+        constructor(
+            shape: Shape,
+            composite: MaskComposite = MaskComposite.Add,
+        ) : this(
+            composite,
+            MaskMode.Alpha,
+            {
+                drawOutline(shape.createOutline(size, layoutDirection, this), Color.White)
+            },
+        )
+
+        constructor(
+            painter: Painter,
+            composite: MaskComposite = MaskComposite.Add,
+            mode: MaskMode = MaskMode.Alpha,
+        ) : this(
+            composite,
+            mode,
+            {
+                with(painter) { draw(size) }
+            },
+        )
+
+        constructor(
+            brush: Brush,
+            composite: MaskComposite = MaskComposite.Add,
+            mode: MaskMode = MaskMode.Alpha,
+        ) : this(composite, mode, { drawRect(brush) })
     }
 
     /** Physical alignment for the standard Image composable's alignment parameter. */
     @ConsistentCopyVisibility
-    data class ObjectPosition private constructor(val x: Float, val y: Float,
-        internal val offsetXPx: Float, internal val offsetYPx: Float) : Alignment {
+    data class ObjectPosition
+    private constructor(
+        val x: Float,
+        val y: Float,
+        internal val offsetXPx: Float,
+        internal val offsetYPx: Float,
+    ) : Alignment {
         constructor(x: Float = .5f, y: Float = .5f) : this(x, y, 0f, 0f)
+
         internal fun offsetPixels(x: Float, y: Float) = copy(offsetXPx = x, offsetYPx = y)
-        init { require(x.isFinite() && y.isFinite() && offsetXPx.isFinite() && offsetYPx.isFinite()) { "Object position must be finite" } }
-        override fun align(size: IntSize, space: IntSize, layoutDirection: LayoutDirection): IntOffset =
-            IntOffset(((space.width - size.width) * x + offsetXPx).roundToInt(), ((space.height - size.height) * y + offsetYPx).roundToInt())
+
+        init {
+            require(x.isFinite() && y.isFinite() && offsetXPx.isFinite() && offsetYPx.isFinite()) {
+                "Object position must be finite"
+            }
+        }
+
+        override fun align(
+            size: IntSize,
+            space: IntSize,
+            layoutDirection: LayoutDirection,
+        ): IntOffset =
+            IntOffset(
+                ((space.width - size.width) * x + offsetXPx).roundToInt(),
+                ((space.height - size.height) * y + offsetYPx).roundToInt(),
+            )
 
         companion object {
             val TopLeft = ObjectPosition(0f, 0f)
@@ -482,84 +944,199 @@ object TW {
     }
 
     /** Scroll chaining and edge feedback for a standard native scrolling container. */
-    enum class OverscrollBehavior { Auto, Contain, None }
+    enum class OverscrollBehavior {
+        Auto,
+        Contain,
+        None,
+    }
 
-    /** Default direct-touch panning of an explicitly supplied native single-axis viewport.
-     * Custom child gestures, text selection, mouse/trackpad input, keyboard and accessibility
-     * retain their native handlers. Directional values constrain only the initial physical
-     * scroll direction, independently of layout direction; an admitted gesture may reverse.
-     * These viewports do not provide default pinch or double-tap zoom.
+    /**
+     * Default direct-touch panning of an explicitly supplied native single-axis viewport. Custom
+     * child gestures, text selection, mouse/trackpad input, keyboard and accessibility retain their
+     * native handlers. Directional values constrain only the initial physical scroll direction,
+     * independently of layout direction; an admitted gesture may reverse. These viewports do not
+     * provide default pinch or double-tap zoom.
      */
     enum class TouchAction(internal val horizontal: Boolean, internal val vertical: Boolean) {
-        Auto(true, true), None(false, false), PanX(true, false), PanY(false, true),
-        PanLeft(true, false), PanRight(true, false), PanUp(false, true), PanDown(false, true),
-        PanXY(true, true), PinchZoom(false, false), Manipulation(true, true)
+        Auto(true, true),
+        None(false, false),
+        PanX(true, false),
+        PanY(false, true),
+        PanLeft(true, false),
+        PanRight(true, false),
+        PanUp(false, true),
+        PanDown(false, true),
+        PanXY(true, true),
+        PinchZoom(false, false),
+        Manipulation(true, true),
     }
 
     /** The box to which authored width, height and their bounds apply. */
-    enum class BoxSizing { Border, Content }
-
-    enum class FloatSide { None, Left, Right, Start, End }
-    enum class ClearSide { None, Left, Right, Both, Start, End }
-
-    /** Flow is across atomic native children; a paragraph inside a child is not fragmented. */
-    enum class ColumnFill { Auto, Balance }
-
-    /** Whether a native editor retains its default preference or sizes from its displayed content. */
-    enum class FieldSizing { Fixed, Content }
-
-    /** Emergency wrapping and intrinsic sizing are separate parts of this policy. */
-    enum class OverflowWrap { Normal, BreakWord, Anywhere }
-
-    /** CSS paragraph fragmentation constraints. Overlarge paragraphs relax keep first,
-     * then line minima when no legal break can make progress in an empty column. */
-    data class ParagraphFragmentation(val avoidInside: Boolean = false, val widows: Int = 2, val orphans: Int = 2) {
-        init { require(widows > 0 && orphans > 0) }
+    enum class BoxSizing {
+        Border,
+        Content,
     }
 
-    /** Half-open UTF-16 source range. Intersected paragraphs include their separator.
-     * Empty ranges do nothing; later entries override earlier entries and the global policy. */
-    data class ParagraphFragmentationRange(val start: Int, val end: Int, val policy: ParagraphFragmentation) {
-        init { require(start >= 0 && end >= start) }
+    enum class FloatSide {
+        None,
+        Left,
+        Right,
+        Start,
+        End,
+    }
+
+    enum class ClearSide {
+        None,
+        Left,
+        Right,
+        Both,
+        Start,
+        End,
+    }
+
+    /** Flow is across atomic native children; a paragraph inside a child is not fragmented. */
+    enum class ColumnFill {
+        Auto,
+        Balance,
+    }
+
+    /**
+     * Whether a native editor retains its default preference or sizes from its displayed content.
+     */
+    enum class FieldSizing {
+        Fixed,
+        Content,
+    }
+
+    /** Emergency wrapping and intrinsic sizing are separate parts of this policy. */
+    enum class OverflowWrap {
+        Normal,
+        BreakWord,
+        Anywhere,
+    }
+
+    /**
+     * CSS paragraph fragmentation constraints. Overlarge paragraphs relax keep first, then line
+     * minima when no legal break can make progress in an empty column.
+     */
+    data class ParagraphFragmentation(
+        val avoidInside: Boolean = false,
+        val widows: Int = 2,
+        val orphans: Int = 2,
+    ) {
+        init {
+            require(widows > 0 && orphans > 0)
+        }
+    }
+
+    /**
+     * Half-open UTF-16 source range. Intersected paragraphs include their separator. Empty ranges
+     * do nothing; later entries override earlier entries and the global policy.
+     */
+    data class ParagraphFragmentationRange(
+        val start: Int,
+        val end: Int,
+        val policy: ParagraphFragmentation,
+    ) {
+        init {
+            require(start >= 0 && end >= start)
+        }
     }
 
     /** Whitespace modes supported by the explicit read-only native paragraph factory. */
-    enum class ParagraphWhitespace { Normal, PreLine, Pre, Nowrap;
-        internal val collapsesSpaces: Boolean get() = this != Pre
-        internal val preservesBreaks: Boolean get() = this == PreLine
-        internal val wraps: Boolean get() = this == Normal || this == PreLine
+    enum class ParagraphWhitespace {
+        Normal,
+        PreLine,
+        Pre,
+        Nowrap;
+
+        internal val collapsesSpaces: Boolean
+            get() = this != Pre
+
+        internal val preservesBreaks: Boolean
+            get() = this == PreLine
+
+        internal val wraps: Boolean
+            get() = this == Normal || this == PreLine
     }
 
     /** The CSS table-layout algorithms. Fixed needs an explicit table width. */
-    enum class TableLayoutMode { Auto, Fixed }
-    enum class TableBorderModel { Collapse, Separate }
-    enum class TableBorderStyle { None, Hidden, Dotted, Dashed, Solid, Double }
+    enum class TableLayoutMode {
+        Auto,
+        Fixed,
+    }
+
+    enum class TableBorderModel {
+        Collapse,
+        Separate,
+    }
+
+    enum class TableBorderStyle {
+        None,
+        Hidden,
+        Dotted,
+        Dashed,
+        Solid,
+        Double,
+    }
+
     sealed interface TableColumn {
         data object Auto : TableColumn
+
         data class Points(val value: Float) : TableColumn {
-            init { require(value.isFinite() && value >= 0) }
+            init {
+                require(value.isFinite() && value >= 0)
+            }
         }
+
         /** A percentage of the assignable table width; indefinite percentages act as auto. */
         data class Percent(val value: Float) : TableColumn {
-            init { require(value.isFinite() && value >= 0) }
+            init {
+                require(value.isFinite() && value >= 0)
+            }
         }
     }
-    data class TableBorder(val width: Float = 1f, val color: Color = Color.Black,
-                           val style: TableBorderStyle = TableBorderStyle.Solid) {
-        init { require(width.isFinite() && width >= 0) }
-        companion object { val None = TableBorder(0f, style = TableBorderStyle.None) }
-        internal val effectiveWidth: Float get() = if (style == TableBorderStyle.None || style == TableBorderStyle.Hidden) 0f else width
+
+    data class TableBorder(
+        val width: Float = 1f,
+        val color: Color = Color.Black,
+        val style: TableBorderStyle = TableBorderStyle.Solid,
+    ) {
+        init {
+            require(width.isFinite() && width >= 0)
+        }
+
+        companion object {
+            val None = TableBorder(0f, style = TableBorderStyle.None)
+        }
+
+        internal val effectiveWidth: Float
+            get() =
+                if (style == TableBorderStyle.None || style == TableBorderStyle.Hidden) 0f
+                else width
     }
-    data class TableCellBorders(val top: TableBorder = TableBorder.None, val end: TableBorder = TableBorder.None,
-                                val bottom: TableBorder = TableBorder.None, val start: TableBorder = TableBorder.None) {
+
+    data class TableCellBorders(
+        val top: TableBorder = TableBorder.None,
+        val end: TableBorder = TableBorder.None,
+        val bottom: TableBorder = TableBorder.None,
+        val start: TableBorder = TableBorder.None,
+    ) {
         constructor(all: TableBorder) : this(all, all, all, all)
     }
 
     /** Native Unicode line opportunities, or no optional line opportunities. */
-    enum class TextIntrinsicWrap { Normal, NoWrap, Anywhere }
+    enum class TextIntrinsicWrap {
+        Normal,
+        NoWrap,
+        Anywhere,
+    }
 
     /** Explicit discretionary hyphens only; dictionary hyphenation is not implemented. */
-    enum class TextIntrinsicHyphens { None, Manual }
+    enum class TextIntrinsicHyphens {
+        None,
+        Manual,
+    }
 
     object Palette {
         val red50 = paletteColor(0.971, 0.013, 17.38)
@@ -863,12 +1440,15 @@ private fun paletteColor(lightness: Double, chroma: Double, hue: Double): Color 
     val z = Math.pow(lightness - .0894841775 * a - 1.2914855480 * b, 3.0)
     fun encoded(value: Double): Float {
         val magnitude = kotlin.math.abs(value)
-        return (kotlin.math.sign(value) * if (magnitude <= .0031308) 12.92 * magnitude
-            else 1.055 * Math.pow(magnitude, 1 / 2.4) - .055).toFloat()
+        return (kotlin.math.sign(value) *
+                if (magnitude <= .0031308) 12.92 * magnitude
+                else 1.055 * Math.pow(magnitude, 1 / 2.4) - .055)
+            .toFloat()
     }
     return Color(
         encoded(4.0767416621 * x - 3.3077115913 * y + .2309699292 * z),
         encoded(-1.2684380046 * x + 2.6097574011 * y - .3413193965 * z),
         encoded(-.0041960863 * x - .7034186147 * y + 1.7076147010 * z),
-        colorSpace = androidx.compose.ui.graphics.colorspace.ColorSpaces.ExtendedSrgb)
+        colorSpace = androidx.compose.ui.graphics.colorspace.ColorSpaces.ExtendedSrgb,
+    )
 }

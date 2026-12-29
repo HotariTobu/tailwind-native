@@ -1,7 +1,7 @@
 import SwiftUI
 
-private extension TW.Breakpoint {
-    var themeReference: TW.ThemeBreakpoint {
+extension TW.Breakpoint {
+    fileprivate var themeReference: TW.ThemeBreakpoint {
         TW.ThemeBreakpoint(self == .xxl ? "2xl" : String(describing: self), fallback: rawValue)
     }
 }
@@ -14,26 +14,41 @@ private struct TWThemedBreakpoint<Base: View, Content: View>: View, TWVariantDec
     var twVariantDeclarations = TWVariantDeclarations()
     let transform: (Base, Bool) -> Content
     @ViewBuilder var body: some View {
-        let lower = minimum.map(theme.breakpoint), upper = maximum.map(theme.breakpoint)
-        if let width { TWVariantContent(content: transform(base, TW.matchesWidth(width, min: lower, max: upper)), declarations: twVariantDeclarations) }
-        else { TWVariantContent(content: base.at(minWidth: lower, maxWidth: upper, transform), declarations: twVariantDeclarations) }
+        let lower = minimum.map(theme.breakpoint)
+        let upper = maximum.map(theme.breakpoint)
+        if let width {
+            TWVariantContent(
+                content: transform(base, TW.matchesWidth(width, min: lower, max: upper)),
+                declarations: twVariantDeclarations)
+        } else {
+            TWVariantContent(
+                content: base.at(minWidth: lower, maxWidth: upper, transform), declarations: twVariantDeclarations)
+        }
     }
 }
-public extension View {
-    func at<Content: View>(_ minimum: TW.Breakpoint, until maximum: TW.Breakpoint? = nil, width: Double? = nil,
-                           @ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View {
+extension View {
+    public func at<Content: View>(
+        _ minimum: TW.Breakpoint, until maximum: TW.Breakpoint? = nil, width: Double? = nil,
+        @ViewBuilder _ transform: @escaping (Self, Bool) -> Content
+    ) -> some View {
         at(minimum.themeReference, until: maximum?.themeReference, width: width, transform)
     }
-    func below<Content: View>(_ maximum: TW.Breakpoint, width: Double? = nil,
-                              @ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View {
+    public func below<Content: View>(
+        _ maximum: TW.Breakpoint, width: Double? = nil,
+        @ViewBuilder _ transform: @escaping (Self, Bool) -> Content
+    ) -> some View {
         below(maximum.themeReference, width: width, transform)
     }
-    func at<Content: View>(_ minimum: TW.ThemeBreakpoint, until maximum: TW.ThemeBreakpoint? = nil, width: Double? = nil,
-                           @ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View {
+    public func at<Content: View>(
+        _ minimum: TW.ThemeBreakpoint, until maximum: TW.ThemeBreakpoint? = nil, width: Double? = nil,
+        @ViewBuilder _ transform: @escaping (Self, Bool) -> Content
+    ) -> some View {
         TWThemedBreakpoint(base: self, minimum: minimum, maximum: maximum, width: width, transform: transform)
     }
-    func below<Content: View>(_ maximum: TW.ThemeBreakpoint, width: Double? = nil,
-                              @ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View {
+    public func below<Content: View>(
+        _ maximum: TW.ThemeBreakpoint, width: Double? = nil,
+        @ViewBuilder _ transform: @escaping (Self, Bool) -> Content
+    ) -> some View {
         TWThemedBreakpoint(base: self, minimum: nil, maximum: maximum, width: width, transform: transform)
     }
 }
@@ -64,12 +79,17 @@ private struct TWThemedContainer<Base: View, Content: View>: View, TWVariantDecl
     var twVariantDeclarations = TWVariantDeclarations()
     let transform: (Base, Bool) -> Content
     var body: some View {
-        TWVariantContent(content: base.atContainer(minWidth: theme.container(minimum), maxWidth: maximum.map(theme.container), name: name, transform), declarations: twVariantDeclarations)
+        TWVariantContent(
+            content: base.atContainer(
+                minWidth: theme.container(minimum), maxWidth: maximum.map(theme.container), name: name, transform),
+            declarations: twVariantDeclarations)
     }
 }
-public extension View {
-    func atContainer<Content: View>(_ minimum: TW.ThemeContainer, until maximum: TW.ThemeContainer? = nil, name: String? = nil,
-                                    @ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View {
+extension View {
+    public func atContainer<Content: View>(
+        _ minimum: TW.ThemeContainer, until maximum: TW.ThemeContainer? = nil, name: String? = nil,
+        @ViewBuilder _ transform: @escaping (Self, Bool) -> Content
+    ) -> some View {
         TWThemedContainer(base: self, minimum: minimum, maximum: maximum, name: name, transform: transform)
     }
 }

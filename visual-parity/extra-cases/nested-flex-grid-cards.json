@@ -10,56 +10,124 @@
         "type": "flex",
         "classes": ["flex", "flex-col", "gap-3", "w-full", "p-4", "bg-slate-100"],
         "children": [
-      {
-        "type": "grid",
-        "classes": ["grid", "grid-cols-2", "gap-3", "w-full", "p-3", "bg-white", "border", "border-slate-200", "rounded-xl"],
-        "children": [
           {
-            "type": "flex",
-            "classes": ["flex", "flex-col", "gap-2", "w-full", "p-3", "bg-slate-50", "border", "border-slate-200", "rounded-lg"],
+            "type": "grid",
+            "classes": [
+              "grid",
+              "grid-cols-2",
+              "gap-3",
+              "w-full",
+              "p-3",
+              "bg-white",
+              "border",
+              "border-slate-200",
+              "rounded-xl"
+            ],
             "children": [
               {
                 "type": "flex",
-                "classes": ["flex", "flex-row", "justify-between", "items-center", "w-full", "p-2", "bg-white", "border", "border-slate-200", "rounded"],
+                "classes": [
+                  "flex",
+                  "flex-col",
+                  "gap-2",
+                  "w-full",
+                  "p-3",
+                  "bg-slate-50",
+                  "border",
+                  "border-slate-200",
+                  "rounded-lg"
+                ],
                 "children": [
-                  { "type": "box", "classes": ["w-8", "h-4", "bg-indigo-500", "rounded"] },
-                  { "type": "box", "classes": ["w-6", "h-4", "bg-emerald-500", "rounded"] }
+                  {
+                    "type": "flex",
+                    "classes": [
+                      "flex",
+                      "flex-row",
+                      "justify-between",
+                      "items-center",
+                      "w-full",
+                      "p-2",
+                      "bg-white",
+                      "border",
+                      "border-slate-200",
+                      "rounded"
+                    ],
+                    "children": [
+                      { "type": "box", "classes": ["w-8", "h-4", "bg-indigo-500", "rounded"] },
+                      { "type": "box", "classes": ["w-6", "h-4", "bg-emerald-500", "rounded"] }
+                    ]
+                  },
+                  {
+                    "type": "flex",
+                    "classes": [
+                      "flex",
+                      "flex-col",
+                      "gap-1",
+                      "w-full",
+                      "p-2",
+                      "bg-indigo-50",
+                      "rounded"
+                    ],
+                    "children": [
+                      { "type": "box", "classes": ["w-full", "h-3", "bg-indigo-400", "rounded"] },
+                      { "type": "box", "classes": ["w-12", "h-3", "bg-indigo-300", "rounded"] }
+                    ]
+                  }
                 ]
               },
               {
                 "type": "flex",
-                "classes": ["flex", "flex-col", "gap-1", "w-full", "p-2", "bg-indigo-50", "rounded"],
+                "classes": [
+                  "flex",
+                  "flex-col",
+                  "gap-2",
+                  "w-full",
+                  "p-3",
+                  "bg-slate-50",
+                  "border",
+                  "border-slate-200",
+                  "rounded-lg"
+                ],
                 "children": [
-                  { "type": "box", "classes": ["w-full", "h-3", "bg-indigo-400", "rounded"] },
-                  { "type": "box", "classes": ["w-12", "h-3", "bg-indigo-300", "rounded"] }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "flex",
-            "classes": ["flex", "flex-col", "gap-2", "w-full", "p-3", "bg-slate-50", "border", "border-slate-200", "rounded-lg"],
-            "children": [
-              {
-                "type": "flex",
-                "classes": ["flex", "flex-row", "justify-between", "items-center", "w-full", "p-2", "bg-white", "border", "border-slate-200", "rounded"],
-                "children": [
-                  { "type": "box", "classes": ["w-8", "h-4", "bg-amber-500", "rounded"] },
-                  { "type": "box", "classes": ["w-6", "h-4", "bg-rose-500", "rounded"] }
-                ]
-              },
-              {
-                "type": "flex",
-                "classes": ["flex", "flex-col", "gap-1", "w-full", "p-2", "bg-amber-50", "rounded"],
-                "children": [
-                  { "type": "box", "classes": ["w-full", "h-3", "bg-amber-400", "rounded"] },
-                  { "type": "box", "classes": ["w-12", "h-3", "bg-amber-300", "rounded"] }
+                  {
+                    "type": "flex",
+                    "classes": [
+                      "flex",
+                      "flex-row",
+                      "justify-between",
+                      "items-center",
+                      "w-full",
+                      "p-2",
+                      "bg-white",
+                      "border",
+                      "border-slate-200",
+                      "rounded"
+                    ],
+                    "children": [
+                      { "type": "box", "classes": ["w-8", "h-4", "bg-amber-500", "rounded"] },
+                      { "type": "box", "classes": ["w-6", "h-4", "bg-rose-500", "rounded"] }
+                    ]
+                  },
+                  {
+                    "type": "flex",
+                    "classes": [
+                      "flex",
+                      "flex-col",
+                      "gap-1",
+                      "w-full",
+                      "p-2",
+                      "bg-amber-50",
+                      "rounded"
+                    ],
+                    "children": [
+                      { "type": "box", "classes": ["w-full", "h-3", "bg-amber-400", "rounded"] },
+                      { "type": "box", "classes": ["w-12", "h-3", "bg-amber-300", "rounded"] }
+                    ]
+                  }
                 ]
               }
             ]
           }
-        ]
-      }
         ]
       }
     ]

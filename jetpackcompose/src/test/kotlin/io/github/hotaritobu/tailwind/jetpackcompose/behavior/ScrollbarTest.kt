@@ -20,6 +20,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -29,14 +30,12 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w800dp-h1200dp-xhdpi")
 class ScrollbarTest {
-    @get:Rule
-    val composeRule = createComposeRule()
+    @get:Rule val composeRule = createComposeRule()
 
     private fun countMatchingPixels(tag: String, target: Color): Int {
         val pixels = composeRule.onNodeWithTag(tag).captureToImage().toPixelMap()
@@ -44,10 +43,11 @@ class ScrollbarTest {
         for (y in 0 until pixels.height) {
             for (x in 0 until pixels.width) {
                 val c = pixels[x, y]
-                if (abs(c.red - target.red) < 0.05f &&
-                    abs(c.green - target.green) < 0.05f &&
-                    abs(c.blue - target.blue) < 0.05f &&
-                    c.alpha > 0.9f
+                if (
+                    abs(c.red - target.red) < 0.05f &&
+                        abs(c.green - target.green) < 0.05f &&
+                        abs(c.blue - target.blue) < 0.05f &&
+                        c.alpha > 0.9f
                 ) {
                     count++
                 }
@@ -63,10 +63,11 @@ class ScrollbarTest {
         for (y in 0 until pixels.height) {
             for (x in 0 until pixels.width) {
                 val c = pixels[x, y]
-                if (abs(c.red - target.red) < 0.05f &&
-                    abs(c.green - target.green) < 0.05f &&
-                    abs(c.blue - target.blue) < 0.05f &&
-                    c.alpha > 0.9f
+                if (
+                    abs(c.red - target.red) < 0.05f &&
+                        abs(c.green - target.green) < 0.05f &&
+                        abs(c.blue - target.blue) < 0.05f &&
+                        c.alpha > 0.9f
                 ) {
                     sum += y
                     count++
@@ -81,18 +82,18 @@ class ScrollbarTest {
         composeRule.setContent {
             val state = rememberScrollState()
             Box(
-                modifier = Modifier
-                    .size(120.dp)
-                    .background(Color.White)
-                    .scrollbar(
-                        state = state,
-                        orientation = Orientation.Vertical,
-                        width = TW.ScrollbarWidth.None,
-                        thumb = Color.Red,
-                        track = Color.Blue,
-                    )
-                    .verticalScroll(state)
-                    .testTag("viewport"),
+                modifier =
+                    Modifier.size(120.dp)
+                        .background(Color.White)
+                        .scrollbar(
+                            state = state,
+                            orientation = Orientation.Vertical,
+                            width = TW.ScrollbarWidth.None,
+                            thumb = Color.Red,
+                            track = Color.Blue,
+                        )
+                        .verticalScroll(state)
+                        .testTag("viewport"),
             ) {
                 Column {
                     Box(Modifier.size(width = 120.dp, height = 400.dp).background(Color.White))
@@ -112,18 +113,18 @@ class ScrollbarTest {
         composeRule.setContent {
             scrollState = rememberScrollState()
             Box(
-                modifier = Modifier
-                    .size(120.dp)
-                    .background(Color.White)
-                    .scrollbar(
-                        state = scrollState,
-                        orientation = Orientation.Vertical,
-                        width = TW.ScrollbarWidth.Auto,
-                        thumb = Color.Red,
-                        track = Color.Blue,
-                    )
-                    .verticalScroll(scrollState)
-                    .testTag("viewport"),
+                modifier =
+                    Modifier.size(120.dp)
+                        .background(Color.White)
+                        .scrollbar(
+                            state = scrollState,
+                            orientation = Orientation.Vertical,
+                            width = TW.ScrollbarWidth.Auto,
+                            thumb = Color.Red,
+                            track = Color.Blue,
+                        )
+                        .verticalScroll(scrollState)
+                        .testTag("viewport"),
             ) {
                 Column {
                     Box(Modifier.size(width = 120.dp, height = 400.dp).background(Color.White))
@@ -142,7 +143,10 @@ class ScrollbarTest {
         composeRule.waitForIdle()
         val scrolledY = averageYOfMatchingPixels("viewport", Color.Red)
 
-        assertTrue("Expected thumb to move downward after scrolling (initial=$initialY, scrolled=$scrolledY)", scrolledY > initialY + 20.0)
+        assertTrue(
+            "Expected thumb to move downward after scrolling (initial=$initialY, scrolled=$scrolledY)",
+            scrolledY > initialY + 20.0,
+        )
     }
 
     @Test
@@ -152,34 +156,34 @@ class ScrollbarTest {
             val thinState = rememberScrollState()
             Row {
                 Box(
-                    modifier = Modifier
-                        .size(120.dp)
-                        .background(Color.White)
-                        .scrollbar(
-                            state = autoState,
-                            orientation = Orientation.Vertical,
-                            width = TW.ScrollbarWidth.Auto,
-                            thumb = Color.Red,
-                            track = Color.Blue,
-                        )
-                        .verticalScroll(autoState)
-                        .testTag("auto"),
+                    modifier =
+                        Modifier.size(120.dp)
+                            .background(Color.White)
+                            .scrollbar(
+                                state = autoState,
+                                orientation = Orientation.Vertical,
+                                width = TW.ScrollbarWidth.Auto,
+                                thumb = Color.Red,
+                                track = Color.Blue,
+                            )
+                            .verticalScroll(autoState)
+                            .testTag("auto"),
                 ) {
                     Box(Modifier.size(width = 120.dp, height = 400.dp).background(Color.White))
                 }
                 Box(
-                    modifier = Modifier
-                        .size(120.dp)
-                        .background(Color.White)
-                        .scrollbar(
-                            state = thinState,
-                            orientation = Orientation.Vertical,
-                            width = TW.ScrollbarWidth.Thin,
-                            thumb = Color.Red,
-                            track = Color.Blue,
-                        )
-                        .verticalScroll(thinState)
-                        .testTag("thin"),
+                    modifier =
+                        Modifier.size(120.dp)
+                            .background(Color.White)
+                            .scrollbar(
+                                state = thinState,
+                                orientation = Orientation.Vertical,
+                                width = TW.ScrollbarWidth.Thin,
+                                thumb = Color.Red,
+                                track = Color.Blue,
+                            )
+                            .verticalScroll(thinState)
+                            .testTag("thin"),
                 ) {
                     Box(Modifier.size(width = 120.dp, height = 400.dp).background(Color.White))
                 }
@@ -187,9 +191,14 @@ class ScrollbarTest {
         }
 
         composeRule.waitForIdle()
-        val autoTotal = countMatchingPixels("auto", Color.Red) + countMatchingPixels("auto", Color.Blue)
-        val thinTotal = countMatchingPixels("thin", Color.Red) + countMatchingPixels("thin", Color.Blue)
-        assertTrue("Expected thin scrollbar ($thinTotal px) to be narrower than auto ($autoTotal px)", thinTotal in 1 until autoTotal)
+        val autoTotal =
+            countMatchingPixels("auto", Color.Red) + countMatchingPixels("auto", Color.Blue)
+        val thinTotal =
+            countMatchingPixels("thin", Color.Red) + countMatchingPixels("thin", Color.Blue)
+        assertTrue(
+            "Expected thin scrollbar ($thinTotal px) to be narrower than auto ($autoTotal px)",
+            thinTotal in 1 until autoTotal,
+        )
     }
 
     @Test
@@ -197,18 +206,18 @@ class ScrollbarTest {
         composeRule.setContent {
             val state = rememberScrollState()
             Box(
-                modifier = Modifier
-                    .size(120.dp)
-                    .background(Color.White)
-                    .scrollbar(
-                        state = state,
-                        orientation = Orientation.Horizontal,
-                        width = TW.ScrollbarWidth.Auto,
-                        thumb = Color.Green,
-                        track = Color.Blue,
-                    )
-                    .horizontalScroll(state)
-                    .testTag("h-viewport"),
+                modifier =
+                    Modifier.size(120.dp)
+                        .background(Color.White)
+                        .scrollbar(
+                            state = state,
+                            orientation = Orientation.Horizontal,
+                            width = TW.ScrollbarWidth.Auto,
+                            thumb = Color.Green,
+                            track = Color.Blue,
+                        )
+                        .horizontalScroll(state)
+                        .testTag("h-viewport"),
             ) {
                 Box(Modifier.width(400.dp).height(120.dp).background(Color.White))
             }

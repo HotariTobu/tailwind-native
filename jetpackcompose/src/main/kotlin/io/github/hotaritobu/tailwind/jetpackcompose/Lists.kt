@@ -16,21 +16,26 @@ import androidx.compose.ui.unit.LayoutDirection
 import kotlin.math.roundToInt
 
 private data class TWListMarkerShape(private val native: Shape) : Shape {
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density,
+    ): Outline {
         val outline = native.createOutline(size, layoutDirection, density)
         if (layoutDirection == LayoutDirection.Ltr) return outline
         // Compose 1.12's RTL Bullet subtracts width + padding from the leading edge.
         // A generic path avoids the additional negative-width draw and restores the
         // marker to the margin. These factories keep native width == padding.
-        val path = Path().apply {
-            when (outline) {
-                is Outline.Rectangle -> addRect(outline.rect)
-                is Outline.Rounded -> addRoundRect(outline.roundRect)
-                is Outline.Generic -> addPath(outline.path)
+        val path =
+            Path().apply {
+                when (outline) {
+                    is Outline.Rectangle -> addRect(outline.rect)
+                    is Outline.Rounded -> addRoundRect(outline.roundRect)
+                    is Outline.Generic -> addPath(outline.path)
+                }
+                val nativeInset = (size.width * 2).roundToInt()
+                translate(Offset(nativeInset * 2 - size.width, 0f))
             }
-            val nativeInset = (size.width * 2).roundToInt()
-            translate(Offset(nativeInset * 2 - size.width, 0f))
-        }
         return Outline.Generic(path)
     }
 }
@@ -54,13 +59,14 @@ fun AnnotatedString.listInside(marker: AnnotatedString?): AnnotatedString {
         append(marker)
         append('\u2069')
         append(this@listInside)
-    }.flatMapAnnotations { range ->
-        when {
-            range.item !is ParagraphStyle -> listOf(range)
-            range.end < bodyStart -> emptyList()
-            // Extending the first paragraph keeps the marker on its first line.
-            range.start == bodyStart && range.end > bodyStart -> listOf(range.copy(start = 0))
-            else -> listOf(range)
-        }
     }
+        .flatMapAnnotations { range ->
+            when {
+                range.item !is ParagraphStyle -> listOf(range)
+                range.end < bodyStart -> emptyList()
+                // Extending the first paragraph keeps the marker on its first line.
+                range.start == bodyStart && range.end > bodyStart -> listOf(range.copy(start = 0))
+                else -> listOf(range)
+            }
+        }
 }

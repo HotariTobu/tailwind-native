@@ -2,35 +2,48 @@ package io.github.hotaritobu.tailwind.jetpackcompose
 
 import android.graphics.Typeface
 import android.graphics.fonts.Font as NativeFont
-import android.graphics.fonts.FontVariationAxis
 import android.graphics.fonts.FontFamily as NativeFontFamily
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
+import android.graphics.fonts.FontVariationAxis
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 /** Pass the result to the standard Font constructor's variationSettings parameter. */
-fun FontVariation.Settings.fontStretch(percent: Number, active: Boolean = true): FontVariation.Settings {
+fun FontVariation.Settings.fontStretch(
+    percent: Number,
+    active: Boolean = true,
+): FontVariation.Settings {
     val width = nativeFloat(finiteNumber(percent))
     require(width > 0) { "Font stretch must be positive" }
     if (!active) return this
-    return FontVariation.Settings(*(settings.filterNot { it.axisName == "wdth" } + FontVariation.width(width)).toTypedArray())
+    return FontVariation.Settings(
+        *(settings.filterNot { it.axisName == "wdth" } + FontVariation.width(width)).toTypedArray(),
+    )
 }
 
-fun FontVariation.Settings.fontStretch(stretch: TW.FontStretch, active: Boolean = true): FontVariation.Settings =
-    fontStretch(stretch.percent, active)
+fun FontVariation.Settings.fontStretch(
+    stretch: TW.FontStretch,
+    active: Boolean = true,
+): FontVariation.Settings = fontStretch(stretch.percent, active)
 
-private data class FontWidthRange(val minimum: Float, val maximum: Float, val coordinateScale: Float, val variable: Boolean)
+private data class FontWidthRange(
+    val minimum: Float,
+    val maximum: Float,
+    val coordinateScale: Float,
+    val variable: Boolean,
+)
 
 /** Reads the public native font's SFNT data, including fonts in a TrueType collection. */
 private fun NativeFont.table(tag: Int): ByteBuffer? {
     val data = buffer.duplicate().order(ByteOrder.BIG_ENDIAN)
     if (data.limit() < 12) return null
-    val offset = if (data.getInt(0) == 0x74746366) {
-        val entry = 12L + ttcIndex.toLong() * 4
-        if (entry < 0 || entry + 4 > data.limit()) return null
-        data.getInt(entry.toInt())
-    } else 0
+    val offset =
+        if (data.getInt(0) == 0x74746366) {
+            val entry = 12L + ttcIndex.toLong() * 4
+            if (entry < 0 || entry + 4 > data.limit()) return null
+            data.getInt(entry.toInt())
+        } else 0
     if (offset < 0 || offset.toLong() + 12 > data.limit()) return null
     val count = data.getShort(offset + 4).toInt() and 0xffff
     if (offset.toLong() + 12 + count.toLong() * 16 > data.limit()) return null
@@ -40,7 +53,8 @@ private fun NativeFont.table(tag: Int): ByteBuffer? {
         val start = data.getInt(record + 8)
         val length = data.getInt(record + 12)
         if (start < 0 || length < 0 || start.toLong() + length > data.limit()) return null
-        data.position(start); data.limit(start + length)
+        data.position(start)
+        data.limit(start + length)
         return data.slice().order(ByteOrder.BIG_ENDIAN)
     }
     return null
@@ -83,27 +97,36 @@ private fun NativeFont.withWidth(width: Float): NativeFont {
 }
 
 /**
- * Selects real width faces before native style/weight matching. Alternative faces carry
- * explicit percentage descriptors, as in CSS font-face; their internal family may differ.
- * The native source family retains its own width metadata and variable-axis ranges.
+ * Selects real width faces before native style/weight matching. Alternative faces carry explicit
+ * percentage descriptors, as in CSS font-face; their internal family may differ. The native source
+ * family retains its own width metadata and variable-axis ranges.
  */
-private fun NativeFontFamily.withWidth(width: Float, alternatives: Map<Number, List<NativeFont>>): NativeFontFamily {
+private fun NativeFontFamily.withWidth(
+    width: Float,
+    alternatives: Map<Number, List<NativeFont>>,
+): NativeFontFamily {
     val original = (0 until size).map(::getFont)
-    val candidates = original.map { font ->
-        val range = font.widthRange()
-        font to width.coerceIn(range.minimum, range.maximum)
-    } + alternatives.flatMap { (descriptor, fonts) ->
-        val declaredWidth = nativeFloat(finiteNumber(descriptor))
-        require(declaredWidth > 0) { "Alternative font widths must be positive" }
-        fonts.map { it to declaredWidth }
-    }
+    val candidates =
+        original.map { font ->
+            val range = font.widthRange()
+            font to width.coerceIn(range.minimum, range.maximum)
+        } +
+            alternatives.flatMap { (descriptor, fonts) ->
+                val declaredWidth = nativeFloat(finiteNumber(descriptor))
+                require(declaredWidth > 0) { "Alternative font widths must be positive" }
+                fonts.map { it to declaredWidth }
+            }
     fun rank(value: Float): Pair<Int, Float> {
         val preferred = if (width <= 100f) value <= width else value >= width
         return (if (preferred) 0 else 1) to kotlin.math.abs(value - width)
     }
-    val best = candidates.minWith(compareBy({ rank(it.second).first }, { rank(it.second).second })).second
-    val selected = candidates.filter { it.second == best }.map { it.first.withWidth(it.second) }
-        .distinctBy { it.style.weight to it.style.slant }
+    val best =
+        candidates.minWith(compareBy({ rank(it.second).first }, { rank(it.second).second })).second
+    val selected =
+        candidates
+            .filter { it.second == best }
+            .map { it.first.withWidth(it.second) }
+            .distinctBy { it.style.weight to it.style.slant }
     if (selected == original) return this
     val family = NativeFontFamily.Builder(selected.first())
     selected.drop(1).forEach { family.addFont(it) }
@@ -111,17 +134,26 @@ private fun NativeFontFamily.withWidth(width: Float, alternatives: Map<Number, L
 }
 
 /**
- * Selects width faces for a Compose text style. Alternative faces carry
- * explicit width percentages, as in CSS font-face.
+ * Selects width faces for a Compose text style. Alternative faces carry explicit width percentages,
+ * as in CSS font-face.
  */
-fun TW.fontStretch(family: NativeFontFamily, percent: Number, active: Boolean = true,
-    alternatives: Map<Number, List<NativeFont>> = emptyMap()): FontFamily {
+fun TW.fontStretch(
+    family: NativeFontFamily,
+    percent: Number,
+    active: Boolean = true,
+    alternatives: Map<Number, List<NativeFont>> = emptyMap(),
+): FontFamily {
     val width = nativeFloat(finiteNumber(percent))
     require(width > 0) { "Font stretch must be positive" }
     val selected = if (active) family.withWidth(width, alternatives) else family
-    return FontFamily(Typeface.CustomFallbackBuilder(selected).setStyle(family.getFont(0).style).build())
+    return FontFamily(
+        Typeface.CustomFallbackBuilder(selected).setStyle(family.getFont(0).style).build(),
+    )
 }
 
-fun TW.fontStretch(family: NativeFontFamily, stretch: TW.FontStretch, active: Boolean = true,
-    alternatives: Map<Number, List<NativeFont>> = emptyMap()): FontFamily =
-    fontStretch(family, stretch.percent, active, alternatives)
+fun TW.fontStretch(
+    family: NativeFontFamily,
+    stretch: TW.FontStretch,
+    active: Boolean = true,
+    alternatives: Map<Number, List<NativeFont>> = emptyMap(),
+): FontFamily = fontStretch(family, stretch.percent, active, alternatives)

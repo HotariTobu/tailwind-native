@@ -1,6 +1,7 @@
 import SwiftUI
-@testable import TailwindSwiftUI
 import Testing
+
+@testable import TailwindSwiftUI
 
 @Suite
 struct StickyTests {
@@ -139,32 +140,32 @@ struct StickyTests {
     }
 
     #if os(macOS)
-    @Test
-    @MainActor
-    func stickyScrollViewRendersCleanly() {
-        let view = ScrollView {
-            VStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Sticky Header")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .frame(height: 36)
-                        .bg(Color.blue)
-                        .sticky(top: 0)
-                    ForEach(0..<10, id: \.self) { index in
-                        Text("Row \(index)")
+        @Test
+        @MainActor
+        func stickyScrollViewRendersCleanly() {
+            let view = ScrollView {
+                VStack(spacing: 0) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Sticky Header")
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .frame(height: 32)
+                            .frame(height: 36)
+                            .bg(Color.blue)
+                            .sticky(top: 0)
+                        ForEach(0..<10, id: \.self) { index in
+                            Text("Row \(index)")
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .frame(height: 32)
+                        }
                     }
+                    .positionContainer()
                 }
-                .positionContainer()
             }
-        }
-        .scrollViewport()
-        .frame(width: 320, height: 240)
+            .scrollViewport()
+            .frame(width: 320, height: 240)
 
-        let hosted = hostAndMeasure(view, size: CGSize(width: 320, height: 240))
-        #expect(hosted.bounds.width == 320)
-        #expect(hosted.bounds.height == 240)
-    }
+            let hosted = hostAndMeasure(view, size: CGSize(width: 320, height: 240))
+            #expect(hosted.bounds.width == 320)
+            #expect(hosted.bounds.height == 240)
+        }
     #endif
 }

@@ -10,10 +10,43 @@
         "type": "flex",
         "classes": ["flex", "flex-row", "items-center"],
         "children": [
-          { "type": "box", "classes": ["size-10", "rounded-full", "border-2", "border-white", "bg-blue-500"] },
-          { "type": "box", "classes": ["size-10", "-ms-3", "rounded-full", "border-2", "border-white", "bg-emerald-500"] },
-          { "type": "box", "classes": ["size-10", "-ms-3", "rounded-full", "border-2", "border-white", "bg-amber-500"] },
-          { "type": "box", "classes": ["size-10", "-ms-3", "rounded-full", "border-2", "border-white", "bg-rose-500"] }
+          {
+            "type": "box",
+            "classes": ["size-10", "rounded-full", "border-2", "border-white", "bg-blue-500"]
+          },
+          {
+            "type": "box",
+            "classes": [
+              "size-10",
+              "-ms-3",
+              "rounded-full",
+              "border-2",
+              "border-white",
+              "bg-emerald-500"
+            ]
+          },
+          {
+            "type": "box",
+            "classes": [
+              "size-10",
+              "-ms-3",
+              "rounded-full",
+              "border-2",
+              "border-white",
+              "bg-amber-500"
+            ]
+          },
+          {
+            "type": "box",
+            "classes": [
+              "size-10",
+              "-ms-3",
+              "rounded-full",
+              "border-2",
+              "border-white",
+              "bg-rose-500"
+            ]
+          }
         ]
       },
       {

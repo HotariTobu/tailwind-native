@@ -30,8 +30,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w800dp-h1200dp-xhdpi")
 class StickyTest {
-    @get:Rule
-    val composeRule = createComposeRule()
+    @get:Rule val composeRule = createComposeRule()
 
     @Test
     fun stickyHeaderTracksScrollAndClampsToContainerBottom() {
@@ -42,42 +41,36 @@ class StickyTest {
             scrollState = rememberScrollState()
             scope = rememberCoroutineScope()
             Column(
-                modifier = Modifier
-                    .size(width = 300.dp, height = 200.dp)
-                    .scrollViewport()
-                    .verticalScroll(scrollState)
-                    .testTag("viewport"),
+                modifier =
+                    Modifier.size(width = 300.dp, height = 200.dp)
+                        .scrollViewport()
+                        .verticalScroll(scrollState)
+                        .testTag("viewport"),
             ) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .positionContainer()
-                        .testTag("section-a"),
+                    modifier = Modifier.fillMaxWidth().positionContainer().testTag("section-a"),
                 ) {
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(40.dp)
-                            .sticky(top = 0)
-                            .testTag("sticky-header"),
+                        modifier =
+                            Modifier.fillMaxWidth()
+                                .height(40.dp)
+                                .sticky(top = 0)
+                                .testTag("sticky-header"),
                     )
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(260.dp),
+                        modifier = Modifier.fillMaxWidth().height(260.dp),
                     )
                 }
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(600.dp),
+                    modifier = Modifier.fillMaxWidth().height(600.dp),
                 )
             }
         }
 
         composeRule.waitForIdle()
         val viewportBounds = composeRule.onNodeWithTag("viewport").getUnclippedBoundsInRoot()
-        val initialHeaderBounds = composeRule.onNodeWithTag("sticky-header").getUnclippedBoundsInRoot()
+        val initialHeaderBounds =
+            composeRule.onNodeWithTag("sticky-header").getUnclippedBoundsInRoot()
         assertEquals(
             "Initially sticky header top should equal viewport top",
             viewportBounds.top.value,

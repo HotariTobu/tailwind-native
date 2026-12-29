@@ -1,31 +1,47 @@
 import SwiftUI
 import Synchronization
 
-public extension TW {
-    enum TableLayoutMode: Sendable { case auto, fixed }
-    enum TableBorderModel: Sendable { case collapse, separate }
-    enum TableColumn: Sendable, Equatable { case auto, points(Double), percent(Double) }
-    enum TableBorderStyle: Int, Sendable { case none, dotted, dashed, solid, double, hidden }
-    struct TableBorder: Sendable, Equatable {
+extension TW {
+    public enum TableLayoutMode: Sendable { case auto, fixed }
+    public enum TableBorderModel: Sendable { case collapse, separate }
+    public enum TableColumn: Sendable, Equatable {
+        case auto
+        case points(Double)
+        case percent(Double)
+    }
+    public enum TableBorderStyle: Int, Sendable { case none, dotted, dashed, solid, double, hidden }
+    public struct TableBorder: Sendable, Equatable {
         public let width: CGFloat
         public let color: Color
         public let style: TableBorderStyle
         public init(_ color: Color = .primary, width: CGFloat = 1, style: TableBorderStyle = .solid) {
             precondition(width.isFinite && width >= 0, "Table border width must be finite and nonnegative")
-            self.width = width; self.color = color; self.style = style
+            self.width = width
+            self.color = color
+            self.style = style
         }
         public static let none = TableBorder(width: 0, style: .none)
         var visibleWidth: CGFloat { style == .none || style == .hidden ? 0 : width }
     }
-    struct TableCellBorders: Sendable, Equatable {
+    public struct TableCellBorders: Sendable, Equatable {
         public var top: TableBorder
         public var end: TableBorder
         public var bottom: TableBorder
         public var start: TableBorder
-        public init(_ border: TableBorder) { top = border; end = border; bottom = border; start = border }
-        public init(top: TableBorder = .none, end: TableBorder = .none,
-                    bottom: TableBorder = .none, start: TableBorder = .none) {
-            self.top = top; self.end = end; self.bottom = bottom; self.start = start
+        public init(_ border: TableBorder) {
+            top = border
+            end = border
+            bottom = border
+            start = border
+        }
+        public init(
+            top: TableBorder = .none, end: TableBorder = .none,
+            bottom: TableBorder = .none, start: TableBorder = .none
+        ) {
+            self.top = top
+            self.end = end
+            self.bottom = bottom
+            self.start = start
         }
         public static let none = TableCellBorders()
     }
@@ -79,16 +95,19 @@ private struct TWTableAnchors: PreferenceKey {
     static func reduce(value: inout [TWTableAnchor], nextValue: () -> [TWTableAnchor]) { value += nextValue() }
 }
 
-public extension View {
+extension View {
     /// Rows and columns are one-based; zero places the cell in the next unoccupied slot.
     /// Explicit widths include the resolved cell borders, matching Preflight border-box sizing.
-    func tableCell(row: Int = 0, column: Int = 0, rowSpan: Int = 1, columnSpan: Int = 1,
-                   width: CGFloat? = nil, borders: TW.TableCellBorders = .none,
-                   alignment: Alignment = .topLeading) -> some View {
+    public func tableCell(
+        row: Int = 0, column: Int = 0, rowSpan: Int = 1, columnSpan: Int = 1,
+        width: CGFloat? = nil, borders: TW.TableCellBorders = .none,
+        alignment: Alignment = .topLeading
+    ) -> some View {
         precondition(row >= 0 && column >= 0 && rowSpan > 0 && columnSpan > 0, "Invalid table cell")
         precondition(width == nil || width!.isFinite && width! >= 0, "Invalid table cell width")
-        let cell = TWTableCell(row: row, column: column, rowSpan: rowSpan, columnSpan: columnSpan,
-                               width: width, borders: borders)
+        let cell = TWTableCell(
+            row: row, column: column, rowSpan: rowSpan, columnSpan: columnSpan,
+            width: width, borders: borders)
         return TWTableCellView(content: self, cell: cell, alignment: alignment)
     }
 }
@@ -103,8 +122,10 @@ private struct TWTableCellView<Content: View>: View, TWSizingSource {
         let inherited = (content as? any TWSizingSource)?.twSizeOptions ?? TWSizeOptions()
         return inherited.merged(TWSizeOptions(width: cell.width.map(TWSizeLength.points)))
     }
-    func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
-                        context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
+    func twSizedContent(
+        _ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+        context: TWPreferredSizeContext, theme: TW.Theme
+    ) -> AnyView {
         let traits = metadata.traits()
         var resolved = cell
         resolved.minWidth = traits.minWidth
@@ -114,7 +135,9 @@ private struct TWTableCellView<Content: View>: View, TWSizingSource {
         // The table owns horizontal allocation. Passing the same declaration to
         // the cell again would force a second width inside the resolved border box.
         var native = options
-        native.width = nil; native.minWidth = nil; native.maxWidth = nil
+        native.width = nil
+        native.minWidth = nil
+        native.maxWidth = nil
         let source = content as? any TWSizingSource
         let mounted: AnyView
         if source == nil {
@@ -125,7 +148,8 @@ private struct TWTableCellView<Content: View>: View, TWSizingSource {
         } else {
             mounted = source!.twSizedContent(native, metadata: metadata, context: context, theme: theme)
         }
-        return AnyView(TWTableMeasuredCellContent(content: mounted, cell: resolved, context: context, alignment: alignment))
+        return AnyView(
+            TWTableMeasuredCellContent(content: mounted, cell: resolved, context: context, alignment: alignment))
     }
     var body: some View {
         TWPreferredSize(content: self, options: TWSizeOptions())
@@ -174,7 +198,9 @@ private struct TWTableCellContentLayout: Layout {
         case .bottom: configuration.contentVerticalAlignment = .end
         default: configuration.contentVerticalAlignment = .start
         }
-        for inner in [child[TWPreferredWidthKey.self], child[TWPreferredHeightKey.self], child[TWFractionContextKey.self]] {
+        for inner in [
+            child[TWPreferredWidthKey.self], child[TWPreferredHeightKey.self], child[TWFractionContextKey.self],
+        ] {
             guard let inner, inner !== context else { continue }
             inner.configure(configuration)
         }
@@ -184,7 +210,8 @@ private struct TWTableCellContentLayout: Layout {
         let allocation = context.configuration
         let allocatedH = proposal.width.map { $0.isFinite && $0 > 0 } == true
         let allocatedV = allocatedH && proposal.height.map { $0.isFinite && $0 > 0 } == true
-        let targetWidth = allocatedH
+        let targetWidth =
+            allocatedH
             ? (allocation.axes.contains(.horizontal) ? (allocation.width ?? proposal.width) : proposal.width)
             : proposal.width
         let targetHeight = proposal.height
@@ -249,8 +276,10 @@ private struct TWTableView<Content: View>: View, TWSizingSource {
 
     var twSizeOptions: TWSizeOptions { TWSizeOptions() }
 
-    func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
-                        context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
+    func twSizedContent(
+        _ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+        context: TWPreferredSizeContext, theme: TW.Theme
+    ) -> AnyView {
         var configured = layout
         configured.configureSizing(
             expandsToProposal: options.width != nil || options.widthFraction != nil,
@@ -270,7 +299,11 @@ private struct TWTableView<Content: View>: View, TWSizingSource {
     }
 }
 
-struct TWTableEdge: Hashable { var horizontal: Bool; var line: Int; var slot: Int }
+struct TWTableEdge: Hashable {
+    var horizontal: Bool
+    var line: Int
+    var slot: Int
+}
 struct TWTableBorderCandidate {
     var border: TW.TableBorder
     var row: Int
@@ -296,7 +329,9 @@ struct TWTableResolvedCells {
     var rows: Int
 }
 func twTableResolve(_ input: [TWTableCell], columns: Int) -> TWTableResolvedCells {
-    precondition(input.allSatisfy { $0.columnSpan <= columns && ($0.column == 0 || $0.column - 1 + $0.columnSpan <= columns) }, "Table cell exceeds the declared columns")
+    precondition(
+        input.allSatisfy { $0.columnSpan <= columns && ($0.column == 0 || $0.column - 1 + $0.columnSpan <= columns) },
+        "Table cell exceeds the declared columns")
     var reserved = Set<TWGridPosition>()
     for cell in input where cell.row > 0 && cell.column > 0 {
         for row in (cell.row - 1)..<(cell.row - 1 + cell.rowSpan) {
@@ -305,42 +340,71 @@ func twTableResolve(_ input: [TWTableCell], columns: Int) -> TWTableResolvedCell
             }
         }
     }
-    let placement = twGridPlacement(input.map { TWGridCell(row: $0.row, column: $0.column,
-        rowSpan: $0.rowSpan, columnSpan: $0.columnSpan) }, columns: columns, rows: 0, flow: .row)
-    return TWTableResolvedCells(cells: zip(input, placement.cells).map { cell, position in
-        var result = cell; result.row = position.row; result.column = position.column; return result
-    }, columns: placement.columns, rows: placement.rows)
+    let placement = twGridPlacement(
+        input.map {
+            TWGridCell(
+                row: $0.row, column: $0.column,
+                rowSpan: $0.rowSpan, columnSpan: $0.columnSpan)
+        }, columns: columns, rows: 0, flow: .row)
+    return TWTableResolvedCells(
+        cells: zip(input, placement.cells).map { cell, position in
+            var result = cell
+            result.row = position.row
+            result.column = position.column
+            return result
+        }, columns: placement.columns, rows: placement.rows)
 }
-func twTableCollapsedBorders(_ resolved: TWTableResolvedCells, tableBorder: TW.TableBorder) -> [TWTableEdge: TWTableBorderCandidate] {
+func twTableCollapsedBorders(_ resolved: TWTableResolvedCells, tableBorder: TW.TableBorder) -> [TWTableEdge:
+    TWTableBorderCandidate]
+{
     var edges: [TWTableEdge: TWTableBorderCandidate] = [:]
     func add(_ edge: TWTableEdge, _ candidate: TWTableBorderCandidate) {
         edges[edge] = twTableWinningBorder(edges[edge], candidate)
     }
     for column in 0..<resolved.columns {
-        add(TWTableEdge(horizontal: true, line: 0, slot: column), TWTableBorderCandidate(border: tableBorder, row: 0, column: column, table: true))
-        add(TWTableEdge(horizontal: true, line: resolved.rows, slot: column), TWTableBorderCandidate(border: tableBorder, row: resolved.rows, column: column, table: true))
+        add(
+            TWTableEdge(horizontal: true, line: 0, slot: column),
+            TWTableBorderCandidate(border: tableBorder, row: 0, column: column, table: true))
+        add(
+            TWTableEdge(horizontal: true, line: resolved.rows, slot: column),
+            TWTableBorderCandidate(border: tableBorder, row: resolved.rows, column: column, table: true))
     }
     for row in 0..<resolved.rows {
-        add(TWTableEdge(horizontal: false, line: 0, slot: row), TWTableBorderCandidate(border: tableBorder, row: row, column: 0, table: true))
-        add(TWTableEdge(horizontal: false, line: resolved.columns, slot: row), TWTableBorderCandidate(border: tableBorder, row: row, column: resolved.columns, table: true))
+        add(
+            TWTableEdge(horizontal: false, line: 0, slot: row),
+            TWTableBorderCandidate(border: tableBorder, row: row, column: 0, table: true))
+        add(
+            TWTableEdge(horizontal: false, line: resolved.columns, slot: row),
+            TWTableBorderCandidate(border: tableBorder, row: row, column: resolved.columns, table: true))
     }
     for cell in resolved.cells {
         for column in cell.column..<(cell.column + cell.columnSpan) {
-            add(TWTableEdge(horizontal: true, line: cell.row, slot: column), TWTableBorderCandidate(border: cell.borders.top, row: cell.row, column: cell.column))
-            add(TWTableEdge(horizontal: true, line: cell.row + cell.rowSpan, slot: column), TWTableBorderCandidate(border: cell.borders.bottom, row: cell.row, column: cell.column))
+            add(
+                TWTableEdge(horizontal: true, line: cell.row, slot: column),
+                TWTableBorderCandidate(border: cell.borders.top, row: cell.row, column: cell.column))
+            add(
+                TWTableEdge(horizontal: true, line: cell.row + cell.rowSpan, slot: column),
+                TWTableBorderCandidate(border: cell.borders.bottom, row: cell.row, column: cell.column))
         }
         for row in cell.row..<(cell.row + cell.rowSpan) {
-            add(TWTableEdge(horizontal: false, line: cell.column, slot: row), TWTableBorderCandidate(border: cell.borders.start, row: cell.row, column: cell.column))
-            add(TWTableEdge(horizontal: false, line: cell.column + cell.columnSpan, slot: row), TWTableBorderCandidate(border: cell.borders.end, row: cell.row, column: cell.column))
+            add(
+                TWTableEdge(horizontal: false, line: cell.column, slot: row),
+                TWTableBorderCandidate(border: cell.borders.start, row: cell.row, column: cell.column))
+            add(
+                TWTableEdge(horizontal: false, line: cell.column + cell.columnSpan, slot: row),
+                TWTableBorderCandidate(border: cell.borders.end, row: cell.row, column: cell.column))
         }
     }
     return edges
 }
-func twTableInsets(_ cell: TWTableCell, model: TW.TableBorderModel,
-                   edges: [TWTableEdge: TWTableBorderCandidate]) -> EdgeInsets {
+func twTableInsets(
+    _ cell: TWTableCell, model: TW.TableBorderModel,
+    edges: [TWTableEdge: TWTableBorderCandidate]
+) -> EdgeInsets {
     if model == .separate {
-        return EdgeInsets(top: cell.borders.top.visibleWidth, leading: cell.borders.start.visibleWidth,
-                          bottom: cell.borders.bottom.visibleWidth, trailing: cell.borders.end.visibleWidth)
+        return EdgeInsets(
+            top: cell.borders.top.visibleWidth, leading: cell.borders.start.visibleWidth,
+            bottom: cell.borders.bottom.visibleWidth, trailing: cell.borders.end.visibleWidth)
     }
     func horizontal(_ line: Int) -> CGFloat {
         (cell.column..<(cell.column + cell.columnSpan)).map {
@@ -352,8 +416,9 @@ func twTableInsets(_ cell: TWTableCell, model: TW.TableBorderModel,
             edges[TWTableEdge(horizontal: false, line: line, slot: $0)]?.border.visibleWidth ?? 0
         }.max() ?? 0
     }
-    return EdgeInsets(top: horizontal(cell.row) / 2, leading: vertical(cell.column) / 2,
-                      bottom: horizontal(cell.row + cell.rowSpan) / 2, trailing: vertical(cell.column + cell.columnSpan) / 2)
+    return EdgeInsets(
+        top: horizontal(cell.row) / 2, leading: vertical(cell.column) / 2,
+        bottom: horizontal(cell.row + cell.rowSpan) / 2, trailing: vertical(cell.column + cell.columnSpan) / 2)
 }
 
 /// A native SwiftUI layout. Cells remain the caller's views and controls.
@@ -380,31 +445,60 @@ public struct TWTableLayout: Layout {
         self.sizingContext = sizingContext
     }
 
-    public init(columns: Int, mode: TW.TableLayoutMode = .auto, width: CGFloat? = nil,
-                columnWidths: [TW.TableColumn] = [], borderModel: TW.TableBorderModel = .collapse,
-                borderSpacing: Double = 0, borderSpacingX: Double? = nil, borderSpacingY: Double? = nil,
-                tableBorder: TW.TableBorder = .none) {
+    public init(
+        columns: Int, mode: TW.TableLayoutMode = .auto, width: CGFloat? = nil,
+        columnWidths: [TW.TableColumn] = [], borderModel: TW.TableBorderModel = .collapse,
+        borderSpacing: Double = 0, borderSpacingX: Double? = nil, borderSpacingY: Double? = nil,
+        tableBorder: TW.TableBorder = .none
+    ) {
         precondition(columns > 0 && columnWidths.count <= columns, "Invalid table columns")
         precondition(width == nil || width!.isFinite && width! >= 0, "Invalid table width")
         for column in columnWidths {
             switch column {
             case .auto: break
-            case let .points(value), let .percent(value): precondition(value.isFinite && value >= 0, "Invalid table column width")
+            case .points(let value), .percent(let value):
+                precondition(value.isFinite && value >= 0, "Invalid table column width")
             }
         }
-        precondition([borderSpacing, borderSpacingX ?? 0, borderSpacingY ?? 0].allSatisfy { $0.isFinite && $0 >= 0 }, "Invalid border spacing")
-        self.columns = columns; self.mode = mode; self.width = width; self.columnWidths = columnWidths
-        self.borderModel = borderModel; self.tableBorder = tableBorder
-        spacingX = TW.spacing(borderSpacingX ?? borderSpacing); spacingY = TW.spacing(borderSpacingY ?? borderSpacing)
+        precondition(
+            [borderSpacing, borderSpacingX ?? 0, borderSpacingY ?? 0].allSatisfy { $0.isFinite && $0 >= 0 },
+            "Invalid border spacing")
+        self.columns = columns
+        self.mode = mode
+        self.width = width
+        self.columnWidths = columnWidths
+        self.borderModel = borderModel
+        self.tableBorder = tableBorder
+        spacingX = TW.spacing(borderSpacingX ?? borderSpacing)
+        spacingY = TW.spacing(borderSpacingY ?? borderSpacing)
     }
 
-    public func tableAuto(_ active: Bool = true) -> Self { var result = self; if active { result.mode = .auto }; return result }
-    public func tableFixed(_ active: Bool = true) -> Self { var result = self; if active { result.mode = .fixed }; return result }
-    public func borderCollapse(_ active: Bool = true) -> Self { var result = self; if active { result.borderModel = .collapse }; return result }
-    public func borderSeparate(_ active: Bool = true) -> Self { var result = self; if active { result.borderModel = .separate }; return result }
+    public func tableAuto(_ active: Bool = true) -> Self {
+        var result = self
+        if active { result.mode = .auto }
+        return result
+    }
+    public func tableFixed(_ active: Bool = true) -> Self {
+        var result = self
+        if active { result.mode = .fixed }
+        return result
+    }
+    public func borderCollapse(_ active: Bool = true) -> Self {
+        var result = self
+        if active { result.borderModel = .collapse }
+        return result
+    }
+    public func borderSeparate(_ active: Bool = true) -> Self {
+        var result = self
+        if active { result.borderModel = .separate }
+        return result
+    }
     public func borderSpacing(_ value: Double, x: Double? = nil, y: Double? = nil) -> Self {
         precondition([value, x ?? 0, y ?? 0].allSatisfy { $0.isFinite && $0 >= 0 }, "Invalid border spacing")
-        var result = self; result.spacingX = TW.spacing(x ?? value); result.spacingY = TW.spacing(y ?? value); return result
+        var result = self
+        result.spacingX = TW.spacing(x ?? value)
+        result.spacingY = TW.spacing(y ?? value)
+        return result
     }
 
     @MainActor public func callAsFunction<Content: View>(@ViewBuilder content: () -> Content) -> some View {
@@ -416,20 +510,24 @@ public struct TWTableLayout: Layout {
             AnyLayout(self) {
                 ForEach(subviews) { subview in
                     let values = subview.containerValues
-                    let cell = values.twTableCell?.applyingProjectedSizing(values.twElementSizingPublication?.options)
+                    let cell =
+                        values.twTableCell?.applyingProjectedSizing(values.twElementSizingPublication?.options)
                         ?? TWTableCell()
                     subview.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                         .layoutValue(key: TWTableCellKey.self, value: cell)
-                        .anchorPreference(key: TWTableAnchors.self, value: .bounds) { [TWTableAnchor(cell: cell, bounds: $0)] }
+                        .anchorPreference(key: TWTableAnchors.self, value: .bounds) {
+                            [TWTableAnchor(cell: cell, bounds: $0)]
+                        }
                 }
             }
         }
-            .overlayPreferenceValue(TWTableAnchors.self) { anchors in
-                GeometryReader { proxy in
-                    TWTableBorderDrawing(layout: self, anchors: anchors, proxy: proxy).allowsHitTesting(false).accessibilityHidden(true)
-                }
+        .overlayPreferenceValue(TWTableAnchors.self) { anchors in
+            GeometryReader { proxy in
+                TWTableBorderDrawing(layout: self, anchors: anchors, proxy: proxy).allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
-            .transformPreference(TWTableAnchors.self) { $0 = [] }
+        }
+        .transformPreference(TWTableAnchors.self) { $0 = [] }
     }
 
     private struct Geometry {
@@ -445,7 +543,9 @@ public struct TWTableLayout: Layout {
     private func configureCellContexts(_ subview: LayoutSubview, cell: TWTableCell, axes: Axis.Set, width: CGFloat?) {
         let configuration = TWSizingConfiguration(axes: axes, width: width, height: nil)
         cell.sizingContext?.configure(configuration)
-        for inner in [subview[TWPreferredWidthKey.self], subview[TWPreferredHeightKey.self], subview[TWFractionContextKey.self]] {
+        for inner in [
+            subview[TWPreferredWidthKey.self], subview[TWPreferredHeightKey.self], subview[TWFractionContextKey.self],
+        ] {
             guard let inner, inner !== cell.sizingContext else { continue }
             inner.configure(configuration)
         }
@@ -463,14 +563,18 @@ public struct TWTableLayout: Layout {
             outside = EdgeInsets(top: border, leading: border, bottom: border, trailing: border)
         } else {
             func boundary(_ horizontal: Bool, _ line: Int) -> CGFloat {
-                edges.filter { $0.key.horizontal == horizontal && $0.key.line == line }.map { $0.value.border.visibleWidth }.max().map { $0 / 2 } ?? 0
+                edges.filter { $0.key.horizontal == horizontal && $0.key.line == line }.map {
+                    $0.value.border.visibleWidth
+                }.max().map { $0 / 2 } ?? 0
             }
-            outside = EdgeInsets(top: boundary(true, 0), leading: boundary(false, 0),
-                                 bottom: boundary(true, resolved.rows), trailing: boundary(false, resolved.columns))
+            outside = EdgeInsets(
+                top: boundary(true, 0), leading: boundary(false, 0),
+                bottom: boundary(true, resolved.rows), trailing: boundary(false, resolved.columns))
         }
         let extras = CGFloat(resolved.columns + 1) * gapX + outside.leading + outside.trailing
         let finiteProposal = proposal.width.flatMap { $0.isFinite ? $0 : nil }
-        let hasExternalExplicitWidth = expandsToProposal
+        let hasExternalExplicitWidth =
+            expandsToProposal
             || (allocationContext?.expandsToProposal == true)
             || (sizingContext?.configuration.axes.contains(.horizontal) == true)
         let explicitWidth = width ?? (hasExternalExplicitWidth ? finiteProposal : nil)
@@ -482,23 +586,28 @@ public struct TWTableLayout: Layout {
         for index in columnWidths.indices {
             switch columnWidths[index] {
             case .auto: break
-            case let .points(value): specified[index] = value
-            case let .percent(value): specified[index] = explicitWidth.map { max(0, $0 - extras) * value / 100 }
+            case .points(let value): specified[index] = value
+            case .percent(let value): specified[index] = explicitWidth.map { max(0, $0 - extras) * value / 100 }
             }
         }
         for index in subviews.indices.sorted(by: {
-            let a = resolved.cells[$0], b = resolved.cells[$1]
+            let a = resolved.cells[$0]
+            let b = resolved.cells[$1]
             if a.columnSpan != b.columnSpan { return a.columnSpan < b.columnSpan }
             if a.column != b.column { return a.column < b.column }
             return a.row < b.row
         }) {
-            let cell = resolved.cells[index], inset = insets[index]
+            let cell = resolved.cells[index]
+            let inset = insets[index]
             let horizontal = inset.leading + inset.trailing
             if fixed {
                 if cell.row == 0, let explicit = cell.effectiveWidth {
                     let missing = (cell.column..<(cell.column + cell.columnSpan)).filter { specified[$0] == nil }
-                    let known = (cell.column..<(cell.column + cell.columnSpan)).compactMap { specified[$0] }.reduce(0, +)
-                    let share = max(0, max(explicit, horizontal) - CGFloat(cell.columnSpan - 1) * gapX - known) / CGFloat(max(1, missing.count))
+                    let known = (cell.column..<(cell.column + cell.columnSpan)).compactMap { specified[$0] }.reduce(
+                        0, +)
+                    let share =
+                        max(0, max(explicit, horizontal) - CGFloat(cell.columnSpan - 1) * gapX - known)
+                        / CGFloat(max(1, missing.count))
                     for column in missing { specified[column] = share }
                 }
             } else {
@@ -519,9 +628,11 @@ public struct TWTableLayout: Layout {
         if fixed {
             let percentColumns = specified.indices.filter { index in
                 guard index < columnWidths.count else { return false }
-                if case .percent = columnWidths[index] { return true }; return false
+                if case .percent = columnWidths[index] { return true }
+                return false
             }
-            let pixelTotal = specified.indices.filter { !percentColumns.contains($0) }.compactMap { specified[$0] }.reduce(0, +)
+            let pixelTotal = specified.indices.filter { !percentColumns.contains($0) }.compactMap { specified[$0] }
+                .reduce(0, +)
             let percentTotal = percentColumns.compactMap { specified[$0] }.reduce(0, +)
             let remaining = max(0, (available ?? 0) - pixelTotal)
             if percentTotal > remaining && percentTotal > 0 {
@@ -531,73 +642,110 @@ public struct TWTableLayout: Layout {
                 let extra = max(0, (available ?? 0) - specified.compactMap { $0 }.reduce(0, +))
                 for index in percentColumns {
                     let original: CGFloat
-                    if case let .percent(value) = columnWidths[index] { original = max(0, (explicitWidth ?? 0) - extras) * value / 100 } else { original = 0 }
+                    if case .percent(let value) = columnWidths[index] {
+                        original = max(0, (explicitWidth ?? 0) - extras) * value / 100
+                    } else {
+                        original = 0
+                    }
                     specified[index] = (specified[index] ?? 0) + extra * original / percentTotal
                 }
             }
             var values = specified.map { $0 ?? 0 }
             let free = specified.indices.filter { specified[$0] == nil }
             let remainder = max(0, (available ?? 0) - values.reduce(0, +))
-            if !free.isEmpty { for index in free { values[index] = remainder / CGFloat(free.count) } }
-            else if !values.isEmpty { for index in values.indices { values[index] += remainder / CGFloat(values.count) } }
+            if !free.isEmpty {
+                for index in free { values[index] = remainder / CGFloat(free.count) }
+            } else if !values.isEmpty {
+                for index in values.indices { values[index] += remainder / CGFloat(values.count) }
+            }
             widths = values
         } else {
             for index in minima.indices {
                 let percentage: Bool
-                if index < columnWidths.count, case .percent = columnWidths[index] { percentage = true } else { percentage = false }
+                if index < columnWidths.count, case .percent = columnWidths[index] {
+                    percentage = true
+                } else {
+                    percentage = false
+                }
                 if !percentage { minima[index] = max(minima[index], specified[index] ?? 0) }
                 maxima[index] = max(maxima[index], minima[index])
             }
             let percentages: [CGFloat?] = minima.indices.map { index in
-                if index < columnWidths.count, case .percent = columnWidths[index] { return specified[index] }; return nil
+                if index < columnWidths.count, case .percent = columnWidths[index] { return specified[index] }
+                return nil
             }
             let constrained = minima.indices.map { index in
                 if index < columnWidths.count, case .points = columnWidths[index] { return true }
-                return resolved.cells.contains { $0.width != nil && index >= $0.column && index < $0.column + $0.columnSpan }
+                return resolved.cells.contains {
+                    $0.width != nil && index >= $0.column && index < $0.column + $0.columnSpan
+                }
             }
-            widths = twTableAutoWidths(minima: minima, maxima: maxima, available: available, explicit: explicitWidth != nil,
-                                       percentages: percentages, constrained: constrained)
+            widths = twTableAutoWidths(
+                minima: minima, maxima: maxima, available: available, explicit: explicitWidth != nil,
+                percentages: percentages, constrained: constrained)
         }
         let isIntrinsicProbe = proposal.width == 0 || (proposal.width == nil && width == nil)
         var heights = Array(repeating: CGFloat(0), count: resolved.rows)
         for index in subviews.indices.sorted(by: {
-            let a = resolved.cells[$0], b = resolved.cells[$1]
+            let a = resolved.cells[$0]
+            let b = resolved.cells[$1]
             if a.rowSpan != b.rowSpan { return a.rowSpan < b.rowSpan }
             if a.row != b.row { return a.row < b.row }
             return a.column < b.column
         }) {
-            let cell = resolved.cells[index], inset = insets[index]
-            let area = widths[cell.column..<(cell.column + cell.columnSpan)].reduce(0, +) + CGFloat(cell.columnSpan - 1) * gapX
+            let cell = resolved.cells[index]
+            let inset = insets[index]
+            let area =
+                widths[cell.column..<(cell.column + cell.columnSpan)].reduce(0, +) + CGFloat(cell.columnSpan - 1) * gapX
             let contentWidth = max(0, area - inset.leading - inset.trailing)
             let low = max(0, (cell.minWidth ?? 0) - inset.leading - inset.trailing)
             let high = max(low, (cell.maxWidth ?? .infinity) - inset.leading - inset.trailing)
             if !isIntrinsicProbe {
-                configureCellContexts(subviews[index], cell: cell, axes: [.horizontal, .vertical], width: min(max(contentWidth, low), high))
+                configureCellContexts(
+                    subviews[index], cell: cell, axes: [.horizontal, .vertical],
+                    width: min(max(contentWidth, low), high))
             }
             let size = subviews[index].sizeThatFits(ProposedViewSize(width: contentWidth, height: nil))
-            twTableGrow(&heights, cell.row, cell.rowSpan, size.height + inset.top + inset.bottom - CGFloat(cell.rowSpan - 1) * gapY)
+            twTableGrow(
+                &heights, cell.row, cell.rowSpan,
+                size.height + inset.top + inset.bottom - CGFloat(cell.rowSpan - 1) * gapY)
         }
-        return Geometry(resolved: resolved, widths: widths, heights: heights, insets: insets,
-                        horizontalGap: gapX, verticalGap: gapY, outside: outside,
-                        size: CGSize(width: widths.reduce(0, +) + extras,
-                                     height: heights.reduce(0, +) + CGFloat(resolved.rows + 1) * gapY + outside.top + outside.bottom))
+        return Geometry(
+            resolved: resolved, widths: widths, heights: heights, insets: insets,
+            horizontalGap: gapX, verticalGap: gapY, outside: outside,
+            size: CGSize(
+                width: widths.reduce(0, +) + extras,
+                height: heights.reduce(0, +) + CGFloat(resolved.rows + 1) * gapY + outside.top + outside.bottom))
     }
-    public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { geometry(proposal, subviews).size }
+    public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        geometry(proposal, subviews).size
+    }
     public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let geometry = geometry(proposal, subviews)
         for index in subviews.indices {
-            let cell = geometry.resolved.cells[index], inset = geometry.insets[index]
-            let logicalX = geometry.outside.leading + geometry.horizontalGap + geometry.widths.prefix(cell.column).reduce(0, +) + CGFloat(cell.column) * geometry.horizontalGap
-            let y = geometry.outside.top + geometry.verticalGap + geometry.heights.prefix(cell.row).reduce(0, +) + CGFloat(cell.row) * geometry.verticalGap
-            let width = geometry.widths[cell.column..<(cell.column + cell.columnSpan)].reduce(0, +) + CGFloat(cell.columnSpan - 1) * geometry.horizontalGap
-            let height = geometry.heights[cell.row..<(cell.row + cell.rowSpan)].reduce(0, +) + CGFloat(cell.rowSpan - 1) * geometry.verticalGap
+            let cell = geometry.resolved.cells[index]
+            let inset = geometry.insets[index]
+            let logicalX =
+                geometry.outside.leading + geometry.horizontalGap + geometry.widths.prefix(cell.column).reduce(0, +)
+                + CGFloat(cell.column) * geometry.horizontalGap
+            let y =
+                geometry.outside.top + geometry.verticalGap + geometry.heights.prefix(cell.row).reduce(0, +) + CGFloat(
+                    cell.row) * geometry.verticalGap
+            let width =
+                geometry.widths[cell.column..<(cell.column + cell.columnSpan)].reduce(0, +) + CGFloat(
+                    cell.columnSpan - 1) * geometry.horizontalGap
+            let height =
+                geometry.heights[cell.row..<(cell.row + cell.rowSpan)].reduce(0, +) + CGFloat(cell.rowSpan - 1)
+                * geometry.verticalGap
             let contentWidth = max(0, width - inset.leading - inset.trailing)
             let contentHeight = max(0, height - inset.top - inset.bottom)
             let low = max(0, (cell.minWidth ?? 0) - inset.leading - inset.trailing)
             let high = max(low, (cell.maxWidth ?? .infinity) - inset.leading - inset.trailing)
-            configureCellContexts(subviews[index], cell: cell, axes: [.horizontal, .vertical], width: min(max(contentWidth, low), high))
+            configureCellContexts(
+                subviews[index], cell: cell, axes: [.horizontal, .vertical], width: min(max(contentWidth, low), high))
             // SwiftUI mirrors native Layout placement in RTL.
-            subviews[index].place(at: CGPoint(x: bounds.minX + logicalX + inset.leading, y: bounds.minY + y + inset.top),
+            subviews[index].place(
+                at: CGPoint(x: bounds.minX + logicalX + inset.leading, y: bounds.minY + y + inset.top),
                 anchor: .topLeading, proposal: ProposedViewSize(width: contentWidth, height: contentHeight))
         }
     }
@@ -608,21 +756,30 @@ func twTableGrow(_ tracks: inout [CGFloat], _ start: Int, _ span: Int, _ require
     let extra = max(0, required - current) / CGFloat(span)
     for index in start..<(start + span) { tracks[index] += extra }
 }
-func twTableAutoWidths(minima: [CGFloat], maxima: [CGFloat], available: CGFloat?, explicit: Bool,
-                       percentages: [CGFloat?] = [], constrained: [Bool] = []) -> [CGFloat] {
-    let minimum = minima.reduce(0, +), maximum = maxima.reduce(0, +)
+func twTableAutoWidths(
+    minima: [CGFloat], maxima: [CGFloat], available: CGFloat?, explicit: Bool,
+    percentages: [CGFloat?] = [], constrained: [Bool] = []
+) -> [CGFloat] {
+    let minimum = minima.reduce(0, +)
+    let maximum = maxima.reduce(0, +)
     let target = available.map { explicit ? max(minimum, $0) : max(minimum, min(maximum, $0)) } ?? maximum
-    let percent = minima.indices.map { index in max(minima[index], percentages.isEmpty ? minima[index] : percentages[index] ?? minima[index]) }
+    let percent = minima.indices.map { index in
+        max(minima[index], percentages.isEmpty ? minima[index] : percentages[index] ?? minima[index])
+    }
     let specified = minima.indices.map { index in
         if !percentages.isEmpty && percentages[index] != nil { return percent[index] }
         return !constrained.isEmpty && constrained[index] ? maxima[index] : minima[index]
     }
-    let preferred = minima.indices.map { index in !percentages.isEmpty && percentages[index] != nil ? percent[index] : maxima[index] }
+    let preferred = minima.indices.map { index in
+        !percentages.isEmpty && percentages[index] != nil ? percent[index] : maxima[index]
+    }
     if target <= minimum { return minima }
     let guesses = [minima, percent, specified, preferred]
     for index in 1..<guesses.count {
-        let lower = guesses[index - 1], upper = guesses[index]
-        let low = lower.reduce(0, +), high = upper.reduce(0, +)
+        let lower = guesses[index - 1]
+        let upper = guesses[index]
+        let low = lower.reduce(0, +)
+        let high = upper.reduce(0, +)
         if target <= high && high > low {
             let factor = (target - low) / (high - low)
             return minima.indices.map { lower[$0] + factor * (upper[$0] - lower[$0]) }
@@ -630,11 +787,17 @@ func twTableAutoWidths(minima: [CGFloat], maxima: [CGFloat], available: CGFloat?
     }
     var result = preferred
     let extra = max(0, target - result.reduce(0, +))
-    let automatic = minima.indices.filter { (percentages.isEmpty || percentages[$0] == nil) && (constrained.isEmpty || !constrained[$0]) && maxima[$0] > 0 }
+    let automatic = minima.indices.filter {
+        (percentages.isEmpty || percentages[$0] == nil) && (constrained.isEmpty || !constrained[$0]) && maxima[$0] > 0
+    }
     let pixels = minima.indices.filter { (percentages.isEmpty || percentages[$0] == nil) && maxima[$0] > 0 }
     let percentageColumns = minima.indices.filter { !percentages.isEmpty && (percentages[$0] ?? 0) > 0 }
-    let recipients = !automatic.isEmpty ? automatic : !pixels.isEmpty ? pixels : !percentageColumns.isEmpty ? percentageColumns : Array(minima.indices)
-    let weights = recipients.map { index in !percentages.isEmpty && percentages[index] != nil ? percentages[index]! : maxima[index] }
+    let recipients =
+        !automatic.isEmpty
+        ? automatic : !pixels.isEmpty ? pixels : !percentageColumns.isEmpty ? percentageColumns : Array(minima.indices)
+    let weights = recipients.map { index in
+        !percentages.isEmpty && percentages[index] != nil ? percentages[index]! : maxima[index]
+    }
     let total = weights.reduce(0, +)
     for (index, column) in recipients.enumerated() {
         result[column] += total > 0 ? extra * weights[index] / total : extra / CGFloat(max(1, recipients.count))
@@ -662,27 +825,44 @@ private struct TWTableBorderDrawing: View {
         let boxes = anchors.indices.map { index -> CGRect in
             let bounds = proxy[anchors[index].bounds]
             let inset = twTableInsets(resolved.cells[index], model: layout.borderModel, edges: winners)
-            return CGRect(x: bounds.minX - (rtl ? inset.trailing : inset.leading), y: bounds.minY - inset.top,
-                          width: bounds.width + inset.leading + inset.trailing, height: bounds.height + inset.top + inset.bottom)
+            return CGRect(
+                x: bounds.minX - (rtl ? inset.trailing : inset.leading), y: bounds.minY - inset.top,
+                width: bounds.width + inset.leading + inset.trailing, height: bounds.height + inset.top + inset.bottom)
         }
         Canvas { context, _ in
             context.drawLayer { layer in
                 layer.blendMode = .copy
                 if layout.borderModel == .separate {
                     for index in boxes.indices {
-                        let cell = resolved.cells[index], box = boxes[index]
+                        let cell = resolved.cells[index]
+                        let box = boxes[index]
                         twDrawTableBox(&layer, box: box, borders: cell.borders, rtl: rtl)
                     }
-                    twDrawTableBox(&layer, box: CGRect(origin: .zero, size: proxy.size), borders: TW.TableCellBorders(layout.tableBorder), rtl: rtl)
+                    twDrawTableBox(
+                        &layer, box: CGRect(origin: .zero, size: proxy.size),
+                        borders: TW.TableCellBorders(layout.tableBorder), rtl: rtl)
                 } else {
                     var candidates: [TWTablePhysicalEdge] = []
-                    func add(_ box: CGRect, _ borders: TW.TableCellBorders, row: Int, column: Int, table: Bool = false) {
-                        let left = rtl ? borders.end : borders.start, right = rtl ? borders.start : borders.end
+                    func add(_ box: CGRect, _ borders: TW.TableCellBorders, row: Int, column: Int, table: Bool = false)
+                    {
+                        let left = rtl ? borders.end : borders.start
+                        let right = rtl ? borders.start : borders.end
                         candidates += [
-                            TWTablePhysicalEdge(horizontal: true, coordinate: box.minY, start: box.minX, end: box.maxX, candidate: TWTableBorderCandidate(border: borders.top, row: row, column: column, table: table)),
-                            TWTablePhysicalEdge(horizontal: true, coordinate: box.maxY, start: box.minX, end: box.maxX, candidate: TWTableBorderCandidate(border: borders.bottom, row: row, column: column, table: table)),
-                            TWTablePhysicalEdge(horizontal: false, coordinate: box.minX, start: box.minY, end: box.maxY, candidate: TWTableBorderCandidate(border: left, row: row, column: column, table: table)),
-                            TWTablePhysicalEdge(horizontal: false, coordinate: box.maxX, start: box.minY, end: box.maxY, candidate: TWTableBorderCandidate(border: right, row: row, column: column, table: table))
+                            TWTablePhysicalEdge(
+                                horizontal: true, coordinate: box.minY, start: box.minX, end: box.maxX,
+                                candidate: TWTableBorderCandidate(
+                                    border: borders.top, row: row, column: column, table: table)),
+                            TWTablePhysicalEdge(
+                                horizontal: true, coordinate: box.maxY, start: box.minX, end: box.maxX,
+                                candidate: TWTableBorderCandidate(
+                                    border: borders.bottom, row: row, column: column, table: table)),
+                            TWTablePhysicalEdge(
+                                horizontal: false, coordinate: box.minX, start: box.minY, end: box.maxY,
+                                candidate: TWTableBorderCandidate(border: left, row: row, column: column, table: table)),
+                            TWTablePhysicalEdge(
+                                horizontal: false, coordinate: box.maxX, start: box.minY, end: box.maxY,
+                                candidate: TWTableBorderCandidate(border: right, row: row, column: column, table: table)
+                            ),
                         ]
                     }
                     for index in boxes.indices {
@@ -694,18 +874,27 @@ private struct TWTableBorderDrawing: View {
                         add(outer, TW.TableCellBorders(layout.tableBorder), row: 0, column: 0, table: true)
                     }
                     while let first = candidates.first {
-                        let group = candidates.filter { $0.horizontal == first.horizontal && abs($0.coordinate - first.coordinate) < 0.001 }
-                        candidates.removeAll { $0.horizontal == first.horizontal && abs($0.coordinate - first.coordinate) < 0.001 }
+                        let group = candidates.filter {
+                            $0.horizontal == first.horizontal && abs($0.coordinate - first.coordinate) < 0.001
+                        }
+                        candidates.removeAll {
+                            $0.horizontal == first.horizontal && abs($0.coordinate - first.coordinate) < 0.001
+                        }
                         let points = Array(Set(group.flatMap { [$0.start, $0.end] })).sorted()
                         guard points.count >= 2 else { continue }
                         for index in 0..<(points.count - 1) {
-                            let lower = points[index], upper = points[index + 1], middle = (lower + upper) / 2
-                            let winner = group.filter { $0.start <= middle && $0.end >= middle }.reduce(nil as TWTableBorderCandidate?) {
+                            let lower = points[index]
+                            let upper = points[index + 1]
+                            let middle = (lower + upper) / 2
+                            let winner = group.filter { $0.start <= middle && $0.end >= middle }.reduce(
+                                nil as TWTableBorderCandidate?
+                            ) {
                                 twTableWinningBorder($0, $1.candidate)
                             }
                             guard let border = winner?.border else { continue }
-                            twDrawTableLine(&layer, horizontal: first.horizontal, coordinate: first.coordinate,
-                                            start: lower, end: upper, border: border, extendEnds: true)
+                            twDrawTableLine(
+                                &layer, horizontal: first.horizontal, coordinate: first.coordinate,
+                                start: lower, end: upper, border: border, extendEnds: true)
                         }
                     }
                 }
@@ -714,14 +903,25 @@ private struct TWTableBorderDrawing: View {
     }
 }
 private func twDrawTableBox(_ context: inout GraphicsContext, box: CGRect, borders: TW.TableCellBorders, rtl: Bool) {
-    let left = rtl ? borders.end : borders.start, right = rtl ? borders.start : borders.end
-    twDrawTableLine(&context, horizontal: true, coordinate: box.minY + borders.top.visibleWidth / 2, start: box.minX, end: box.maxX, border: borders.top)
-    twDrawTableLine(&context, horizontal: true, coordinate: box.maxY - borders.bottom.visibleWidth / 2, start: box.minX, end: box.maxX, border: borders.bottom)
-    twDrawTableLine(&context, horizontal: false, coordinate: box.minX + left.visibleWidth / 2, start: box.minY, end: box.maxY, border: left)
-    twDrawTableLine(&context, horizontal: false, coordinate: box.maxX - right.visibleWidth / 2, start: box.minY, end: box.maxY, border: right)
+    let left = rtl ? borders.end : borders.start
+    let right = rtl ? borders.start : borders.end
+    twDrawTableLine(
+        &context, horizontal: true, coordinate: box.minY + borders.top.visibleWidth / 2, start: box.minX, end: box.maxX,
+        border: borders.top)
+    twDrawTableLine(
+        &context, horizontal: true, coordinate: box.maxY - borders.bottom.visibleWidth / 2, start: box.minX,
+        end: box.maxX, border: borders.bottom)
+    twDrawTableLine(
+        &context, horizontal: false, coordinate: box.minX + left.visibleWidth / 2, start: box.minY, end: box.maxY,
+        border: left)
+    twDrawTableLine(
+        &context, horizontal: false, coordinate: box.maxX - right.visibleWidth / 2, start: box.minY, end: box.maxY,
+        border: right)
 }
-private func twDrawTableLine(_ context: inout GraphicsContext, horizontal: Bool, coordinate: CGFloat,
-                             start: CGFloat, end: CGFloat, border: TW.TableBorder, extendEnds: Bool = false) {
+private func twDrawTableLine(
+    _ context: inout GraphicsContext, horizontal: Bool, coordinate: CGFloat,
+    start: CGFloat, end: CGFloat, border: TW.TableBorder, extendEnds: Bool = false
+) {
     let width = border.visibleWidth
     guard width > 0 && end > start else { return }
     func line(_ coordinate: CGFloat) -> Path {
@@ -733,13 +933,18 @@ private func twDrawTableLine(_ context: inout GraphicsContext, horizontal: Bool,
     switch border.style {
     case .none, .hidden: break
     case .solid:
-        context.stroke(line(coordinate), with: .color(border.color), style: StrokeStyle(lineWidth: width, lineCap: extendEnds ? .square : .butt))
+        context.stroke(
+            line(coordinate), with: .color(border.color),
+            style: StrokeStyle(lineWidth: width, lineCap: extendEnds ? .square : .butt))
     case .double:
         context.stroke(line(coordinate - width / 3), with: .color(border.color), lineWidth: width / 3)
         context.stroke(line(coordinate + width / 3), with: .color(border.color), lineWidth: width / 3)
     case .dotted, .dashed:
-        context.stroke(line(coordinate), with: .color(border.color), style: StrokeStyle(lineWidth: width,
-            lineCap: border.style == .dotted ? .round : .butt,
-            dash: border.style == .dotted ? [0, width * 2] : [width * 3, width * 3]))
+        context.stroke(
+            line(coordinate), with: .color(border.color),
+            style: StrokeStyle(
+                lineWidth: width,
+                lineCap: border.style == .dotted ? .round : .butt,
+                dash: border.style == .dotted ? [0, width * 2] : [width * 3, width * 3]))
     }
 }

@@ -1,13 +1,17 @@
 [tools]
 gradle = "9.8.2"
 java = "temurin-25.0.5+8.0.LTS"
+"aqua:Kotlin/ktfmt" = "0.65.1"
 android-sdk = { version = "24.0", packages = ["platform-tools", "platforms;android-37.0", "build-tools;36.0.0"] }
 
 [tasks.build]
 run = "gradle assembleRelease"
 
+[tasks.fmt]
+run = "ktfmt --kotlinlang-style src build.gradle.kts settings.gradle.kts"
+
 [tasks.lint]
-run = "gradle lintRelease"
+run = "ktfmt --kotlinlang-style --dry-run --set-exit-if-changed src build.gradle.kts settings.gradle.kts && gradle lintRelease"
 
 [tasks.publish]
 run = "gradle publishReleasePublicationToCloudsmithRepository"

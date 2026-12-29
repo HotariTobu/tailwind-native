@@ -5,10 +5,15 @@ public struct TWRoundedShape: InsettableShape {
     private let logical: Bool
     private var insetAmount: CGFloat = 0
 
-    fileprivate init(_ topLeft: TW.Radius, _ topRight: TW.Radius,
-                     _ bottomRight: TW.Radius, _ bottomLeft: TW.Radius, logical: Bool) {
-        self.topLeft = topLeft; self.topRight = topRight
-        self.bottomRight = bottomRight; self.bottomLeft = bottomLeft; self.logical = logical
+    fileprivate init(
+        _ topLeft: TW.Radius, _ topRight: TW.Radius,
+        _ bottomRight: TW.Radius, _ bottomLeft: TW.Radius, logical: Bool
+    ) {
+        self.topLeft = topLeft
+        self.topRight = topRight
+        self.bottomRight = bottomRight
+        self.bottomLeft = bottomLeft
+        self.logical = logical
     }
 
     public var layoutDirectionBehavior: LayoutDirectionBehavior { logical ? .mirrors : .fixed }
@@ -31,25 +36,33 @@ public struct TWRoundedShape: InsettableShape {
             let sum = radii[index] + radii[(index + 1) % 4]
             if sum > 0 { factor = min(factor, edges[index] / sum) }
         }
-        return UnevenRoundedRectangle(topLeadingRadius: radii[0] * factor,
+        return UnevenRoundedRectangle(
+            topLeadingRadius: radii[0] * factor,
             bottomLeadingRadius: radii[3] * factor, bottomTrailingRadius: radii[2] * factor,
-            topTrailingRadius: radii[1] * factor, style: .circular)
-            .inset(by: insetAmount).path(in: rect)
+            topTrailingRadius: radii[1] * factor, style: .circular
+        )
+        .inset(by: insetAmount).path(in: rect)
     }
 
     public func inset(by amount: CGFloat) -> TWRoundedShape {
-        var shape = self; shape.insetAmount += amount; return shape
+        var shape = self
+        shape.insetAmount += amount
+        return shape
     }
 }
 
-public extension TW {
-    static func roundedShape(topLeft: TW.Radius = .none, topRight: TW.Radius = .none,
-                             bottomRight: TW.Radius = .none, bottomLeft: TW.Radius = .none) -> TWRoundedShape {
+extension TW {
+    public static func roundedShape(
+        topLeft: TW.Radius = .none, topRight: TW.Radius = .none,
+        bottomRight: TW.Radius = .none, bottomLeft: TW.Radius = .none
+    ) -> TWRoundedShape {
         TWRoundedShape(topLeft, topRight, bottomRight, bottomLeft, logical: false)
     }
 
-    static func logicalRoundedShape(topStart: TW.Radius = .none, topEnd: TW.Radius = .none,
-                                    bottomEnd: TW.Radius = .none, bottomStart: TW.Radius = .none) -> TWRoundedShape {
+    public static func logicalRoundedShape(
+        topStart: TW.Radius = .none, topEnd: TW.Radius = .none,
+        bottomEnd: TW.Radius = .none, bottomStart: TW.Radius = .none
+    ) -> TWRoundedShape {
         TWRoundedShape(topStart, topEnd, bottomEnd, bottomStart, logical: true)
     }
 }

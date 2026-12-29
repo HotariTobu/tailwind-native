@@ -16,9 +16,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import kotlin.math.roundToInt
 
 /**
- * Paint an overlay scrollbar using the same state passed to the original scrollable.
- * Apply on the viewport side of verticalScroll or horizontalScroll, or to a lazy viewport's modifier.
- * The overlay reserves no gutter and receives no input. Lazy states can estimate content size and offset.
+ * Paint an overlay scrollbar using the same state passed to the original scrollable. Apply on the
+ * viewport side of verticalScroll or horizontalScroll, or to a lazy viewport's modifier. The
+ * overlay reserves no gutter and receives no input. Lazy states can estimate content size and
+ * offset.
  */
 @Composable
 fun Modifier.scrollbar(
@@ -31,9 +32,12 @@ fun Modifier.scrollbar(
     if (width == TW.ScrollbarWidth.None) return this
     val defaultWidth = ViewConfiguration.get(LocalContext.current).scaledScrollBarSize.toFloat()
     val thickness = if (width == TW.ScrollbarWidth.Thin) defaultWidth / 2f else defaultWidth
-    val thumbColor = thumb ?: if (track != null) Color.Transparent else {
-        (if (isSystemInDarkTheme()) Color.White else Color.Black).copy(alpha = 0.54f)
-    }
+    val thumbColor =
+        thumb
+            ?: if (track != null) Color.Transparent
+            else {
+                (if (isSystemInDarkTheme()) Color.White else Color.Black).copy(alpha = 0.54f)
+            }
     val trackColor = track ?: Color.Transparent
     return drawWithContent {
         drawContent()
@@ -41,7 +45,12 @@ fun Modifier.scrollbar(
         val viewport = indicator.viewportSize
         val content = indicator.contentSize
         val offset = indicator.scrollOffset
-        if (viewport <= 0 || content <= viewport || content == Int.MAX_VALUE || offset == Int.MAX_VALUE) {
+        if (
+            viewport <= 0 ||
+                content <= viewport ||
+                content == Int.MAX_VALUE ||
+                offset == Int.MAX_VALUE
+        ) {
             return@drawWithContent
         }
         val vertical = orientation == Orientation.Vertical
@@ -64,7 +73,12 @@ fun Modifier.scrollbar(
         val thumbSize = if (vertical) Size(bar, thumbLength) else Size(thumbLength, bar)
         if (trackColor.alpha > 0f) drawRect(trackColor, trackOrigin, trackSize)
         if (thumbColor.alpha > 0f) {
-            drawRoundRect(thumbColor, thumbOrigin, thumbSize, CornerRadius(minOf(bar, thumbLength) / 2f))
+            drawRoundRect(
+                thumbColor,
+                thumbOrigin,
+                thumbSize,
+                CornerRadius(minOf(bar, thumbLength) / 2f),
+            )
         }
     }
 }

@@ -16,6 +16,12 @@ run = 'swift build --sdk "$(xcrun --sdk iphoneos --show-sdk-path)" --triple arm6
 [tasks."build:tvos"]
 run = 'swift build --sdk "$(xcrun --sdk appletvos --show-sdk-path)" --triple arm64-apple-tvos26.0 --scratch-path .build/tvos'
 
+[tasks.fmt]
+run = "swift format format --in-place --recursive --parallel Package.swift Sources Tests"
+
+[tasks.lint]
+run = "swift format lint --strict --recursive --parallel Package.swift Sources Tests"
+
 [tasks.publish]
 run = "swift package-registry publish hotaritobu.tailwind-swiftui"
 

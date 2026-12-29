@@ -19,7 +19,10 @@ export type TailwindCompile = (
   input: string,
   options?: {
     base?: string
-    loadStylesheet?: (id: string, base: string) => Promise<{ path: string; base: string; content: string }>
+    loadStylesheet?: (
+      id: string,
+      base: string,
+    ) => Promise<{ path: string; base: string; content: string }>
   },
 ) => Promise<{ build: (candidates: string[]) => string }>
 
@@ -36,12 +39,20 @@ interface CollectorBridge {
   }
   expect: () => unknown
   vi: {
-    spyOn: (obj: Record<string, unknown>, method: string) => {
+    spyOn: (
+      obj: Record<string, unknown>,
+      method: string,
+    ) => {
       mockImplementation: (fn: (...args: unknown[]) => unknown) => unknown
       [Symbol.dispose]: () => void
     }
   }
-  record: (kind: 'run' | 'compileCss' | 'build', candidates: string[], input: string, css: string) => void
+  record: (
+    kind: 'run' | 'compileCss' | 'build',
+    candidates: string[],
+    input: string,
+    css: string,
+  ) => void
   enterRun: () => void
   exitRun: () => void
   inRun: () => boolean
@@ -65,7 +76,9 @@ function createExpectProxy(asyncMatcher: boolean): unknown {
 }
 
 async function createViteServer(plugins: unknown[]) {
-  const vitestPkg = fs.realpathSync(path.resolve(tailwindRepoRoot, 'node_modules/vitest/package.json'))
+  const vitestPkg = fs.realpathSync(
+    path.resolve(tailwindRepoRoot, 'node_modules/vitest/package.json'),
+  )
   const req = createRequire(vitestPkg)
   const vitePkg = req.resolve('vite/package.json')
   const vitePkgJson = JSON.parse(fs.readFileSync(vitePkg, 'utf8')) as {

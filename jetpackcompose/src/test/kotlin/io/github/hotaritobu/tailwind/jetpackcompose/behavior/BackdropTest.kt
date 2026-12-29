@@ -26,8 +26,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w800dp-h1200dp-xhdpi")
 class BackdropTest {
-    @get:Rule
-    val composeRule = createComposeRule()
+    @get:Rule val composeRule = createComposeRule()
 
     @Test
     fun backdropFiltersWithRoundedXLComposeAndLayOutWithoutCollapse() {
@@ -42,40 +41,40 @@ class BackdropTest {
                 modifier = Modifier.size(width = 420.dp, height = 220.dp),
             ) {
                 Box(
-                    modifier = Modifier
-                        .size(width = 420.dp, height = 220.dp)
-                        .bg(TW.Palette.indigo500)
-                        .backdropSource(backdrop),
+                    modifier =
+                        Modifier.size(width = 420.dp, height = 220.dp)
+                            .bg(TW.Palette.indigo500)
+                            .backdropSource(backdrop),
                 )
 
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(
-                        modifier = Modifier
-                            .size(width = 76.dp, height = 56.dp)
-                            .backdropInvert(backdrop)
-                            .rounded(TW.Radius.Xl)
-                            .testTag("backdrop-invert"),
+                        modifier =
+                            Modifier.size(width = 76.dp, height = 56.dp)
+                                .backdropInvert(backdrop)
+                                .rounded(TW.Radius.Xl)
+                                .testTag("backdrop-invert"),
                     )
                     Box(
-                        modifier = Modifier
-                            .size(width = 76.dp, height = 56.dp)
-                            .backdropHueRotate(backdrop, 90)
-                            .rounded(TW.Radius.Xl)
-                            .testTag("backdrop-hue"),
+                        modifier =
+                            Modifier.size(width = 76.dp, height = 56.dp)
+                                .backdropHueRotate(backdrop, 90)
+                                .rounded(TW.Radius.Xl)
+                                .testTag("backdrop-hue"),
                     )
                     Box(
-                        modifier = Modifier
-                            .size(width = 76.dp, height = 56.dp)
-                            .backdropContrastPercent(backdrop, 125)
-                            .rounded(TW.Radius.Xl)
-                            .testTag("backdrop-contrast"),
+                        modifier =
+                            Modifier.size(width = 76.dp, height = 56.dp)
+                                .backdropContrastPercent(backdrop, 125)
+                                .rounded(TW.Radius.Xl)
+                                .testTag("backdrop-contrast"),
                     )
                     Box(
-                        modifier = Modifier
-                            .size(width = 76.dp, height = 56.dp)
-                            .backdropBlur(backdrop, TW.Blur.Md)
-                            .rounded(TW.Radius.Xl)
-                            .testTag("backdrop-blur"),
+                        modifier =
+                            Modifier.size(width = 76.dp, height = 56.dp)
+                                .backdropBlur(backdrop, TW.Blur.Md)
+                                .rounded(TW.Radius.Xl)
+                                .testTag("backdrop-blur"),
                     )
                 }
             }
@@ -84,7 +83,8 @@ class BackdropTest {
         composeRule.waitForIdle()
         assertNotNull(capturedBackdrop?.geometry)
 
-        for (tag in listOf("backdrop-invert", "backdrop-hue", "backdrop-contrast", "backdrop-blur")) {
+        for (tag in
+            listOf("backdrop-invert", "backdrop-hue", "backdrop-contrast", "backdrop-blur")) {
             val bounds = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
             assertEquals(76f, bounds.width.value, 1f)
             assertEquals(56f, bounds.height.value, 1f)
@@ -101,21 +101,21 @@ class BackdropTest {
                 modifier = Modifier.size(width = 240.dp, height = 140.dp),
             ) {
                 Box(
-                    modifier = Modifier
-                        .size(width = 240.dp, height = 140.dp)
-                        .bg(TW.Palette.emerald500)
-                        .backdropSource(backdrop),
+                    modifier =
+                        Modifier.size(width = 240.dp, height = 140.dp)
+                            .bg(TW.Palette.emerald500)
+                            .backdropSource(backdrop),
                 )
 
                 Box(
-                    modifier = Modifier
-                        .size(width = 160.dp, height = 80.dp)
-                        .backdropInvert(backdrop, 100)
-                        .backdropHueRotate(backdrop, 90)
-                        .backdropContrastPercent(backdrop, 125)
-                        .backdropBlur(backdrop, TW.Blur.Md)
-                        .rounded(TW.Radius.Xl)
-                        .testTag("backdrop-combined"),
+                    modifier =
+                        Modifier.size(width = 160.dp, height = 80.dp)
+                            .backdropInvert(backdrop, 100)
+                            .backdropHueRotate(backdrop, 90)
+                            .backdropContrastPercent(backdrop, 125)
+                            .backdropBlur(backdrop, TW.Blur.Md)
+                            .rounded(TW.Radius.Xl)
+                            .testTag("backdrop-combined"),
                 )
             }
         }

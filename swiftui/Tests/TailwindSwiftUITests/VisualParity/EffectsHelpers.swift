@@ -26,13 +26,13 @@ struct ShadowSpec {
 
 struct TransformSpec {
     var origin: UnitPoint = .center
-    var translateX: Double? = nil // points
-    var translateY: Double? = nil // points
+    var translateX: Double? = nil  // points
+    var translateY: Double? = nil  // points
     var rotateZ: Double? = nil
     var rotateX: Double? = nil
     var rotateY: Double? = nil
-    var scaleX: Double? = nil // percent
-    var scaleY: Double? = nil // percent
+    var scaleX: Double? = nil  // percent
+    var scaleY: Double? = nil  // percent
     var skewX: Double? = nil
     var skewY: Double? = nil
     var backface: TW.Backface = .visible
@@ -47,7 +47,7 @@ enum FilterOp {
     case invert(Double)
     case saturate(Double)
     case sepia(Double)
-    case dropShadow(Color, Double, Double, Double) // color, blur, x, y
+    case dropShadow(Color, Double, Double, Double)  // color, blur, x, y
 }
 
 func isEffectsClass(_ cls: String) -> Bool {
@@ -107,7 +107,9 @@ func parseOrigin(_ cls: String, theme: [String: String], boxW: Double, boxH: Dou
         let key = "--transform-origin-\(String(cls.dropFirst(7)))"
         if let raw = theme[key] {
             let parts = raw.split(separator: " ").map(String.init)
-            if parts.count == 2, let xPx = parseCSSLengthSimple(parts[0]), let yPx = parseCSSLengthSimple(parts[1]), boxW > 0, boxH > 0 {
+            if parts.count == 2, let xPx = parseCSSLengthSimple(parts[0]), let yPx = parseCSSLengthSimple(parts[1]),
+                boxW > 0, boxH > 0
+            {
                 return UnitPoint(x: xPx / boxW, y: yPx / boxH)
             }
         }
@@ -166,8 +168,8 @@ func parseGradientClass(
     if cls == "bg-linear-to-r-srgb" {
         spec.kind = .linear(90)
         spec.interpolation = .sRGB
-        spec.fromColor = Color(.sRGB, red: 239/255, green: 68/255, blue: 68/255, opacity: 1)
-        spec.toColor = Color(.sRGB, red: 59/255, green: 130/255, blue: 246/255, opacity: 1)
+        spec.fromColor = Color(.sRGB, red: 239 / 255, green: 68 / 255, blue: 68 / 255, opacity: 1)
+        spec.toColor = Color(.sRGB, red: 59 / 255, green: 130 / 255, blue: 246 / 255, opacity: 1)
         return true
     }
     if cls == "bg-linear-to-r-oklab" {
@@ -176,15 +178,15 @@ func parseGradientClass(
         return true
     }
     if cls == "from-red-fixed" {
-        spec.fromColor = Color(.sRGB, red: 239/255, green: 68/255, blue: 68/255, opacity: 1)
+        spec.fromColor = Color(.sRGB, red: 239 / 255, green: 68 / 255, blue: 68 / 255, opacity: 1)
         return true
     }
     if cls == "from-slate-fixed" {
-        spec.fromColor = Color(.sRGB, red: 34/255, green: 197/255, blue: 94/255, opacity: 1)
+        spec.fromColor = Color(.sRGB, red: 34 / 255, green: 197 / 255, blue: 94 / 255, opacity: 1)
         return true
     }
     if cls == "to-blue-fixed" {
-        spec.toColor = Color(.sRGB, red: 59/255, green: 130/255, blue: 246/255, opacity: 1)
+        spec.toColor = Color(.sRGB, red: 59 / 255, green: 130 / 255, blue: 246 / 255, opacity: 1)
         return true
     }
     if cls == "bg-[linear-gradient(to_bottom,red,blue)]" {
@@ -202,10 +204,16 @@ func parseGradientClass(
         return true
     }
     if cls.hasPrefix("bg-origin-") {
-        if let b = parseBackgroundBox(String(cls.dropFirst(10))) { spec.origin = b; return true }
+        if let b = parseBackgroundBox(String(cls.dropFirst(10))) {
+            spec.origin = b
+            return true
+        }
     }
     if cls.hasPrefix("bg-clip-") {
-        if let b = parseBackgroundBox(String(cls.dropFirst(8))) { spec.clip = b; return true }
+        if let b = parseBackgroundBox(String(cls.dropFirst(8))) {
+            spec.clip = b
+            return true
+        }
     }
     if cls.hasPrefix("from-") {
         spec.fromColor = try resolveColor(String(cls.dropFirst(5)), nil)
@@ -305,13 +313,20 @@ func parseShadowClass(
     }
     let prefix = inset ? "inset-shadow" : "shadow"
     if cls == prefix {
-        if inset { spec.layers = TW.InsetShadow.sm.layers; return true }
+        if inset {
+            spec.layers = TW.InsetShadow.sm.layers
+            return true
+        }
         return false
     }
     guard cls.hasPrefix("\(prefix)-") else { return false }
     let arg = String(cls.dropFirst(prefix.count + 1))
 
-    if arg == "none" { spec.isNone = true; spec.layers = []; return true }
+    if arg == "none" {
+        spec.isNone = true
+        spec.layers = []
+        return true
+    }
     let slashParts = arg.split(separator: "/", maxSplits: 1).map(String.init)
     let base = slashParts[0]
     let alphaOpt = slashParts.count == 2 ? Double(slashParts[1]).map { $0 / 100.0 } : nil
@@ -350,7 +365,7 @@ func parseShadowClass(
     }
     if base == "[12px_12px_#0088cc]" {
         spec.layers = [.init(x: 12, y: 12, blur: 0, spread: 0, opacity: alphaOpt ?? 1.0)]
-        spec.color = Color(.sRGB, red: 0, green: 0x88/255.0, blue: 0xcc/255.0, opacity: 1)
+        spec.color = Color(.sRGB, red: 0, green: 0x88 / 255.0, blue: 0xcc / 255.0, opacity: 1)
         return true
     }
     if base == "[10px_10px]" {
@@ -379,7 +394,10 @@ func parseFilterClasses(
             }
             continue
         }
-        if cls == "drop-shadow-base" { hasDropBase = true; continue }
+        if cls == "drop-shadow-base" {
+            hasDropBase = true
+            continue
+        }
         if cls.hasPrefix("blur-[") && cls.hasSuffix("]") {
             if let px = parseCSSLengthSimple(String(cls.dropFirst(6).dropLast())) {
                 ops.append(.blur(CGFloat(px)))
@@ -404,8 +422,14 @@ func parseFilterClasses(
             }
             continue
         }
-        if cls == "grayscale" { ops.append(.grayscale(100)); continue }
-        if cls.hasPrefix("grayscale-"), let n = Double(cls.dropFirst(10)) { ops.append(.grayscale(n)); continue }
+        if cls == "grayscale" {
+            ops.append(.grayscale(100))
+            continue
+        }
+        if cls.hasPrefix("grayscale-"), let n = Double(cls.dropFirst(10)) {
+            ops.append(.grayscale(n))
+            continue
+        }
         if cls.hasPrefix("hue-rotate-") || cls.hasPrefix("-hue-rotate-") {
             let neg = cls.hasPrefix("-")
             let raw = String(cls.dropFirst(neg ? 12 : 11))
@@ -413,8 +437,14 @@ func parseFilterClasses(
             if let deg = parseAngleDegrees(inner) { ops.append(.hueRotate(neg ? -deg : deg)) }
             continue
         }
-        if cls == "invert" { ops.append(.invert(100)); continue }
-        if cls.hasPrefix("invert-"), let n = Double(cls.dropFirst(7)) { ops.append(.invert(n)); continue }
+        if cls == "invert" {
+            ops.append(.invert(100))
+            continue
+        }
+        if cls.hasPrefix("invert-"), let n = Double(cls.dropFirst(7)) {
+            ops.append(.invert(n))
+            continue
+        }
         if cls.hasPrefix("saturate-") {
             let raw = String(cls.dropFirst(9))
             if raw.hasPrefix("[") && raw.hasSuffix("]"), let n = Double(raw.dropFirst().dropLast()) {
@@ -424,7 +454,10 @@ func parseFilterClasses(
             }
             continue
         }
-        if cls == "sepia" { ops.append(.sepia(100)); continue }
+        if cls == "sepia" {
+            ops.append(.sepia(100))
+            continue
+        }
         if cls.hasPrefix("sepia-") {
             let raw = String(cls.dropFirst(6))
             if raw.hasPrefix("[") && raw.hasSuffix("%]"), let n = Double(raw.dropFirst().dropLast(2)) {
@@ -465,40 +498,68 @@ func parseFilterClasses(
 func parseTransformSpec(_ classes: [String], theme: [String: String], boxW: Double, boxH: Double) -> TransformSpec {
     var spec = TransformSpec()
     for cls in classes {
-        if cls == "backface-hidden" { spec.backface = .hidden; continue }
-        if cls == "backface-visible" { spec.backface = .visible; continue }
-        if let o = parseOrigin(cls, theme: theme, boxW: boxW, boxH: boxH) { spec.origin = o; continue }
+        if cls == "backface-hidden" {
+            spec.backface = .hidden
+            continue
+        }
+        if cls == "backface-visible" {
+            spec.backface = .visible
+            continue
+        }
+        if let o = parseOrigin(cls, theme: theme, boxW: boxW, boxH: boxH) {
+            spec.origin = o
+            continue
+        }
         let neg = cls.hasPrefix("-")
         let body = neg ? String(cls.dropFirst()) : cls
         let sign = neg ? -1.0 : 1.0
 
         if body.hasPrefix("translate-x-") {
             let arg = String(body.dropFirst(12))
-            if arg == "full" { spec.translateX = sign * boxW }
-            else if arg == "px" { spec.translateX = sign * 1 }
-            else if arg == "1/2" { spec.translateX = sign * boxW / 2 }
-            else if arg.hasPrefix("[") && arg.hasSuffix("]"), let px = parseCSSLengthSimple(String(arg.dropFirst().dropLast())) {
+            if arg == "full" {
+                spec.translateX = sign * boxW
+            } else if arg == "px" {
+                spec.translateX = sign * 1
+            } else if arg == "1/2" {
+                spec.translateX = sign * boxW / 2
+            } else if arg.hasPrefix("[") && arg.hasSuffix("]"),
+                let px = parseCSSLengthSimple(String(arg.dropFirst().dropLast()))
+            {
                 spec.translateX = sign * px
             }
             continue
         }
         if body.hasPrefix("translate-y-") {
             let arg = String(body.dropFirst(12))
-            if arg == "full" { spec.translateY = sign * boxH }
-            else if arg == "px" { spec.translateY = sign * 1 }
-            else if arg == "1/2" { spec.translateY = sign * boxH / 2 }
-            else if arg.hasPrefix("[") && arg.hasSuffix("]"), let px = parseCSSLengthSimple(String(arg.dropFirst().dropLast())) {
+            if arg == "full" {
+                spec.translateY = sign * boxH
+            } else if arg == "px" {
+                spec.translateY = sign * 1
+            } else if arg == "1/2" {
+                spec.translateY = sign * boxH / 2
+            } else if arg.hasPrefix("[") && arg.hasSuffix("]"),
+                let px = parseCSSLengthSimple(String(arg.dropFirst().dropLast()))
+            {
                 spec.translateY = sign * px
             }
             continue
         }
         if body.hasPrefix("translate-") {
             let arg = String(body.dropFirst(10))
-            if arg == "full" { spec.translateX = sign * boxW; spec.translateY = sign * boxH }
-            else if arg == "1/2" { spec.translateX = sign * boxW / 2; spec.translateY = sign * boxH / 2 }
-            else if arg == "px" { spec.translateX = sign * 1; spec.translateY = sign * 1 }
-            else if arg.hasPrefix("[") && arg.hasSuffix("]"), let px = parseCSSLengthSimple(String(arg.dropFirst().dropLast())) {
-                spec.translateX = sign * px; spec.translateY = sign * px
+            if arg == "full" {
+                spec.translateX = sign * boxW
+                spec.translateY = sign * boxH
+            } else if arg == "1/2" {
+                spec.translateX = sign * boxW / 2
+                spec.translateY = sign * boxH / 2
+            } else if arg == "px" {
+                spec.translateX = sign * 1
+                spec.translateY = sign * 1
+            } else if arg.hasPrefix("[") && arg.hasSuffix("]"),
+                let px = parseCSSLengthSimple(String(arg.dropFirst().dropLast()))
+            {
+                spec.translateX = sign * px
+                spec.translateY = sign * px
             }
             continue
         }
@@ -547,9 +608,11 @@ func parseTransformSpec(_ classes: [String], theme: [String: String], boxW: Doub
         if body.hasPrefix("scale-") {
             let arg = String(body.dropFirst(6))
             if arg.hasPrefix("[") && arg.hasSuffix("]"), let n = Double(arg.dropFirst().dropLast()) {
-                spec.scaleX = sign * n * 100; spec.scaleY = sign * n * 100
+                spec.scaleX = sign * n * 100
+                spec.scaleY = sign * n * 100
             } else if let n = Double(arg) {
-                spec.scaleX = sign * n; spec.scaleY = sign * n
+                spec.scaleX = sign * n
+                spec.scaleY = sign * n
             }
             continue
         }
@@ -568,7 +631,10 @@ func parseTransformSpec(_ classes: [String], theme: [String: String], boxW: Doub
         if body.hasPrefix("skew-") {
             let arg = String(body.dropFirst(5))
             let inner = arg.hasPrefix("[") && arg.hasSuffix("]") ? String(arg.dropFirst().dropLast()) : arg
-            if let deg = parseAngleDegrees(inner) { spec.skewX = sign * deg; spec.skewY = sign * deg }
+            if let deg = parseAngleDegrees(inner) {
+                spec.skewX = sign * deg
+                spec.skewY = sign * deg
+            }
             continue
         }
     }

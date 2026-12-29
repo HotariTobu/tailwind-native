@@ -1,18 +1,20 @@
 import SwiftUI
 
-public extension View {
+extension View {
     /// Declares the element's outer box-shadow layers without changing its native foreground.
-    func shadow(_ token: TW.Shadow, color: Color = .black) -> some View {
+    public func shadow(_ token: TW.Shadow, color: Color = .black) -> some View {
         twElementDecoration(.outerShadow(TWElementBoxShadowParameters(layers: token.layers, color: color)))
     }
-    func shadow(_ token: TW.Shadow, color: Color = .black, radius: TW.Radius) -> some View {
-        twElementDecoration(.outerShadow(TWElementBoxShadowParameters(layers: token.layers, color: color, radiusOverride: radius)))
+    public func shadow(_ token: TW.Shadow, color: Color = .black, radius: TW.Radius) -> some View {
+        twElementDecoration(
+            .outerShadow(TWElementBoxShadowParameters(layers: token.layers, color: color, radiusOverride: radius)))
     }
-    func shadow(layers: [TW.ShadowLayer], color: Color = .black) -> some View {
+    public func shadow(layers: [TW.ShadowLayer], color: Color = .black) -> some View {
         twElementDecoration(.outerShadow(TWElementBoxShadowParameters(layers: layers, color: color)))
     }
-    func shadow(layers: [TW.ShadowLayer], color: Color = .black, radius: TW.Radius) -> some View {
-        twElementDecoration(.outerShadow(TWElementBoxShadowParameters(layers: layers, color: color, radiusOverride: radius)))
+    public func shadow(layers: [TW.ShadowLayer], color: Color = .black, radius: TW.Radius) -> some View {
+        twElementDecoration(
+            .outerShadow(TWElementBoxShadowParameters(layers: layers, color: color, radiusOverride: radius)))
     }
 }
 

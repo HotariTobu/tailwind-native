@@ -1,26 +1,33 @@
-import SwiftUI
 import Foundation
+import SwiftUI
+
 #if os(macOS)
-import AppKit
+    import AppKit
 #elseif canImport(UIKit)
-import UIKit
+    import UIKit
 #endif
 
-public extension TW {
+extension TW {
     /// Paints supplied background data through standard native Text glyphs.
     /// Only foreground colors are replaced; an explicit box uses text-local coordinates.
     /// Existing background modifiers are not inspected or masked.
-    @MainActor static func bgClipText(_ source: AttributedString, _ active: Bool = true,
-                           background: some ShapeStyle, paintBox: CGRect? = nil) -> some View {
+    @MainActor public static func bgClipText(
+        _ source: AttributedString, _ active: Bool = true,
+        background: some ShapeStyle, paintBox: CGRect? = nil
+    ) -> some View {
         if active, let paintBox {
-            precondition([paintBox.origin.x, paintBox.origin.y, paintBox.width, paintBox.height].allSatisfy(\.isFinite)
-                         && paintBox.width >= 0 && paintBox.height >= 0, "Text background paint box must be finite and nonnegative in size")
+            precondition(
+                [paintBox.origin.x, paintBox.origin.y, paintBox.width, paintBox.height].allSatisfy(\.isFinite)
+                    && paintBox.width >= 0 && paintBox.height >= 0,
+                "Text background paint box must be finite and nonnegative in size")
         }
         return TWBackgroundText(source: source, active: active, background: background, paintBox: paintBox)
     }
 
-    @MainActor static func bgClipText(_ source: String, _ active: Bool = true,
-                           background: some ShapeStyle, paintBox: CGRect? = nil) -> some View {
+    @MainActor public static func bgClipText(
+        _ source: String, _ active: Bool = true,
+        background: some ShapeStyle, paintBox: CGRect? = nil
+    ) -> some View {
         bgClipText(AttributedString(source), active, background: background, paintBox: paintBox)
     }
 }
@@ -42,11 +49,11 @@ private struct TWBackgroundText<Paint: ShapeStyle>: View {
             host.swiftUI.foregroundColor = .clear
             white.swiftUI.foregroundColor = .white
             #if os(macOS)
-            host.appKit.foregroundColor = .clear
-            white.appKit.foregroundColor = .white
+                host.appKit.foregroundColor = .clear
+                white.appKit.foregroundColor = .white
             #elseif canImport(UIKit)
-            host.uiKit.foregroundColor = .clear
-            white.uiKit.foregroundColor = .white
+                host.uiKit.foregroundColor = .clear
+                white.uiKit.foregroundColor = .white
             #endif
         }
         let box = paintBox ?? CGRect(origin: .zero, size: textSize)
@@ -55,31 +62,37 @@ private struct TWBackgroundText<Paint: ShapeStyle>: View {
                 ZStack {
                     if let shadows, let first = shadows.first {
                         Text(white).customAttribute(TWTextShadowOnlyAttribute())
-                            .textRenderer(TWTextShadowRenderer(color: first.color, blur: first.blur, x: first.x, y: first.y,
-                                additional: Array(shadows.dropFirst())))
+                            .textRenderer(
+                                TWTextShadowRenderer(
+                                    color: first.color, blur: first.blur, x: first.x, y: first.y,
+                                    additional: Array(shadows.dropFirst()))
+                            )
                             .twDisableTextSelection()
                     }
                     if !box.isEmpty {
                         Rectangle().fill(background.in(box)).mask {
                             Group {
-                                if shadows?.isEmpty == false { Text(white).textRenderer(TWPlainBackgroundMaskRenderer()) }
-                                else { Text(white) }
+                                if shadows?.isEmpty == false {
+                                    Text(white).textRenderer(TWPlainBackgroundMaskRenderer())
+                                } else {
+                                    Text(white)
+                                }
                             }.twDisableTextSelection()
                         }
                     }
                 }.allowsHitTesting(false).accessibilityHidden(true)
             }
         }
-        .onGeometryChange(for: CGSize.self, of: { $0.size }) { textSize = $0 }
+        .onGeometryChange(for: CGSize.self, of: { $0.size }, action: { textSize = $0 })
     }
 }
 
-private extension View {
-    @ViewBuilder func twDisableTextSelection() -> some View {
+extension View {
+    @ViewBuilder fileprivate func twDisableTextSelection() -> some View {
         #if os(tvOS)
-        self
+            self
         #else
-        textSelection(.disabled)
+            textSelection(.disabled)
         #endif
     }
 }

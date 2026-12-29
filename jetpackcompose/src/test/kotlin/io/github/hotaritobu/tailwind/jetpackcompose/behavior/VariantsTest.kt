@@ -31,8 +31,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w800dp-h1200dp-xhdpi")
 class VariantsTest {
-    @get:Rule
-    val composeRule = createComposeRule()
+    @get:Rule val composeRule = createComposeRule()
 
     @Test
     fun groupStatesCombinedWithDarkAndDisabledEvaluateCorrectly() {
@@ -41,68 +40,69 @@ class VariantsTest {
         composeRule.setContent {
             TWPreflight(dark = true) {
                 Column(
-                    modifier = Modifier.group(
-                        source = interactionSource,
-                        enabled = false,
-                        checked = true,
-                        invalid = true,
-                    ),
+                    modifier =
+                        Modifier.group(
+                            source = interactionSource,
+                            enabled = false,
+                            checked = true,
+                            invalid = true,
+                        ),
                 ) {
                     Box(
-                        modifier = Modifier
-                            .height(20.dp)
-                            .groupHover { width(100.dp) }
-                            .width(40.dp)
-                            .testTag("group-hover"),
+                        modifier =
+                            Modifier.height(20.dp)
+                                .groupHover { width(100.dp) }
+                                .width(40.dp)
+                                .testTag("group-hover"),
                     )
                     Box(
-                        modifier = Modifier
-                            .height(20.dp)
-                            .groupPressed { width(100.dp) }
-                            .width(40.dp)
-                            .testTag("group-pressed"),
+                        modifier =
+                            Modifier.height(20.dp)
+                                .groupPressed { width(100.dp) }
+                                .width(40.dp)
+                                .testTag("group-pressed"),
                     )
                     Box(
-                        modifier = Modifier
-                            .height(20.dp)
-                            .groupFocus { width(100.dp) }
-                            .width(40.dp)
-                            .testTag("group-focus"),
+                        modifier =
+                            Modifier.height(20.dp)
+                                .groupFocus { width(100.dp) }
+                                .width(40.dp)
+                                .testTag("group-focus"),
                     )
                     Box(
-                        modifier = Modifier
-                            .height(20.dp)
-                            .groupChecked { width(100.dp) }
-                            .width(40.dp)
-                            .testTag("group-checked"),
+                        modifier =
+                            Modifier.height(20.dp)
+                                .groupChecked { width(100.dp) }
+                                .width(40.dp)
+                                .testTag("group-checked"),
                     )
                     Box(
-                        modifier = Modifier
-                            .height(20.dp)
-                            .groupInvalid { width(100.dp) }
-                            .width(40.dp)
-                            .testTag("group-invalid"),
+                        modifier =
+                            Modifier.height(20.dp)
+                                .groupInvalid { width(100.dp) }
+                                .width(40.dp)
+                                .testTag("group-invalid"),
                     )
                     Box(
-                        modifier = Modifier
-                            .height(20.dp)
-                            .groupDisabled { width(100.dp) }
-                            .width(40.dp)
-                            .testTag("group-disabled"),
+                        modifier =
+                            Modifier.height(20.dp)
+                                .groupDisabled { width(100.dp) }
+                                .width(40.dp)
+                                .testTag("group-disabled"),
                     )
                     Box(
-                        modifier = Modifier
-                            .height(20.dp)
-                            .dark { width(100.dp) }
-                            .width(40.dp)
-                            .testTag("dark-variant"),
+                        modifier =
+                            Modifier.height(20.dp)
+                                .dark { width(100.dp) }
+                                .width(40.dp)
+                                .testTag("dark-variant"),
                     )
                     Box(
-                        modifier = Modifier
-                            .height(20.dp)
-                            .disabled(enabled = false) { width(100.dp) }
-                            .width(40.dp)
-                            .testTag("disabled-variant"),
+                        modifier =
+                            Modifier.height(20.dp)
+                                .disabled(enabled = false) { width(100.dp) }
+                                .width(40.dp)
+                                .testTag("disabled-variant"),
                     )
                 }
             }
@@ -115,16 +115,17 @@ class VariantsTest {
             interactionSource.tryEmit(FocusInteraction.Focus())
         }
         composeRule.waitForIdle()
-        val tags = listOf(
-            "group-hover",
-            "group-pressed",
-            "group-focus",
-            "group-checked",
-            "group-invalid",
-            "group-disabled",
-            "dark-variant",
-            "disabled-variant",
-        )
+        val tags =
+            listOf(
+                "group-hover",
+                "group-pressed",
+                "group-focus",
+                "group-checked",
+                "group-invalid",
+                "group-disabled",
+                "dark-variant",
+                "disabled-variant",
+            )
         for (tag in tags) {
             val bounds = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
             assertEquals("Expected $tag to match", 100f, bounds.width.value, 1f)
@@ -141,44 +142,44 @@ class VariantsTest {
 
             Column {
                 Box(
-                    modifier = Modifier
-                        .size(20.dp)
-                        .peer(
-                            scope = scope,
-                            index = 0,
-                            checked = true,
-                            invalid = true,
-                            readOnly = true,
-                            required = true,
-                        ),
+                    modifier =
+                        Modifier.size(20.dp)
+                            .peer(
+                                scope = scope,
+                                index = 0,
+                                checked = true,
+                                invalid = true,
+                                readOnly = true,
+                                required = true,
+                            ),
                 )
                 Box(
-                    modifier = Modifier
-                        .height(20.dp)
-                        .peerChecked(scope, index = 1) { width(100.dp) }
-                        .width(40.dp)
-                        .testTag("peer-checked"),
+                    modifier =
+                        Modifier.height(20.dp)
+                            .peerChecked(scope, index = 1) { width(100.dp) }
+                            .width(40.dp)
+                            .testTag("peer-checked"),
                 )
                 Box(
-                    modifier = Modifier
-                        .height(20.dp)
-                        .peerInvalid(scope, index = 1) { width(100.dp) }
-                        .width(40.dp)
-                        .testTag("peer-invalid"),
+                    modifier =
+                        Modifier.height(20.dp)
+                            .peerInvalid(scope, index = 1) { width(100.dp) }
+                            .width(40.dp)
+                            .testTag("peer-invalid"),
                 )
                 Box(
-                    modifier = Modifier
-                        .height(20.dp)
-                        .peerRequired(scope, index = 1) { width(100.dp) }
-                        .width(40.dp)
-                        .testTag("peer-required"),
+                    modifier =
+                        Modifier.height(20.dp)
+                            .peerRequired(scope, index = 1) { width(100.dp) }
+                            .width(40.dp)
+                            .testTag("peer-required"),
                 )
                 Box(
-                    modifier = Modifier
-                        .height(20.dp)
-                        .peerReadOnly(scope, index = 1) { width(100.dp) }
-                        .width(40.dp)
-                        .testTag("peer-readonly"),
+                    modifier =
+                        Modifier.height(20.dp)
+                            .peerReadOnly(scope, index = 1) { width(100.dp) }
+                            .width(40.dp)
+                            .testTag("peer-readonly"),
                 )
             }
         }
@@ -201,39 +202,39 @@ class VariantsTest {
             TWPreflight(dark = true) {
                 Column {
                     Box(
-                        modifier = Modifier
-                            .height(20.dp)
-                            .pressed(interactionSource) { width(100.dp) }
-                            .width(40.dp)
-                            .testTag("pressed-variant"),
+                        modifier =
+                            Modifier.height(20.dp)
+                                .pressed(interactionSource) { width(100.dp) }
+                                .width(40.dp)
+                                .testTag("pressed-variant"),
                     )
                     Box(
-                        modifier = Modifier
-                            .height(20.dp)
-                            .hover(interactionSource) { width(100.dp) }
-                            .width(40.dp)
-                            .testTag("hover-variant"),
+                        modifier =
+                            Modifier.height(20.dp)
+                                .hover(interactionSource) { width(100.dp) }
+                                .width(40.dp)
+                                .testTag("hover-variant"),
                     )
                     Box(
-                        modifier = Modifier
-                            .height(20.dp)
-                            .focus(interactionSource) { width(100.dp) }
-                            .width(40.dp)
-                            .testTag("focus-variant"),
+                        modifier =
+                            Modifier.height(20.dp)
+                                .focus(interactionSource) { width(100.dp) }
+                                .width(40.dp)
+                                .testTag("focus-variant"),
                     )
                     Box(
-                        modifier = Modifier
-                            .height(20.dp)
-                            .disabled(enabled = false) { width(100.dp) }
-                            .width(40.dp)
-                            .testTag("disabled-env-variant"),
+                        modifier =
+                            Modifier.height(20.dp)
+                                .disabled(enabled = false) { width(100.dp) }
+                                .width(40.dp)
+                                .testTag("disabled-env-variant"),
                     )
                     Box(
-                        modifier = Modifier
-                            .height(20.dp)
-                            .dark { width(100.dp) }
-                            .width(40.dp)
-                            .testTag("dark-env-variant"),
+                        modifier =
+                            Modifier.height(20.dp)
+                                .dark { width(100.dp) }
+                                .width(40.dp)
+                                .testTag("dark-env-variant"),
                     )
                 }
             }
@@ -246,13 +247,14 @@ class VariantsTest {
             interactionSource.tryEmit(FocusInteraction.Focus())
         }
         composeRule.waitForIdle()
-        val matchingTags = listOf(
-            "pressed-variant",
-            "hover-variant",
-            "focus-variant",
-            "disabled-env-variant",
-            "dark-env-variant",
-        )
+        val matchingTags =
+            listOf(
+                "pressed-variant",
+                "hover-variant",
+                "focus-variant",
+                "disabled-env-variant",
+                "dark-env-variant",
+            )
         for (tag in matchingTags) {
             val bounds = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
             assertEquals("Expected $tag to match", 100f, bounds.width.value, 1f)
@@ -264,65 +266,67 @@ class VariantsTest {
         composeRule.setContent {
             Column {
                 Box(
-                    modifier = Modifier
-                        .height(20.dp)
-                        .enabled(enabled = true) { width(100.dp) }
-                        .width(40.dp)
-                        .testTag("enabled-true"),
+                    modifier =
+                        Modifier.height(20.dp)
+                            .enabled(enabled = true) { width(100.dp) }
+                            .width(40.dp)
+                            .testTag("enabled-true"),
                 )
                 Box(
-                    modifier = Modifier
-                        .height(20.dp)
-                        .enabled(enabled = false) { width(100.dp) }
-                        .width(40.dp)
-                        .testTag("enabled-false"),
+                    modifier =
+                        Modifier.height(20.dp)
+                            .enabled(enabled = false) { width(100.dp) }
+                            .width(40.dp)
+                            .testTag("enabled-false"),
                 )
                 TWTransparencyMode(reduced = true) {
                     Box(
-                        modifier = Modifier
-                            .height(20.dp)
-                            .transparencyReduce { width(100.dp) }
-                            .width(40.dp)
-                            .testTag("transparency-reduce-active"),
+                        modifier =
+                            Modifier.height(20.dp)
+                                .transparencyReduce { width(100.dp) }
+                                .width(40.dp)
+                                .testTag("transparency-reduce-active"),
                     )
                     Box(
-                        modifier = Modifier
-                            .height(20.dp)
-                            .transparencySafe { width(100.dp) }
-                            .width(40.dp)
-                            .testTag("transparency-safe-inactive"),
+                        modifier =
+                            Modifier.height(20.dp)
+                                .transparencySafe { width(100.dp) }
+                                .width(40.dp)
+                                .testTag("transparency-safe-inactive"),
                     )
                 }
                 TWTransparencyMode(reduced = false) {
                     Box(
-                        modifier = Modifier
-                            .height(20.dp)
-                            .transparencyReduce { width(100.dp) }
-                            .width(40.dp)
-                            .testTag("transparency-reduce-inactive"),
+                        modifier =
+                            Modifier.height(20.dp)
+                                .transparencyReduce { width(100.dp) }
+                                .width(40.dp)
+                                .testTag("transparency-reduce-inactive"),
                     )
                     Box(
-                        modifier = Modifier
-                            .height(20.dp)
-                            .transparencySafe { width(100.dp) }
-                            .width(40.dp)
-                            .testTag("transparency-safe-active"),
+                        modifier =
+                            Modifier.height(20.dp)
+                                .transparencySafe { width(100.dp) }
+                                .width(40.dp)
+                                .testTag("transparency-safe-active"),
                     )
                 }
             }
         }
 
         composeRule.waitForIdle()
-        val matched = listOf(
-            "enabled-true",
-            "transparency-reduce-active",
-            "transparency-safe-active",
-        )
-        val unmatched = listOf(
-            "enabled-false",
-            "transparency-safe-inactive",
-            "transparency-reduce-inactive",
-        )
+        val matched =
+            listOf(
+                "enabled-true",
+                "transparency-reduce-active",
+                "transparency-safe-active",
+            )
+        val unmatched =
+            listOf(
+                "enabled-false",
+                "transparency-safe-inactive",
+                "transparency-reduce-inactive",
+            )
         for (tag in matched) {
             val bounds = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
             assertEquals("Expected $tag to match", 100f, bounds.width.value, 1f)
@@ -339,29 +343,41 @@ class VariantsTest {
 
         composeRule.setContent {
             Box(
-                modifier = Modifier
-                    .height(20.dp)
-                    .hover(interactionSource) { width(100.dp) }
-                    .width(40.dp)
-                    .testTag("hover-toggle"),
+                modifier =
+                    Modifier.height(20.dp)
+                        .hover(interactionSource) { width(100.dp) }
+                        .width(40.dp)
+                        .testTag("hover-toggle"),
             )
         }
 
         composeRule.waitForIdle()
-        assertEquals(40f, composeRule.onNodeWithTag("hover-toggle").getUnclippedBoundsInRoot().width.value, 1f)
+        assertEquals(
+            40f,
+            composeRule.onNodeWithTag("hover-toggle").getUnclippedBoundsInRoot().width.value,
+            1f,
+        )
 
         val enter = HoverInteraction.Enter()
         composeRule.runOnIdle {
             interactionSource.tryEmit(enter)
         }
         composeRule.waitForIdle()
-        assertEquals(100f, composeRule.onNodeWithTag("hover-toggle").getUnclippedBoundsInRoot().width.value, 1f)
+        assertEquals(
+            100f,
+            composeRule.onNodeWithTag("hover-toggle").getUnclippedBoundsInRoot().width.value,
+            1f,
+        )
 
         composeRule.runOnIdle {
             interactionSource.tryEmit(HoverInteraction.Exit(enter))
         }
         composeRule.waitForIdle()
-        assertEquals(40f, composeRule.onNodeWithTag("hover-toggle").getUnclippedBoundsInRoot().width.value, 1f)
+        assertEquals(
+            40f,
+            composeRule.onNodeWithTag("hover-toggle").getUnclippedBoundsInRoot().width.value,
+            1f,
+        )
     }
 
     @Test
@@ -369,32 +385,48 @@ class VariantsTest {
         composeRule.setContent {
             Column {
                 Box(
-                    modifier = Modifier
-                        .height(20.dp)
-                        .motionSafe { width(100.dp) }
-                        .width(40.dp)
-                        .testTag("motion-safe"),
+                    modifier =
+                        Modifier.height(20.dp)
+                            .motionSafe { width(100.dp) }
+                            .width(40.dp)
+                            .testTag("motion-safe"),
                 )
                 Box(
-                    modifier = Modifier
-                        .height(20.dp)
-                        .motionReduce { width(100.dp) }
-                        .width(40.dp)
-                        .testTag("motion-reduce"),
+                    modifier =
+                        Modifier.height(20.dp)
+                            .motionReduce { width(100.dp) }
+                            .width(40.dp)
+                            .testTag("motion-reduce"),
                 )
                 Box(
-                    modifier = Modifier
-                        .height(20.dp)
-                        .contrastMore { width(100.dp) }
-                        .width(40.dp)
-                        .testTag("contrast-more-default"),
+                    modifier =
+                        Modifier.height(20.dp)
+                            .contrastMore { width(100.dp) }
+                            .width(40.dp)
+                            .testTag("contrast-more-default"),
                 )
             }
         }
 
         composeRule.waitForIdle()
-        assertEquals(100f, composeRule.onNodeWithTag("motion-safe").getUnclippedBoundsInRoot().width.value, 1f)
-        assertEquals(40f, composeRule.onNodeWithTag("motion-reduce").getUnclippedBoundsInRoot().width.value, 1f)
-        assertEquals(40f, composeRule.onNodeWithTag("contrast-more-default").getUnclippedBoundsInRoot().width.value, 1f)
+        assertEquals(
+            100f,
+            composeRule.onNodeWithTag("motion-safe").getUnclippedBoundsInRoot().width.value,
+            1f,
+        )
+        assertEquals(
+            40f,
+            composeRule.onNodeWithTag("motion-reduce").getUnclippedBoundsInRoot().width.value,
+            1f,
+        )
+        assertEquals(
+            40f,
+            composeRule
+                .onNodeWithTag("contrast-more-default")
+                .getUnclippedBoundsInRoot()
+                .width
+                .value,
+            1f,
+        )
     }
 }

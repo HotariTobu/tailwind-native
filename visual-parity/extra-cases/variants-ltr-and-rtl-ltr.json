@@ -5,7 +5,10 @@
     "type": "flex",
     "classes": ["flex", "flex-col", "gap-2", "p-4", "bg-slate-100"],
     "children": [
-      { "type": "box", "classes": ["w-24", "h-6", "bg-slate-400", "ltr:bg-blue-600", "rtl:bg-rose-600"] },
+      {
+        "type": "box",
+        "classes": ["w-24", "h-6", "bg-slate-400", "ltr:bg-blue-600", "rtl:bg-rose-600"]
+      },
       {
         "type": "flex",
         "classes": ["flex", "flex-row", "gap-2"],

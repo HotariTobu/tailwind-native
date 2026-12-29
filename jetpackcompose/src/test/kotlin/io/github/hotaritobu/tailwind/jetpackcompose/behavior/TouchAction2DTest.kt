@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -24,14 +25,12 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w800dp-h1200dp-xhdpi")
 class TouchAction2DTest {
-    @get:Rule
-    val composeRule = createComposeRule()
+    @get:Rule val composeRule = createComposeRule()
 
     @Test
     fun scrollable2DAutoAllowsBothAxes() {
@@ -45,10 +44,10 @@ class TouchAction2DTest {
                 }
             }
             Box(
-                modifier = Modifier
-                    .size(200.dp)
-                    .scrollable2D(state, touchAction = TW.TouchAction.Auto)
-                    .testTag("surface"),
+                modifier =
+                    Modifier.size(200.dp)
+                        .scrollable2D(state, touchAction = TW.TouchAction.Auto)
+                        .testTag("surface"),
             )
         }
 
@@ -74,10 +73,10 @@ class TouchAction2DTest {
                 }
             }
             Box(
-                modifier = Modifier
-                    .size(200.dp)
-                    .scrollable2D(state, touchAction = TW.TouchAction.PanX)
-                    .testTag("surface"),
+                modifier =
+                    Modifier.size(200.dp)
+                        .scrollable2D(state, touchAction = TW.TouchAction.PanX)
+                        .testTag("surface"),
             )
         }
 
@@ -103,10 +102,10 @@ class TouchAction2DTest {
                 }
             }
             Box(
-                modifier = Modifier
-                    .size(200.dp)
-                    .scrollable2D(state, touchAction = TW.TouchAction.PanY)
-                    .testTag("surface"),
+                modifier =
+                    Modifier.size(200.dp)
+                        .scrollable2D(state, touchAction = TW.TouchAction.PanY)
+                        .testTag("surface"),
             )
         }
 
@@ -132,10 +131,10 @@ class TouchAction2DTest {
                 }
             }
             Box(
-                modifier = Modifier
-                    .size(200.dp)
-                    .scrollable2D(state, touchAction = TW.TouchAction.None)
-                    .testTag("surface"),
+                modifier =
+                    Modifier.size(200.dp)
+                        .scrollable2D(state, touchAction = TW.TouchAction.None)
+                        .testTag("surface"),
             )
         }
 
@@ -160,15 +159,14 @@ class TouchAction2DTest {
                 }
             }
             Box(
-                modifier = Modifier
-                    .size(200.dp)
-                    .scrollable2D(state, touchAction = TW.TouchAction.Auto),
+                modifier =
+                    Modifier.size(200.dp).scrollable2D(state, touchAction = TW.TouchAction.Auto),
             ) {
                 Box(
-                    modifier = Modifier
-                        .size(200.dp)
-                        .touchAction(TW.TouchAction.None)
-                        .testTag("child-none"),
+                    modifier =
+                        Modifier.size(200.dp)
+                            .touchAction(TW.TouchAction.None)
+                            .testTag("child-none"),
                 )
             }
         }
@@ -194,26 +192,26 @@ class TouchAction2DTest {
             noneState = rememberScrollState()
             Row {
                 Box(
-                    modifier = Modifier
-                        .size(200.dp)
-                        .verticalScroll(panYState, touchAction = TW.TouchAction.PanY)
-                        .testTag("v-pany"),
+                    modifier =
+                        Modifier.size(200.dp)
+                            .verticalScroll(panYState, touchAction = TW.TouchAction.PanY)
+                            .testTag("v-pany"),
                 ) {
                     Box(Modifier.size(width = 200.dp, height = 800.dp))
                 }
                 Box(
-                    modifier = Modifier
-                        .size(200.dp)
-                        .verticalScroll(panXState, touchAction = TW.TouchAction.PanX)
-                        .testTag("v-panx"),
+                    modifier =
+                        Modifier.size(200.dp)
+                            .verticalScroll(panXState, touchAction = TW.TouchAction.PanX)
+                            .testTag("v-panx"),
                 ) {
                     Box(Modifier.size(width = 200.dp, height = 800.dp))
                 }
                 Box(
-                    modifier = Modifier
-                        .size(200.dp)
-                        .verticalScroll(noneState, touchAction = TW.TouchAction.None)
-                        .testTag("v-none"),
+                    modifier =
+                        Modifier.size(200.dp)
+                            .verticalScroll(noneState, touchAction = TW.TouchAction.None)
+                            .testTag("v-none"),
                 ) {
                     Box(Modifier.size(width = 200.dp, height = 800.dp))
                 }
@@ -232,7 +230,10 @@ class TouchAction2DTest {
         }
         composeRule.waitForIdle()
 
-        assertTrue("Expected verticalScroll with PanY to scroll, got ${panYState.value}", panYState.value > 0)
+        assertTrue(
+            "Expected verticalScroll with PanY to scroll, got ${panYState.value}",
+            panYState.value > 0,
+        )
         assertEquals("Expected verticalScroll with PanX to block vertical drag", 0, panXState.value)
         assertEquals("Expected verticalScroll with None to block vertical drag", 0, noneState.value)
     }
@@ -249,26 +250,26 @@ class TouchAction2DTest {
             noneState = rememberScrollState()
             Column {
                 Box(
-                    modifier = Modifier
-                        .size(200.dp)
-                        .horizontalScroll(panXState, touchAction = TW.TouchAction.PanX)
-                        .testTag("h-panx"),
+                    modifier =
+                        Modifier.size(200.dp)
+                            .horizontalScroll(panXState, touchAction = TW.TouchAction.PanX)
+                            .testTag("h-panx"),
                 ) {
                     Box(Modifier.size(width = 800.dp, height = 200.dp))
                 }
                 Box(
-                    modifier = Modifier
-                        .size(200.dp)
-                        .horizontalScroll(panYState, touchAction = TW.TouchAction.PanY)
-                        .testTag("h-pany"),
+                    modifier =
+                        Modifier.size(200.dp)
+                            .horizontalScroll(panYState, touchAction = TW.TouchAction.PanY)
+                            .testTag("h-pany"),
                 ) {
                     Box(Modifier.size(width = 800.dp, height = 200.dp))
                 }
                 Box(
-                    modifier = Modifier
-                        .size(200.dp)
-                        .horizontalScroll(noneState, touchAction = TW.TouchAction.None)
-                        .testTag("h-none"),
+                    modifier =
+                        Modifier.size(200.dp)
+                            .horizontalScroll(noneState, touchAction = TW.TouchAction.None)
+                            .testTag("h-none"),
                 ) {
                     Box(Modifier.size(width = 800.dp, height = 200.dp))
                 }
@@ -287,8 +288,19 @@ class TouchAction2DTest {
         }
         composeRule.waitForIdle()
 
-        assertTrue("Expected horizontalScroll with PanX to scroll, got ${panXState.value}", panXState.value > 0)
-        assertEquals("Expected horizontalScroll with PanY to block horizontal drag", 0, panYState.value)
-        assertEquals("Expected horizontalScroll with None to block horizontal drag", 0, noneState.value)
+        assertTrue(
+            "Expected horizontalScroll with PanX to scroll, got ${panXState.value}",
+            panXState.value > 0,
+        )
+        assertEquals(
+            "Expected horizontalScroll with PanY to block horizontal drag",
+            0,
+            panYState.value,
+        )
+        assertEquals(
+            "Expected horizontalScroll with None to block horizontal drag",
+            0,
+            noneState.value,
+        )
     }
 }

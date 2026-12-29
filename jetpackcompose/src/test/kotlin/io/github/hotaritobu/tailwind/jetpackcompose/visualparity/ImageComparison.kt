@@ -9,14 +9,16 @@ import kotlin.math.sqrt
 
 internal sealed interface ImageComparisonResult {
     data object Pass : ImageComparisonResult
+
     data class Fail(val reason: String) : ImageComparisonResult
 }
 
 internal fun loadPngBitmap(file: File): Bitmap {
-    val opts = BitmapFactory.Options().apply {
-        inScaled = false
-        inPreferredConfig = Bitmap.Config.ARGB_8888
-    }
+    val opts =
+        BitmapFactory.Options().apply {
+            inScaled = false
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
     return requireNotNull(BitmapFactory.decodeFile(file.absolutePath, opts)) {
         "Failed to decode PNG: ${file.absolutePath}"
     }
@@ -42,8 +44,7 @@ private fun pixelDistance(bPixel: Int, nPixel: Int): Double {
     return sqrt((dr * dr + dg * dg + db * db + da * da) / 4.0)
 }
 
-private fun pixelsMatch(bPixel: Int, nPixel: Int): Boolean =
-    pixelDistance(bPixel, nPixel) <= 0.01
+private fun pixelsMatch(bPixel: Int, nPixel: Int): Boolean = pixelDistance(bPixel, nPixel) <= 0.01
 
 private fun verifyUaDash(
     bw: Int,
@@ -90,8 +91,7 @@ private fun verifyUaDash(
                 val bSum = br + bg + bb
                 val nSum = nr + ng + nb
                 if (bSum < 360) bDark++
-                if (nSum < 360) nStroke++
-                else if (nSum > 540) nGap++
+                if (nSum < 360) nStroke++ else if (nSum > 540) nGap++
             }
         }
     }
@@ -101,7 +101,8 @@ private fun verifyUaDash(
     val strokeRatio = nStroke.toDouble() / bandTotal
     val gapRatio = nGap.toDouble() / bandTotal
     if (strokeRatio < 0.12 || gapRatio < 0.12) {
-        return false to "not dashed/dotted (stroke=${"%.2f".format(strokeRatio)}, gap=${"%.2f".format(gapRatio)})"
+        return false to
+            "not dashed/dotted (stroke=${"%.2f".format(strokeRatio)}, gap=${"%.2f".format(gapRatio)})"
     }
 
     val first = rects[0]
@@ -119,14 +120,20 @@ private fun verifyUaDash(
         var prevOn = isOn(x0, my)
         for (x in (x0 + 1) until x1) {
             val on = isOn(x, my)
-            if (on != prevOn) { transitions++; prevOn = on }
+            if (on != prevOn) {
+                transitions++
+                prevOn = on
+            }
         }
     } else {
         val mx = (x0 + x1) / 2
         var prevOn = isOn(mx, y0)
         for (y in (y0 + 1) until y1) {
             val on = isOn(mx, y)
-            if (on != prevOn) { transitions++; prevOn = on }
+            if (on != prevOn) {
+                transitions++
+                prevOn = on
+            }
         }
     }
     if (transitions < 2) return false to "insufficient dash transitions ($transitions)"
@@ -144,7 +151,9 @@ internal fun compareBitmaps(
     val nw = native.width
     val nh = native.height
     if (bw != nw || bh != nh) {
-        return ImageComparisonResult.Fail("dimension mismatch: browser=${bw}x${bh}, native=${nw}x${nh}")
+        return ImageComparisonResult.Fail(
+            "dimension mismatch: browser=${bw}x${bh}, native=${nw}x${nh}",
+        )
     }
     val total = bw * bh
     val bPixels = IntArray(total)
@@ -167,9 +176,13 @@ internal fun compareBitmaps(
     if (!uaDashBandRects.isNullOrEmpty()) {
         val (ok, reason) = verifyUaDash(bw, bh, bPixels, nw, nh, nPixels, uaDashBandRects)
         if (ok) return ImageComparisonResult.Pass
-        return ImageComparisonResult.Fail("AE=${"%.3f".format(errorSum)} (${"%.6f".format(ratio)}, px=$diffPixels), uaDash=$reason")
+        return ImageComparisonResult.Fail(
+            "AE=${"%.3f".format(errorSum)} (${"%.6f".format(ratio)}, px=$diffPixels), uaDash=$reason",
+        )
     }
-    return ImageComparisonResult.Fail("AE=${"%.3f".format(errorSum)} (${"%.6f".format(ratio)}, px=$diffPixels), maxAeRatio=$maxAeRatio")
+    return ImageComparisonResult.Fail(
+        "AE=${"%.3f".format(errorSum)} (${"%.6f".format(ratio)}, px=$diffPixels), maxAeRatio=$maxAeRatio",
+    )
 }
 
 internal fun writeDiffBitmap(browser: Bitmap, native: Bitmap, outFile: File) {
@@ -180,20 +193,21 @@ internal fun writeDiffBitmap(browser: Bitmap, native: Bitmap, outFile: File) {
         for (x in 0 until w) {
             val inB = x < browser.width && y < browser.height
             val inN = x < native.width && y < native.height
-            out[y * w + x] = if (inB && inN) {
-                val bp = browser.getPixel(x, y)
-                val np = native.getPixel(x, y)
-                if (pixelsMatch(bp, np)) {
-                    val r = ((bp ushr 16) and 0xFF) / 3 + 170
-                    val g = ((bp ushr 8) and 0xFF) / 3 + 170
-                    val b = (bp and 0xFF) / 3 + 170
-                    (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+            out[y * w + x] =
+                if (inB && inN) {
+                    val bp = browser.getPixel(x, y)
+                    val np = native.getPixel(x, y)
+                    if (pixelsMatch(bp, np)) {
+                        val r = ((bp ushr 16) and 0xFF) / 3 + 170
+                        val g = ((bp ushr 8) and 0xFF) / 3 + 170
+                        val b = (bp and 0xFF) / 3 + 170
+                        (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+                    } else {
+                        0xFFFF0000.toInt()
+                    }
                 } else {
                     0xFFFF0000.toInt()
                 }
-            } else {
-                0xFFFF0000.toInt()
-            }
         }
     }
     val bmp = Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888)

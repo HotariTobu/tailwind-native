@@ -34,8 +34,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w800dp-h1200dp-xhdpi")
 class ScrollTest {
-    @get:Rule
-    val composeRule = createComposeRule()
+    @get:Rule val composeRule = createComposeRule()
 
     @Test
     fun scrollPaddingResolvesSpacingScaleAndPrecedence() {
@@ -89,23 +88,22 @@ class ScrollTest {
             val listState = rememberLazyListState()
             LazyRow(
                 state = listState,
-                flingBehavior = TW.snap(
-                    listState,
-                    alignment = TW.SnapAlign.Start,
-                    padding = TW.scrollPadding(x = 4),
-                ),
+                flingBehavior =
+                    TW.snap(
+                        listState,
+                        alignment = TW.SnapAlign.Start,
+                        padding = TW.scrollPadding(x = 4),
+                    ),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier
-                    .size(width = 300.dp, height = 100.dp)
-                    .testTag("snap-row"),
+                modifier = Modifier.size(width = 300.dp, height = 100.dp).testTag("snap-row"),
             ) {
                 items(5) { index ->
                     Box(
-                        modifier = Modifier
-                            .width(120.dp)
-                            .height(80.dp)
-                            .scrollMargin(TW.scrollMargin(x = 2))
-                            .testTag("item-$index"),
+                        modifier =
+                            Modifier.width(120.dp)
+                                .height(80.dp)
+                                .scrollMargin(TW.scrollMargin(x = 2))
+                                .testTag("item-$index"),
                     )
                 }
             }
@@ -138,20 +136,23 @@ class ScrollTest {
 
             Column {
                 Column(
-                    modifier = Modifier
-                        .size(width = 200.dp, height = 100.dp)
-                        .then(contain.modifier)
-                        .verticalScroll(rememberScrollState(), overscrollEffect = contain.effect)
-                        .testTag("overscroll-contain"),
+                    modifier =
+                        Modifier.size(width = 200.dp, height = 100.dp)
+                            .then(contain.modifier)
+                            .verticalScroll(
+                                rememberScrollState(),
+                                overscrollEffect = contain.effect,
+                            )
+                            .testTag("overscroll-contain"),
                 ) {
                     Box(modifier = Modifier.size(width = 200.dp, height = 240.dp))
                 }
                 Column(
-                    modifier = Modifier
-                        .size(width = 200.dp, height = 100.dp)
-                        .then(none.modifier)
-                        .verticalScroll(rememberScrollState(), overscrollEffect = none.effect)
-                        .testTag("overscroll-none"),
+                    modifier =
+                        Modifier.size(width = 200.dp, height = 100.dp)
+                            .then(none.modifier)
+                            .verticalScroll(rememberScrollState(), overscrollEffect = none.effect)
+                            .testTag("overscroll-none"),
                 ) {
                     Box(modifier = Modifier.size(width = 200.dp, height = 240.dp))
                 }
@@ -162,7 +163,8 @@ class ScrollTest {
         assertTrue(containOverscroll != null)
         assertNull("overscrollNone should disable native overscroll effect", noneOverscroll?.effect)
 
-        val containBounds = composeRule.onNodeWithTag("overscroll-contain").getUnclippedBoundsInRoot()
+        val containBounds =
+            composeRule.onNodeWithTag("overscroll-contain").getUnclippedBoundsInRoot()
         assertEquals(200f, containBounds.width.value, 1f)
         assertEquals(100f, containBounds.height.value, 1f)
 
@@ -180,18 +182,18 @@ class ScrollTest {
             capturedState = scrollState
 
             Column(
-                modifier = Modifier
-                    .size(width = 240.dp, height = 120.dp)
-                    .scrollbar(scrollState, Orientation.Vertical)
-                    .verticalScroll(scrollState, TW.TouchAction.PanY)
-                    .testTag("scrollbar-pan-y"),
+                modifier =
+                    Modifier.size(width = 240.dp, height = 120.dp)
+                        .scrollbar(scrollState, Orientation.Vertical)
+                        .verticalScroll(scrollState, TW.TouchAction.PanY)
+                        .testTag("scrollbar-pan-y"),
             ) {
                 repeat(4) { index ->
                     Box(
-                        modifier = Modifier
-                            .size(width = 240.dp, height = 80.dp)
-                            .touchAction(TW.TouchAction.PanY)
-                            .testTag("pan-y-item-$index"),
+                        modifier =
+                            Modifier.size(width = 240.dp, height = 80.dp)
+                                .touchAction(TW.TouchAction.PanY)
+                                .testTag("pan-y-item-$index"),
                     )
                 }
             }

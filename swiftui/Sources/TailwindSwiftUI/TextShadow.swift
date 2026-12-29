@@ -1,14 +1,17 @@
 import SwiftUI
 
-public extension TW {
-    struct TextShadow {
+extension TW {
+    public struct TextShadow {
         public var color: Color
         public var blur: Double
         public var x: Double
         public var y: Double
         public init(color: Color, blur: Double = 0, x: Double = 0, y: Double = 0) {
             precondition([blur, x, y].allSatisfy { $0.isFinite } && blur >= 0, "Invalid text shadow")
-            self.color = color; self.blur = blur; self.x = x; self.y = y
+            self.color = color
+            self.blur = blur
+            self.x = x
+            self.y = y
         }
     }
 }
@@ -24,10 +27,12 @@ struct TWTextShadowGeometry: VectorArithmetic, Animatable {
     static func + (lhs: Self, rhs: Self) -> Self { combine(lhs, rhs, +) }
     static func - (lhs: Self, rhs: Self) -> Self { combine(lhs, rhs, -) }
     private static func combine(_ lhs: Self, _ rhs: Self, _ operation: (Double, Double) -> Double) -> Self {
-        Self(values: (0..<max(lhs.values.count, rhs.values.count)).map {
-            operation($0 < lhs.values.count ? lhs.values[$0] : 0,
-                      $0 < rhs.values.count ? rhs.values[$0] : 0)
-        })
+        Self(
+            values: (0..<max(lhs.values.count, rhs.values.count)).map {
+                operation(
+                    $0 < lhs.values.count ? lhs.values[$0] : 0,
+                    $0 < rhs.values.count ? rhs.values[$0] : 0)
+            })
     }
     mutating func scale(by rhs: Double) { values = values.map { $0 * rhs } }
     var magnitudeSquared: Double { values.reduce(0) { $0 + $1 * $1 } }
@@ -54,7 +59,9 @@ struct TWTextShadowRenderer: TextRenderer {
         set {
             let values = newValue.values
             func value(_ index: Int) -> Double { index < values.count ? values[index] : 0 }
-            blur = max(0, value(0)); x = value(1); y = value(2)
+            blur = max(0, value(0))
+            x = value(1)
+            y = value(2)
             for index in additional.indices {
                 additional[index].blur = max(0, value((index + 1) * 3))
                 additional[index].x = value((index + 1) * 3 + 1)
@@ -63,7 +70,8 @@ struct TWTextShadowRenderer: TextRenderer {
         }
     }
     var displayPadding: EdgeInsets {
-        let extent = ([TW.TextShadow(color: color, blur: blur, x: x, y: y)] + additional)
+        let extent =
+            ([TW.TextShadow(color: color, blur: blur, x: x, y: y)] + additional)
             .map { ceil($0.blur * 2 + max(abs($0.x), abs($0.y)) + 1) }.max() ?? 0
         return EdgeInsets(top: extent, leading: extent, bottom: extent, trailing: extent)
     }
@@ -71,8 +79,10 @@ struct TWTextShadowRenderer: TextRenderer {
         let layers = [TW.TextShadow(color: color, blur: blur, x: x, y: y)] + additional
         for layer in layers.reversed() {
             var shadow = context
-            shadow.addFilter(.shadow(color: layer.color, radius: layer.blur / 2,
-                x: layer.x, y: layer.y, options: .shadowOnly))
+            shadow.addFilter(
+                .shadow(
+                    color: layer.color, radius: layer.blur / 2,
+                    x: layer.x, y: layer.y, options: .shadowOnly))
             for line in layout where !line.allSatisfy({ $0[TWWholeTextShadowNoneAttribute.self] != nil }) {
                 shadow.draw(line)
             }
@@ -93,23 +103,25 @@ private struct TWTextShadowModifier: ViewModifier {
     }
 }
 
-public extension Text {
+extension Text {
     /// Removes inherited Tailwind shadows from this complete Text value, preserving native layout.
-    func textShadowNone() -> some View { customAttribute(TWWholeTextShadowNoneAttribute()) }
+    public func textShadowNone() -> some View { customAttribute(TWWholeTextShadowNoneAttribute()) }
 }
 
-public extension View {
+extension View {
     /// Shadows descendant SwiftUI Text glyphs, without shadowing backgrounds or shapes.
     /// Native text-input controls do not use SwiftUI's TextRenderer.
-    func textShadow(color: Color, blur: Double = 0, x: Double = 0, y: Double = 0) -> some View {
+    public func textShadow(color: Color, blur: Double = 0, x: Double = 0, y: Double = 0) -> some View {
         precondition([blur, x, y].allSatisfy { $0.isFinite } && blur >= 0, "Invalid text shadow")
         return modifier(TWTextShadowModifier(color: color, blur: blur, x: x, y: y))
     }
     /// The first layer is painted above subsequent layers, as in CSS text-shadow.
-    func textShadow(_ layers: [TW.TextShadow]) -> some View {
+    public func textShadow(_ layers: [TW.TextShadow]) -> some View {
         let first = layers.first ?? TW.TextShadow(color: .clear)
-        return modifier(TWTextShadowModifier(color: first.color, blur: first.blur, x: first.x, y: first.y,
-            additional: Array(layers.dropFirst())))
+        return modifier(
+            TWTextShadowModifier(
+                color: first.color, blur: first.blur, x: first.x, y: first.y,
+                additional: Array(layers.dropFirst())))
     }
-    func textShadowNone() -> some View { textShadow(color: .clear) }
+    public func textShadowNone() -> some View { textShadow(color: .clear) }
 }

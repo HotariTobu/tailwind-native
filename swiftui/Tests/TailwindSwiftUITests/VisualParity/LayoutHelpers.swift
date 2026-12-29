@@ -194,8 +194,16 @@ func parseSpaceSpec(_ classes: [String], theme: [String: String], parsePx: (Stri
     for cls in classes where isSpaceClass(cls) {
         let neg = cls.hasPrefix("-")
         let body = neg ? String(cls.dropFirst()) : cls
-        if body == "space-x-reverse" { horizontal = true; reverse = true; continue }
-        if body == "space-y-reverse" { horizontal = false; reverse = true; continue }
+        if body == "space-x-reverse" {
+            horizontal = true
+            reverse = true
+            continue
+        }
+        if body == "space-y-reverse" {
+            horizontal = false
+            reverse = true
+            continue
+        }
         let isX = body.hasPrefix("space-x-")
         let arg = String(body.dropFirst(8))
         horizontal = isX
@@ -210,15 +218,17 @@ func parseSpaceSpec(_ classes: [String], theme: [String: String], parsePx: (Stri
 }
 
 func gridUnitPoint(justify: String, align: String) -> UnitPoint {
-    let x: CGFloat = switch justify {
-    case "center": 0.5
-    case "end": 1.0
-    default: 0.0
-    }
-    let y: CGFloat = switch align {
-    case "center": 0.5
-    case "end": 1.0
-    default: 0.0
-    }
+    let x: CGFloat =
+        switch justify {
+        case "center": 0.5
+        case "end": 1.0
+        default: 0.0
+        }
+    let y: CGFloat =
+        switch align {
+        case "center": 0.5
+        case "end": 1.0
+        default: 0.0
+        }
     return UnitPoint(x: x, y: y)
 }

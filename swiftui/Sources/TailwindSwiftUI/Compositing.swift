@@ -1,6 +1,6 @@
 import SwiftUI
 
-public extension View {
+extension View {
     /// Limits descendant blend modes to this group's own backdrop.
-    func isolate() -> some View { compositingGroup() }
+    public func isolate() -> some View { compositingGroup() }
 }

@@ -11,17 +11,22 @@ struct TWGradientColors<Content: View>: View {
     @ViewBuilder let content: ([Gradient.Stop]) -> Content
 
     var body: some View {
-        let sampled = twGradientStops(stops, environment: environment, clipToUnit: clipToUnit, interpolation: interpolation)
-        let colors = maskMode == .alpha ? sampled : sampled.map { stop in
-            let color = stop.color.resolve(in: environment)
-            func encoded(_ linear: Float) -> Double {
-                let value = Double(linear)
-                return min(1, max(0, value <= 0.0031308 ? value * 12.92 : 1.055 * pow(value, 1 / 2.4) - 0.055))
+        let sampled = twGradientStops(
+            stops, environment: environment, clipToUnit: clipToUnit, interpolation: interpolation)
+        let colors =
+            maskMode == .alpha
+            ? sampled
+            : sampled.map { stop in
+                let color = stop.color.resolve(in: environment)
+                func encoded(_ linear: Float) -> Double {
+                    let value = Double(linear)
+                    return min(1, max(0, value <= 0.0031308 ? value * 12.92 : 1.055 * pow(value, 1 / 2.4) - 0.055))
+                }
+                let alpha =
+                    (0.2125 * encoded(color.linearRed) + 0.7154 * encoded(color.linearGreen)
+                        + 0.0721 * encoded(color.linearBlue)) * Double(color.opacity)
+                return Gradient.Stop(color: .white.opacity(alpha), location: stop.location)
             }
-            let alpha = (0.2125 * encoded(color.linearRed) + 0.7154 * encoded(color.linearGreen)
-                + 0.0721 * encoded(color.linearBlue)) * Double(color.opacity)
-            return Gradient.Stop(color: .white.opacity(alpha), location: stop.location)
-        }
         return content(colors)
     }
 }
@@ -30,8 +35,12 @@ private struct TWGradientColor {
     var l, a, b, alpha: Double
     var red, green, blue: Double
     init(_ color: Color.Resolved) {
-        let r = Double(color.linearRed), g = Double(color.linearGreen), b = Double(color.linearBlue)
-        red = r; green = g; blue = b
+        let r = Double(color.linearRed)
+        let g = Double(color.linearGreen)
+        let b = Double(color.linearBlue)
+        red = r
+        green = g
+        blue = b
         let x = cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
         let y = cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
         let z = cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
@@ -53,9 +62,10 @@ private struct TWGradientColor {
                 let last = interpolation == .sRGB ? encoded(last) : last
                 return first + (last - first) * t
             }
-            return Color(interpolation == .sRGB ? .sRGB : .sRGBLinear,
-                         red: component(red, other.red), green: component(green, other.green),
-                         blue: component(blue, other.blue), opacity: opacity)
+            return Color(
+                interpolation == .sRGB ? .sRGB : .sRGBLinear,
+                red: component(red, other.red), green: component(green, other.green),
+                blue: component(blue, other.blue), opacity: opacity)
         }
         let l = self.l + (other.l - self.l) * t
         let a = self.a + (other.a - self.a) * t
@@ -64,7 +74,10 @@ private struct TWGradientColor {
     }
 }
 
-func twGradientStops(_ source: [Gradient.Stop], environment: EnvironmentValues, clipToUnit: Bool = false, interpolation: TW.GradientInterpolation = .oklab) -> [Gradient.Stop] {
+func twGradientStops(
+    _ source: [Gradient.Stop], environment: EnvironmentValues, clipToUnit: Bool = false,
+    interpolation: TW.GradientInterpolation = .oklab
+) -> [Gradient.Stop] {
     let stops: [Gradient.Stop]
     if clipToUnit {
         func boundary(_ location: CGFloat) -> Gradient.Stop {
@@ -72,23 +85,34 @@ func twGradientStops(_ source: [Gradient.Stop], environment: EnvironmentValues, 
             guard let right = source.firstIndex(where: { $0.location > location }) else {
                 return .init(color: source.last!.color, location: location)
             }
-            let left = source[right - 1], last = source[right]
+            let left = source[right - 1]
+            let last = source[right]
             let t = (location - left.location) / (last.location - left.location)
             let color = TWGradientColor(left.color.resolve(in: environment))
-                .mixed(with: TWGradientColor(last.color.resolve(in: environment)), fraction: t, interpolation: interpolation)
+                .mixed(
+                    with: TWGradientColor(last.color.resolve(in: environment)), fraction: t,
+                    interpolation: interpolation)
             return .init(color: color, location: location)
         }
         stops = [boundary(0)] + source.filter { (0...1).contains($0.location) } + [boundary(1)]
-    } else { stops = source }
+    } else {
+        stops = source
+    }
     let resolved = stops.map { TWGradientColor($0.color.resolve(in: environment)) }
     var result = [stops[0]]
     for index in 1..<stops.count {
-        let first = stops[index - 1], last = stops[index]
-        if first.location == last.location { result.append(last); continue }
+        let first = stops[index - 1]
+        let last = stops[index]
+        if first.location == last.location {
+            result.append(last)
+            continue
+        }
         for step in 1...64 {
             let t = Double(step) / 64
-            result.append(.init(color: resolved[index - 1].mixed(with: resolved[index], fraction: t, interpolation: interpolation),
-                                location: first.location + (last.location - first.location) * t))
+            result.append(
+                .init(
+                    color: resolved[index - 1].mixed(with: resolved[index], fraction: t, interpolation: interpolation),
+                    location: first.location + (last.location - first.location) * t))
         }
     }
     return result
@@ -98,7 +122,8 @@ func twOklabColor(l: Double, a: Double, b: Double, opacity: Double = 1) -> Color
     let x = pow(l + 0.3963377774 * a + 0.2158037573 * b, 3)
     let y = pow(l - 0.1055613458 * a - 0.0638541728 * b, 3)
     let z = pow(l - 0.0894841775 * a - 1.2914855480 * b, 3)
-    return Color(.sRGBLinear,
+    return Color(
+        .sRGBLinear,
         red: 4.0767416621 * x - 3.3077115913 * y + 0.2309699292 * z,
         green: -1.2684380046 * x + 2.6097574011 * y - 0.3413193965 * z,
         blue: -0.0041960863 * x - 0.7034186147 * y + 1.7076147010 * z,

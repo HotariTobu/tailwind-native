@@ -15,7 +15,14 @@
       {
         "type": "text",
         "text": "Supercalifragilistic",
-        "classes": ["font-sans", "text-sm", "text-slate-900", "bg-amber-100", "w-min", "wrap-anywhere"]
+        "classes": [
+          "font-sans",
+          "text-sm",
+          "text-slate-900",
+          "bg-amber-100",
+          "w-min",
+          "wrap-anywhere"
+        ]
       }
     ]
   }

@@ -25,23 +25,22 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w800dp-h1200dp-xhdpi")
 class ResizeTest {
-    @get:Rule
-    val composeRule = createComposeRule()
+    @get:Rule val composeRule = createComposeRule()
 
     @Test
     fun resizeBothPreservesInitialLayoutAndClampsDragToMinMax() {
         composeRule.setContent {
             Box(modifier = Modifier.size(400.dp)) {
                 Box(
-                    modifier = Modifier
-                        .w(40)
-                        .h(20)
-                        .resize(
-                            TW.Resize.Both,
-                            minSize = DpSize(120.dp, 60.dp),
-                            maxSize = DpSize(300.dp, 180.dp),
-                        )
-                        .testTag("resizable"),
+                    modifier =
+                        Modifier.w(40)
+                            .h(20)
+                            .resize(
+                                TW.Resize.Both,
+                                minSize = DpSize(120.dp, 60.dp),
+                                maxSize = DpSize(300.dp, 180.dp),
+                            )
+                            .testTag("resizable"),
                 )
             }
         }
@@ -81,15 +80,15 @@ class ResizeTest {
         composeRule.setContent {
             Box(modifier = Modifier.size(400.dp)) {
                 Box(
-                    modifier = Modifier
-                        .w(40)
-                        .h(20)
-                        .resize(
-                            TW.Resize.X,
-                            minSize = DpSize(120.dp, 60.dp),
-                            maxSize = DpSize(300.dp, 180.dp),
-                        )
-                        .testTag("resizable-x"),
+                    modifier =
+                        Modifier.w(40)
+                            .h(20)
+                            .resize(
+                                TW.Resize.X,
+                                minSize = DpSize(120.dp, 60.dp),
+                                maxSize = DpSize(300.dp, 180.dp),
+                            )
+                            .testTag("resizable-x"),
                 )
             }
         }

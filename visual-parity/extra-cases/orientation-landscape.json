@@ -4,13 +4,30 @@
   "viewport": { "width": 320, "height": 180 },
   "root": {
     "type": "flex",
-    "classes": ["flex", "flex-col", "gap-3", "p-4", "bg-slate-100", "landscape:bg-emerald-100", "portrait:bg-rose-100"],
+    "classes": [
+      "flex",
+      "flex-col",
+      "gap-3",
+      "p-4",
+      "bg-slate-100",
+      "landscape:bg-emerald-100",
+      "portrait:bg-rose-100"
+    ],
     "children": [
       {
         "type": "flex",
         "classes": ["flex", "flex-row", "gap-2"],
         "children": [
-          { "type": "box", "classes": ["w-16", "h-8", "bg-slate-400", "landscape:bg-emerald-600", "portrait:bg-indigo-600"] },
+          {
+            "type": "box",
+            "classes": [
+              "w-16",
+              "h-8",
+              "bg-slate-400",
+              "landscape:bg-emerald-600",
+              "portrait:bg-indigo-600"
+            ]
+          },
           { "type": "box", "classes": ["w-16", "h-8", "bg-amber-500", "portrait:hidden"] },
           { "type": "box", "classes": ["w-16", "h-8", "bg-rose-500", "landscape:hidden"] }
         ]

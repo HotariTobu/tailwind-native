@@ -8,7 +8,19 @@
     "children": [
       {
         "type": "flex",
-        "classes": ["flex", "flex-col", "gap-2", "p-3", "bg-white", "rounded-xl", "border-2", "border-slate-300", "ring-2", "ring-blue-500", "shadow-sm"],
+        "classes": [
+          "flex",
+          "flex-col",
+          "gap-2",
+          "p-3",
+          "bg-white",
+          "rounded-xl",
+          "border-2",
+          "border-slate-300",
+          "ring-2",
+          "ring-blue-500",
+          "shadow-sm"
+        ],
         "style": { "width": 120 },
         "children": [
           { "type": "box", "classes": ["h-4", "rounded", "bg-blue-600"] },

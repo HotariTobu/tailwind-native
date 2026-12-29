@@ -8,13 +8,7 @@
     "children": [
       {
         "type": "box",
-        "classes": [
-          "bg-white",
-          "rounded-xl",
-          "outline-2",
-          "outline-offset-4",
-          "outline-blue-600"
-        ],
+        "classes": ["bg-white", "rounded-xl", "outline-2", "outline-offset-4", "outline-blue-600"],
         "style": { "width": 96, "height": 56 }
       },
       {

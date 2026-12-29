@@ -133,7 +133,8 @@
         private var whitespaceLayout: TWParagraphWhitespaceLayout?
         private var tabSelectionBounds: TWParagraphWhitespaceBounds?
         func update(
-            source: NSAttributedString, whitespaceMapping mapping: TWParagraphWhitespaceMapping? = nil, plan newPlan: TWNativeParagraphPlan, gap: CGFloat,
+            source: NSAttributedString, whitespaceMapping mapping: TWParagraphWhitespaceMapping? = nil,
+            plan newPlan: TWNativeParagraphPlan, gap: CGFloat,
             rightToLeft: Bool, displayScale: CGFloat
         ) {
             let sourceChanged = !originalSource.isEqual(to: source)
@@ -153,16 +154,21 @@
                 storage.setAttributedString(source)
                 storage.endEditing()
                 if let selected = selection?.range {
-                    let mapped = whitespaceMapping.flatMap { old in mapping.flatMap { old.remap(selected, to: $0) } } ?? selected
+                    let mapped =
+                        whitespaceMapping.flatMap { old in mapping.flatMap { old.remap(selected, to: $0) } } ?? selected
                     let start = min(mapped.location, source.length)
                     selection = TWParagraphRange(
                         NSRange(location: start, length: min(mapped.length, source.length - start)))
                 }
             }
-            if (sourceChanged || mapping?.mode != whitespaceMapping?.mode) && (mapping?.mode == .pre || whitespaceLayout != nil) {
+            if (sourceChanged || mapping?.mode != whitespaceMapping?.mode)
+                && (mapping?.mode == .pre || whitespaceLayout != nil)
+            {
                 whitespaceLayout = mapping?.mode == .pre ? TWParagraphWhitespaceLayout(source: source) : nil
                 tabSelectionBounds = nil
-                manager.invalidateGlyphs(forCharacterRange: NSRange(location: 0, length: storage.length), changeInLength: 0, actualCharacterRange: nil)
+                manager.invalidateGlyphs(
+                    forCharacterRange: NSRange(location: 0, length: storage.length), changeInLength: 0,
+                    actualCharacterRange: nil)
             }
             whitespaceLayout?.lineGeometry = lineGeometry
             manager.delegate = whitespaceLayout ?? lineGeometry
@@ -175,7 +181,8 @@
             while containers.count < newPlan.columnCount {
                 let container = TWParagraphTextContainer(size: .zero)
                 container.lineFragmentPadding = 0
-                container.configure(width: width, height: newPlan.columnHeights[containers.count], geometry: lineGeometry)
+                container.configure(
+                    width: width, height: newPlan.columnHeights[containers.count], geometry: lineGeometry)
                 containers.append(container)
                 manager.addTextContainer(container)
             }
@@ -188,7 +195,8 @@
             }
             for (index, container) in containers.enumerated() {
                 (container as? TWParagraphTextContainer)?.resetDirections()
-                (container as? TWParagraphTextContainer)?.configure(width: width,
+                (container as? TWParagraphTextContainer)?.configure(
+                    width: width,
                     height: newPlan.columnHeights[index], geometry: lineGeometry)
                 let key = ObjectIdentifier(container)
                 let previous = reservationPaths[key] ?? []
@@ -201,15 +209,24 @@
                 if newPlan.reservedColumns.contains(index) { paths.append(UIBezierPath(rect: logical)) }
                 container.exclusionPaths = foreign + paths
                 let installed = Array(container.exclusionPaths.suffix(paths.count))
-                if installed.isEmpty { reservationPaths.removeValue(forKey: key) } else { reservationPaths[key] = installed }
+                if installed.isEmpty {
+                    reservationPaths.removeValue(forKey: key)
+                } else {
+                    reservationPaths[key] = installed
+                }
             }
             manager.invalidateLayout(
                 forCharacterRange: NSRange(location: 0, length: storage.length), actualCharacterRange: nil)
             for container in containers { manager.ensureLayout(for: container) }
             if newPlan.floatColumnExclusions != nil || !newPlan.reservedColumns.isEmpty {
-                navigationExclusionPaths = twUIKitPrepareFloatContinuation(source: source, manager: manager,
-                    width: width, baseline: lineGeometry, whitespaceLayout: whitespaceLayout).paths
-            } else { navigationExclusionPaths = [] }
+                navigationExclusionPaths =
+                    twUIKitPrepareFloatContinuation(
+                        source: source, manager: manager,
+                        width: width, baseline: lineGeometry, whitespaceLayout: whitespaceLayout
+                    ).paths
+            } else {
+                navigationExclusionPaths = []
+            }
             for container in containers { _ = twNativeParagraphInkBounds(manager: manager, container: container) }
             refreshNativeNavigation()
             if sourceChanged { inputDelegate?.textDidChange(self) }
@@ -321,9 +338,12 @@
                 return CGRect(x: tabX, y: rect.minY, width: rect.width, height: rect.height)
             }
             if manager.nativeLineGeometry?.lines.first(where: { $0.characters == line.range })?.modern == true {
-                guard let rect = nativeCaretGeometry.rect(at: i, source: originalSource, width: max(1, plan.columnWidth),
-                    row: line.range, columnOrigin: line.origin, rowY: line.rect.minY,
-                    exclusionPaths: navigationExclusionPaths) else { return .zero }
+                guard
+                    let rect = nativeCaretGeometry.rect(
+                        at: i, source: originalSource, width: max(1, plan.columnWidth),
+                        row: line.range, columnOrigin: line.origin, rowY: line.rect.minY,
+                        exclusionPaths: navigationExclusionPaths)
+                else { return .zero }
                 return project(rect)
             }
             let native = nativeNavigationView()
@@ -333,7 +353,8 @@
             if line.range.length == 0, manager.extraLineFragmentTextContainer != nil {
                 rowY = manager.extraLineFragmentRect.minY
             } else {
-                manager.enumerateLineFragments(forGlyphRange: manager.glyphRange(for: native.textContainer)) { rect, _, _, glyphs, stop in
+                manager.enumerateLineFragments(forGlyphRange: manager.glyphRange(for: native.textContainer)) {
+                    rect, _, _, glyphs, stop in
                     if manager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil) == line.range {
                         rowY = rect.minY
                         stop.pointee = true
@@ -341,7 +362,9 @@
                 }
             }
             guard let rowY else { return .zero }
-            let caret = navigationExclusionPaths.isEmpty ? native.caretRect(for: position)
+            let caret =
+                navigationExclusionPaths.isEmpty
+                ? native.caretRect(for: position)
                 : twUIKitFloatCaretInReference(native, position: position)
             return project(caret.offsetBy(dx: line.origin.x, dy: line.rect.minY - rowY))
         }
@@ -363,7 +386,9 @@
                 let part = NSIntersectionRange(glyphs, manager.glyphRange(for: container))
                 guard part.length > 0 else { continue }
                 func appendNative(_ selected: NSRange) {
-                    manager.enumerateEnclosingRects(forGlyphRange: selected, withinSelectedGlyphRange: glyphs, in: container) {
+                    manager.enumerateEnclosingRects(
+                        forGlyphRange: selected, withinSelectedGlyphRange: glyphs, in: container
+                    ) {
                         rect, _ in
                         let frame = rect.offsetBy(dx: origin.x, dy: origin.y)
                         let character = self.manager.characterIndex(
@@ -372,7 +397,8 @@
                         result.append(
                             TWParagraphSelectionRect(
                                 frame, direction: self.glyphDirection(at: character),
-                                starts: frame.minY == start.minY && start.minX >= frame.minX && start.minX <= frame.maxX,
+                                starts: frame.minY == start.minY && start.minX >= frame.minX
+                                    && start.minX <= frame.maxX,
                                 ends: frame.minY == end.minY && end.minX >= frame.minX && end.minX <= frame.maxX))
                     }
                 }
@@ -380,7 +406,8 @@
                     appendNative(part)
                     continue
                 }
-                var selectedRows: [(row: NSRange, selected: NSRange, projected: [TWParagraphWhitespaceBounds.SelectionSegment]?)] = []
+                var selectedRows:
+                    [(row: NSRange, selected: NSRange, projected: [TWParagraphWhitespaceBounds.SelectionSegment]?)] = []
                 manager.enumerateLineFragments(forGlyphRange: part) { line, _, _, row, _ in
                     let selected = NSIntersectionRange(part, row)
                     let projected = tabSelectionBounds.overflowSelection(
@@ -400,9 +427,11 @@
                     let endsOnRow = NSLocationInRange(NSMaxRange(glyphs) - 1, row)
                     for segment in projected {
                         let frame = segment.rect.offsetBy(dx: origin.x, dy: origin.y)
-                        result.append(TWParagraphSelectionRect(
-                            frame, direction: self.glyphDirection(at: segment.character),
-                            starts: startsOnRow && segment.containsFirstGlyph, ends: endsOnRow && segment.containsLastGlyph))
+                        result.append(
+                            TWParagraphSelectionRect(
+                                frame, direction: self.glyphDirection(at: segment.character),
+                                starts: startsOnRow && segment.containsFirstGlyph,
+                                ends: endsOnRow && segment.containsLastGlyph))
                     }
                 }
             }
@@ -438,9 +467,12 @@
         }
         private func refreshNativeNavigation() {
             guard let nativeNavigation else { return }
-            let source = originalSource, width = max(1, plan.columnWidth)
-            guard navigationSource !== source || navigationWidth != width ||
-                    !twUIKitSameFloatPaths(preparedNavigationPaths, navigationExclusionPaths) else { return }
+            let source = originalSource
+            let width = max(1, plan.columnWidth)
+            guard
+                navigationSource !== source || navigationWidth != width
+                    || !twUIKitSameFloatPaths(preparedNavigationPaths, navigationExclusionPaths)
+            else { return }
             // The unattached scrolling view has an unbounded text container.
             // It measures UIKit navigation; it never renders or receives input.
             nativeNavigation.frame = CGRect(x: 0, y: 0, width: width, height: 1)
@@ -461,7 +493,8 @@
                 nativeNavigation.layoutManager.delegate = navigationTabLayout ?? nativeNavigationDelegate
             }
             nativeNavigation.attributedText = source
-            nativeNavigation.typingAttributes = source.length > 0
+            nativeNavigation.typingAttributes =
+                source.length > 0
                 ? source.attributes(at: source.length - 1, effectiveRange: nil) : [:]
             nativeNavigation.layoutManager.invalidateLayout(
                 forCharacterRange: NSRange(location: 0, length: source.length), actualCharacterRange: nil)
@@ -699,7 +732,9 @@
         func makeUIView(context: Context) -> TWNativeParagraphUIKitView { .init(frame: .zero) }
         func updateUIView(_ view: TWNativeParagraphUIKitView, context: Context) {
             view.openURL = { [openURL] url in openURL(url) }
-            view.update(source: source, whitespaceMapping: whitespaceMapping, plan: plan, gap: gap, rightToLeft: rightToLeft, displayScale: displayScale)
+            view.update(
+                source: source, whitespaceMapping: whitespaceMapping, plan: plan, gap: gap, rightToLeft: rightToLeft,
+                displayScale: displayScale)
         }
         func sizeThatFits(_ proposal: ProposedViewSize, uiView: TWNativeParagraphUIKitView, context: Context) -> CGSize?
         {
@@ -726,7 +761,8 @@
         func updateUIView(_ view: UIView, context: Context) {}
         func sizeThatFits(_ proposal: ProposedViewSize, uiView: UIView, context: Context) -> CGSize? {
             twNativeParagraphPlan(
-                source, proposal: proposal, count: count, preferredWidth: preferredWidth, gap: gap, fill: fill, whitespace: whitespace
+                source, proposal: proposal, count: count, preferredWidth: preferredWidth, gap: gap, fill: fill,
+                whitespace: whitespace
             ).size
         }
     }
@@ -763,13 +799,18 @@
             let resolved = (font ?? .body).resolve(in: fontContext)
             let nativeFont = resolved.ctFont as UIFont
             let foreground = UIColor(cgColor: (textColor ?? Color.primary).resolve(in: environment).cgColor)
-            let paragraph = defaults.resolve(font: nativeFont, height: lineHeight, alignment: alignment, direction: direction)
+            let paragraph = defaults.resolve(
+                font: nativeFont, height: lineHeight, alignment: alignment, direction: direction)
             let declarations = twNativeParagraphLinkDeclarations(source)
-            let styled = twNativeParagraphStyledLinks(source, declarations: declarations,
-                                                     focused: nil, hovered: nil, pressed: nil)
-            let formatted = twFormatParagraphs(twNativeParagraphSource(styled, font: nativeFont,
-                foreground: foreground, paragraph: paragraph, modernLineHeight: lineHeight != nil), formatting)
-            let attributed = twParagraphWhitespace(formatted, mode: whitespace,
+            let styled = twNativeParagraphStyledLinks(
+                source, declarations: declarations,
+                focused: nil, hovered: nil, pressed: nil)
+            let formatted = twFormatParagraphs(
+                twNativeParagraphSource(
+                    styled, font: nativeFont,
+                    foreground: foreground, paragraph: paragraph, modernLineHeight: lineHeight != nil), formatting)
+            let attributed = twParagraphWhitespace(
+                formatted, mode: whitespace,
                 tabSize: tabSize, font: nativeFont)
             let columnGap = gap ?? resolved.pointSize
             let rightToLeft = direction == .rightToLeft
@@ -783,20 +824,25 @@
                     size: .zero, columnWidth: 0, geometryCount: 0, columnHeights: [], usedRects: [])
             let physical = plan.physicalBounds(gap: columnGap, rightToLeft: rightToLeft, displayScale: displayScale)
             TWUIKitParagraphMeasurer(
-                source: attributed, count: count, preferredWidth: preferredWidth, gap: columnGap, fill: fill, whitespace: whitespace
+                source: attributed, count: count, preferredWidth: preferredWidth, gap: columnGap, fill: fill,
+                whitespace: whitespace
             )
             .allowsHitTesting(false)
             .overlay(alignment: rightToLeft ? .topTrailing : .topLeading) {
                 TWUIKitParagraphAdapter(
-                    source: attributed, whitespaceMapping: TWParagraphWhitespaceMapping(source: source, mode: whitespace), openURL: openURL, gap: columnGap,
+                    source: attributed,
+                    whitespaceMapping: TWParagraphWhitespaceMapping(source: source, mode: whitespace), openURL: openURL,
+                    gap: columnGap,
                     rightToLeft: rightToLeft, plan: plan, displayScale: displayScale
                 )
                 .frame(width: physical.width, height: physical.height)
                 .offset(x: rightToLeft ? -physical.minX : physical.minX, y: physical.minY)
             }
-            .onGeometryChange(for: CGSize.self, of: { $0.size }) { size in
-                if logicalSize != size { logicalSize = size }
-            }
+            .onGeometryChange(
+                for: CGSize.self, of: { $0.size },
+                action: { size in
+                    if logicalSize != size { logicalSize = size }
+                })
         }
     }
 #endif

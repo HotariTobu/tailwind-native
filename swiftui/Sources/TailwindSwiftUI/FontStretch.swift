@@ -1,9 +1,9 @@
-import SwiftUI
 import CoreText
+import SwiftUI
 
 /// The nine CSS font-width classes, expressed as percentages of normal width.
-public extension TW {
-    enum FontStretch: Double, CaseIterable, Sendable {
+extension TW {
+    public enum FontStretch: Double, CaseIterable, Sendable {
         case ultraCondensed = 50
         case extraCondensed = 62.5
         case condensed = 75
@@ -16,10 +16,10 @@ public extension TW {
     }
 }
 
-private let twWidthAxis: UInt32 = 0x77647468
+private let twWidthAxis: UInt32 = 0x7764_7468
 
 private func twStaticWidth(_ font: CTFont) -> Double? {
-    guard let bytes = CTFontCopyTable(font, 0x4F532F32, []) as Data?, bytes.count >= 8 else { return nil }
+    guard let bytes = CTFontCopyTable(font, 0x4F53_2F32, []) as Data?, bytes.count >= 8 else { return nil }
     let widthClass = Int(bytes[6]) << 8 | Int(bytes[7])
     guard (1...9).contains(widthClass) else { return nil }
     return TW.FontStretch.allCases[widthClass - 1].rawValue
@@ -27,11 +27,15 @@ private func twStaticWidth(_ font: CTFont) -> Double? {
 
 private func twClosestStaticWidth(_ font: CTFont, percentage: Double) -> CTFont {
     guard twStaticWidth(font) != nil else { return font }
-    let descriptor = CTFontDescriptorCreateWithAttributes([
-        kCTFontFamilyNameAttribute: CTFontCopyFamilyName(font)
-    ] as CFDictionary)
-    guard let matches = CTFontDescriptorCreateMatchingFontDescriptors(descriptor,
-        NSSet(object: kCTFontFamilyNameAttribute) as CFSet) as? [CTFontDescriptor] else { return font }
+    let descriptor = CTFontDescriptorCreateWithAttributes(
+        [
+            kCTFontFamilyNameAttribute: CTFontCopyFamilyName(font)
+        ] as CFDictionary)
+    guard
+        let matches = CTFontDescriptorCreateMatchingFontDescriptors(
+            descriptor,
+            NSSet(object: kCTFontFamilyNameAttribute) as CFSet) as? [CTFontDescriptor]
+    else { return font }
     let traits = CTFontCopyTraits(font) as NSDictionary
     let weight = (traits[kCTFontWeightTrait] as? NSNumber)?.doubleValue ?? 0
     let italic = CTFontGetSymbolicTraits(font).contains(.traitItalic)
@@ -45,14 +49,17 @@ private func twClosestStaticWidth(_ font: CTFont, percentage: Double) -> CTFont 
             let preferredSide = percentage <= 100 ? item.1 <= percentage : item.1 >= percentage
             let candidateTraits = CTFontCopyTraits(item.0) as NSDictionary
             let candidateWeight = (candidateTraits[kCTFontWeightTrait] as? NSNumber)?.doubleValue ?? 0
-            return (preferredSide ? 0 : 1, abs(item.1 - percentage),
+            return (
+                preferredSide ? 0 : 1, abs(item.1 - percentage),
                 CTFontGetSymbolicTraits(item.0).contains(.traitItalic) == italic ? 0 : 1,
-                abs(candidateWeight - weight), CTFontCopyPostScriptName(item.0) as String)
+                abs(candidateWeight - weight), CTFontCopyPostScriptName(item.0) as String
+            )
         }
         return rank(lhs) < rank(rhs)
     }
     guard let chosen = ordered.first?.0,
-          CTFontCopyPostScriptName(chosen) != CTFontCopyPostScriptName(font) else { return font }
+        CTFontCopyPostScriptName(chosen) != CTFontCopyPostScriptName(font)
+    else { return font }
     return CTFontCreateCopyWithAttributes(font, 0, nil, CTFontCopyFontDescriptor(chosen))
 }
 
@@ -63,18 +70,20 @@ extension CTFont {
         precondition(percentage.isFinite && percentage > 0, "Font stretch must be finite and positive")
         guard active else { return self }
         guard let axes = CTFontCopyVariationAxes(self) as? [[String: Any]],
-              let width = axes.first(where: {
-                  ($0[kCTFontVariationAxisIdentifierKey as String] as? NSNumber)?.uint32Value == twWidthAxis
-              }),
-              let minimum = (width[kCTFontVariationAxisMinimumValueKey as String] as? NSNumber)?.doubleValue,
-              let maximum = (width[kCTFontVariationAxisMaximumValueKey as String] as? NSNumber)?.doubleValue,
-              let normal = (width[kCTFontVariationAxisDefaultValueKey as String] as? NSNumber)?.doubleValue else {
+            let width = axes.first(where: {
+                ($0[kCTFontVariationAxisIdentifierKey as String] as? NSNumber)?.uint32Value == twWidthAxis
+            }),
+            let minimum = (width[kCTFontVariationAxisMinimumValueKey as String] as? NSNumber)?.doubleValue,
+            let maximum = (width[kCTFontVariationAxisMaximumValueKey as String] as? NSNumber)?.doubleValue,
+            let normal = (width[kCTFontVariationAxisDefaultValueKey as String] as? NSNumber)?.doubleValue
+        else {
             return twClosestStaticWidth(self, percentage: percentage)
         }
         // Apple GX/AAT fonts use 1.0 for normal width; OpenType uses 100 percent.
         let requested = normal == 1 ? percentage / 100 : percentage
         let value = min(maximum, max(minimum, requested))
-        let descriptor = CTFontDescriptorCreateCopyWithVariation(CTFontCopyFontDescriptor(self),
+        let descriptor = CTFontDescriptorCreateCopyWithVariation(
+            CTFontCopyFontDescriptor(self),
             NSNumber(value: twWidthAxis), value)
         return CTFontCreateCopyWithAttributes(self, 0, nil, descriptor)
     }
@@ -96,15 +105,14 @@ private struct TWFontStretchModifier: ViewModifier {
     }
 }
 
-public extension View {
+extension View {
     /// Changes the width of the inherited font. Apply an explicit font outside this modifier.
-    func fontStretch(_ percentage: Double, _ active: Bool = true) -> some View {
+    public func fontStretch(_ percentage: Double, _ active: Bool = true) -> some View {
         precondition(percentage.isFinite && percentage > 0, "Font stretch must be finite and positive")
         return modifier(TWFontStretchModifier(percentage: percentage, active: active))
     }
 
-    func fontStretch(_ stretch: TW.FontStretch, _ active: Bool = true) -> some View {
+    public func fontStretch(_ stretch: TW.FontStretch, _ active: Bool = true) -> some View {
         fontStretch(stretch.rawValue, active)
     }
 }
-

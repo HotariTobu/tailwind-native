@@ -10,25 +10,53 @@
         "type": "flex",
         "classes": ["flex", "flex-row", "gap-6", "p-2"],
         "children": [
-          { "type": "box", "classes": ["skew-x-12", "bg-blue-500"], "style": { "width": 44, "height": 32 } },
-          { "type": "box", "classes": ["-skew-y-6", "bg-emerald-500"], "style": { "width": 44, "height": 32 } }
+          {
+            "type": "box",
+            "classes": ["skew-x-12", "bg-blue-500"],
+            "style": { "width": 44, "height": 32 }
+          },
+          {
+            "type": "box",
+            "classes": ["-skew-y-6", "bg-emerald-500"],
+            "style": { "width": 44, "height": 32 }
+          }
         ]
       },
       {
         "type": "flex",
         "classes": ["flex", "flex-row", "gap-6", "p-2", "perspective-normal"],
         "children": [
-          { "type": "box", "classes": ["rotate-x-20", "rotate-y-25", "bg-indigo-500"], "style": { "width": 44, "height": 32 } },
-          { "type": "box", "classes": ["rotate-y-180", "backface-hidden", "bg-rose-500"], "style": { "width": 44, "height": 32 } },
-          { "type": "box", "classes": ["rotate-y-180", "backface-visible", "bg-amber-500"], "style": { "width": 44, "height": 32 } }
+          {
+            "type": "box",
+            "classes": ["rotate-x-20", "rotate-y-25", "bg-indigo-500"],
+            "style": { "width": 44, "height": 32 }
+          },
+          {
+            "type": "box",
+            "classes": ["rotate-y-180", "backface-hidden", "bg-rose-500"],
+            "style": { "width": 44, "height": 32 }
+          },
+          {
+            "type": "box",
+            "classes": ["rotate-y-180", "backface-visible", "bg-amber-500"],
+            "style": { "width": 44, "height": 32 }
+          }
         ]
       },
       {
         "type": "flex",
         "classes": ["flex", "flex-row", "gap-6", "p-2"],
         "children": [
-          { "type": "box", "classes": ["bg-purple-600", "mask-[radial-gradient(#ffff,#0000)]"], "style": { "width": 48, "height": 48 } },
-          { "type": "box", "classes": ["bg-cyan-600", "mask-[conic-gradient(#ffff,#0000)]"], "style": { "width": 48, "height": 48 } }
+          {
+            "type": "box",
+            "classes": ["bg-purple-600", "mask-[radial-gradient(#ffff,#0000)]"],
+            "style": { "width": 48, "height": 48 }
+          },
+          {
+            "type": "box",
+            "classes": ["bg-cyan-600", "mask-[conic-gradient(#ffff,#0000)]"],
+            "style": { "width": 48, "height": 48 }
+          }
         ]
       }
     ]

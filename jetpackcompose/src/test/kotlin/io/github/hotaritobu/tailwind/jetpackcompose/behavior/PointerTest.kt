@@ -26,8 +26,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w800dp-h1200dp-xhdpi")
 class PointerTest {
-    @get:Rule
-    val composeRule = createComposeRule()
+    @get:Rule val composeRule = createComposeRule()
 
     @Test
     fun pointerCapabilitiesResolvePrimaryAndAnyPointerRules() {
@@ -61,52 +60,73 @@ class PointerTest {
         composeRule.setContent {
             Column {
                 Box(
-                    modifier = Modifier
-                        .size(width = 80.dp, height = 24.dp)
-                        .cursor(TW.Cursor.Pointer)
-                        .testTag("cursor-pointer"),
+                    modifier =
+                        Modifier.size(width = 80.dp, height = 24.dp)
+                            .cursor(TW.Cursor.Pointer)
+                            .testTag("cursor-pointer"),
                 )
                 Box(
-                    modifier = Modifier
-                        .size(width = 80.dp, height = 24.dp)
-                        .cursor(TW.Cursor.NotAllowed, overrideDescendants = true)
-                        .testTag("cursor-not-allowed"),
+                    modifier =
+                        Modifier.size(width = 80.dp, height = 24.dp)
+                            .cursor(TW.Cursor.NotAllowed, overrideDescendants = true)
+                            .testTag("cursor-not-allowed"),
                 )
                 Box(
-                    modifier = Modifier
-                        .size(width = 80.dp, height = 24.dp)
-                        .cursor(TW.Cursor.None)
-                        .testTag("cursor-none"),
+                    modifier =
+                        Modifier.size(width = 80.dp, height = 24.dp)
+                            .cursor(TW.Cursor.None)
+                            .testTag("cursor-none"),
                 )
                 Box(
-                    modifier = Modifier
-                        .height(20.dp)
-                        .pointerFine { width(100.dp) }
-                        .pointerCoarse { width(110.dp) }
-                        .pointerNone { width(120.dp) }
-                        .width(40.dp)
-                        .testTag("pointer-primary"),
+                    modifier =
+                        Modifier.height(20.dp)
+                            .pointerFine { width(100.dp) }
+                            .pointerCoarse { width(110.dp) }
+                            .pointerNone { width(120.dp) }
+                            .width(40.dp)
+                            .testTag("pointer-primary"),
                 )
                 Box(
-                    modifier = Modifier
-                        .height(20.dp)
-                        .anyPointerFine { width(100.dp) }
-                        .anyPointerCoarse { width(110.dp) }
-                        .anyPointerNone { width(120.dp) }
-                        .width(40.dp)
-                        .testTag("pointer-any"),
+                    modifier =
+                        Modifier.height(20.dp)
+                            .anyPointerFine { width(100.dp) }
+                            .anyPointerCoarse { width(110.dp) }
+                            .anyPointerNone { width(120.dp) }
+                            .width(40.dp)
+                            .testTag("pointer-any"),
                 )
             }
         }
 
         composeRule.waitForIdle()
 
-        assertEquals(80f, composeRule.onNodeWithTag("cursor-pointer").getUnclippedBoundsInRoot().width.value, 1f)
-        assertEquals(80f, composeRule.onNodeWithTag("cursor-not-allowed").getUnclippedBoundsInRoot().width.value, 1f)
-        assertEquals(80f, composeRule.onNodeWithTag("cursor-none").getUnclippedBoundsInRoot().width.value, 1f)
+        assertEquals(
+            80f,
+            composeRule.onNodeWithTag("cursor-pointer").getUnclippedBoundsInRoot().width.value,
+            1f,
+        )
+        assertEquals(
+            80f,
+            composeRule.onNodeWithTag("cursor-not-allowed").getUnclippedBoundsInRoot().width.value,
+            1f,
+        )
+        assertEquals(
+            80f,
+            composeRule.onNodeWithTag("cursor-none").getUnclippedBoundsInRoot().width.value,
+            1f,
+        )
 
-        // In Robolectric's headless input environment (no attached InputDevices), pointerNone / anyPointerNone match.
-        assertEquals(120f, composeRule.onNodeWithTag("pointer-primary").getUnclippedBoundsInRoot().width.value, 1f)
-        assertEquals(120f, composeRule.onNodeWithTag("pointer-any").getUnclippedBoundsInRoot().width.value, 1f)
+        // In Robolectric's headless input environment (no attached InputDevices), pointerNone /
+        // anyPointerNone match.
+        assertEquals(
+            120f,
+            composeRule.onNodeWithTag("pointer-primary").getUnclippedBoundsInRoot().width.value,
+            1f,
+        )
+        assertEquals(
+            120f,
+            composeRule.onNodeWithTag("pointer-any").getUnclippedBoundsInRoot().width.value,
+            1f,
+        )
     }
 }

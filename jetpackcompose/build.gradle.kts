@@ -5,8 +5,11 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     id("maven-publish")
 }
+
 group = "io.github.hotaritobu"
+
 version = providers.gradleProperty("releaseVersion").getOrElse("0.1.0")
+
 android {
     namespace = "io.github.hotaritobu.tailwind.jetpackcompose"
     compileSdk = 37
@@ -17,8 +20,10 @@ android {
         // Robolectric's documented JDK 17+ reflection requirement, scoped to tests.
         val visualParityDir = providers.gradleProperty("visualParityDir")
         unitTests.all {
-            it.jvmArgs("--add-opens=java.base/jdk.internal.access=ALL-UNNAMED",
-                "--enable-native-access=ALL-UNNAMED")
+            it.jvmArgs(
+                "--add-opens=java.base/jdk.internal.access=ALL-UNNAMED",
+                "--enable-native-access=ALL-UNNAMED",
+            )
             visualParityDir.orNull?.let { dir ->
                 it.systemProperty("visualParityDir", dir)
             }
@@ -30,10 +35,12 @@ android {
     }
     publishing { singleVariant("release") { withSourcesJar() } }
 }
+
 kotlin {
     jvmToolchain(25)
     compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21) }
 }
+
 dependencies {
     api(platform(libs.compose.bom))
     api(libs.compose.foundation)
@@ -44,6 +51,7 @@ dependencies {
     testImplementation(libs.compose.test.junit4)
     debugImplementation(libs.compose.test.manifest)
 }
+
 afterEvaluate {
     publishing {
         repositories {

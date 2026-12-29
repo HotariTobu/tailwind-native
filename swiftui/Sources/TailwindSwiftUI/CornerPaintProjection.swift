@@ -10,7 +10,10 @@ private struct TWCornerColorPaint: View {
     @Environment(\.layoutDirection) private var direction
     let color: Color
     let declarations: [TWCornerDeclaration]
-    init(color: Color, declarations: [TWCornerDeclaration]) { self.color = color; self.declarations = declarations }
+    init(color: Color, declarations: [TWCornerDeclaration]) {
+        self.color = color
+        self.declarations = declarations
+    }
     var body: some View {
         let shape = TWCornerShape(declarations, direction: direction)
         shape.fill(color).contentShape(.interaction, shape)
@@ -34,34 +37,51 @@ extension TWObjectFitImage: TWNativeCornerProjectionSource {
     }
 }
 #if os(macOS) || os(iOS) || os(visionOS)
-extension TextField: TWNativeCornerProjectionSource {
-    @MainActor func twProjectNativeCorners(_ declarations: [TWCornerDeclaration]) -> some View { TWCornerReplacedContent(content: self, declarations: declarations) }
-}
-extension SecureField: TWNativeCornerProjectionSource {
-    @MainActor func twProjectNativeCorners(_ declarations: [TWCornerDeclaration]) -> some View { TWCornerReplacedContent(content: self, declarations: declarations) }
-}
-extension TextEditor: TWNativeCornerProjectionSource {
-    @MainActor func twProjectNativeCorners(_ declarations: [TWCornerDeclaration]) -> some View { TWCornerReplacedContent(content: self, declarations: declarations) }
-}
+    extension TextField: TWNativeCornerProjectionSource {
+        @MainActor func twProjectNativeCorners(_ declarations: [TWCornerDeclaration]) -> some View {
+            TWCornerReplacedContent(content: self, declarations: declarations)
+        }
+    }
+    extension SecureField: TWNativeCornerProjectionSource {
+        @MainActor func twProjectNativeCorners(_ declarations: [TWCornerDeclaration]) -> some View {
+            TWCornerReplacedContent(content: self, declarations: declarations)
+        }
+    }
+    extension TextEditor: TWNativeCornerProjectionSource {
+        @MainActor func twProjectNativeCorners(_ declarations: [TWCornerDeclaration]) -> some View {
+            TWCornerReplacedContent(content: self, declarations: declarations)
+        }
+    }
 #endif
 struct TWCornerReplacedContent<Content: View>: View {
     @Environment(\.layoutDirection) private var direction
     let content: Content
     let declarations: [TWCornerDeclaration]
-    init(content: Content, declarations: [TWCornerDeclaration]) { self.content = content; self.declarations = declarations }
+    init(content: Content, declarations: [TWCornerDeclaration]) {
+        self.content = content
+        self.declarations = declarations
+    }
     var body: some View {
         let shape = TWCornerShape(declarations, direction: direction)
         content.clipShape(shape).contentShape(.interaction, shape)
     }
 }
-extension ModifiedContent: TWNativeCornerProjectionSource where Content: TWNativeCornerProjectionSource, Modifier: ViewModifier {
-    @MainActor func twProjectNativeCorners(_ declarations: [TWCornerDeclaration]) -> ModifiedContent<Content.ProjectedCornerContent, Modifier> {
-        let original = (modifier as? any TWCornerConsumerModifier)?.twApplyingCornerDeclarations(declarations) as? Modifier ?? modifier
-        return ModifiedContent<Content.ProjectedCornerContent, Modifier>(content: content.twProjectNativeCorners(declarations), modifier: original)
+extension ModifiedContent: TWNativeCornerProjectionSource
+where Content: TWNativeCornerProjectionSource, Modifier: ViewModifier {
+    @MainActor func twProjectNativeCorners(_ declarations: [TWCornerDeclaration]) -> ModifiedContent<
+        Content.ProjectedCornerContent, Modifier
+    > {
+        let original =
+            (modifier as? any TWCornerConsumerModifier)?.twApplyingCornerDeclarations(declarations) as? Modifier
+            ?? modifier
+        return ModifiedContent<Content.ProjectedCornerContent, Modifier>(
+            content: content.twProjectNativeCorners(declarations), modifier: original)
     }
 }
 extension TWPreferredSize: TWNativeCornerProjectionSource where Content: TWNativeCornerProjectionSource {
-    func twProjectNativeCorners(_ declarations: [TWCornerDeclaration]) -> TWPreferredSize<Content.ProjectedCornerContent> {
+    func twProjectNativeCorners(_ declarations: [TWCornerDeclaration]) -> TWPreferredSize<
+        Content.ProjectedCornerContent
+    > {
         twRebindingCornerContent(content.twProjectNativeCorners(declarations))
     }
 }
@@ -73,22 +93,32 @@ struct TWCornerProjection<Content: View>: View, TWCornerDeclarationSource {
     var declarations: [TWCornerDeclaration]
     let ownsHitShape: Bool
     init(content: Content, declaration: TWCornerDeclaration, declarations: [TWCornerDeclaration], ownsHitShape: Bool) {
-        self.content = content; self.declaration = declaration; self.declarations = declarations; self.ownsHitShape = ownsHitShape
+        self.content = content
+        self.declaration = declaration
+        self.declarations = declarations
+        self.ownsHitShape = ownsHitShape
     }
     var twCornerDeclarations: [TWCornerDeclaration] {
         let own = declarations.first { $0.id == declaration.id } ?? declaration
-        return twMergingCornerDeclarations((content as? any TWCornerDeclarationSource)?.twCornerDeclarations ?? [], [own])
+        return twMergingCornerDeclarations(
+            (content as? any TWCornerDeclarationSource)?.twCornerDeclarations ?? [], [own])
     }
     var twHasCornerOwner: Bool { ownsHitShape || (content as? any TWCornerDeclarationSource)?.twHasCornerOwner == true }
     func twApplyingCornerDeclarations(_ declarations: [TWCornerDeclaration]) -> Self {
-        var copy = self; copy.declarations = declarations
+        var copy = self
+        copy.declarations = declarations
         if let source = content as? any TWCornerDeclarationSource,
-           let original = source.twApplyingCornerDeclarations(declarations) as? Content { copy.content = original }
+            let original = source.twApplyingCornerDeclarations(declarations) as? Content
+        {
+            copy.content = original
+        }
         return copy
     }
     func twResolvedCornerDeclarations(_ direction: LayoutDirection) -> [TWCornerDeclaration] {
         var records = declarations
-        for offset in records.indices where records[offset].id == declaration.id { records[offset].direction = direction }
+        for offset in records.indices where records[offset].id == declaration.id {
+            records[offset].direction = direction
+        }
         return records
     }
     func twNativeCornerModifier(_ records: [TWCornerDeclaration]) -> TWRoundedDeclarationModifier {
@@ -96,8 +126,11 @@ struct TWCornerProjection<Content: View>: View, TWCornerDeclarationSource {
     }
     func twResolvedNativeSource(_ direction: LayoutDirection) -> any View {
         let records = twResolvedCornerDeclarations(direction)
-        let original = (content as? any TWCornerDeclarationSource)?.twApplyingCornerDeclarations(records) as? Content ?? content
-        if let source = original as? any TWNativeCornerProjectionSource { return source.twProjectNativeCorners(records) }
+        let original =
+            (content as? any TWCornerDeclarationSource)?.twApplyingCornerDeclarations(records) as? Content ?? content
+        if let source = original as? any TWNativeCornerProjectionSource {
+            return source.twProjectNativeCorners(records)
+        }
         return original
     }
     var body: some View {
@@ -105,7 +138,8 @@ struct TWCornerProjection<Content: View>: View, TWCornerDeclarationSource {
         // environment modifiers and descendant bodies are never flattened/evaluated.
         let records = twResolvedCornerDeclarations(direction)
         let own = records.first { $0.id == declaration.id }
-        let reports = Dictionary(uniqueKeysWithValues: (own?.reportingScopes ?? []).map { ($0, [declaration.id: direction]) })
+        let reports = Dictionary(
+            uniqueKeysWithValues: (own?.reportingScopes ?? []).map { ($0, [declaration.id: direction]) })
         AnyView(twResolvedNativeSource(direction)).modifier(twNativeCornerModifier(records))
             .transformPreference(TWCornerDirectionPreference.self) { values in
                 for (scope, directions) in reports { values[scope, default: [:]].merge(directions) { _, next in next } }
@@ -126,7 +160,10 @@ private struct TWCornerSizingProjection<Content: TWSizingSource>: View {
     @Environment(\.layoutDirection) private var direction
     let source: TWCornerProjection<Content>
     let request: TWCornerSizingRequest
-    init(source: TWCornerProjection<Content>, request: TWCornerSizingRequest) { self.source = source; self.request = request }
+    init(source: TWCornerProjection<Content>, request: TWCornerSizingRequest) {
+        self.source = source
+        self.request = request
+    }
     var body: some View {
         let projected = source.twResolvedNativeSource(direction)
         guard let native = projected as? any TWSizingSource else {
@@ -134,7 +171,8 @@ private struct TWCornerSizingProjection<Content: TWSizingSource>: View {
         }
         let records = source.twResolvedCornerDeclarations(direction)
         let own = records.first { $0.id == source.declaration.id }
-        let reports = Dictionary(uniqueKeysWithValues: (own?.reportingScopes ?? []).map { ($0, [source.declaration.id: direction]) })
+        let reports = Dictionary(
+            uniqueKeysWithValues: (own?.reportingScopes ?? []).map { ($0, [source.declaration.id: direction]) })
         return rendered(native).modifier(source.twNativeCornerModifier(records))
             .transformPreference(TWCornerDirectionPreference.self) { values in
                 for (scope, directions) in reports { values[scope, default: [:]].merge(directions) { _, next in next } }
@@ -142,9 +180,11 @@ private struct TWCornerSizingProjection<Content: TWSizingSource>: View {
     }
     private func rendered(_ native: any TWSizingSource) -> AnyView {
         switch request {
-        case let .intrinsic(value): return native.twNativeIntrinsicContent(value)
-        case let .sized(options, metadata, context, theme): return native.twSizedContent(options, metadata: metadata, context: context, theme: theme)
-        case let .grid(options, metadata, context, theme, cell): return native.twSizedGridContent(options, metadata: metadata, context: context, theme: theme, cell: cell)
+        case .intrinsic(let value): return native.twNativeIntrinsicContent(value)
+        case .sized(let options, let metadata, let context, let theme):
+            return native.twSizedContent(options, metadata: metadata, context: context, theme: theme)
+        case .grid(let options, let metadata, let context, let theme, let cell):
+            return native.twSizedGridContent(options, metadata: metadata, context: context, theme: theme, cell: cell)
         }
     }
 }
@@ -154,12 +194,16 @@ extension TWCornerProjection: TWSizingSource where Content: TWSizingSource {
     func twNativeIntrinsicContent(_ source: TWResolvedTextIntrinsicSource?) -> AnyView {
         AnyView(TWCornerSizingProjection(source: self, request: .intrinsic(source)))
     }
-    func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
-        context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
+    func twSizedContent(
+        _ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+        context: TWPreferredSizeContext, theme: TW.Theme
+    ) -> AnyView {
         AnyView(TWCornerSizingProjection(source: self, request: .sized(options, metadata, context, theme)))
     }
-    func twSizedGridContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
-        context: TWPreferredSizeContext, theme: TW.Theme, cell: TWGridCell) -> AnyView {
+    func twSizedGridContent(
+        _ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+        context: TWPreferredSizeContext, theme: TW.Theme, cell: TWGridCell
+    ) -> AnyView {
         AnyView(TWCornerSizingProjection(source: self, request: .grid(options, metadata, context, theme, cell)))
     }
 }
@@ -169,7 +213,9 @@ extension TWCornerProjection: TWNativeSpacerSource where Content: TWNativeSpacer
 extension TWCornerProjection: TWForEachSizingRoot where Content: TWForEachSizingRoot {
     static var twCanProjectForEachSizing: Bool { Content.twCanProjectForEachSizing }
     func twProjectForEachSizing(_ token: UUID) -> Self {
-        var copy = self; copy.content = content.twProjectForEachSizing(token); return copy
+        var copy = self
+        copy.content = content.twProjectForEachSizing(token)
+        return copy
     }
 }
 
@@ -177,15 +223,28 @@ extension TWCornerReplacedContent: TWSizingSource where Content: TWSizingSource 
     var twNativeSizingInsets: TWNativeSizingInsets { content.twNativeSizingInsets }
     var twSizeOptions: TWSizeOptions { content.twSizeOptions }
     func twNativeIntrinsicContent(_ source: TWResolvedTextIntrinsicSource?) -> AnyView {
-        AnyView(TWCornerReplacedContent<AnyView>(content: content.twNativeIntrinsicContent(source), declarations: declarations))
+        AnyView(
+            TWCornerReplacedContent<AnyView>(
+                content: content.twNativeIntrinsicContent(source), declarations: declarations))
     }
-    func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
-        context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
-        AnyView(TWCornerReplacedContent<AnyView>(content: content.twSizedContent(options, metadata: metadata, context: context, theme: theme), declarations: declarations))
+    func twSizedContent(
+        _ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+        context: TWPreferredSizeContext, theme: TW.Theme
+    ) -> AnyView {
+        AnyView(
+            TWCornerReplacedContent<AnyView>(
+                content: content.twSizedContent(options, metadata: metadata, context: context, theme: theme),
+                declarations: declarations))
     }
-    func twSizedGridContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
-        context: TWPreferredSizeContext, theme: TW.Theme, cell: TWGridCell) -> AnyView {
-        AnyView(TWCornerReplacedContent<AnyView>(content: content.twSizedGridContent(options, metadata: metadata, context: context, theme: theme, cell: cell), declarations: declarations))
+    func twSizedGridContent(
+        _ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+        context: TWPreferredSizeContext, theme: TW.Theme, cell: TWGridCell
+    ) -> AnyView {
+        AnyView(
+            TWCornerReplacedContent<AnyView>(
+                content: content.twSizedGridContent(
+                    options, metadata: metadata, context: context, theme: theme, cell: cell), declarations: declarations
+            ))
     }
 }
 extension TWCornerReplacedContent: TWTextIntrinsicSource where Content: TWTextIntrinsicSource {}

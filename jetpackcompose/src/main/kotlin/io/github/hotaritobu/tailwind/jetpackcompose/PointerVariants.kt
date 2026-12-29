@@ -15,9 +15,12 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 
 internal data class TWPointerCapabilities(val fine: Boolean, val coarse: Boolean) {
-    val none: Boolean get() = !fine && !coarse
+    val none: Boolean
+        get() = !fine && !coarse
+
     // Android browsers prefer touch for the primary pointer on hybrid devices.
-    val primaryFine: Boolean get() = fine && !coarse
+    val primaryFine: Boolean
+        get() = fine && !coarse
 }
 
 internal fun pointerCapabilities(manager: InputManager): TWPointerCapabilities {
@@ -25,12 +28,14 @@ internal fun pointerCapabilities(manager: InputManager): TWPointerCapabilities {
     var coarse = false
     for (id in manager.inputDeviceIds) {
         val device = manager.getInputDevice(id) ?: continue
-        fine = fine || device.supportsSource(InputDevice.SOURCE_MOUSE) ||
-            device.supportsSource(InputDevice.SOURCE_TOUCHPAD) ||
-            device.supportsSource(InputDevice.SOURCE_STYLUS) ||
-            device.supportsSource(InputDevice.SOURCE_BLUETOOTH_STYLUS) ||
-            device.supportsSource(InputDevice.SOURCE_TRACKBALL) ||
-            device.supportsSource(InputDevice.SOURCE_MOUSE_RELATIVE)
+        fine =
+            fine ||
+                device.supportsSource(InputDevice.SOURCE_MOUSE) ||
+                device.supportsSource(InputDevice.SOURCE_TOUCHPAD) ||
+                device.supportsSource(InputDevice.SOURCE_STYLUS) ||
+                device.supportsSource(InputDevice.SOURCE_BLUETOOTH_STYLUS) ||
+                device.supportsSource(InputDevice.SOURCE_TRACKBALL) ||
+                device.supportsSource(InputDevice.SOURCE_MOUSE_RELATIVE)
         coarse = coarse || device.supportsSource(InputDevice.SOURCE_TOUCHSCREEN)
     }
     return TWPointerCapabilities(fine, coarse)
@@ -40,16 +45,26 @@ internal fun pointerCapabilities(manager: InputManager): TWPointerCapabilities {
 private fun systemPointerCapabilities(): TWPointerCapabilities {
     val context = LocalContext.current
     val manager = remember(context) { context.getSystemService(InputManager::class.java) }
-    val capabilities by produceState(pointerCapabilities(manager), manager) {
-        val listener = object : InputManager.InputDeviceListener {
-            override fun onInputDeviceAdded(deviceId: Int) { value = pointerCapabilities(manager) }
-            override fun onInputDeviceRemoved(deviceId: Int) { value = pointerCapabilities(manager) }
-            override fun onInputDeviceChanged(deviceId: Int) { value = pointerCapabilities(manager) }
+    val capabilities by
+        produceState(pointerCapabilities(manager), manager) {
+            val listener =
+                object : InputManager.InputDeviceListener {
+                    override fun onInputDeviceAdded(deviceId: Int) {
+                        value = pointerCapabilities(manager)
+                    }
+
+                    override fun onInputDeviceRemoved(deviceId: Int) {
+                        value = pointerCapabilities(manager)
+                    }
+
+                    override fun onInputDeviceChanged(deviceId: Int) {
+                        value = pointerCapabilities(manager)
+                    }
+                }
+            manager.registerInputDeviceListener(listener, Handler(Looper.getMainLooper()))
+            value = pointerCapabilities(manager)
+            awaitDispose { manager.unregisterInputDeviceListener(listener) }
         }
-        manager.registerInputDeviceListener(listener, Handler(Looper.getMainLooper()))
-        value = pointerCapabilities(manager)
-        awaitDispose { manager.unregisterInputDeviceListener(listener) }
-    }
     return capabilities
 }
 
@@ -91,16 +106,19 @@ fun SpanStyle.pointerNone(transform: @Composable SpanStyle.() -> SpanStyle): Spa
     variant(systemPointerCapabilities().none) { transform() }
 
 @Composable
-fun ParagraphStyle.pointerFine(transform: @Composable ParagraphStyle.() -> ParagraphStyle): ParagraphStyle =
-    variant(systemPointerCapabilities().primaryFine) { transform() }
+fun ParagraphStyle.pointerFine(
+    transform: @Composable ParagraphStyle.() -> ParagraphStyle,
+): ParagraphStyle = variant(systemPointerCapabilities().primaryFine) { transform() }
 
 @Composable
-fun ParagraphStyle.pointerCoarse(transform: @Composable ParagraphStyle.() -> ParagraphStyle): ParagraphStyle =
-    variant(systemPointerCapabilities().coarse) { transform() }
+fun ParagraphStyle.pointerCoarse(
+    transform: @Composable ParagraphStyle.() -> ParagraphStyle,
+): ParagraphStyle = variant(systemPointerCapabilities().coarse) { transform() }
 
 @Composable
-fun ParagraphStyle.pointerNone(transform: @Composable ParagraphStyle.() -> ParagraphStyle): ParagraphStyle =
-    variant(systemPointerCapabilities().none) { transform() }
+fun ParagraphStyle.pointerNone(
+    transform: @Composable ParagraphStyle.() -> ParagraphStyle,
+): ParagraphStyle = variant(systemPointerCapabilities().none) { transform() }
 
 /** Matches any available accurate pointing device, independently of keyboard input mode. */
 @Composable
@@ -141,13 +159,16 @@ fun SpanStyle.anyPointerNone(transform: @Composable SpanStyle.() -> SpanStyle): 
     variant(systemPointerCapabilities().none) { transform() }
 
 @Composable
-fun ParagraphStyle.anyPointerFine(transform: @Composable ParagraphStyle.() -> ParagraphStyle): ParagraphStyle =
-    variant(systemPointerCapabilities().fine) { transform() }
+fun ParagraphStyle.anyPointerFine(
+    transform: @Composable ParagraphStyle.() -> ParagraphStyle,
+): ParagraphStyle = variant(systemPointerCapabilities().fine) { transform() }
 
 @Composable
-fun ParagraphStyle.anyPointerCoarse(transform: @Composable ParagraphStyle.() -> ParagraphStyle): ParagraphStyle =
-    variant(systemPointerCapabilities().coarse) { transform() }
+fun ParagraphStyle.anyPointerCoarse(
+    transform: @Composable ParagraphStyle.() -> ParagraphStyle,
+): ParagraphStyle = variant(systemPointerCapabilities().coarse) { transform() }
 
 @Composable
-fun ParagraphStyle.anyPointerNone(transform: @Composable ParagraphStyle.() -> ParagraphStyle): ParagraphStyle =
-    variant(systemPointerCapabilities().none) { transform() }
+fun ParagraphStyle.anyPointerNone(
+    transform: @Composable ParagraphStyle.() -> ParagraphStyle,
+): ParagraphStyle = variant(systemPointerCapabilities().none) { transform() }
