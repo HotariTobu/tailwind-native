@@ -50,6 +50,7 @@ private struct BoxStyle: Decodable {
 private struct ElementNode: Decodable {
     let type: String
     let columns: Int?
+    let text: String?
     let classes: [String]?
     let style: BoxStyle?
     let children: [ElementNode]?
@@ -773,8 +774,11 @@ private func collectModifierOps(
         if node.type == "flex" && isFlexContainerClass(cls) { continue }
         if node.type == "grid" && isGridContainerClass(cls) { continue }
         if node.type == "table" && (cls.hasPrefix("table-") || cls == "border-collapse" || cls == "border-separate" || cls.hasPrefix("border-spacing")) { continue }
-        if node.type == "columns" && (cls.hasPrefix("columns-") || cls == "col-gap-16") { continue }
-        if cls == "break-inside-avoid" || cls == "flex-col-root" || cls == "w-fit" || isVariantClass(cls) { continue }
+        if node.type == "columns" && (cls.hasPrefix("columns-") || cls == "col-gap-16" || cls.hasPrefix("gap-x-") || cls.hasPrefix("gap-")) { continue }
+        if cls == "break-inside-avoid" || cls == "[column-span:all]" || cls == "flex-col-root" || cls == "w-fit" || isVariantClass(cls) { continue }
+        if cls == "truncate" || cls.hasPrefix("line-clamp-") || cls.hasPrefix("text-shadow-") || cls.hasPrefix("leading-") { continue }
+        if cls == "font-sans" || cls == "font-serif" || cls == "font-mono" || cls == "font-medium" || cls == "font-semibold" || cls == "font-bold" { continue }
+        if cls == "text-xs" || cls == "text-sm" || cls == "text-base" || cls == "text-lg" { continue }
         if cls.hasPrefix("divide-") || isSpaceClass(cls) { continue }
 
         // Effects (gradients, clip/origin, shadow, inset-shadow, filters, blend, mask, transforms, perspective)
@@ -1881,6 +1885,7 @@ private func buildNode(
     } else if node.type == "columns" {
         var count: Int? = nil
         var colWidth: CGFloat? = nil
+        var columnGap: CGFloat = 16
         for cls in classes {
             if cls == "columns-auto" {
                 if let themed = theme["--columns-auto"], let n = Int(themed.trimmingCharacters(in: .whitespaces)), n > 0 {
@@ -1891,16 +1896,82 @@ private func buildNode(
             }
             else if cls == "columns-3xs" { colWidth = CGFloat(TW.Container.xxxs.rawValue) }
             else if cls.hasPrefix("columns-"), let n = Int(cls.dropFirst(8)), n > 0 { count = n }
+            else if cls.hasPrefix("gap-x-") {
+                let v = try parseUtilityLength(String(cls.dropFirst(6)), theme: theme)
+                columnGap = CGFloat(resolvePoints(v))
+            } else if cls.hasPrefix("gap-") {
+                let v = try parseUtilityLength(String(cls.dropFirst(4)), theme: theme)
+                columnGap = CGFloat(resolvePoints(v))
+            }
         }
-        let builtChildren = try children.map { child in
-            try buildNode(child, theme: theme)
+        let builtChildren = try children.map { child -> AnyView in
+            let v = try buildNode(child, theme: theme)
+            if (child.classes ?? []).contains("[column-span:all]") {
+                return AnyView(v.columnSpanAll())
+            }
+            return v
         }
-        let colView = TW.columns(count: count, columnWidth: colWidth, columnGap: 16) {
+        let colView = TW.columns(count: count, columnWidth: colWidth, columnGap: columnGap) {
             ForEach(Array(builtChildren.enumerated()), id: \.offset) { _, child in
                 child
             }
         }
         return applyOps(colView, ops[...])
+    } else if node.type == "text" || node.text != nil {
+        var textView: AnyView = AnyView(Text(node.text ?? ""))
+        for cls in classes {
+            switch cls {
+            case "text-xs": textView = AnyView(textView.text(.xs))
+            case "text-sm": textView = AnyView(textView.text(.sm))
+            case "text-base": textView = AnyView(textView.text(.base))
+            case "text-lg": textView = AnyView(textView.text(.lg))
+            case "font-sans": textView = AnyView(textView.fontSans())
+            case "font-serif": textView = AnyView(textView.fontSerif())
+            case "font-mono": textView = AnyView(textView.fontMono())
+            case "font-medium": textView = AnyView(textView.font(.medium))
+            case "font-semibold": textView = AnyView(textView.font(.semibold))
+            case "font-bold": textView = AnyView(textView.font(.bold))
+            case "leading-none": textView = AnyView(textView.leading(.none))
+            case "leading-tight": textView = AnyView(textView.leading(.tight))
+            case "leading-snug": textView = AnyView(textView.leading(.snug))
+            case "leading-normal": textView = AnyView(textView.leading(.normal))
+            case "truncate": textView = AnyView(textView.truncate())
+            case "text-shadow-none": textView = AnyView(textView.textShadowNone())
+            case "text-shadow-2xs":
+                textView = AnyView(textView.textShadow([
+                    TW.TextShadow(color: .black.opacity(0.15), blur: 0, x: 0, y: 1),
+                ]))
+            case "text-shadow-xs":
+                textView = AnyView(textView.textShadow([
+                    TW.TextShadow(color: .black.opacity(0.2), blur: 1, x: 0, y: 1),
+                ]))
+            case "text-shadow-sm":
+                textView = AnyView(textView.textShadow([
+                    TW.TextShadow(color: .black.opacity(0.075), blur: 0, x: 0, y: 1),
+                    TW.TextShadow(color: .black.opacity(0.075), blur: 1, x: 0, y: 1),
+                    TW.TextShadow(color: .black.opacity(0.075), blur: 2, x: 0, y: 2),
+                ]))
+            case "text-shadow-md":
+                textView = AnyView(textView.textShadow([
+                    TW.TextShadow(color: .black.opacity(0.1), blur: 1, x: 0, y: 1),
+                    TW.TextShadow(color: .black.opacity(0.1), blur: 2, x: 0, y: 2),
+                    TW.TextShadow(color: .black.opacity(0.1), blur: 4, x: 0, y: 4),
+                ]))
+            case "text-shadow-lg":
+                textView = AnyView(textView.textShadow([
+                    TW.TextShadow(color: .black.opacity(0.1), blur: 2, x: 0, y: 1),
+                    TW.TextShadow(color: .black.opacity(0.1), blur: 2, x: 0, y: 3),
+                    TW.TextShadow(color: .black.opacity(0.1), blur: 8, x: 0, y: 4),
+                ]))
+            default:
+                if cls.hasPrefix("line-clamp-"), let n = Int(cls.dropFirst(11)), n > 0 {
+                    textView = AnyView(textView.lineClamp(n))
+                } else if cls.hasPrefix("leading-"), let n = Double(cls.dropFirst(8)) {
+                    textView = AnyView(textView.leading(n))
+                }
+            }
+        }
+        return applyOps(textView, ops[...])
     } else if let variantCls = classes.first(where: { $0.hasSuffix(":flex") }) {
         let builtChildren = try children.enumerated().map { idx, child in
             try buildNode(
