@@ -21,8 +21,6 @@ Install [mise](https://mise.jdx.dev/) and initialize the `tailwindcss` submodule
 
 ```sh
 git submodule update --init
-mise run fmt
-mise run lint
 ```
 
 ## Testing

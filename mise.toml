@@ -1,16 +1,9 @@
 [tools]
-biome = "2.6.12"
 node = "26.15.1"
 pnpm = "12.31.0"
 
 [vars]
 visual_parity_dir = "{{config_root}}/.visual-parity"
-
-[tasks.fmt]
-run = "biome check --write visual-parity biome.json"
-
-[tasks.lint]
-run = "biome check visual-parity biome.json"
 
 [tasks."visual-parity:setup"]
 hide = true

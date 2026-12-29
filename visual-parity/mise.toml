@@ -1,0 +1,8 @@
+[tools]
+biome = "2.6.12"
+
+[tasks.fmt]
+run = "biome check --write ."
+
+[tasks.lint]
+run = "biome check ."
