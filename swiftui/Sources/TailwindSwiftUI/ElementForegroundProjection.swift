@@ -68,6 +68,9 @@ extension Color: TWElementLeafProjectionSource {
 extension Image: TWElementLeafProjectionSource {
     @MainActor func twElementLeaf(_ corners: [TWCornerDeclaration]) -> some View { twProjectNativeCorners(corners) }
 }
+extension TWObjectFitImage: TWElementLeafProjectionSource {
+    @MainActor func twElementLeaf(_ corners: [TWCornerDeclaration]) -> Self { twProjectNativeCorners(corners) }
+}
 #if os(macOS) || os(iOS) || os(visionOS)
 extension TextField: TWElementLeafProjectionSource {
     @MainActor func twElementLeaf(_ corners: [TWCornerDeclaration]) -> some View { twProjectNativeCorners(corners) }

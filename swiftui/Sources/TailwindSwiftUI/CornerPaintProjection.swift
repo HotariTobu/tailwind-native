@@ -26,6 +26,13 @@ extension Image: TWNativeCornerProjectionSource {
         TWCornerReplacedContent(content: self, declarations: declarations)
     }
 }
+extension TWObjectFitImage: TWNativeCornerProjectionSource {
+    @MainActor func twProjectNativeCorners(_ declarations: [TWCornerDeclaration]) -> Self {
+        var copy = self
+        copy.cornerDeclarations = declarations
+        return copy
+    }
+}
 #if os(macOS) || os(iOS) || os(visionOS)
 extension TextField: TWNativeCornerProjectionSource {
     @MainActor func twProjectNativeCorners(_ declarations: [TWCornerDeclaration]) -> some View { TWCornerReplacedContent(content: self, declarations: declarations) }
