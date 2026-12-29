@@ -33,7 +33,7 @@ private extension EnvironmentValues {
 
 public extension Image {
     func objectFit(_ fit: TW.ObjectFit = .fill, position: TW.ObjectPosition? = nil) -> some View {
-        resizable().modifier(TWImageFit(fit: fit, position: position))
+        TWObjectFitImage(image: resizable(), fit: fit, position: position)
     }
 }
 public extension View {
@@ -44,18 +44,22 @@ public extension View {
     }
 }
 
-private struct TWImageFit: ViewModifier {
+struct TWObjectFitImage: View {
+    let image: Image
     let fit: TW.ObjectFit
     let position: TW.ObjectPosition?
+    var cornerDeclarations: [TWCornerDeclaration] = []
     @Environment(\.twObjectPosition) private var inheritedPosition
     @Environment(\.layoutDirection) private var layoutDirection
-    func body(content: Content) -> some View {
+    var body: some View {
+        let shape = TWCornerShape(cornerDeclarations, direction: layoutDirection)
         TWImageLayout(fit: fit, position: position ?? inheritedPosition ?? .center) {
-            content.environment(\.layoutDirection, layoutDirection)
+            image.environment(\.layoutDirection, layoutDirection)
         }
             // Keep physical placement while preserving the image's own RTL environment.
             .environment(\.layoutDirection, .leftToRight)
-            .clipped().contentShape(.rect)
+            .clipShape(shape)
+            .contentShape(.interaction, shape)
     }
 }
 
