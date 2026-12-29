@@ -91,62 +91,61 @@ private class TWDisplayNode(var hidden: Boolean) :
  * Filters retained children before measurement, intrinsics, baseline alignment, gaps and
  * auto-placement.
  */
-fun MeasurePolicy.displayAware(): MeasurePolicy {
-    val base = this
-    return object : MeasurePolicy {
-        override fun MeasureScope.measure(
-            measurables: List<Measurable>,
-            constraints: Constraints,
-        ): MeasureResult =
-            with(base) {
-                measure(
-                    measurables.filter { (it.parentData as? TWLayoutData)?.displayNone != true },
-                    constraints,
-                )
-            }
+fun MeasurePolicy.displayAware(): MeasurePolicy = DisplayAwareMeasurePolicy(this)
 
-        override fun IntrinsicMeasureScope.minIntrinsicWidth(
-            measurables: List<IntrinsicMeasurable>,
-            height: Int,
-        ): Int =
-            with(base) {
-                minIntrinsicWidth(
-                    measurables.filter { (it.parentData as? TWLayoutData)?.displayNone != true },
-                    height,
-                )
-            }
+private data class DisplayAwareMeasurePolicy(private val base: MeasurePolicy) : MeasurePolicy {
+    override fun MeasureScope.measure(
+        measurables: List<Measurable>,
+        constraints: Constraints,
+    ): MeasureResult =
+        with(base) {
+            measure(
+                measurables.filter { (it.parentData as? TWLayoutData)?.displayNone != true },
+                constraints,
+            )
+        }
 
-        override fun IntrinsicMeasureScope.maxIntrinsicWidth(
-            measurables: List<IntrinsicMeasurable>,
-            height: Int,
-        ): Int =
-            with(base) {
-                maxIntrinsicWidth(
-                    measurables.filter { (it.parentData as? TWLayoutData)?.displayNone != true },
-                    height,
-                )
-            }
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(
+        measurables: List<IntrinsicMeasurable>,
+        height: Int,
+    ): Int =
+        with(base) {
+            minIntrinsicWidth(
+                measurables.filter { (it.parentData as? TWLayoutData)?.displayNone != true },
+                height,
+            )
+        }
 
-        override fun IntrinsicMeasureScope.minIntrinsicHeight(
-            measurables: List<IntrinsicMeasurable>,
-            width: Int,
-        ): Int =
-            with(base) {
-                minIntrinsicHeight(
-                    measurables.filter { (it.parentData as? TWLayoutData)?.displayNone != true },
-                    width,
-                )
-            }
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(
+        measurables: List<IntrinsicMeasurable>,
+        height: Int,
+    ): Int =
+        with(base) {
+            maxIntrinsicWidth(
+                measurables.filter { (it.parentData as? TWLayoutData)?.displayNone != true },
+                height,
+            )
+        }
 
-        override fun IntrinsicMeasureScope.maxIntrinsicHeight(
-            measurables: List<IntrinsicMeasurable>,
-            width: Int,
-        ): Int =
-            with(base) {
-                maxIntrinsicHeight(
-                    measurables.filter { (it.parentData as? TWLayoutData)?.displayNone != true },
-                    width,
-                )
-            }
-    }
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(
+        measurables: List<IntrinsicMeasurable>,
+        width: Int,
+    ): Int =
+        with(base) {
+            minIntrinsicHeight(
+                measurables.filter { (it.parentData as? TWLayoutData)?.displayNone != true },
+                width,
+            )
+        }
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(
+        measurables: List<IntrinsicMeasurable>,
+        width: Int,
+    ): Int =
+        with(base) {
+            maxIntrinsicHeight(
+                measurables.filter { (it.parentData as? TWLayoutData)?.displayNone != true },
+                width,
+            )
+        }
 }
