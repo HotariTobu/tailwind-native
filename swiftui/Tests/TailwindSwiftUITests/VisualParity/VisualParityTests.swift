@@ -1094,6 +1094,11 @@ private func collectModifierOps(
         }
         if cls == "underline" || cls == "line-through" || cls == "no-underline" { continue }
         if cls == "uppercase" || cls == "lowercase" || cls == "capitalize" || cls == "normal-case" { continue }
+        if cls == "text-left" || cls == "text-center" || cls == "text-right" || cls == "text-start"
+            || cls == "text-end"
+        {
+            continue
+        }
         if cls == "tabular-nums" || cls == "slashed-zero" || cls == "oldstyle-nums" || cls == "diagonal-fractions"
             || cls == "stacked-fractions" || cls == "lining-nums" || cls == "proportional-nums" || cls == "ordinal"
             || cls == "normal-nums"
@@ -3111,6 +3116,11 @@ private func buildNode(
             case "uppercase": textView = AnyView(textView.uppercase())
             case "lowercase": textView = AnyView(textView.lowercase())
             case "normal-case": textView = AnyView(textView.normalCase())
+            case "text-left": textView = AnyView(textView.textLeft())
+            case "text-center": textView = AnyView(textView.textCenter())
+            case "text-right": textView = AnyView(textView.textRight())
+            case "text-start": textView = AnyView(textView.textStart())
+            case "text-end": textView = AnyView(textView.textEnd())
             case "truncate": textView = AnyView(textView.truncate())
             case "text-shadow-none": textView = AnyView(textView.textShadowNone())
             case "text-shadow-2xs":
