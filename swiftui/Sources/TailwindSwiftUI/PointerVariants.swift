@@ -25,39 +25,39 @@ private struct AccessoryPointerVariant<Base: View, Content: View>: View, TWVaria
 
 public extension View {
     /// Matches the desktop cursor as the platform's primary pointing interface.
-    func pointerFine<Content: View>(_ transform: (Self, Bool) -> Content) -> Content {
+    func pointerFine<Content: View>(@ViewBuilder _ transform: (Self, Bool) -> Content) -> Content {
         variant(usesDesktopPointer, transform: transform)
     }
 
     /// Matches the touchscreen as the platform's primary pointing interface.
-    func pointerCoarse<Content: View>(_ transform: (Self, Bool) -> Content) -> Content {
+    func pointerCoarse<Content: View>(@ViewBuilder _ transform: (Self, Bool) -> Content) -> Content {
         variant(!usesDesktopPointer, transform: transform)
     }
 
     /// Matches a platform without a primary pointing interface.
-    func pointerNone<Content: View>(_ transform: (Self, Bool) -> Content) -> Content {
+    func pointerNone<Content: View>(@ViewBuilder _ transform: (Self, Bool) -> Content) -> Content {
         variant(false, transform: transform)
     }
 
     #if os(macOS) || targetEnvironment(macCatalyst)
     /// Matches the fine pointing interface provided by the desktop cursor.
-    func anyPointerFine<Content: View>(_ transform: (Self, Bool) -> Content) -> Content {
+    func anyPointerFine<Content: View>(@ViewBuilder _ transform: (Self, Bool) -> Content) -> Content {
         variant(true, transform: transform)
     }
     #else
     /// Matches a connected mouse or trackpad, or a recent Apple Pencil input prediction.
-    func anyPointerFine<Content: View>(_ transform: @escaping (Self, Bool) -> Content) -> some View {
+    func anyPointerFine<Content: View>(@ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View {
         AccessoryPointerVariant(base: self, transform: transform)
     }
     #endif
 
     /// Matches an available touchscreen, including alongside an accessory pointer.
-    func anyPointerCoarse<Content: View>(_ transform: (Self, Bool) -> Content) -> Content {
+    func anyPointerCoarse<Content: View>(@ViewBuilder _ transform: (Self, Bool) -> Content) -> Content {
         variant(!usesDesktopPointer, transform: transform)
     }
 
     /// Matches a platform without an available pointing interface.
-    func anyPointerNone<Content: View>(_ transform: (Self, Bool) -> Content) -> Content {
+    func anyPointerNone<Content: View>(@ViewBuilder _ transform: (Self, Bool) -> Content) -> Content {
         variant(false, transform: transform)
     }
 }

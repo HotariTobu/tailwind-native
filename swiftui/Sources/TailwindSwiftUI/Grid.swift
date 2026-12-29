@@ -1184,6 +1184,11 @@ extension TWGridItemSizingSource: TWVisibilityDeclarationSource where Content: T
         var copy = self; copy.content = content.twNeutralizingVisibilityDeclaration(); return copy
     }
 }
+extension TWGridItemSizingSource: TWTextColorDeclarationSource where Content: TWTextColorDeclarationSource {
+    func twNeutralizingTextColorDeclaration() -> Self {
+        var copy = self; copy.content = content.twNeutralizingTextColorDeclaration(); return copy
+    }
+}
 
 extension TWGridItemSizingSource: TWElementDeclarationSource {
     var twHasElementScope: Bool { (content as? any TWElementDeclarationSource)?.twHasElementScope == true }

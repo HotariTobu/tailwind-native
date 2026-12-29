@@ -6,6 +6,9 @@ protocol TWOpacityDeclarationSource: View {
 protocol TWVisibilityDeclarationSource: View {
     func twNeutralizingVisibilityDeclaration() -> Self
 }
+protocol TWTextColorDeclarationSource: View {
+    func twNeutralizingTextColorDeclaration() -> Self
+}
 
 struct TWOpacityDeclaration<Content: View>: View, TWOpacityDeclarationSource, TWNativeVisualDeclaration {
     var content: Content
@@ -40,6 +43,35 @@ struct TWVisibilityDeclaration<Content: View>: View, TWVisibilityDeclarationSour
     var body: some View { twNativeDeclarationContent }
 }
 
+private struct TWOptionalTextColorModifier: ViewModifier {
+    @Environment(\.twTheme) private var theme
+    let paint: TWCornerPaint?
+    @ViewBuilder func body(content: Content) -> some View {
+        if let paint {
+            let color = paint.resolve(theme)
+            content.foregroundStyle(color).environment(\.twTextColor, color)
+        } else {
+            content
+        }
+    }
+}
+
+struct TWTextColorDeclaration<Content: View>: View, TWTextColorDeclarationSource, TWNativeVisualDeclaration {
+    var content: Content
+    let paint: TWCornerPaint
+    private var active = true
+    init(content: Content, paint: TWCornerPaint) { self.content = content; self.paint = paint }
+    func twRebindingCornerContent<New: View>(_ content: New) -> TWTextColorDeclaration<New> {
+        var copy = TWTextColorDeclaration<New>(content: content, paint: paint); copy.active = active; return copy
+    }
+    func twNeutralizingTextColorDeclaration() -> Self { var copy = self; copy.active = false; return copy }
+    var twNativeDeclarationContent: some View {
+        let original = (content as? any TWTextColorDeclarationSource)?.twNeutralizingTextColorDeclaration() as? Content ?? content
+        return original.modifier(TWOptionalTextColorModifier(paint: active ? paint : nil))
+    }
+    var body: some View { twNativeDeclarationContent }
+}
+
 extension ModifiedContent: TWOpacityDeclarationSource where Content: TWOpacityDeclarationSource, Modifier: ViewModifier {
     func twNeutralizingOpacityDeclaration() -> Self {
         var copy = self; copy.content = content.twNeutralizingOpacityDeclaration(); return copy
@@ -48,6 +80,11 @@ extension ModifiedContent: TWOpacityDeclarationSource where Content: TWOpacityDe
 extension ModifiedContent: TWVisibilityDeclarationSource where Content: TWVisibilityDeclarationSource, Modifier: ViewModifier {
     func twNeutralizingVisibilityDeclaration() -> Self {
         var copy = self; copy.content = content.twNeutralizingVisibilityDeclaration(); return copy
+    }
+}
+extension ModifiedContent: TWTextColorDeclarationSource where Content: TWTextColorDeclarationSource, Modifier: ViewModifier {
+    func twNeutralizingTextColorDeclaration() -> Self {
+        var copy = self; copy.content = content.twNeutralizingTextColorDeclaration(); return copy
     }
 }
 extension TWElementDeclaration: TWOpacityDeclarationSource where Content: TWOpacityDeclarationSource {
@@ -64,14 +101,41 @@ extension TWElementDeclaration: TWVisibilityDeclarationSource where Content: TWV
         return copy
     }
 }
+extension TWElementDeclaration: TWTextColorDeclarationSource where Content: TWTextColorDeclarationSource {
+    func twNeutralizingTextColorDeclaration() -> Self {
+        var copy = self
+        copy.content = content.twNeutralizingTextColorDeclaration()
+        return copy
+    }
+}
 extension TWOpacityDeclaration: TWVisibilityDeclarationSource where Content: TWVisibilityDeclarationSource {
     func twNeutralizingVisibilityDeclaration() -> Self {
         var copy = self; copy.content = content.twNeutralizingVisibilityDeclaration(); return copy
     }
 }
+extension TWOpacityDeclaration: TWTextColorDeclarationSource where Content: TWTextColorDeclarationSource {
+    func twNeutralizingTextColorDeclaration() -> Self {
+        var copy = self; copy.content = content.twNeutralizingTextColorDeclaration(); return copy
+    }
+}
 extension TWVisibilityDeclaration: TWOpacityDeclarationSource where Content: TWOpacityDeclarationSource {
     func twNeutralizingOpacityDeclaration() -> Self {
         var copy = self; copy.content = content.twNeutralizingOpacityDeclaration(); return copy
+    }
+}
+extension TWVisibilityDeclaration: TWTextColorDeclarationSource where Content: TWTextColorDeclarationSource {
+    func twNeutralizingTextColorDeclaration() -> Self {
+        var copy = self; copy.content = content.twNeutralizingTextColorDeclaration(); return copy
+    }
+}
+extension TWTextColorDeclaration: TWOpacityDeclarationSource where Content: TWOpacityDeclarationSource {
+    func twNeutralizingOpacityDeclaration() -> Self {
+        var copy = self; copy.content = content.twNeutralizingOpacityDeclaration(); return copy
+    }
+}
+extension TWTextColorDeclaration: TWVisibilityDeclarationSource where Content: TWVisibilityDeclarationSource {
+    func twNeutralizingVisibilityDeclaration() -> Self {
+        var copy = self; copy.content = content.twNeutralizingVisibilityDeclaration(); return copy
     }
 }
 extension TWPreferredSize: TWOpacityDeclarationSource where Content: TWOpacityDeclarationSource {
@@ -82,6 +146,11 @@ extension TWPreferredSize: TWOpacityDeclarationSource where Content: TWOpacityDe
 extension TWPreferredSize: TWVisibilityDeclarationSource where Content: TWVisibilityDeclarationSource {
     func twNeutralizingVisibilityDeclaration() -> Self {
         var copy = self; copy.content = content.twNeutralizingVisibilityDeclaration(); return copy
+    }
+}
+extension TWPreferredSize: TWTextColorDeclarationSource where Content: TWTextColorDeclarationSource {
+    func twNeutralizingTextColorDeclaration() -> Self {
+        var copy = self; copy.content = content.twNeutralizingTextColorDeclaration(); return copy
     }
 }
 
@@ -114,10 +183,13 @@ extension TWNativeVisualDeclaration where Self: TWSizingSource {
 }
 extension TWOpacityDeclaration: TWSizingSource where Content: TWSizingSource {}
 extension TWVisibilityDeclaration: TWSizingSource where Content: TWSizingSource {}
+extension TWTextColorDeclaration: TWSizingSource where Content: TWSizingSource {}
 extension TWOpacityDeclaration: TWTextIntrinsicSource where Content: TWTextIntrinsicSource {}
 extension TWVisibilityDeclaration: TWTextIntrinsicSource where Content: TWTextIntrinsicSource {}
+extension TWTextColorDeclaration: TWTextIntrinsicSource where Content: TWTextIntrinsicSource {}
 extension TWOpacityDeclaration: TWNativeSpacerSource where Content: TWNativeSpacerSource {}
 extension TWVisibilityDeclaration: TWNativeSpacerSource where Content: TWNativeSpacerSource {}
+extension TWTextColorDeclaration: TWNativeSpacerSource where Content: TWNativeSpacerSource {}
 extension TWOpacityDeclaration: TWForEachSizingRoot where Content: TWForEachSizingRoot {
     static var twCanProjectForEachSizing: Bool { Content.twCanProjectForEachSizing }
     func twProjectForEachSizing(_ token: UUID) -> Self {
@@ -125,6 +197,12 @@ extension TWOpacityDeclaration: TWForEachSizingRoot where Content: TWForEachSizi
     }
 }
 extension TWVisibilityDeclaration: TWForEachSizingRoot where Content: TWForEachSizingRoot {
+    static var twCanProjectForEachSizing: Bool { Content.twCanProjectForEachSizing }
+    func twProjectForEachSizing(_ token: UUID) -> Self {
+        var copy = self; copy.content = content.twProjectForEachSizing(token); return copy
+    }
+}
+extension TWTextColorDeclaration: TWForEachSizingRoot where Content: TWForEachSizingRoot {
     static var twCanProjectForEachSizing: Bool { Content.twCanProjectForEachSizing }
     func twProjectForEachSizing(_ token: UUID) -> Self {
         var copy = self; copy.content = content.twProjectForEachSizing(token); return copy
@@ -142,6 +220,11 @@ extension TWPadding: TWVisibilityDeclarationSource where Content: TWVisibilityDe
         var copy = self; copy.content = content.twNeutralizingVisibilityDeclaration(); return copy
     }
 }
+extension TWPadding: TWTextColorDeclarationSource where Content: TWTextColorDeclarationSource {
+    func twNeutralizingTextColorDeclaration() -> Self {
+        var copy = self; copy.content = content.twNeutralizingTextColorDeclaration(); return copy
+    }
+}
 extension TWOpacityDeclaration: TWPaddingSource where Content: TWPaddingSource {
     var twHasPadding: Bool { content.twHasPadding }
     func twAppendingPadding(_ values: [TWResolvedPadding]) -> Self {
@@ -149,6 +232,12 @@ extension TWOpacityDeclaration: TWPaddingSource where Content: TWPaddingSource {
     }
 }
 extension TWVisibilityDeclaration: TWPaddingSource where Content: TWPaddingSource {
+    var twHasPadding: Bool { content.twHasPadding }
+    func twAppendingPadding(_ values: [TWResolvedPadding]) -> Self {
+        var copy = self; copy.content = content.twAppendingPadding(values); return copy
+    }
+}
+extension TWTextColorDeclaration: TWPaddingSource where Content: TWPaddingSource {
     var twHasPadding: Bool { content.twHasPadding }
     func twAppendingPadding(_ values: [TWResolvedPadding]) -> Self {
         var copy = self; copy.content = content.twAppendingPadding(values); return copy
@@ -163,6 +252,13 @@ extension TWOpacityDeclaration: TWElementDeclarationSource {
 }
 
 extension TWVisibilityDeclaration: TWElementDeclarationSource {
+    var twHasElementScope: Bool { (content as? any TWElementDeclarationSource)?.twHasElementScope == true }
+    func twAppendingElementRecords(_ records:[TWResolvedElementRecord]) -> Self {
+        var copy=self;copy.content=twElementAppending(content,records);return copy
+    }
+}
+
+extension TWTextColorDeclaration: TWElementDeclarationSource {
     var twHasElementScope: Bool { (content as? any TWElementDeclarationSource)?.twHasElementScope == true }
     func twAppendingElementRecords(_ records:[TWResolvedElementRecord]) -> Self {
         var copy=self;copy.content=twElementAppending(content,records);return copy

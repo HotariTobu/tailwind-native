@@ -44,33 +44,33 @@ public extension View {
     func group(name: String? = nil, hovered: Bool? = nil, pressed: Bool = false, focused: Bool = false, checked: Bool = false, selected: Bool = false, invalid: Bool = false) -> some View {
         modifier(TWGroupModifier(name: name, suppliedHover: hovered, pressed: pressed, focused: focused, checked: checked, selected: selected, invalid: invalid))
     }
-    func groupHover<Content: View>(name: String? = nil, _ transform: @escaping (Self, Bool) -> Content) -> some View {
+    func groupHover<Content: View>(name: String? = nil, @ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View {
         TWGroupVariant(base: self, name: name, matches: { $0.hovered }, transform: transform)
     }
 }
 
 public extension View {
     /// Pass native ButtonStyleConfiguration.isPressed to group(pressed:).
-    func groupPressed<Content: View>(name: String? = nil, _ transform: @escaping (Self, Bool) -> Content) -> some View {
+    func groupPressed<Content: View>(name: String? = nil, @ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View {
         TWGroupVariant(base: self, name: name, matches: { $0.pressed }, transform: transform)
     }
     /// Pass the native control's FocusState value to group(focused:).
-    func groupFocus<Content: View>(name: String? = nil, _ transform: @escaping (Self, Bool) -> Content) -> some View {
+    func groupFocus<Content: View>(name: String? = nil, @ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View {
         TWGroupVariant(base: self, name: name, matches: { $0.focused }, transform: transform)
     }
-    func groupDisabled<Content: View>(name: String? = nil, _ transform: @escaping (Self, Bool) -> Content) -> some View {
+    func groupDisabled<Content: View>(name: String? = nil, @ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View {
         TWGroupVariant(base: self, name: name, matches: { $0.disabled }, transform: transform)
     }
 }
 
 public extension View {
-    func groupChecked<Content: View>(name: String? = nil, _ transform: @escaping (Self, Bool) -> Content) -> some View {
+    func groupChecked<Content: View>(name: String? = nil, @ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View {
         TWGroupVariant(base: self, name: name, matches: { $0.checked }, transform: transform)
     }
-    func groupSelected<Content: View>(name: String? = nil, _ transform: @escaping (Self, Bool) -> Content) -> some View {
+    func groupSelected<Content: View>(name: String? = nil, @ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View {
         TWGroupVariant(base: self, name: name, matches: { $0.selected }, transform: transform)
     }
-    func groupInvalid<Content: View>(name: String? = nil, _ transform: @escaping (Self, Bool) -> Content) -> some View {
+    func groupInvalid<Content: View>(name: String? = nil, @ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View {
         TWGroupVariant(base: self, name: name, matches: { $0.invalid }, transform: transform)
     }
 }
@@ -98,7 +98,7 @@ private func twGroupMatches(_ condition: TW.GroupCondition, _ entry: TWGroupEntr
 public extension View {
     /// Evaluates the whole condition against each matching ancestor group.
     func groupWhen<Content: View>(_ condition: TW.GroupCondition, name: String? = nil,
-                                  _ transform: @escaping (Self, Bool) -> Content) -> some View {
+                                  @ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View {
         TWGroupVariant(base: self, name: name, matches: { twGroupMatches(condition, $0) }, transform: transform)
     }
 }

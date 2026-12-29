@@ -50,14 +50,14 @@ private struct HoverVariant<Base: View, Content: View>: View, TWVariantDeclarati
 }
 public extension View {
     /// Matches the native enabled environment without changing control availability.
-    func enabled<Content: View>(_ transform: @escaping (Self, Bool) -> Content) -> some View {
+    func enabled<Content: View>(@ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View {
         EnvironmentVariant(base: self, matches: { $0.isEnabled }, transform: transform)
     }
     /// Matches the native disabled environment without changing control availability.
-    func disabled<Content: View>(_ transform: @escaping (Self, Bool) -> Content) -> some View {
+    func disabled<Content: View>(@ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View {
         EnvironmentVariant(base: self, matches: { !$0.isEnabled }, transform: transform)
     }
-    func contrastMore<Content: View>(_ transform: @escaping (Self, Bool) -> Content) -> some View {
+    func contrastMore<Content: View>(@ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View {
         EnvironmentVariant(base: self, matches: { $0.colorSchemeContrast == .increased }, transform: transform)
     }
     /// Supplies the user's reduced-contrast preference from the app's settings.
@@ -65,27 +65,27 @@ public extension View {
         environment(\.twReducedContrastPreference, enabled)
     }
     /// Matches a reduced-contrast preference while the system uses standard contrast.
-    func contrastLess<Content: View>(_ transform: @escaping (Self, Bool) -> Content) -> some View {
+    func contrastLess<Content: View>(@ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View {
         EnvironmentVariant(base: self, matches: {
             $0.twReducedContrastPreference && $0.colorSchemeContrast == .standard
         }, transform: transform)
     }
-    func rtl<Content: View>(_ transform: @escaping (Self, Bool) -> Content) -> some View {
+    func rtl<Content: View>(@ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View {
         EnvironmentVariant(base: self, matches: { $0.layoutDirection == .rightToLeft }, transform: transform)
     }
-    func ltr<Content: View>(_ transform: @escaping (Self, Bool) -> Content) -> some View {
+    func ltr<Content: View>(@ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View {
         EnvironmentVariant(base: self, matches: { $0.layoutDirection == .leftToRight }, transform: transform)
     }
-    func transparencyReduce<Content: View>(_ transform: @escaping (Self, Bool) -> Content) -> some View {
+    func transparencyReduce<Content: View>(@ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View {
         EnvironmentVariant(base: self, matches: { $0.accessibilityReduceTransparency }, transform: transform)
     }
-    func transparencySafe<Content: View>(_ transform: @escaping (Self, Bool) -> Content) -> some View {
+    func transparencySafe<Content: View>(@ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View {
         EnvironmentVariant(base: self, matches: { !$0.accessibilityReduceTransparency }, transform: transform)
     }
-    func motionReduce<Content: View>(_ transform: @escaping (Self, Bool) -> Content) -> some View {
+    func motionReduce<Content: View>(@ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View {
         EnvironmentVariant(base: self, matches: { $0.accessibilityReduceMotion }, transform: transform)
     }
-    func motionSafe<Content: View>(_ transform: @escaping (Self, Bool) -> Content) -> some View {
+    func motionSafe<Content: View>(@ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View {
         EnvironmentVariant(base: self, matches: { !$0.accessibilityReduceMotion }, transform: transform)
     }
     /// Marks the view tree rendered by the app's print host.
@@ -93,15 +93,15 @@ public extension View {
         environment(\.twPrintMode, enabled)
     }
     /// Supplies the print condition to a utility applied to the original view.
-    func print<Content: View>(_ transform: @escaping (Self, Bool) -> Content) -> some View {
+    func print<Content: View>(@ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View {
         EnvironmentVariant(base: self, matches: { $0.twPrintMode }, transform: transform)
     }
     /// Receives the current dark-mode state; vary utility values without replacing the view.
-    func dark<Content: View>(_ transform: @escaping (Self, Bool) -> Content) -> some View {
+    func dark<Content: View>(@ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View {
         DarkVariant(base: self, transform: transform)
     }
     /// Receives hover state on platforms with pointing devices, or false elsewhere.
-    func hover<Content: View>(_ transform: @escaping (Self, Bool) -> Content) -> some View {
+    func hover<Content: View>(@ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View {
         HoverVariant(base: self, transform: transform)
     }
 
@@ -110,7 +110,7 @@ public extension View {
 public extension View {
     /// Arbitrary point values support custom viewport or container breakpoints.
     func at<Content: View>(minWidth: Double? = nil, maxWidth: Double? = nil, width: Double,
-                           _ transform: (Self, Bool) -> Content) -> Content {
+                           @ViewBuilder _ transform: (Self, Bool) -> Content) -> Content {
         variant(TW.matchesWidth(width, min: minWidth, max: maxWidth), transform: transform)
     }
 }
@@ -133,10 +133,10 @@ public extension TW {
     }
 }
 public extension View {
-    func portrait<Content: View>(width: Double, height: Double, _ transform: (Self, Bool) -> Content) -> Content {
+    func portrait<Content: View>(width: Double, height: Double, @ViewBuilder _ transform: (Self, Bool) -> Content) -> Content {
         variant(TW.Orientation.portrait.matches(width: width, height: height), transform: transform)
     }
-    func landscape<Content: View>(width: Double, height: Double, _ transform: (Self, Bool) -> Content) -> Content {
+    func landscape<Content: View>(width: Double, height: Double, @ViewBuilder _ transform: (Self, Bool) -> Content) -> Content {
         variant(TW.Orientation.landscape.matches(width: width, height: height), transform: transform)
     }
 }

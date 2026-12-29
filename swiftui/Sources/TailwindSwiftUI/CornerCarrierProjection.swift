@@ -20,6 +20,16 @@ extension TWVisibilityDeclaration: TWCornerDeclarationSource {
         return copy
     }
 }
+extension TWTextColorDeclaration: TWCornerDeclarationSource {
+    var twCornerDeclarations: [TWCornerDeclaration] { (content as? any TWCornerDeclarationSource)?.twCornerDeclarations ?? [] }
+    var twHasCornerOwner: Bool { (content as? any TWCornerDeclarationSource)?.twHasCornerOwner == true }
+    func twApplyingCornerDeclarations(_ declarations: [TWCornerDeclaration]) -> Self {
+        var copy = self
+        if let source = content as? any TWCornerDeclarationSource,
+           let original = source.twApplyingCornerDeclarations(declarations) as? Content { copy.content = original }
+        return copy
+    }
+}
 extension TWOpacityDeclaration: TWNativeCornerProjectionSource where Content: TWNativeCornerProjectionSource {
     func twProjectNativeCorners(_ declarations: [TWCornerDeclaration]) -> TWOpacityDeclaration<Content.ProjectedCornerContent> {
         twRebindingCornerContent(content.twProjectNativeCorners(declarations))
@@ -27,6 +37,11 @@ extension TWOpacityDeclaration: TWNativeCornerProjectionSource where Content: TW
 }
 extension TWVisibilityDeclaration: TWNativeCornerProjectionSource where Content: TWNativeCornerProjectionSource {
     func twProjectNativeCorners(_ declarations: [TWCornerDeclaration]) -> TWVisibilityDeclaration<Content.ProjectedCornerContent> {
+        twRebindingCornerContent(content.twProjectNativeCorners(declarations))
+    }
+}
+extension TWTextColorDeclaration: TWNativeCornerProjectionSource where Content: TWNativeCornerProjectionSource {
+    func twProjectNativeCorners(_ declarations: [TWCornerDeclaration]) -> TWTextColorDeclaration<Content.ProjectedCornerContent> {
         twRebindingCornerContent(content.twProjectNativeCorners(declarations))
     }
 }
@@ -59,6 +74,9 @@ extension TWCornerProjection: TWOpacityDeclarationSource where Content: TWOpacit
 }
 extension TWCornerProjection: TWVisibilityDeclarationSource where Content: TWVisibilityDeclarationSource {
     func twNeutralizingVisibilityDeclaration() -> Self { var copy = self; copy.content = content.twNeutralizingVisibilityDeclaration(); return copy }
+}
+extension TWCornerProjection: TWTextColorDeclarationSource where Content: TWTextColorDeclarationSource {
+    func twNeutralizingTextColorDeclaration() -> Self { var copy = self; copy.content = content.twNeutralizingTextColorDeclaration(); return copy }
 }
 
 extension TWCornerProjection: TWElementDeclarationSource {

@@ -81,11 +81,11 @@ public extension View {
     /// Measures this native view and makes its width available to descendants.
     func queryContainer(name: String? = nil, size: Bool = false) -> some View { modifier(TWQueryContainer(name: name, size: size)) }
     func atContainer<Content: View>(_ minimum: TW.Container, until maximum: TW.Container? = nil, name: String? = nil,
-                                    _ transform: @escaping (Self, Bool) -> Content) -> some View {
+                                    @ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View {
         atContainer(minimum.themeReference, until: maximum?.themeReference, name: name, transform)
     }
     func atContainer<Content: View>(minWidth: Double? = nil, maxWidth: Double? = nil, minHeight: Double? = nil, maxHeight: Double? = nil, orientation: TW.Orientation? = nil, name: String? = nil,
-                                    _ transform: @escaping (Self, Bool) -> Content) -> some View {
+                                    @ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View {
         TWContainerVariant(name: name, base: self, minimum: minWidth, maximum: maxWidth, orientation: orientation, minimumHeight: minHeight, maximumHeight: maxHeight, transform: transform)
     }
 }
@@ -94,14 +94,14 @@ public extension View {
     /// Mark the native root whose measured bounds define responsive viewport queries.
     func queryViewport() -> some View { modifier(TWQueryContainer(name: nil, size: true, viewport: true)) }
     func at<Content: View>(minWidth: Double? = nil, maxWidth: Double? = nil, minHeight: Double? = nil, maxHeight: Double? = nil,
-                           orientation: TW.Orientation? = nil, _ transform: @escaping (Self, Bool) -> Content) -> some View {
+                           orientation: TW.Orientation? = nil, @ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View {
         TWContainerVariant(name: nil, viewport: true, base: self, minimum: minWidth, maximum: maxWidth,
                            orientation: orientation, minimumHeight: minHeight, maximumHeight: maxHeight, transform: transform)
     }
-    func portrait<Content: View>(_ transform: @escaping (Self, Bool) -> Content) -> some View {
+    func portrait<Content: View>(@ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View {
         at(orientation: .portrait, transform)
     }
-    func landscape<Content: View>(_ transform: @escaping (Self, Bool) -> Content) -> some View {
+    func landscape<Content: View>(@ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View {
         at(orientation: .landscape, transform)
     }
 }

@@ -233,6 +233,11 @@ extension TWLayoutSourceRoot: TWVisibilityDeclarationSource where Content: TWVis
         var copy = self; copy.content = content.twNeutralizingVisibilityDeclaration(); return copy
     }
 }
+extension TWLayoutSourceRoot: TWTextColorDeclarationSource where Content: TWTextColorDeclarationSource {
+    func twNeutralizingTextColorDeclaration() -> Self {
+        var copy = self; copy.content = content.twNeutralizingTextColorDeclaration(); return copy
+    }
+}
 
 extension TWLayoutSourceRoot: TWElementDeclarationSource {
     var twHasElementScope: Bool { (content as? any TWElementDeclarationSource)?.twHasElementScope == true }

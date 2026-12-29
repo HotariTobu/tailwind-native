@@ -104,6 +104,11 @@ extension TWVisibilityDeclaration: TWElementLeafProjectionSource where Content: 
         twRebindingCornerContent(content.twElementLeaf(corners))
     }
 }
+extension TWTextColorDeclaration: TWElementLeafProjectionSource where Content: TWElementLeafProjectionSource {
+    func twElementLeaf(_ corners: [TWCornerDeclaration]) -> TWTextColorDeclaration<Content.ElementLeaf> {
+        twRebindingCornerContent(content.twElementLeaf(corners))
+    }
+}
 
 private func twElementPhysicalCornerDeclarations(_ corners: [TW.Radius]) -> [TWCornerDeclaration] {
     if let first = corners.first, corners.allSatisfy({ $0 == first }) {
