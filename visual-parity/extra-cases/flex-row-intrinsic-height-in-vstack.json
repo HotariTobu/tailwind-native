@@ -1,0 +1,38 @@
+{
+  "id": "flex-row-intrinsic-height-in-vstack",
+  "direction": "ltr",
+  "maxAeRatio": 0.07,
+  "root": {
+    "type": "box",
+    "classes": ["w-[260px]", "h-[240px]", "p-3", "bg-slate-100"],
+    "children": [
+      {
+        "type": "flex",
+        "classes": ["flex", "gap-2"],
+        "children": [
+          { "type": "text", "text": "Item 1", "classes": ["font-sans", "text-xs", "font-bold", "px-2.5", "py-1.5", "bg-indigo-600", "text-white", "rounded-md"] },
+          { "type": "text", "text": "Item 2", "classes": ["font-sans", "text-xs", "font-bold", "px-2.5", "py-1.5", "bg-indigo-600", "text-white", "rounded-md"] },
+          { "type": "text", "text": "Item 3", "classes": ["font-sans", "text-xs", "font-bold", "px-2.5", "py-1.5", "bg-indigo-600", "text-white", "rounded-md"] }
+        ]
+      },
+      {
+        "type": "flex",
+        "classes": ["mt-3", "flex", "flex-row-reverse", "flex-wrap-reverse", "gap-2"],
+        "children": [
+          { "type": "text", "text": "Item 1", "classes": ["font-sans", "text-xs", "font-bold", "px-2.5", "py-1.5", "bg-sky-600", "text-white", "rounded-md"] },
+          { "type": "text", "text": "Item 2", "classes": ["font-sans", "text-xs", "font-bold", "px-2.5", "py-1.5", "bg-sky-600", "text-white", "rounded-md"] },
+          { "type": "text", "text": "Item 3", "classes": ["font-sans", "text-xs", "font-bold", "px-2.5", "py-1.5", "bg-sky-600", "text-white", "rounded-md"] }
+        ]
+      },
+      {
+        "type": "flex",
+        "classes": ["mt-3", "flex", "h-20", "gap-2"],
+        "children": [
+          { "type": "text", "text": "Item 1", "classes": ["font-sans", "text-xs", "font-bold", "px-2.5", "py-1.5", "bg-emerald-600", "text-white", "rounded-md"] },
+          { "type": "text", "text": "Item 2", "classes": ["font-sans", "text-xs", "font-bold", "px-2.5", "py-1.5", "bg-emerald-600", "text-white", "rounded-md"] },
+          { "type": "text", "text": "Item 3", "classes": ["font-sans", "text-xs", "font-bold", "px-2.5", "py-1.5", "bg-emerald-600", "text-white", "rounded-md"] }
+        ]
+      }
+    ]
+  }
+}
