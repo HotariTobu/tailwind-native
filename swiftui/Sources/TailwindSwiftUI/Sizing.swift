@@ -72,7 +72,16 @@ struct TWPreferredHeightKey: LayoutValueKey {
     static var defaultValue: TWPreferredSizeContext? { nil }
 }
 
-struct TWSizingConfiguration: Equatable, Sendable {
+struct TWProposalKey: Hashable, Sendable {
+    let width: UInt?
+    let height: UInt?
+    init(_ proposal: ProposedViewSize) {
+        self.width = proposal.width.map { ($0 == 0 ? 0 : $0).bitPattern }
+        self.height = proposal.height.map { ($0 == 0 ? 0 : $0).bitPattern }
+    }
+}
+
+struct TWSizingConfiguration: Equatable, Hashable, Sendable {
     var axes: Axis.Set = []
     var width: CGFloat? = nil
     var height: CGFloat? = nil
@@ -80,6 +89,16 @@ struct TWSizingConfiguration: Equatable, Sendable {
     var clampsGridInlineAllocation = false
     var preservesIntrinsicTextBlockSize = false
     var alignsGridStretchAtStart = false
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(axes.rawValue)
+        hasher.combine(width.map { ($0 == 0 ? 0 : $0).bitPattern })
+        hasher.combine(height.map { ($0 == 0 ? 0 : $0).bitPattern })
+        hasher.combine(allowsProposalFractionReference)
+        hasher.combine(clampsGridInlineAllocation)
+        hasher.combine(preservesIntrinsicTextBlockSize)
+        hasher.combine(alignsGridStretchAtStart)
+    }
 
     func fractionReference(horizontal:Bool, proposal:CGFloat?) -> CGFloat? {
         (horizontal ? width : height) ?? (allowsProposalFractionReference ? proposal : nil)

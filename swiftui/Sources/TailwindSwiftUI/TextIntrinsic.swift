@@ -526,15 +526,27 @@ private struct TWTextIntrinsicLayout: Layout {
         let width = max(0,packet.metrics.minimum + nativePaddingWidth)
         return child.sizeThatFits(ProposedViewSize(width:width,height:height)).width
     }
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    struct Cache {
+        var minimum: CGFloat?
+    }
+    func makeCache(subviews: Subviews) -> Cache { Cache() }
+    func updateCache(_ cache: inout Cache, subviews: Subviews) { cache = Cache() }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
         let native = subviews[0].sizeThatFits(proposal)
         var traits = TWSizingTraits(subviews[0])
         if packet != nil || traits.intrinsicSource == nil { traits.intrinsicSource = TWResolvedTextIntrinsicSource(packet: packet) }
         if !traits.projectsIntrinsicWidth {
-            let floor = subviews[0].sizeThatFits(ProposedViewSize(width: 0, height: nil)).width
-            let minimum = packet.map { value in
-                value.provenance == .automatic && floor > 0 ? floor : max(floor,measureMinimum(value,child:subviews[0],height:nil))
-            } ?? floor
+            let minimum: CGFloat
+            if let cached = cache.minimum {
+                minimum = cached
+            } else {
+                let floor = proposal == ProposedViewSize(width: 0, height: nil)
+                    ? native.width : subviews[0].sizeThatFits(ProposedViewSize(width: 0, height: nil)).width
+                minimum = packet.map { value in
+                    value.provenance == .automatic && floor > 0 ? floor : max(floor,measureMinimum(value,child:subviews[0],height:nil))
+                } ?? floor
+                cache.minimum = minimum
+            }
             traits.intrinsicMinimum = minimum > 0 ? minimum : nil
             traits.intrinsicEnvelopeMinimum = minimum > 0 ? minimum : nil
             traits.intrinsicContentMinimum = minimum > 0 ? minimum : nil
@@ -542,12 +554,12 @@ private struct TWTextIntrinsicLayout: Layout {
         context.inherit(traits)
         return native
     }
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
         subviews[0].place(at: bounds.origin, anchor: .topLeading, proposal: proposal)
     }
-    func spacing(subviews: Subviews, cache: inout ()) -> ViewSpacing { subviews[0].spacing }
+    func spacing(subviews: Subviews, cache: inout Cache) -> ViewSpacing { subviews[0].spacing }
     func explicitAlignment(of guide: HorizontalAlignment, in bounds: CGRect, proposal: ProposedViewSize,
-                           subviews: Subviews, cache: inout ()) -> CGFloat? {
+                           subviews: Subviews, cache: inout Cache) -> CGFloat? {
         if let packet {
             if guide == twTextSourceStart { return 0 }
             if guide == twTextSourceProposal { return subviews[0].dimensions(in: proposal).width }
@@ -560,7 +572,7 @@ private struct TWTextIntrinsicLayout: Layout {
         return subviews[0].dimensions(in: proposal)[explicit: guide]
     }
     func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize,
-                           subviews: Subviews, cache: inout ()) -> CGFloat? {
+                           subviews: Subviews, cache: inout Cache) -> CGFloat? {
         subviews[0].dimensions(in: proposal)[explicit: guide]
     }
 }

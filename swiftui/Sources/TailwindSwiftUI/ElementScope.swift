@@ -584,16 +584,80 @@ private struct TWElementLayout: Layout {
         return ProposedViewSize(width: ownsWidth ? resolved.width : finite(proposal.width),
             height: ownsHeight ? resolved.height : finite(proposal.height))
     }
-    private func configureOriginal(_ child:LayoutSubview, allocation:TWSizingConfiguration) {
-        let gridAllocation = TWSizingTraits(child).gridCell?.stretchContext
+    private func configureOriginal(allocation: TWSizingConfiguration, cache: Cache) {
+        let gridAllocation = (cache.childGridCell ?? cache.childFractionContext?.traits.gridCell)?.stretchContext
         var originalAllocation = allocation
         originalAllocation.alignsGridStretchAtStart = false
-        for inner in [child[TWPreferredWidthKey.self], child[TWPreferredHeightKey.self], child[TWFractionContextKey.self]] {
-            guard let inner, inner !== preferredContext, inner !== gridAllocation else { continue }
+        for inner in cache.childSizingContexts {
+            guard inner !== preferredContext, inner !== gridAllocation else { continue }
             inner.configure(originalAllocation)
         }
     }
-    private func measured(_ proposal: ProposedViewSize, child: LayoutSubview) -> (CGSize, ProposedViewSize) {
+
+    struct Cache {
+        struct MeasureKey: Hashable {
+            let proposal: TWProposalKey
+            let configuration: TWSizingConfiguration
+        }
+        struct MetadataKey: Hashable {
+            let configuration: TWSizingConfiguration
+            let minContentWidth: UInt?
+        }
+        struct MeasureValue {
+            let size: CGSize
+            let contentProposal: ProposedViewSize
+            let metadataKey: MetadataKey
+        }
+        var padding: TWBoxInsets?
+        var childSizingContexts: [TWPreferredSizeContext] = []
+        var childFractionContext: TWPreferredSizeContext?
+        var childGridCell: TWGridCell?
+        var childTableAllocation: TWTableAllocationContext?
+        var hasSubgridContext = false
+        var measurements: [MeasureKey: MeasureValue] = [:]
+        var publishedMetadata: [MetadataKey: TWSizingTraits] = [:]
+        var nativeFloorByConfig: [TWSizingConfiguration: CGFloat] = [:]
+        var recoveredByConfig: [TWSizingConfiguration: CGFloat?] = [:]
+        var maxContentWidthByConfig: [TWSizingConfiguration: CGFloat] = [:]
+
+        mutating func populateSubviewMetadata(from subviews: Subviews, parentRoles: TWElementParentLayoutTraits?) {
+            guard let child = subviews.first else { return }
+            let pw = child[TWPreferredWidthKey.self]
+            let ph = child[TWPreferredHeightKey.self]
+            let fc = child[TWFractionContextKey.self]
+            childSizingContexts = [pw, ph, fc].compactMap { $0 }
+            childFractionContext = fc
+            childGridCell = child[TWGridCellKey.self]
+            childTableAllocation = child[TWTableAllocationKey.self]
+            hasSubgridContext = parentRoles?.subgridColumns != nil || parentRoles?.subgridRows != nil
+                || child[TWSubgridColumnsKey.self] != nil || child[TWSubgridRowsKey.self] != nil
+        }
+
+        mutating func clearMeasurements(padding: TWBoxInsets) {
+            self.padding = padding
+            measurements.removeAll(keepingCapacity: true)
+            publishedMetadata.removeAll(keepingCapacity: true)
+            nativeFloorByConfig.removeAll(keepingCapacity: true)
+            recoveredByConfig.removeAll(keepingCapacity: true)
+            maxContentWidthByConfig.removeAll(keepingCapacity: true)
+        }
+    }
+
+    func makeCache(subviews: Subviews) -> Cache {
+        var cache = Cache(padding: padding)
+        cache.populateSubviewMetadata(from: subviews, parentRoles: parentRoles)
+        return cache
+    }
+    func updateCache(_ cache: inout Cache, subviews: Subviews) {
+        cache = Cache(padding: padding)
+        cache.populateSubviewMetadata(from: subviews, parentRoles: parentRoles)
+    }
+
+    private func measured(_ proposal: ProposedViewSize, child: LayoutSubview, cache: inout Cache) -> (CGSize, ProposedViewSize) {
+        let currentPadding = padding
+        if cache.padding != currentPadding {
+            cache.clearMeasurements(padding: currentPadding)
+        }
         let options = state.sizing
         let config = allocation
         #if DEBUG
@@ -604,14 +668,22 @@ private struct TWElementLayout: Layout {
                 "rawFraction", options.widthFraction as Any)
         }
         #endif
-        configureOriginal(child,allocation:config)
+        configureOriginal(allocation: config, cache: cache)
         let width = finite(proposal.width), height = finite(proposal.height)
-        let x = axis(width,horizontal:true,intrinsic:0,configuration:config)
-        let y = axis(height,horizontal:false,intrinsic:0,configuration:config)
         let configuration=config
         let definiteX=(configuration.axes.contains(.horizontal) && width != nil) || options.width != nil || state.runtimeResize.width != nil
             || (options.widthFraction != nil && configuration.fractionReference(horizontal:true,proposal:width) != nil)
-        (tableAllocation ?? child[TWTableAllocationKey.self])?.setExpandsToProposal(definiteX)
+        (tableAllocation ?? cache.childTableAllocation)?.setExpandsToProposal(definiteX)
+        let canCache = !cache.hasSubgridContext
+        let measureKey = Cache.MeasureKey(proposal: TWProposalKey(proposal), configuration: config)
+        if canCache, let cached = cache.measurements[measureKey] {
+            if let traits = cache.publishedMetadata[cached.metadataKey] {
+                state.publish(traits, to: preferredContext)
+            }
+            return (cached.size, cached.contentProposal)
+        }
+        let x = axis(width,horizontal:true,intrinsic:0,configuration:config)
+        let y = axis(height,horizontal:false,intrinsic:0,configuration:config)
         let definiteY=(configuration.axes.contains(.vertical) && height != nil) || options.height != nil || state.runtimeResize.height != nil
             || (options.heightFraction != nil && configuration.fractionReference(horizontal:false,proposal:height) != nil)
         let offered = ProposedViewSize(
@@ -627,23 +699,46 @@ private struct TWElementLayout: Layout {
         let finalX = axis(width,horizontal:true,intrinsic:intrinsicX,configuration:config)
         let finalProposal = contentProposal(proposal,
             resolved: ProposedViewSize(width: finalX.content, height: offered.height), configuration: config)
-        let wrapped = child.sizeThatFits(finalProposal)
+        let wrapped = finalProposal == offered ? native : child.sizeThatFits(finalProposal)
         let finalY = axis(height,horizontal:false,intrinsic:wrapped.height,configuration:config)
-        publishMetadata(child, minContentWidth: options.widthMinContent ? intrinsicX : nil)
-        return (CGSize(width: finalX.borderBox, height: finalY.borderBox),
-            contentProposal(proposal, resolved: ProposedViewSize(width: finalX.content, height: finalY.content), configuration: config))
+        let metadataKey = publishMetadata(child, minContentWidth: options.widthMinContent ? intrinsicX : nil,
+            configuration: config, offered: offered, native: native, canCache: canCache, cache: &cache)
+        let resultSize = CGSize(width: finalX.borderBox, height: finalY.borderBox)
+        let resultProposal = contentProposal(proposal, resolved: ProposedViewSize(width: finalX.content, height: finalY.content), configuration: config)
+        if canCache {
+            cache.measurements[measureKey] = Cache.MeasureValue(size: resultSize, contentProposal: resultProposal, metadataKey: metadataKey)
+        }
+        return (resultSize, resultProposal)
     }
 
-    private func publishMetadata(_ child: LayoutSubview, minContentWidth: CGFloat?) {
+    private func publishMetadata(_ child: LayoutSubview, minContentWidth: CGFloat?,
+        configuration: TWSizingConfiguration, offered: ProposedViewSize, native: CGSize,
+        canCache: Bool, cache: inout Cache) -> Cache.MetadataKey {
+        let metadataKey = Cache.MetadataKey(
+            configuration: configuration,
+            minContentWidth: minContentWidth.map { ($0 == 0 ? 0 : $0).bitPattern }
+        )
+        if canCache, let cached = cache.publishedMetadata[metadataKey] {
+            state.publish(cached, to: preferredContext)
+            return metadataKey
+        }
         // Read after native measurement: the original text source can publish its
         // immutable intrinsic packet during that measurement.
         let options = state.sizing
-        let nativeFloor = child.sizeThatFits(ProposedViewSize(width: 0, height: nil)).width
         var inherited = TWSizingTraits(child)
         let recoverSource = state.intrinsicText || options.capturesIntrinsicText || options.intrinsicSourceOverride != nil
-        let recovered = recoverSource && inherited.intrinsicEnvelopeMinimum == nil && inherited.intrinsicMinimum == nil
-            ? twTextIntrinsicMinimum(child, includeAutomatic: true) : nil
-        let nativeMinimum = inherited.intrinsicEnvelopeMinimum ?? inherited.intrinsicMinimum ?? recovered ?? nativeFloor
+        let recovered: CGFloat?
+        if recoverSource && inherited.intrinsicEnvelopeMinimum == nil && inherited.intrinsicMinimum == nil {
+            if canCache, let cached = cache.recoveredByConfig[configuration] {
+                recovered = cached
+            } else {
+                let value = twTextIntrinsicMinimum(child, includeAutomatic: true)
+                if canCache { cache.recoveredByConfig[configuration] = value }
+                recovered = value
+            }
+        } else {
+            recovered = nil
+        }
         let contentMinimum = inherited.intrinsicContentMinimum ?? inherited.intrinsicEnvelopeMinimum ?? inherited.intrinsicMinimum ?? recovered
         let borderSizing = state.borderSizing
         let own = borderSizing.traits()
@@ -659,9 +754,39 @@ private struct TWElementLayout: Layout {
         let preferred: CGFloat
         if let fixed = borderSizing.width { preferred = fixed }
         else if options.widthMaxContent {
-            preferred = (state.nativeFieldMaxContentWidth ?? child.sizeThatFits(.unspecified).width) + horizontal
+            let maxWidth: CGFloat
+            if let fixedMax = state.nativeFieldMaxContentWidth {
+                maxWidth = fixedMax
+            } else if canCache, let cached = cache.maxContentWidthByConfig[configuration] {
+                maxWidth = cached
+            } else if offered == .unspecified {
+                maxWidth = native.width
+                if canCache { cache.maxContentWidthByConfig[configuration] = maxWidth }
+            } else {
+                maxWidth = child.sizeThatFits(.unspecified).width
+                if canCache { cache.maxContentWidthByConfig[configuration] = maxWidth }
+            }
+            preferred = maxWidth + horizontal
         }
-        else { preferred = (minContentWidth ?? nativeMinimum) + horizontal }
+        else if let minContentWidth {
+            preferred = minContentWidth + horizontal
+        }
+        else if let knownMinimum = inherited.intrinsicEnvelopeMinimum ?? inherited.intrinsicMinimum ?? recovered {
+            preferred = knownMinimum + horizontal
+        }
+        else {
+            let nativeFloor: CGFloat
+            if canCache, let cached = cache.nativeFloorByConfig[configuration] {
+                nativeFloor = cached
+            } else if offered == ProposedViewSize(width: 0, height: nil) {
+                nativeFloor = native.width
+                if canCache { cache.nativeFloorByConfig[configuration] = nativeFloor }
+            } else {
+                nativeFloor = child.sizeThatFits(ProposedViewSize(width: 0, height: nil)).width
+                if canCache { cache.nativeFloorByConfig[configuration] = nativeFloor }
+            }
+            preferred = nativeFloor + horizontal
+        }
         let low = borderSizing.minWidth ?? horizontal
         let high = max(low, borderSizing.maxWidth ?? .infinity)
         let minimum = min(high, max(low, preferred))
@@ -671,26 +796,29 @@ private struct TWElementLayout: Layout {
         // A caller-native observer can erase LayoutValue visibility while
         // preserving this mounted controller. The measured result carries
         // the same owned roles as the direct first-measurement snapshot.
-        state.publish(parentRoles?.applying(to:inherited) ?? inherited,to:preferredContext)
+        let published = parentRoles?.applying(to:inherited) ?? inherited
+        if canCache { cache.publishedMetadata[metadataKey] = published }
+        state.publish(published,to:preferredContext)
+        return metadataKey
     }
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
         guard let child = subviews.first else { return .zero }
-        return measured(proposal, child: child).0
+        return measured(proposal, child: child, cache: &cache).0
     }
-    func spacing(subviews: Subviews, cache: inout ()) -> ViewSpacing {
+    func spacing(subviews: Subviews, cache: inout Cache) -> ViewSpacing {
         subviews.first?.spacing ?? ViewSpacing()
     }
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
         guard let child = subviews.first else { return }
         // Native placement supplies the actual owned box. Repeating an
         // intrinsic query here can probe the original at zero after it has
         // already been measured for its assigned position.
         let config = allocation
-        configureOriginal(child,allocation:config)
+        configureOriginal(allocation: config, cache: cache)
         let width = finite(proposal.width)
         let definiteX = (config.axes.contains(.horizontal) && width != nil) || state.sizing.width != nil || state.runtimeResize.width != nil
             || (state.sizing.widthFraction != nil && config.fractionReference(horizontal: true, proposal: width) != nil)
-        (tableAllocation ?? child[TWTableAllocationKey.self])?.setExpandsToProposal(definiteX)
+        (tableAllocation ?? cache.childTableAllocation)?.setExpandsToProposal(definiteX)
         let actual = state.geometry(size:bounds.size, padding: padding)
         let offer = contentProposal(proposal, resolved: ProposedViewSize(actual.contentBox.size), configuration: config)
         context.update(actual)
@@ -712,9 +840,9 @@ private struct TWElementLayout: Layout {
     }
 
     func explicitAlignment(of guide: HorizontalAlignment, in bounds: CGRect, proposal: ProposedViewSize,
-        subviews: Subviews, cache: inout ()) -> CGFloat? {
+        subviews: Subviews, cache: inout Cache) -> CGFloat? {
         guard let child = subviews.first else { return nil }
-        let plan = measured(proposal, child: child)
+        let plan = measured(proposal, child: child, cache: &cache)
         if twIsTextContentGuide(guide), let minimum = preferredContext.localTraits.intrinsicContentMinimum {
             return guide == twTextContentStart ? 0 : minimum
         }
@@ -741,9 +869,9 @@ private struct TWElementLayout: Layout {
     }
 
     func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize,
-        subviews: Subviews, cache: inout ()) -> CGFloat? {
+        subviews: Subviews, cache: inout Cache) -> CGFloat? {
         guard let child = subviews.first else { return nil }
-        let dimensions = child.dimensions(in:measured(proposal,child:child).1)
+        let dimensions = child.dimensions(in:measured(proposal,child:child,cache:&cache).1)
         return dimensions[explicit:guide].map { $0 + nativePlacementOffset(in:bounds,dimensions:dimensions,proposal:proposal).y }
     }
 }

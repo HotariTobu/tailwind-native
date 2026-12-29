@@ -204,28 +204,42 @@ private final class TWGridMinimumContext: Sendable {
 private struct TWGridMinimumBridge: Layout {
     let context: TWGridMinimumContext
     let traitsContext: TWPreferredSizeContext
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    struct Cache {
+        var minimumsByConfig: [TWSizingConfiguration: (authored: CGFloat?, automatic: CGFloat?, native: CGFloat)] = [:]
+    }
+    func makeCache(subviews: Subviews) -> Cache { Cache() }
+    func updateCache(_ cache: inout Cache, subviews: Subviews) { cache = Cache() }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
         let size = subviews[0].sizeThatFits(proposal)
-        let authored = twTextIntrinsicMinimum(subviews[0])
-        let automatic = twProjectedTextIntrinsicMinimum(subviews[0]) ?? twTextIntrinsicMinimum(subviews[0], includeAutomatic: true)
-        context.record(authored: authored, automatic: automatic,
-            native: subviews[0].sizeThatFits(ProposedViewSize(width: 0, height: nil)).width)
+        let config = traitsContext.configuration
+        let minimums: (authored: CGFloat?, automatic: CGFloat?, native: CGFloat)
+        if let cached = cache.minimumsByConfig[config] {
+            minimums = cached
+        } else {
+            let authored = twTextIntrinsicMinimum(subviews[0])
+            let automatic = twProjectedTextIntrinsicMinimum(subviews[0]) ?? twTextIntrinsicMinimum(subviews[0], includeAutomatic: true)
+            let native = proposal == ProposedViewSize(width: 0, height: nil)
+                ? size.width : subviews[0].sizeThatFits(ProposedViewSize(width: 0, height: nil)).width
+            minimums = (authored, automatic, native)
+            cache.minimumsByConfig[config] = minimums
+        }
+        context.record(authored: minimums.authored, automatic: minimums.automatic, native: minimums.native)
         var traits = TWSizingTraits(subviews[0])
         if traitsContext.axes.contains(.horizontal), traits.projectsIntrinsicWidth {
-            traits.intrinsicMinimum = automatic
-            traits.intrinsicEnvelopeMinimum = automatic
+            traits.intrinsicMinimum = minimums.automatic
+            traits.intrinsicEnvelopeMinimum = minimums.automatic
         }
         traitsContext.inherit(traits)
         return size
     }
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
         subviews[0].place(at: bounds.origin, anchor: .topLeading, proposal: proposal)
     }
-    func spacing(subviews: Subviews, cache: inout ()) -> ViewSpacing { subviews[0].spacing }
-    func explicitAlignment(of guide: HorizontalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGFloat? {
+    func spacing(subviews: Subviews, cache: inout Cache) -> ViewSpacing { subviews[0].spacing }
+    func explicitAlignment(of guide: HorizontalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGFloat? {
         subviews[0].dimensions(in: proposal)[explicit: guide]
     }
-    func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGFloat? {
+    func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGFloat? {
         subviews[0].dimensions(in: proposal)[explicit: guide]
     }
 }
@@ -834,7 +848,22 @@ public struct TWGridLayout: Layout {
                         explicitColumns: columns, explicitRows: rows)
     }
 
-    public func sizeThatFits(proposal: ProposedViewSize, subviews allSubviews: Subviews, cache: inout ()) -> CGSize {
+    public struct Cache {
+        fileprivate struct SizeKey: Hashable {
+            let proposal: TWProposalKey
+            let rtl: Bool
+        }
+        fileprivate var sizes: [SizeKey: CGSize] = [:]
+    }
+    public func makeCache(subviews: Subviews) -> Cache { Cache() }
+    public func updateCache(_ cache: inout Cache, subviews: Subviews) {
+        cache = Cache()
+    }
+
+    public func sizeThatFits(proposal: ProposedViewSize, subviews allSubviews: Subviews, cache: inout Cache) -> CGSize {
+        let canCache = subgridRows == nil && subgridColumns == nil
+        let key = Cache.SizeKey(proposal: TWProposalKey(proposal), rtl: allSubviews.layoutDirection == .rightToLeft)
+        if canCache, let cached = cache.sizes[key] { return cached }
         let subviews = twDisplayedSubviews(allSubviews)
         var transient = self
         transient.transientSubgridMeasurement = true
@@ -844,9 +873,10 @@ public struct TWGridLayout: Layout {
             traits.subgridColumns?.clearQuery()
             traits.subgridRows?.clearQuery()
         }
+        if canCache { cache.sizes[key] = result }
         return result
     }
-    public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews allSubviews: Subviews, cache: inout ()) {
+    public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews allSubviews: Subviews, cache: inout Cache) {
         let subviews = twDisplayedSubviews(allSubviews)
         // Intrinsic measurement chooses the container; tracks then resolve against its final size.
         let grid = geometry(ProposedViewSize(bounds.size), subviews)
