@@ -1,5 +1,7 @@
 #if os(macOS)
 import AppKit
+#elseif os(iOS) || os(tvOS) || os(visionOS)
+import UIKit
 #endif
 import CoreGraphics
 import Foundation
@@ -98,6 +100,11 @@ struct VisualParityTests {
         var failed = 0
 
         for visualCase in manifest.cases {
+            #if os(tvOS)
+            if hasNativeParagraphColumns(visualCase.root) {
+                continue
+            }
+            #endif
             let browserPNG = browserDir.appendingPathComponent("\(visualCase.id).png")
             guard FileManager.default.fileExists(atPath: browserPNG.path) else {
                 Issue.record("MISSING reference browser PNG for \(visualCase.id): \(browserPNG.path)")
@@ -328,6 +335,44 @@ private func renderViaNSHostingView<V: View>(_ content: V, scale: Double, caseId
     hostingView.cacheDisplay(in: hostingView.bounds, to: rep)
     guard let cg = rep.cgImage else {
         throw VisualRenderError(message: "Failed to capture CGImage for case \(caseId)")
+    }
+    return cg
+    #elseif os(iOS) || os(visionOS)
+    let controller = UIHostingController(rootView: content)
+    controller.view.backgroundColor = .clear
+    let initialSize = controller.sizeThatFits(in: CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude))
+    let w = max(1, Int(ceil(initialSize.width)))
+    let h = max(1, Int(ceil(initialSize.height)))
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: w, height: h))
+    window.backgroundColor = .clear
+    window.rootViewController = controller
+    window.isHidden = false
+    controller.view.frame = window.bounds
+    controller.view.setNeedsLayout()
+    controller.view.layoutIfNeeded()
+    try await Task.sleep(for: .milliseconds(30))
+    controller.view.setNeedsLayout()
+    controller.view.layoutIfNeeded()
+    let finalSize = controller.sizeThatFits(in: CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude))
+    let fw = max(1, Int(ceil(finalSize.width)))
+    let fh = max(1, Int(ceil(finalSize.height)))
+    if fw != w || fh != h {
+        window.frame = CGRect(x: 0, y: 0, width: fw, height: fh)
+        controller.view.frame = window.bounds
+        controller.view.setNeedsLayout()
+        controller.view.layoutIfNeeded()
+    }
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = scale
+    format.opaque = false
+    let renderer = UIGraphicsImageRenderer(size: CGSize(width: fw, height: fh), format: format)
+    let image = renderer.image { ctx in
+        controller.view.layer.render(in: ctx.cgContext)
+    }
+    window.isHidden = true
+    window.rootViewController = nil
+    guard let cg = image.cgImage else {
+        throw VisualRenderError(message: "Failed to capture UIKit CGImage for case \(caseId)")
     }
     return cg
     #else
@@ -2341,6 +2386,7 @@ private func buildNode(
                 columnGap = CGFloat(resolvePoints(v))
             }
         }
+        #if os(macOS) || os(iOS) || os(visionOS)
         if let paragraphText = node.text {
             var ws: TW.ParagraphWhitespace? = nil
             var tabSize: TW.TabSize? = nil
@@ -2381,6 +2427,7 @@ private func buildNode(
             }
             return applyOps(colView, ops[...])
         }
+        #endif
         let builtChildren = try children.map { child -> AnyView in
             let v = try buildNode(child, theme: theme)
             if (child.classes ?? []).contains("[column-span:all]") {
