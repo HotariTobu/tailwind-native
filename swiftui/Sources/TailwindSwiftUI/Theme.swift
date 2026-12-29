@@ -128,7 +128,10 @@ public extension View {
     func borderY(_ token: TW.ThemeColor, width: CGFloat = 1, style: TW.LineStyle = .solid) -> some View {
         borderEdges([.top, .bottom], token, width: width, style: style)
     }
-    func outline(_ token: TW.ThemeColor, width: CGFloat = 1, offset: CGFloat = 0, radius: TW.Radius = .none, style: TW.LineStyle = .solid) -> some View {
+    func outline(_ token: TW.ThemeColor, width: CGFloat = 1, offset: CGFloat = 0, style: TW.LineStyle = .solid) -> some View {
+        twElementOutline(.token(token), width: width, offset: offset, radius: nil, style: style)
+    }
+    func outline(_ token: TW.ThemeColor, width: CGFloat = 1, offset: CGFloat = 0, radius: TW.Radius, style: TW.LineStyle = .solid) -> some View {
         twElementOutline(.token(token), width: width, offset: offset, radius: radius, style: style)
     }
     func ring(_ token: TW.ThemeColor, width: CGFloat = 1, inset: Bool = false) -> some View {
