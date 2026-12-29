@@ -1,0 +1,19 @@
+{
+  "id": "positioning-ltr-logical-absolute",
+  "direction": "ltr",
+  "root": {
+    "type": "box",
+    "classes": ["p-4", "bg-white"],
+    "children": [
+      {
+        "type": "flex",
+        "classes": ["flex", "relative", "bg-slate-200"],
+        "style": { "width": 140, "height": 80 },
+        "children": [
+          { "type": "box", "classes": ["absolute", "top-2", "start-3", "w-10", "h-6", "bg-blue-600"] },
+          { "type": "box", "classes": ["absolute", "bottom-2", "end-3", "w-12", "h-8", "bg-rose-500"] }
+        ]
+      }
+    ]
+  }
+}
