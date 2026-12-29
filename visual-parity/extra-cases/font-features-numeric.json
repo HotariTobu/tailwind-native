@@ -1,0 +1,32 @@
+{
+  "id": "font-features-numeric",
+  "direction": "ltr",
+  "maxAeRatio": 0.08,
+  "root": {
+    "type": "flex",
+    "classes": ["flex", "flex-col", "gap-1", "p-4", "bg-white"],
+    "style": { "width": 200 },
+    "children": [
+      {
+        "type": "text",
+        "text": "111111 888888",
+        "classes": ["font-sans", "text-base", "text-slate-900", "tabular-nums"]
+      },
+      {
+        "type": "text",
+        "text": "0123456789",
+        "classes": ["font-sans", "text-base", "text-slate-900", "slashed-zero"]
+      },
+      {
+        "type": "text",
+        "text": "0123456789",
+        "classes": ["font-sans", "text-base", "text-slate-900", "oldstyle-nums"]
+      },
+      {
+        "type": "text",
+        "text": "1/2 3/4 5/8",
+        "classes": ["font-sans", "text-base", "text-slate-900", "diagonal-fractions"]
+      }
+    ]
+  }
+}

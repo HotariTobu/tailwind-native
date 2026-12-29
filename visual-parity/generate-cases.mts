@@ -7,7 +7,10 @@ import { buildVariantsCases } from './generate-cases.variants.mts'
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url))
 const repoRoot = path.resolve(__dirname, '..')
-const tailwindPkgRoot = path.resolve(repoRoot, 'tailwindcss/packages/tailwindcss')
+const tailwindRepoRoot = process.env.VISUAL_PARITY_TAILWIND_DIR
+  ? path.resolve(process.env.VISUAL_PARITY_TAILWIND_DIR)
+  : path.resolve(repoRoot, 'tailwindcss')
+const tailwindPkgRoot = path.resolve(tailwindRepoRoot, 'packages/tailwindcss')
 const extraCasesDir = path.resolve(__dirname, 'extra-cases')
 
 interface CollectedRecord {
@@ -31,8 +34,10 @@ interface ViewportSpec {
 }
 
 interface ElementNode {
-  type: 'box' | 'flex' | 'grid' | 'table' | 'columns' | 'img' | 'text' | 'span' | 'ol' | 'ul' | 'li'
+  type: 'box' | 'flex' | 'grid' | 'table' | 'columns' | 'img' | 'svg' | 'text' | 'span' | 'ol' | 'ul' | 'li'
   image?: string
+  bgImage?: string
+  shape?: string
   text?: string
   classes?: string[]
   style?: BoxStyle
