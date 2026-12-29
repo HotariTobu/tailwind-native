@@ -1,6 +1,6 @@
 #if os(macOS)
 import AppKit
-#elseif os(iOS) || os(tvOS) || os(visionOS)
+#elseif os(iOS) || os(visionOS)
 import UIKit
 #endif
 import CoreGraphics
@@ -100,7 +100,7 @@ struct VisualParityTests {
         var failed = 0
 
         for visualCase in manifest.cases {
-            #if os(tvOS)
+            #if !(os(macOS) || os(iOS) || os(visionOS))
             if hasNativeParagraphColumns(visualCase.root) {
                 continue
             }
@@ -347,6 +347,10 @@ private func renderViaNSHostingView<V: View>(_ content: V, scale: Double, caseId
     window.backgroundColor = .clear
     window.rootViewController = controller
     window.isHidden = false
+    defer {
+        window.isHidden = true
+        window.rootViewController = nil
+    }
     controller.view.frame = window.bounds
     controller.view.setNeedsLayout()
     controller.view.layoutIfNeeded()
@@ -369,8 +373,6 @@ private func renderViaNSHostingView<V: View>(_ content: V, scale: Double, caseId
     let image = renderer.image { ctx in
         controller.view.layer.render(in: ctx.cgContext)
     }
-    window.isHidden = true
-    window.rootViewController = nil
     guard let cg = image.cgImage else {
         throw VisualRenderError(message: "Failed to capture UIKit CGImage for case \(caseId)")
     }
