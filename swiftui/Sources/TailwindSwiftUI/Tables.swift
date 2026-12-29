@@ -150,7 +150,7 @@ private struct TWTableMeasuredCellContent: View {
     var body: some View {
         var resolved = cell
         resolved.sourceMinimum = owner.minimum
-        return TWTableCellContentLayout(context: context, minimum: owner.minimum) { content }
+        return TWTableCellContentLayout(context: context, minimum: owner.minimum, alignment: alignment) { content }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
             .layoutValue(key: TWTableCellKey.self, value: resolved)
             .containerValue(\.twTableCell, resolved)
@@ -160,17 +160,99 @@ private struct TWTableMeasuredCellContent: View {
 private struct TWTableCellContentLayout: Layout {
     let context: TWPreferredSizeContext
     let minimum: TWTableSourceMinimum
+    let alignment: Alignment
+
+    private func configureChild(_ child: LayoutSubview, axes: Axis.Set, width: CGFloat?, height: CGFloat?) {
+        let configuration = TWSizingConfiguration(axes: axes, width: width, height: height)
+        for inner in [child[TWPreferredWidthKey.self], child[TWPreferredHeightKey.self], child[TWFractionContextKey.self]] {
+            guard let inner, inner !== context else { continue }
+            inner.configure(configuration)
+        }
+    }
+
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let allocation = context.configuration
-        let allocated = allocation.axes.contains(.horizontal) && proposal.width.map { $0.isFinite && $0 > 0 } == true
-        let measured = subviews[0].sizeThatFits(ProposedViewSize(width: allocated ? allocation.width : proposal.width, height: proposal.height))
+        let allocatedH = allocation.axes.contains(.horizontal) && proposal.width.map { $0.isFinite && $0 > 0 } == true
+        let allocatedV = allocatedH && proposal.height.map { $0.isFinite && $0 > 0 } == true
+        let targetWidth = allocatedH ? (allocation.width ?? proposal.width) : proposal.width
+        let targetHeight = proposal.height
+        if allocatedH {
+            configureChild(subviews[0], axes: [.horizontal, .vertical], width: targetWidth, height: nil)
+        }
+        if proposal.width == 0, let intrinsicMin = TWSizingTraits(subviews[0]).intrinsicMinimum {
+            minimum.record(twTextIntrinsicMinimum(subviews[0]))
+            return CGSize(width: intrinsicMin, height: 0)
+        }
+        let measured = subviews[0].sizeThatFits(ProposedViewSize(width: targetWidth, height: targetHeight))
         if proposal.width == 0 { minimum.record(twTextIntrinsicMinimum(subviews[0])) }
-        return CGSize(width: allocated ? (proposal.width ?? measured.width) : measured.width, height: measured.height)
+        return CGSize(
+            width: allocatedH ? (proposal.width ?? measured.width) : measured.width,
+            height: allocatedV ? (proposal.height ?? measured.height) : measured.height
+        )
     }
+
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let allocation = context.configuration
-        subviews[0].place(at: bounds.origin, anchor: .topLeading,
-            proposal: ProposedViewSize(width: allocation.axes.contains(.horizontal) ? allocation.width : proposal.width, height: bounds.height))
+        let targetWidth = allocation.axes.contains(.horizontal) ? (allocation.width ?? bounds.width) : bounds.width
+        let targetHeight = bounds.height
+        configureChild(subviews[0], axes: [.horizontal, .vertical], width: targetWidth, height: nil)
+        let offer = ProposedViewSize(width: targetWidth, height: targetHeight)
+        let dimensions = subviews[0].dimensions(in: offer)
+        let dx: CGFloat
+        switch alignment.horizontal {
+        case .trailing: dx = bounds.width - dimensions.width
+        case .center: dx = (bounds.width - dimensions.width) / 2
+        default: dx = 0
+        }
+        let dy: CGFloat
+        switch alignment.vertical {
+        case .bottom: dy = bounds.height - dimensions.height
+        case .center: dy = (bounds.height - dimensions.height) / 2
+        default: dy = 0
+        }
+        subviews[0].place(
+            at: CGPoint(x: bounds.minX + dx, y: bounds.minY + dy),
+            anchor: .topLeading,
+            proposal: offer
+        )
+    }
+}
+
+final class TWTableAllocationContext: Sendable, Equatable {
+    static func == (lhs: TWTableAllocationContext, rhs: TWTableAllocationContext) -> Bool { lhs === rhs }
+    private let stored = Mutex<Bool>(false)
+    var expandsToProposal: Bool { stored.withLock { $0 } }
+    func setExpandsToProposal(_ value: Bool) { stored.withLock { $0 = value } }
+}
+struct TWTableAllocationKey: LayoutValueKey {
+    static let defaultValue: TWTableAllocationContext? = nil
+}
+
+private struct TWTableView<Content: View>: View, TWSizingSource {
+    let layout: TWTableLayout
+    let content: Content
+    @State private var allocation = TWTableAllocationContext()
+
+    var twSizeOptions: TWSizeOptions { TWSizeOptions() }
+
+    func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+                        context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
+        var configured = layout
+        configured.configureSizing(
+            expandsToProposal: options.width != nil || options.widthFraction != nil,
+            allocationContext: nil,
+            sizingContext: context
+        )
+        let rendered = configured.rendered(content)
+        return TWPreferredSize(content: rendered, options: TWSizeOptions())
+            .twSizedContent(options, metadata: metadata, context: context, theme: theme)
+    }
+
+    var body: some View {
+        var configured = layout
+        configured.configureSizing(expandsToProposal: false, allocationContext: allocation, sizingContext: nil)
+        return configured.rendered(content)
+            .layoutValue(key: TWTableAllocationKey.self, value: allocation)
     }
 }
 
@@ -270,6 +352,19 @@ public struct TWTableLayout: Layout {
     public private(set) var tableBorder: TW.TableBorder
     private var spacingX: CGFloat
     private var spacingY: CGFloat
+    private var expandsToProposal = false
+    private var allocationContext: TWTableAllocationContext? = nil
+    private var sizingContext: TWPreferredSizeContext? = nil
+
+    fileprivate mutating func configureSizing(
+        expandsToProposal: Bool,
+        allocationContext: TWTableAllocationContext?,
+        sizingContext: TWPreferredSizeContext?
+    ) {
+        self.expandsToProposal = expandsToProposal
+        self.allocationContext = allocationContext
+        self.sizingContext = sizingContext
+    }
 
     public init(columns: Int, mode: TW.TableLayoutMode = .auto, width: CGFloat? = nil,
                 columnWidths: [TW.TableColumn] = [], borderModel: TW.TableBorderModel = .collapse,
@@ -299,7 +394,11 @@ public struct TWTableLayout: Layout {
     }
 
     @MainActor public func callAsFunction<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        Group(subviews: content()) { subviews in
+        TWTableView(layout: self, content: content())
+    }
+
+    @MainActor fileprivate func rendered<Content: View>(_ content: Content) -> some View {
+        Group(subviews: content) { subviews in
             AnyLayout(self) {
                 ForEach(subviews) { subview in
                     let values = subview.containerValues
@@ -348,8 +447,12 @@ public struct TWTableLayout: Layout {
         }
         let extras = CGFloat(resolved.columns + 1) * gapX + outside.leading + outside.trailing
         let finiteProposal = proposal.width.flatMap { $0.isFinite ? $0 : nil }
-        let available = width.map { max(0, $0 - extras) } ?? finiteProposal.map { max(0, $0 - extras) }
-        let fixed = mode == .fixed && width != nil
+        let hasExternalExplicitWidth = expandsToProposal
+            || (allocationContext?.expandsToProposal == true)
+            || (sizingContext?.configuration.axes.contains(.horizontal) == true)
+        let explicitWidth = width ?? (hasExternalExplicitWidth ? finiteProposal : nil)
+        let available = explicitWidth.map { max(0, $0 - extras) } ?? finiteProposal.map { max(0, $0 - extras) }
+        let fixed = mode == .fixed && explicitWidth != nil
         var minima = Array(repeating: CGFloat(0), count: resolved.columns)
         var maxima = minima
         var specified: [CGFloat?] = Array(repeating: nil, count: resolved.columns)
@@ -357,7 +460,7 @@ public struct TWTableLayout: Layout {
             switch columnWidths[index] {
             case .auto: break
             case let .points(value): specified[index] = value
-            case let .percent(value): specified[index] = width.map { max(0, $0 - extras) * value / 100 }
+            case let .percent(value): specified[index] = explicitWidth.map { max(0, $0 - extras) * value / 100 }
             }
         }
         for index in subviews.indices.sorted(by: {
@@ -404,7 +507,7 @@ public struct TWTableLayout: Layout {
                 let extra = max(0, (available ?? 0) - specified.compactMap { $0 }.reduce(0, +))
                 for index in percentColumns {
                     let original: CGFloat
-                    if case let .percent(value) = columnWidths[index] { original = max(0, (width ?? 0) - extras) * value / 100 } else { original = 0 }
+                    if case let .percent(value) = columnWidths[index] { original = max(0, (explicitWidth ?? 0) - extras) * value / 100 } else { original = 0 }
                     specified[index] = (specified[index] ?? 0) + extra * original / percentTotal
                 }
             }
@@ -428,9 +531,10 @@ public struct TWTableLayout: Layout {
                 if index < columnWidths.count, case .points = columnWidths[index] { return true }
                 return resolved.cells.contains { $0.width != nil && index >= $0.column && index < $0.column + $0.columnSpan }
             }
-            widths = twTableAutoWidths(minima: minima, maxima: maxima, available: available, explicit: width != nil,
+            widths = twTableAutoWidths(minima: minima, maxima: maxima, available: available, explicit: explicitWidth != nil,
                                        percentages: percentages, constrained: constrained)
         }
+        let isIntrinsicProbe = proposal.width == 0 || (proposal.width == nil && width == nil)
         var heights = Array(repeating: CGFloat(0), count: resolved.rows)
         for index in subviews.indices.sorted(by: {
             let a = resolved.cells[$0], b = resolved.cells[$1]
@@ -443,7 +547,9 @@ public struct TWTableLayout: Layout {
             let contentWidth = max(0, area - inset.leading - inset.trailing)
             let low = max(0, (cell.minWidth ?? 0) - inset.leading - inset.trailing)
             let high = max(low, (cell.maxWidth ?? .infinity) - inset.leading - inset.trailing)
-            cell.sizingContext?.configure(.horizontal, width: min(max(contentWidth, low), high), height: nil)
+            if !isIntrinsicProbe {
+                cell.sizingContext?.configure([.horizontal, .vertical], width: min(max(contentWidth, low), high), height: nil)
+            }
             let size = subviews[index].sizeThatFits(ProposedViewSize(width: contentWidth, height: nil))
             twTableGrow(&heights, cell.row, cell.rowSpan, size.height + inset.top + inset.bottom - CGFloat(cell.rowSpan - 1) * gapY)
         }
@@ -461,9 +567,11 @@ public struct TWTableLayout: Layout {
             let y = geometry.outside.top + geometry.verticalGap + geometry.heights.prefix(cell.row).reduce(0, +) + CGFloat(cell.row) * geometry.verticalGap
             let width = geometry.widths[cell.column..<(cell.column + cell.columnSpan)].reduce(0, +) + CGFloat(cell.columnSpan - 1) * geometry.horizontalGap
             let height = geometry.heights[cell.row..<(cell.row + cell.rowSpan)].reduce(0, +) + CGFloat(cell.rowSpan - 1) * geometry.verticalGap
+            let contentWidth = max(0, width - inset.leading - inset.trailing)
+            let contentHeight = max(0, height - inset.top - inset.bottom)
             // SwiftUI mirrors native Layout placement in RTL.
             subviews[index].place(at: CGPoint(x: bounds.minX + logicalX + inset.leading, y: bounds.minY + y + inset.top),
-                anchor: .topLeading, proposal: ProposedViewSize(width: max(0, width - inset.leading - inset.trailing), height: max(0, height - inset.top - inset.bottom)))
+                anchor: .topLeading, proposal: ProposedViewSize(width: contentWidth, height: contentHeight))
         }
     }
 }
