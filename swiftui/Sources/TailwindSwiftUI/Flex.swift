@@ -65,6 +65,7 @@ public extension View {
 /// Native children retain their identity and source order; order changes only placement.
 public struct TWFlex<Content: View>: View {
     @Environment(\.twTheme) private var theme
+    @Environment(\.displayScale) private var displayScale
     private var themedGapX: TW.ThemeLength? = nil
     private var themedGapY: TW.ThemeLength? = nil
     private let direction: TW.FlexDirection
@@ -98,7 +99,7 @@ public struct TWFlex<Content: View>: View {
 
     public var body: some View {
         TWFlexLayout(direction: direction, wrap: wrap, gapX: themedGapX.map { CGFloat(theme.length($0)) } ?? gapX, gapY: themedGapY.map { CGFloat(theme.length($0)) } ?? gapY,
-                     justify: justify, items: items, contentAlignment: contentAlignment, justifySafe: justifySafe, alignSafe: alignSafe, itemsSafe: itemsSafe) {
+                     justify: justify, items: items, contentAlignment: contentAlignment, justifySafe: justifySafe, alignSafe: alignSafe, itemsSafe: itemsSafe, displayScale: displayScale) {
             TWLayoutSizingContent(content: content)
         }
     }
@@ -219,6 +220,7 @@ struct TWFlexLayout: Layout {
     var justifySafe = false
     var alignSafe = false
     var itemsSafe = false
+    var displayScale: CGFloat = 1
 
     private var horizontal: Bool { direction == .row || direction == .rowReverse }
     private var reverse: Bool { direction == .rowReverse || direction == .columnReverse }
@@ -235,6 +237,7 @@ struct TWFlexLayout: Layout {
     private struct Item {
         var index: Int
         var length: CGFloat
+        var intrinsicMain: CGFloat
         var cross: CGFloat
         var baseline: CGFloat
         var alignment: TW.Align
@@ -363,7 +366,12 @@ struct TWFlexLayout: Layout {
                 let dimensions = subviews[index].dimensions(in: p)
                 let c = cross(CGSize(width: dimensions.width, height: dimensions.height))
                 let baseline = horizontal ? dimensions[.firstTextBaseline] : c
-                line.items.append(Item(index: index, length: lengths[offset], cross: c, baseline: baseline, alignment: traits[index].alignment ?? items, autoMargins: margins[index], proposal: p))
+                let intrinsicMain: CGFloat =
+                    (traits[index].basis ?? .auto) == .auto
+                    && (horizontal ? traits[index].widthFraction : traits[index].heightFraction) == nil
+                    && lengths[offset] >= bases[index]!
+                    ? bases[index]! : 0
+                line.items.append(Item(index: index, length: lengths[offset], intrinsicMain: intrinsicMain, cross: c, baseline: baseline, alignment: traits[index].alignment ?? items, autoMargins: margins[index], proposal: p))
                 line.cross = max(line.cross, c)
                 if (traits[index].alignment ?? items) == .baseline && margins[index].crossCount == 0 {
                     line.baseline = max(line.baseline, baseline)
@@ -458,10 +466,12 @@ struct TWFlexLayout: Layout {
                 }
                 let childCross = stretch
                     ? cross(child.sizeThatFits(proposal(item.length, stretchedCross))) : item.cross
+                let scale = max(1, displayScale)
                 let m = reverse ? result.main - position - item.length : position
-                let snappedStart = m.rounded()
-                let snappedEnd = (m + item.length).rounded()
-                let placedMain = max(0, snappedEnd - snappedStart)
+                let snappedStart = (m * scale).rounded() / scale
+                let snappedEnd = ((m + item.length) * scale).rounded() / scale
+                let snappedMain = max(0, snappedEnd - snappedStart)
+                let placedMain = max(item.intrinsicMain, snappedMain)
                 let n = wrap == .wrapReverse ? result.cross - linePosition - c - childCross : linePosition + c
                 let x = horizontal ? snappedStart : n, y = horizontal ? n : snappedStart
                 child.place(at: CGPoint(x: bounds.minX + x, y: bounds.minY + y),
