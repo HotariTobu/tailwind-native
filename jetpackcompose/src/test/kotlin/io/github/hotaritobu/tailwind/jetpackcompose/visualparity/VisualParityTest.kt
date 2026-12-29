@@ -938,7 +938,7 @@ private fun RenderElement(
         if (cls.startsWith("divide-") || isSpaceClass(cls)) continue
         if (node.type == "flex" && isFlexContainerClass(cls)) continue
         if (node.type == "grid" && isGridContainerClass(cls)) continue
-        if (node.type == "table" && (cls.startsWith("table-") || cls == "border-collapse" || cls == "border-separate" || cls.startsWith("border-spacing"))) continue
+        if (node.type == "table" && (cls.startsWith("table-") || cls == "border-collapse" || cls == "border-separate" || cls.startsWith("border-spacing") || parseBorderEdges(cls) != null)) continue
         if (node.type == "columns" && (cls.startsWith("columns-") || cls == "col-gap-16" || cls.startsWith("gap-x-") || cls.startsWith("gap-"))) continue
         if (node.type == "img" && isImageObjectClass(cls)) continue
         if (cls == "break-inside-avoid" || cls == "[column-span:all]" || cls == "flex-col-root" || isVariantClassKt(cls)) continue
@@ -955,9 +955,9 @@ private fun RenderElement(
         parseBlendModeKt(cls)?.let { blendModeVal = it; continue }
         val (matchedGrad, nextGrad) = parseGradientClassKt(cls, gradSpec, resolveColorFn)
         if (matchedGrad) { gradSpec = nextGrad; continue }
-        val (matchedInSh, nextInSh) = parseShadowClassKt(cls, true, innerShadowSpec, resolveColorFn)
+        val (matchedInSh, nextInSh) = parseShadowClassKt(cls, true, innerShadowSpec, theme, resolveColorFn)
         if (matchedInSh) { innerShadowSpec = nextInSh; continue }
-        val (matchedOutSh, nextOutSh) = parseShadowClassKt(cls, false, outerShadowSpec, resolveColorFn)
+        val (matchedOutSh, nextOutSh) = parseShadowClassKt(cls, false, outerShadowSpec, theme, resolveColorFn)
         if (matchedOutSh) { outerShadowSpec = nextOutSh; continue }
         if (isEffectsClass(cls)) continue
         if (cls == "bg-current") { hasBgCurrent = true; continue }
@@ -1405,6 +1405,9 @@ private fun RenderElement(
         var borderModel = TW.TableBorderModel.Separate
         var spacingX = 0.0
         var spacingY = 0.0
+        var tableBorderWidth: Float? = null
+        var tableBorderColor: ColorValue = ColorValue.Direct(TW.Palette.black)
+        var tableBorderStyle = TW.TableBorderStyle.Solid
         for (cls in node.classes) {
             when {
                 cls == "table-fixed" -> mode = TW.TableLayoutMode.Fixed
@@ -1417,8 +1420,28 @@ private fun RenderElement(
                     val u = resolveDp(parseUtilityLength(cls.removePrefix("border-spacing-"), theme)) / 4.0
                     spacingX = u; spacingY = u
                 }
+                else -> {
+                    val parsed = parseBorderEdges(cls)
+                    if (parsed != null && parsed.first.size == 4) {
+                        val arg = parsed.second
+                        val parsedStyle = parseTableBorderStyle(arg)
+                        val parsedWidth = if (parsedStyle == null) parseLineWidth(arg, theme, "--default-border-width") else null
+                        when {
+                            parsedStyle != null -> tableBorderStyle = parsedStyle
+                            parsedWidth != null -> tableBorderWidth = parsedWidth
+                            else -> tableBorderColor = parseColorToken(arg, "border-color", theme)
+                        }
+                    }
+                }
             }
         }
+        val resolvedTableBorderColor = when (val bc = tableBorderColor) {
+            is ColorValue.Direct -> bc.color
+            is ColorValue.Theme -> bc.token.fallback.copy(alpha = (bc.token.opacityPercent / 100f).coerceIn(0f, 1f))
+        }
+        val tableBorder = tableBorderWidth?.let {
+            TW.TableBorder(width = it, color = resolvedTableBorderColor, style = tableBorderStyle)
+        } ?: TW.TableBorder.None
         val isLegacyTable = node.children.all { it.classes.isEmpty() && it.children.isEmpty() }
         val cellBorder = TW.TableCellBorders(TW.TableBorder(width = 2f, color = parseHexColor("#1e293b"), style = TW.TableBorderStyle.Solid))
         val tableLayout = TW.table(
@@ -1428,6 +1451,7 @@ private fun RenderElement(
             borderModel = borderModel,
             borderSpacingX = spacingX,
             borderSpacingY = spacingY,
+            border = tableBorder,
         )
         Layout(
             content = {

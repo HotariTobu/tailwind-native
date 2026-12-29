@@ -872,7 +872,7 @@ private func collectModifierOps(
     for cls in node.classes ?? [] {
         if node.type == "flex" && isFlexContainerClass(cls) { continue }
         if node.type == "grid" && isGridContainerClass(cls) { continue }
-        if node.type == "table" && (cls.hasPrefix("table-") || cls == "border-collapse" || cls == "border-separate" || cls.hasPrefix("border-spacing")) { continue }
+        if node.type == "table" && (cls.hasPrefix("table-") || cls == "border-collapse" || cls == "border-separate" || cls.hasPrefix("border-spacing") || parseBorderEdges(cls) != nil) { continue }
         if node.type == "columns" && (cls.hasPrefix("columns-") || cls == "col-gap-16" || cls.hasPrefix("gap-x-") || cls.hasPrefix("gap-")) { continue }
         if node.type == "img" && isImageObjectClass(cls) { continue }
         if cls == "break-inside-avoid" || cls == "[column-span:all]" || cls == "flex-col-root" || cls == "w-fit" || isVariantClass(cls) { continue }
@@ -894,8 +894,8 @@ private func collectModifierOps(
             continue
         }
         if try parseGradientClass(cls, spec: &gradSpec, resolveColor: resolveColorClosure) { continue }
-        if try parseShadowClass(cls, inset: true, spec: &innerShadowSpec, resolveColor: resolveColorClosure) { continue }
-        if try parseShadowClass(cls, inset: false, spec: &outerShadowSpec, resolveColor: resolveColorClosure) { continue }
+        if try parseShadowClass(cls, inset: true, spec: &innerShadowSpec, theme: theme, resolveColor: resolveColorClosure) { continue }
+        if try parseShadowClass(cls, inset: false, spec: &outerShadowSpec, theme: theme, resolveColor: resolveColorClosure) { continue }
         if isEffectsClass(cls) { continue }
 
         // Display / visibility / isolation / overflow
@@ -1978,6 +1978,9 @@ private func buildNode(
         var borderModel: TW.TableBorderModel = .separate
         var spacingX: Double = 0
         var spacingY: Double = 0
+        var tableBorderWidth: CGFloat? = nil
+        var tableBorderColor: ColorValue = .direct(TW.Palette.black)
+        var tableBorderStyle: TW.TableBorderStyle = .solid
         for cls in classes {
             if cls == "table-fixed" { mode = .fixed }
             else if cls == "table-auto" { mode = .auto }
@@ -1993,8 +1996,19 @@ private func buildNode(
                 let v = try parseUtilityLength(String(cls.dropFirst(15)), theme: theme)
                 let u = resolvePoints(v) / TW.spacingUnit
                 spacingX = u; spacingY = u
+            } else if let (edges, arg) = parseBorderEdges(cls), edges.count == 4 {
+                if let s = parseTableBorderStyle(arg) {
+                    tableBorderStyle = s
+                } else if let w = parseLineWidth(arg, theme: theme, defaultVar: "--default-border-width") {
+                    tableBorderWidth = w
+                } else {
+                    tableBorderColor = try parseColorToken(arg, namespace: "border-color", theme: theme)
+                }
             }
         }
+        let tableBorder: TW.TableBorder = tableBorderWidth.map {
+            TW.TableBorder(resolveDirectColor(tableBorderColor), width: $0, style: tableBorderStyle)
+        } ?? .none
         let isLegacyTable = children.allSatisfy { ($0.classes ?? []).isEmpty && ($0.children ?? []).isEmpty }
         let cellBorder = TW.TableCellBorders(TW.TableBorder(try parseHexColor("#1e293b"), width: 2, style: .solid))
         let tableLayout = TWTableLayout(
@@ -2003,7 +2017,8 @@ private func buildNode(
             width: node.style?.width.map { CGFloat($0) },
             borderModel: borderModel,
             borderSpacingX: spacingX,
-            borderSpacingY: spacingY
+            borderSpacingY: spacingY,
+            tableBorder: tableBorder
         )
         let builtCells: [AnyView] = try children.map { cell in
             if isLegacyTable {

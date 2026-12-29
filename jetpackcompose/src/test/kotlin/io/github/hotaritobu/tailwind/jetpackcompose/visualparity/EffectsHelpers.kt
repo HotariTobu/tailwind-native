@@ -256,6 +256,7 @@ internal fun parseShadowClassKt(
     cls: String,
     inset: Boolean,
     spec: ShadowSpec,
+    theme: Map<String, String>,
     resolveColor: (String, String?) -> Color,
 ): Pair<Boolean, ShadowSpec> {
     if (!inset && cls == "shadow-base-hard") {
@@ -282,11 +283,15 @@ internal fun parseShadowClassKt(
     if (!inset && base == "md") {
         return true to spec.copy(layers = TW.Shadow.Md.layers.map { it.copy(opacity = alphaOpt ?: it.opacity) })
     }
+    if (!inset && base == "lg") {
+        return true to spec.copy(layers = TW.Shadow.Lg.layers.map { it.copy(opacity = alphaOpt ?: it.opacity) })
+    }
     if (!inset && base == "xl") {
         return true to spec.copy(layers = TW.Shadow.Xl.layers.map { it.copy(opacity = alphaOpt ?: it.opacity) })
     }
     if (inset && base == "sm") {
-        return true to spec.copy(layers = TW.InsetShadow.Xs.layers.map { it.copy(opacity = alphaOpt ?: it.opacity) })
+        val token = if (theme["--inset-shadow-sm"]?.contains("0 1px 1px") == true) TW.InsetShadow.Xs else TW.InsetShadow.Sm
+        return true to spec.copy(layers = token.layers.map { it.copy(opacity = alphaOpt ?: it.opacity) })
     }
     if (base == "[12px_12px_#0088cc]") {
         return true to spec.copy(
