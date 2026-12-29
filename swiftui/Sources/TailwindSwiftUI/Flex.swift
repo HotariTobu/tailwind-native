@@ -459,7 +459,11 @@ struct TWFlexLayout: Layout {
                 if !horizontal {
                     subviews[index][TWFlexAllocationKey.self]?.setExpandsHeightToProposal(true)
                 }
-                let p = proposal(lengths[offset], nil)
+                let hasExplicitCross =
+                    horizontal
+                    ? (traits[index].hasHeight || traits[index].heightFraction != nil)
+                    : (traits[index].hasWidth || traits[index].widthFraction != nil)
+                let p = proposal(lengths[offset], hasExplicitCross ? crossLimit : nil)
                 let dimensions = subviews[index].dimensions(in: p)
                 let c = cross(CGSize(width: dimensions.width, height: dimensions.height))
                 let baseline = horizontal ? dimensions[.firstTextBaseline] : c
@@ -617,9 +621,10 @@ struct TWFlexLayout: Layout {
                 let n = wrap == .wrapReverse ? result.cross - linePosition - c - childCross : linePosition + c
                 let x = horizontal ? snappedStart : n
                 let y = horizontal ? n : snappedStart
+                let placedCross = stretchedCross ?? (hasExplicitCross ? item.cross : nil)
                 child.place(
                     at: CGPoint(x: bounds.minX + x, y: bounds.minY + y),
-                    anchor: .topLeading, proposal: proposal(placedMain, stretchedCross))
+                    anchor: .topLeading, proposal: proposal(placedMain, placedCross))
                 position += item.length + mainGap + distribution.gap + (margins.after ? autoShare : 0)
             }
             linePosition += line.cross + crossGap + crossDistribution.gap
