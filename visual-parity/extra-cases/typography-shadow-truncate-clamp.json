@@ -1,0 +1,27 @@
+{
+  "id": "typography-shadow-truncate-clamp",
+  "direction": "ltr",
+  "maxAeRatio": 0.07,
+  "root": {
+    "type": "flex",
+    "classes": ["flex", "flex-col", "gap-2", "p-4", "bg-white"],
+    "style": { "width": 208 },
+    "children": [
+      {
+        "type": "text",
+        "text": "Shadowed Title",
+        "classes": ["font-sans", "text-base", "font-bold", "text-slate-900", "text-shadow-md"]
+      },
+      {
+        "type": "text",
+        "text": "Truncated single line text that overflows the narrow card width",
+        "classes": ["w-44", "font-sans", "text-sm", "text-slate-700", "truncate"]
+      },
+      {
+        "type": "text",
+        "text": "Line clamped paragraph that spans across more than two lines inside this fixed width container so the third line is clipped.",
+        "classes": ["w-44", "font-sans", "text-sm", "text-slate-700", "line-clamp-2"]
+      }
+    ]
+  }
+}

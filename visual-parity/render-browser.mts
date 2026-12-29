@@ -12,6 +12,7 @@ interface BoxStyle {
 interface ElementNode {
   type: string
   columns?: number
+  text?: string
   classes?: string[]
   style?: BoxStyle
   children?: ElementNode[]
@@ -85,8 +86,9 @@ function renderNode(node: ElementNode, isRoot = false): string {
     return `<table${attrStr}><tbody>${rowsHtml.join('')}</tbody></table>`
   }
 
+  const textHtml = node.text !== undefined ? escapeHtml(node.text) : ''
   const childrenHtml = children.map((child) => renderNode(child)).join('')
-  return `<div${attrStr}>${childrenHtml}</div>`
+  return `<div${attrStr}>${textHtml}${childrenHtml}</div>`
 }
 
 function buildDocument(visualCase: VisualCase): string {

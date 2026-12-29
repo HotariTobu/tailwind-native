@@ -7,6 +7,7 @@ import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
@@ -28,7 +29,10 @@ import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntSize
@@ -62,6 +66,7 @@ private data class BoxStyle(
 private data class ElementNode(
     val type: String,
     val columns: Int? = null,
+    val text: String? = null,
     val classes: List<String>,
     val style: BoxStyle?,
     val children: List<ElementNode>,
@@ -295,6 +300,7 @@ private fun parseNode(obj: JSONObject): ElementNode {
     return ElementNode(
         type = obj.getString("type"),
         columns = if (obj.has("columns")) obj.getInt("columns") else null,
+        text = if (obj.has("text")) obj.getString("text") else null,
         classes = classes,
         style = style,
         children = children,
@@ -844,8 +850,11 @@ private fun RenderElement(
         if (node.type == "flex" && isFlexContainerClass(cls)) continue
         if (node.type == "grid" && isGridContainerClass(cls)) continue
         if (node.type == "table" && (cls.startsWith("table-") || cls == "border-collapse" || cls == "border-separate" || cls.startsWith("border-spacing"))) continue
-        if (node.type == "columns" && (cls.startsWith("columns-") || cls == "col-gap-16")) continue
-        if (cls == "break-inside-avoid" || cls == "flex-col-root" || isVariantClassKt(cls)) continue
+        if (node.type == "columns" && (cls.startsWith("columns-") || cls == "col-gap-16" || cls.startsWith("gap-x-") || cls.startsWith("gap-"))) continue
+        if (cls == "break-inside-avoid" || cls == "[column-span:all]" || cls == "flex-col-root" || isVariantClassKt(cls)) continue
+        if (cls == "truncate" || cls.startsWith("line-clamp-") || cls.startsWith("text-shadow-") || cls.startsWith("leading-")) continue
+        if (cls == "font-sans" || cls == "font-serif" || cls == "font-mono" || cls == "font-medium" || cls == "font-semibold" || cls == "font-bold") continue
+        if (cls == "text-xs" || cls == "text-sm" || cls == "text-base" || cls == "text-lg") continue
         if (cls == "block" || cls == "isolation-auto" || cls == "overflow-visible" || cls == "overflow-x-visible" || cls == "overflow-y-visible" || cls == "static" || cls == "relative" || cls == "absolute") continue
         if (cls == "mask-none" || cls.startsWith("perspective-") || cls.startsWith("origin-")) continue
         if (cls == "mask-[linear-gradient(#ffff,#0000)]") { hasMaskWhiteToClear = true; continue }
@@ -1317,6 +1326,7 @@ private fun RenderElement(
     } else if (node.type == "columns") {
         var count: Int? = null
         var colWidth: androidx.compose.ui.unit.Dp? = null
+        var columnGap = 16.dp
         for (cls in node.classes) {
             when {
                 cls == "columns-auto" -> {
@@ -1325,15 +1335,104 @@ private fun RenderElement(
                 }
                 cls == "columns-3xs" -> colWidth = TW.Container.Xxxs.points.dp
                 cls.startsWith("columns-") -> cls.removePrefix("columns-").toIntOrNull()?.takeIf { it > 0 }?.let { count = it }
+                cls.startsWith("gap-x-") -> columnGap = resolveDp(parseUtilityLength(cls.removePrefix("gap-x-"), theme)).dp
+                cls.startsWith("gap-") -> columnGap = resolveDp(parseUtilityLength(cls.removePrefix("gap-"), theme)).dp
             }
         }
         Layout(
             content = {
-                node.children.forEach { child -> RenderElement(child, theme) }
+                node.children.forEach { child ->
+                    val extra = if ("[column-span:all]" in child.classes) Modifier.columnSpanAll() else Modifier
+                    RenderElement(child, theme, extraModifier = extra)
+                }
             },
             modifier = modifier,
-            measurePolicy = TW.columns(count = count, columnWidth = colWidth, columnGap = 16.dp),
+            measurePolicy = TW.columns(count = count, columnWidth = colWidth, columnGap = columnGap),
         )
+    } else if (node.type == "text" || node.text != null) {
+        var style = textStyle
+        var isTruncate = false
+        var lineClamp: Int? = null
+        var textShadowLayers: List<TW.TextShadow>? = null
+        for (cls in node.classes) {
+            when {
+                cls == "text-xs" -> style = style.text(TW.TextSize.Xs)
+                cls == "text-sm" -> style = style.text(TW.TextSize.Sm)
+                cls == "text-base" -> style = style.text(TW.TextSize.Base)
+                cls == "text-lg" -> style = style.text(TW.TextSize.Lg)
+                cls == "font-sans" -> style = style.fontSans()
+                cls == "font-serif" -> style = style.fontSerif()
+                cls == "font-mono" -> style = style.fontMono()
+                cls == "font-medium" -> style = style.font(TW.Weight.Medium)
+                cls == "font-semibold" -> style = style.font(TW.Weight.Semibold)
+                cls == "font-bold" -> style = style.font(TW.Weight.Bold)
+                cls == "leading-none" -> style = style.leading(TW.Leading.None)
+                cls == "leading-tight" -> style = style.leading(TW.Leading.Tight)
+                cls == "leading-snug" -> style = style.leading(TW.Leading.Snug)
+                cls == "leading-normal" -> style = style.leading(TW.Leading.Normal)
+                cls.startsWith("leading-") -> cls.removePrefix("leading-").toDoubleOrNull()?.let { style = style.leading(it) }
+                cls == "truncate" -> isTruncate = true
+                cls.startsWith("line-clamp-") -> lineClamp = cls.removePrefix("line-clamp-").toIntOrNull()?.takeIf { it > 0 }
+                cls == "text-shadow-none" -> {
+                    style = style.textShadowNone()
+                    textShadowLayers = null
+                }
+                cls == "text-shadow-2xs" -> textShadowLayers = listOf(
+                    TW.TextShadow(Color.Black.copy(alpha = 0.15f), blur = 0, x = 0, y = 1),
+                )
+                cls == "text-shadow-xs" -> textShadowLayers = listOf(
+                    TW.TextShadow(Color.Black.copy(alpha = 0.2f), blur = 1, x = 0, y = 1),
+                )
+                cls == "text-shadow-sm" -> textShadowLayers = listOf(
+                    TW.TextShadow(Color.Black.copy(alpha = 0.075f), blur = 0, x = 0, y = 1),
+                    TW.TextShadow(Color.Black.copy(alpha = 0.075f), blur = 1, x = 0, y = 1),
+                    TW.TextShadow(Color.Black.copy(alpha = 0.075f), blur = 2, x = 0, y = 2),
+                )
+                cls == "text-shadow-md" -> textShadowLayers = listOf(
+                    TW.TextShadow(Color.Black.copy(alpha = 0.1f), blur = 1, x = 0, y = 1),
+                    TW.TextShadow(Color.Black.copy(alpha = 0.1f), blur = 2, x = 0, y = 2),
+                    TW.TextShadow(Color.Black.copy(alpha = 0.1f), blur = 4, x = 0, y = 4),
+                )
+                cls == "text-shadow-lg" -> textShadowLayers = listOf(
+                    TW.TextShadow(Color.Black.copy(alpha = 0.1f), blur = 2, x = 0, y = 1),
+                    TW.TextShadow(Color.Black.copy(alpha = 0.1f), blur = 2, x = 0, y = 3),
+                    TW.TextShadow(Color.Black.copy(alpha = 0.1f), blur = 8, x = 0, y = 4),
+                )
+            }
+        }
+        val textContent = node.text.orEmpty()
+        val maxLines = if (isTruncate) 1 else lineClamp ?: Int.MAX_VALUE
+        val softWrap = !isTruncate
+        val overflow = if (isTruncate || lineClamp != null) TextOverflow.Ellipsis else TextOverflow.Clip
+        val layers = textShadowLayers
+        if (layers != null) {
+            var layoutResult by remember(textContent, style) { mutableStateOf<TextLayoutResult?>(null) }
+            val prepared = TW.textShadow(
+                text = AnnotatedString(textContent),
+                modifier = modifier,
+                layout = { layoutResult },
+                style = style,
+                layers = layers,
+            )
+            BasicText(
+                text = prepared.text,
+                modifier = prepared.modifier,
+                style = prepared.style,
+                softWrap = softWrap,
+                overflow = overflow,
+                maxLines = maxLines,
+                onTextLayout = { layoutResult = it },
+            )
+        } else {
+            BasicText(
+                text = textContent,
+                modifier = modifier,
+                style = style,
+                softWrap = softWrap,
+                overflow = overflow,
+                maxLines = maxLines,
+            )
+        }
     } else if (node.classes.any { it.endsWith(":flex") }) {
         val variantCls = node.classes.first { it.endsWith(":flex") }
         var asyncMatched by remember(variantCls, siblingIndex, siblingCount) { mutableStateOf(false) }
