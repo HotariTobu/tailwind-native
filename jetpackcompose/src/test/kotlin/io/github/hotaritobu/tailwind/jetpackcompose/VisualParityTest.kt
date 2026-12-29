@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +28,7 @@ import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntSize
@@ -43,6 +45,8 @@ import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.ceil
 import kotlin.math.floor
+
+private val LocalVisualTextStyle = compositionLocalOf { TextStyle.Default.text(TW.Palette.black) }
 
 private data class ViewportSpec(
     val width: Int,
@@ -802,6 +806,8 @@ private fun RenderElement(
     var innerShadowSpec = ShadowSpec()
     var blendModeVal: androidx.compose.ui.graphics.BlendMode? = null
     var hasMaskWhiteToClear = false
+    var hasBgCurrent = false
+    var textStyle = LocalVisualTextStyle.current
 
     val resolveColorFn: (String, String?) -> Color = { raw, ns ->
         when (val cv = parseColorToken(raw, ns ?: "color", theme)) {
@@ -849,6 +855,35 @@ private fun RenderElement(
         val (matchedOutSh, nextOutSh) = parseShadowClassKt(cls, false, outerShadowSpec, resolveColorFn)
         if (matchedOutSh) { outerShadowSpec = nextOutSh; continue }
         if (isEffectsClass(cls)) continue
+        if (cls == "bg-current") { hasBgCurrent = true; continue }
+        if (cls.startsWith("dark:bg-")) {
+            val cv = parseColorToken(cls.removePrefix("dark:bg-"), "background-color", theme)
+            modifier = modifier.dark {
+                when (cv) {
+                    is ColorValue.Direct -> bg(cv.color)
+                    is ColorValue.Theme -> bg(cv.token)
+                }
+            }
+            continue
+        }
+        if (cls.startsWith("dark:text-")) {
+            val cv = parseColorToken(cls.removePrefix("dark:text-"), "color", theme)
+            textStyle = textStyle.dark {
+                when (cv) {
+                    is ColorValue.Direct -> text(cv.color)
+                    is ColorValue.Theme -> text(cv.token)
+                }
+            }
+            continue
+        }
+        if (cls.startsWith("text-")) {
+            val cv = parseColorToken(cls.removePrefix("text-"), "color", theme)
+            textStyle = when (cv) {
+                is ColorValue.Direct -> textStyle.text(cv.color)
+                is ColorValue.Theme -> textStyle.text(cv.token)
+            }
+            continue
+        }
         if (hasBgClip && cls.startsWith("bg-")) {
             clippedBgColor = resolveColorFn(cls.removePrefix("bg-"), "background-color")
             continue
@@ -940,6 +975,9 @@ private fun RenderElement(
         modifier = applyInnerClass(modifier, cls, node.type, theme)
     }
 
+    if (hasBgCurrent) {
+        modifier = modifier.bg(textStyle.color)
+    }
     if (clippedBgColor != null && hasBgClip) {
         modifier = modifier.bg(clippedBgColor, clip = gradSpec.clip)
     }
@@ -1017,6 +1055,7 @@ private fun RenderElement(
     }
     val ownPerspective = parsePerspectivePx(node.classes, theme)
 
+    CompositionLocalProvider(LocalVisualTextStyle provides textStyle) {
     if (node.type == "flex") {
         var direction = TW.FlexDirection.Row
         var wrap = TW.FlexWrap.NoWrap
@@ -1289,6 +1328,7 @@ private fun RenderElement(
                 )
             }
         }
+    }
     }
 }
 

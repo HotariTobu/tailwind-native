@@ -21,19 +21,19 @@ private struct TWThemedBreakpoint<Base: View, Content: View>: View, TWVariantDec
 }
 public extension View {
     func at<Content: View>(_ minimum: TW.Breakpoint, until maximum: TW.Breakpoint? = nil, width: Double? = nil,
-                           _ transform: @escaping (Self, Bool) -> Content) -> some View {
+                           @ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View {
         at(minimum.themeReference, until: maximum?.themeReference, width: width, transform)
     }
     func below<Content: View>(_ maximum: TW.Breakpoint, width: Double? = nil,
-                              _ transform: @escaping (Self, Bool) -> Content) -> some View {
+                              @ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View {
         below(maximum.themeReference, width: width, transform)
     }
     func at<Content: View>(_ minimum: TW.ThemeBreakpoint, until maximum: TW.ThemeBreakpoint? = nil, width: Double? = nil,
-                           _ transform: @escaping (Self, Bool) -> Content) -> some View {
+                           @ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View {
         TWThemedBreakpoint(base: self, minimum: minimum, maximum: maximum, width: width, transform: transform)
     }
     func below<Content: View>(_ maximum: TW.ThemeBreakpoint, width: Double? = nil,
-                              _ transform: @escaping (Self, Bool) -> Content) -> some View {
+                              @ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View {
         TWThemedBreakpoint(base: self, minimum: nil, maximum: maximum, width: width, transform: transform)
     }
 }
@@ -69,7 +69,7 @@ private struct TWThemedContainer<Base: View, Content: View>: View, TWVariantDecl
 }
 public extension View {
     func atContainer<Content: View>(_ minimum: TW.ThemeContainer, until maximum: TW.ThemeContainer? = nil, name: String? = nil,
-                                    _ transform: @escaping (Self, Bool) -> Content) -> some View {
+                                    @ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View {
         TWThemedContainer(base: self, minimum: minimum, maximum: maximum, name: name, transform: transform)
     }
 }

@@ -275,3 +275,8 @@ extension TWElementDecorationDeclaration: TWVisibilityDeclarationSource where Co
         var copy = self; copy.content = content.twNeutralizingVisibilityDeclaration(); return copy
     }
 }
+extension TWElementDecorationDeclaration: TWTextColorDeclarationSource where Content: TWTextColorDeclarationSource {
+    func twNeutralizingTextColorDeclaration() -> Self {
+        var copy = self; copy.content = content.twNeutralizingTextColorDeclaration(); return copy
+    }
+}

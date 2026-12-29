@@ -146,22 +146,22 @@ public extension View {
     /// The complete condition must match one preceding peer in this collection's scope.
     func peerWhen<Content: View>(_ condition: TW.PeerCondition, scope: TWPeerScope,
                                 index: Int, name: String? = nil,
-                                _ transform: @escaping (Self, Bool) -> Content) -> some View {
+                                @ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View {
         precondition(index >= 0, "Peer position must be nonnegative")
         return TWPeerVariant(scope: scope, base: self, index: index, name: name,
                              condition: condition, transform: transform)
     }
 
-    func peerHover<Content: View>(scope: TWPeerScope, index: Int, name: String? = nil, _ transform: @escaping (Self, Bool) -> Content) -> some View { peerWhen(.hover, scope: scope, index: index, name: name, transform) }
-    func peerPressed<Content: View>(scope: TWPeerScope, index: Int, name: String? = nil, _ transform: @escaping (Self, Bool) -> Content) -> some View { peerWhen(.pressed, scope: scope, index: index, name: name, transform) }
-    func peerFocus<Content: View>(scope: TWPeerScope, index: Int, name: String? = nil, _ transform: @escaping (Self, Bool) -> Content) -> some View { peerWhen(.focus, scope: scope, index: index, name: name, transform) }
-    func peerDisabled<Content: View>(scope: TWPeerScope, index: Int, name: String? = nil, _ transform: @escaping (Self, Bool) -> Content) -> some View { peerWhen(.disabled, scope: scope, index: index, name: name, transform) }
-    func peerChecked<Content: View>(scope: TWPeerScope, index: Int, name: String? = nil, _ transform: @escaping (Self, Bool) -> Content) -> some View { peerWhen(.checked, scope: scope, index: index, name: name, transform) }
-    func peerSelected<Content: View>(scope: TWPeerScope, index: Int, name: String? = nil, _ transform: @escaping (Self, Bool) -> Content) -> some View { peerWhen(.selected, scope: scope, index: index, name: name, transform) }
-    func peerInvalid<Content: View>(scope: TWPeerScope, index: Int, name: String? = nil, _ transform: @escaping (Self, Bool) -> Content) -> some View { peerWhen(.invalid, scope: scope, index: index, name: name, transform) }
-    func peerValid<Content: View>(scope: TWPeerScope, index: Int, name: String? = nil, _ transform: @escaping (Self, Bool) -> Content) -> some View { peerWhen(.valid, scope: scope, index: index, name: name, transform) }
-    func peerEmpty<Content: View>(scope: TWPeerScope, index: Int, name: String? = nil, _ transform: @escaping (Self, Bool) -> Content) -> some View { peerWhen(.empty, scope: scope, index: index, name: name, transform) }
-    func peerPlaceholderShown<Content: View>(scope: TWPeerScope, index: Int, name: String? = nil, _ transform: @escaping (Self, Bool) -> Content) -> some View { peerWhen(.placeholderShown, scope: scope, index: index, name: name, transform) }
-    func peerReadOnly<Content: View>(scope: TWPeerScope, index: Int, name: String? = nil, _ transform: @escaping (Self, Bool) -> Content) -> some View { peerWhen(.readOnly, scope: scope, index: index, name: name, transform) }
-    func peerRequired<Content: View>(scope: TWPeerScope, index: Int, name: String? = nil, _ transform: @escaping (Self, Bool) -> Content) -> some View { peerWhen(.required, scope: scope, index: index, name: name, transform) }
+    func peerHover<Content: View>(scope: TWPeerScope, index: Int, name: String? = nil, @ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View { peerWhen(.hover, scope: scope, index: index, name: name, transform) }
+    func peerPressed<Content: View>(scope: TWPeerScope, index: Int, name: String? = nil, @ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View { peerWhen(.pressed, scope: scope, index: index, name: name, transform) }
+    func peerFocus<Content: View>(scope: TWPeerScope, index: Int, name: String? = nil, @ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View { peerWhen(.focus, scope: scope, index: index, name: name, transform) }
+    func peerDisabled<Content: View>(scope: TWPeerScope, index: Int, name: String? = nil, @ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View { peerWhen(.disabled, scope: scope, index: index, name: name, transform) }
+    func peerChecked<Content: View>(scope: TWPeerScope, index: Int, name: String? = nil, @ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View { peerWhen(.checked, scope: scope, index: index, name: name, transform) }
+    func peerSelected<Content: View>(scope: TWPeerScope, index: Int, name: String? = nil, @ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View { peerWhen(.selected, scope: scope, index: index, name: name, transform) }
+    func peerInvalid<Content: View>(scope: TWPeerScope, index: Int, name: String? = nil, @ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View { peerWhen(.invalid, scope: scope, index: index, name: name, transform) }
+    func peerValid<Content: View>(scope: TWPeerScope, index: Int, name: String? = nil, @ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View { peerWhen(.valid, scope: scope, index: index, name: name, transform) }
+    func peerEmpty<Content: View>(scope: TWPeerScope, index: Int, name: String? = nil, @ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View { peerWhen(.empty, scope: scope, index: index, name: name, transform) }
+    func peerPlaceholderShown<Content: View>(scope: TWPeerScope, index: Int, name: String? = nil, @ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View { peerWhen(.placeholderShown, scope: scope, index: index, name: name, transform) }
+    func peerReadOnly<Content: View>(scope: TWPeerScope, index: Int, name: String? = nil, @ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View { peerWhen(.readOnly, scope: scope, index: index, name: name, transform) }
+    func peerRequired<Content: View>(scope: TWPeerScope, index: Int, name: String? = nil, @ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View { peerWhen(.required, scope: scope, index: index, name: name, transform) }
 }

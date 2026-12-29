@@ -6,8 +6,9 @@ struct TWVariantDeclarations {
     var corners: [TWCornerDeclaration] = []
     var neutralizesOpacity = false
     var neutralizesVisibility = false
+    var neutralizesTextColor = false
 }
-protocol TWVariantDeclarationSource: TWPaddingSource, TWOpacityDeclarationSource, TWVisibilityDeclarationSource, TWCornerDeclarationSource, TWNativeCornerProjectionSource, TWElementDeclarationSource where ProjectedCornerContent == Self {
+protocol TWVariantDeclarationSource: TWPaddingSource, TWOpacityDeclarationSource, TWVisibilityDeclarationSource, TWTextColorDeclarationSource, TWCornerDeclarationSource, TWNativeCornerProjectionSource, TWElementDeclarationSource where ProjectedCornerContent == Self {
     var twVariantDeclarations: TWVariantDeclarations { get set }
 }
 extension TWVariantDeclarationSource {
@@ -28,6 +29,9 @@ extension TWVariantDeclarationSource {
     func twNeutralizingVisibilityDeclaration() -> Self {
         var copy = self; copy.twVariantDeclarations.neutralizesVisibility = true; return copy
     }
+    func twNeutralizingTextColorDeclaration() -> Self {
+        var copy = self; copy.twVariantDeclarations.neutralizesTextColor = true; return copy
+    }
     func twAppendingPadding(_ values: [TWResolvedPadding]) -> Self {
         var copy = self
         copy.twVariantDeclarations.padding = values + twVariantDeclarations.padding
@@ -42,6 +46,9 @@ extension TWVariantDeclarationSource {
     }
     if declarations.neutralizesVisibility, let source = resolved as? any TWVisibilityDeclarationSource {
         resolved = source.twNeutralizingVisibilityDeclaration() as! Content
+    }
+    if declarations.neutralizesTextColor, let source = resolved as? any TWTextColorDeclarationSource {
+        resolved = source.twNeutralizingTextColorDeclaration() as! Content
     }
     return resolved
 }

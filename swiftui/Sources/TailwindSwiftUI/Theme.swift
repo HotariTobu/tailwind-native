@@ -76,21 +76,12 @@ extension TWThemeModifier: TWSizeThemeOverride {
             lengths: replace ? lengths : theme.lengths.merging(lengths) { _, new in new })
     }
 }
-private struct TWThemedColor: ViewModifier {
-    @Environment(\.twTheme) private var theme
-    let token: TW.ThemeColor
-    let foreground: Bool
-    @ViewBuilder func body(content: Content) -> some View {
-        if foreground { content.text(theme.color(token)) }
-        else { content.background(theme.color(token)) }
-    }
-}
 public extension View {
     func theme(colors: [String: Color] = [:], breakpoints: [String: Double] = [:], containers: [String: Double] = [:], lengths: [String: Double] = [:], replace: Bool = false) -> some View {
         modifier(TWThemeModifier(colors: colors, replace: replace, breakpoints: breakpoints, containers: containers, lengths: lengths))
     }
     func bg(_ token: TW.ThemeColor) -> some View { twElementBackground(.token(token)) }
-    func text(_ token: TW.ThemeColor) -> some View { modifier(TWThemedColor(token: token, foreground: true)) }
+    func text(_ token: TW.ThemeColor) -> some View { TWTextColorDeclaration(content: self, paint: .token(token)) }
 }
 
 

@@ -271,6 +271,11 @@ extension TWNativeCaretScope: TWVisibilityDeclarationSource where Content: TWVis
         var copy = self; copy.content = content.twNeutralizingVisibilityDeclaration(); return copy
     }
 }
+extension TWNativeCaretScope: TWTextColorDeclarationSource where Content: TWTextColorDeclarationSource {
+    func twNeutralizingTextColorDeclaration() -> Self {
+        var copy = self; copy.content = content.twNeutralizingTextColorDeclaration(); return copy
+    }
+}
 #endif
 
 #if os(macOS) || os(iOS) || os(tvOS) || os(visionOS)

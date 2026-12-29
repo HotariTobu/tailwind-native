@@ -40,7 +40,7 @@ public extension View {
     }
     func bg(_ color: Color) -> some View { twElementBackground(.color(color)) }
     func text(_ color: Color) -> some View {
-        foregroundStyle(color).environment(\.twTextColor, color)
+        TWTextColorDeclaration(content: self, paint: .color(color))
     }
     func text(_ size: TW.TextSize) -> some View { modifier(TWTextSizeModifier(size)) }
     func font(_ weight: TW.Weight) -> some View { fontWeight(weight.native) }
@@ -91,7 +91,7 @@ public extension View {
     }
     /// Vary modifier values using the supplied condition. The transform always
     /// runs and returns one concrete view type, preserving native state and focus.
-    func variant<Content: View>(_ condition: Bool, transform: (Self, Bool) -> Content) -> Content {
+    func variant<Content: View>(_ condition: Bool, @ViewBuilder transform: (Self, Bool) -> Content) -> Content {
         transform(self, condition)
     }
 }

@@ -38,7 +38,7 @@ public extension TW {
 public extension View {
     /// Supply the position from the native collection; the original view stays in place.
     func atChild<Content: View>(_ condition: TW.ChildCondition, index: Int, count: Int,
-                               transform: (Self, Bool) -> Content) -> Content {
+                               @ViewBuilder transform: (Self, Bool) -> Content) -> Content {
         variant(TW.matchesChild(condition, index: index, count: count), transform: transform)
     }
 }
