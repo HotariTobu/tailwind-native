@@ -98,6 +98,7 @@ struct VisualParityTests {
             let scheme: ColorScheme = visualCase.colorScheme == "dark" ? .dark : .light
             let isPrint = visualCase.media == "print"
             let rootView = try buildNode(visualCase.root, theme: visualCase.theme)
+                .foregroundStyle(TW.Palette.black)
                 .theme(colors: colors, breakpoints: breakpoints, containers: containers, lengths: lengths)
                 .environment(\.layoutDirection, direction)
                 .environment(\.colorScheme, scheme)
@@ -556,6 +557,9 @@ private enum ElementModifierOp {
     case boxBorder
     case boxContent
     case bg(ColorValue)
+    case darkBg(ColorValue)
+    case textColor(ColorValue)
+    case darkTextColor(ColorValue)
     case opacityPercent(Double)
     case rounded(RoundedTarget, TW.Radius)
     case borderEdges(Set<TW.Edge>, ColorValue, CGFloat, TW.LineStyle)
@@ -1023,7 +1027,28 @@ private func collectModifierOps(
             continue
         }
 
-        // Background color
+        // Background & foreground color (including dark: variant overrides)
+        if cls == "bg-current" {
+            continue
+        }
+        if cls.hasPrefix("dark:bg-") {
+            let token = String(cls.dropFirst(8))
+            let colorVal = try parseColorToken(token, namespace: "background-color", theme: theme)
+            innerOps.append(.darkBg(colorVal))
+            continue
+        }
+        if cls.hasPrefix("dark:text-") {
+            let token = String(cls.dropFirst(10))
+            let colorVal = try parseColorToken(token, namespace: "color", theme: theme)
+            innerOps.append(.darkTextColor(colorVal))
+            continue
+        }
+        if cls.hasPrefix("text-") {
+            let token = String(cls.dropFirst(5))
+            let colorVal = try parseColorToken(token, namespace: "color", theme: theme)
+            innerOps.append(.textColor(colorVal))
+            continue
+        }
         if cls.hasPrefix("bg-") {
             let token = String(cls.dropFirst(3))
             let colorVal = try parseColorToken(token, namespace: "background-color", theme: theme)
@@ -1407,6 +1432,12 @@ private func applyOps<V: View>(_ view: V, _ ops: ArraySlice<ElementModifierOp>) 
     case .boxContent: return applyOps(view.boxContent(), rest)
     case let .bg(.direct(color)): return applyOps(view.bg(color), rest)
     case let .bg(.theme(token)): return applyOps(view.bg(token), rest)
+    case let .darkBg(.direct(color)): return applyOps(view.dark { v, active in if active { v.bg(color) } else { v } }, rest)
+    case let .darkBg(.theme(token)): return applyOps(view.dark { v, active in if active { v.bg(token) } else { v } }, rest)
+    case let .textColor(.direct(color)): return applyOps(view.text(color), rest)
+    case let .textColor(.theme(token)): return applyOps(view.text(token), rest)
+    case let .darkTextColor(.direct(color)): return applyOps(view.dark { v, active in if active { v.text(color) } else { v } }, rest)
+    case let .darkTextColor(.theme(token)): return applyOps(view.dark { v, active in if active { v.text(token) } else { v } }, rest)
     case let .opacityPercent(pct): return applyOps(view.opacityPercent(pct), rest)
     case let .rounded(target, radius):
         switch target {
@@ -1811,6 +1842,10 @@ private func buildNode(
         let wrapped = wrapVariantFlex(variantClass: variantCls, index: siblingIndex, count: siblingCount, theme: theme, children: builtChildren)
         return applyOps(wrapped, ops[...])
     } else if children.isEmpty {
+        let hasBgCurrent = (node.classes ?? []).contains("bg-current")
+        if hasBgCurrent {
+            return applyOps(Rectangle().fill(.foreground), ops[...])
+        }
         let hasAspect = ops.contains { if case .aspect = $0 { return true }; return false }
         if hasAspect {
             return applyOps(Color.clear, ops[...])

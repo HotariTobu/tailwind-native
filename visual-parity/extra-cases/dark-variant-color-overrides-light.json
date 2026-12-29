@@ -1,0 +1,31 @@
+{
+  "id": "dark-variant-color-overrides-light",
+  "direction": "ltr",
+  "colorScheme": "light",
+  "root": {
+    "type": "flex",
+    "classes": ["flex", "flex-col", "gap-2", "p-4", "bg-white", "dark:bg-slate-900", "text-slate-900", "dark:text-white"],
+    "children": [
+      {
+        "type": "box",
+        "classes": ["bg-current"],
+        "style": { "width": 48, "height": 20 }
+      },
+      {
+        "type": "box",
+        "classes": ["text-red-500", "bg-current"],
+        "style": { "width": 48, "height": 20 }
+      },
+      {
+        "type": "box",
+        "classes": ["text-slate-900", "dark:text-emerald-500", "bg-current"],
+        "style": { "width": 48, "height": 20 }
+      },
+      {
+        "type": "box",
+        "classes": ["p-2", "bg-slate-200", "dark:bg-blue-600"],
+        "style": { "width": 48, "height": 20 }
+      }
+    ]
+  }
+}
