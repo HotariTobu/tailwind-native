@@ -626,8 +626,13 @@ private enum ElementModifierOp {
     case wScreen
     case wViewport(Double)
     case hScreen
+    case hViewport(Double)
+    case minWViewport(Double)
+    case maxWViewport(Double)
     case minHScreen
+    case minHViewport(Double)
     case maxHScreen
+    case maxHViewport(Double)
     case aspect(CGFloat)
     case boxBorder
     case boxContent
@@ -690,9 +695,12 @@ private enum ElementModifierOp {
     case innerShadow([TW.ShadowLayer], Color)
     case filterOp(FilterOp)
     case blendModeOp(BlendMode)
-    case maskLinearWhiteToClear
-    case maskRadialWhiteToClear
-    case maskConicWhiteToClear
+    case maskLinearWhiteToClear(TW.MaskMode)
+    case maskRadialWhiteToClear(TW.MaskMode)
+    case maskConicWhiteToClear(TW.MaskMode)
+    case maskLinearWhiteToBlackRight(TW.MaskMode)
+    case maskRadialWhiteToBlack(TW.MaskMode)
+    case maskCompositeCross(TW.MaskComposite, TW.MaskMode)
     case transformOp(TransformSpec, perspective: Double?)
     case queryContainerOp(name: String?)
 }
@@ -711,6 +719,13 @@ private func parseViewportWidthFraction(_ arg: String) -> Double? {
     guard arg.hasPrefix("[") && arg.hasSuffix("]") else { return nil }
     let inner = String(arg.dropFirst().dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
     guard inner.hasSuffix("vw"), let pct = Double(inner.dropLast(2)) else { return nil }
+    return pct / 100.0
+}
+
+private func parseViewportHeightFraction(_ arg: String) -> Double? {
+    guard arg.hasPrefix("[") && arg.hasSuffix("]") else { return nil }
+    let inner = String(arg.dropFirst().dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
+    guard inner.hasSuffix("vh"), let pct = Double(inner.dropLast(2)) else { return nil }
     return pct / 100.0
 }
 
@@ -938,6 +953,11 @@ private func collectModifierOps(
     var hasMaskWhiteToClear = false
     var hasMaskRadialWhiteToClear = false
     var hasMaskConicWhiteToClear = false
+    var hasMaskLinearWhiteToBlackRight = false
+    var hasMaskRadialWhiteToBlack = false
+    var hasMaskCompositeCross = false
+    var maskMode: TW.MaskMode = .alpha
+    var maskComposite: TW.MaskComposite = .add
 
     let resolveColorClosure: (String, String?) throws -> Color = { raw, ns in
         let cv = try parseColorToken(raw, namespace: ns ?? "color", theme: theme)
@@ -960,6 +980,7 @@ private func collectModifierOps(
         if cls == "break-inside-avoid" || cls == "[column-span:all]" || cls == "flex-col-root" || cls == "w-fit" || isVariantClass(cls) { continue }
         if cls == "truncate" || cls.hasPrefix("line-clamp-") || cls.hasPrefix("text-shadow-") || cls.hasPrefix("leading-") { continue }
         if cls == "underline" || cls == "line-through" || cls == "no-underline" { continue }
+        if cls == "uppercase" || cls == "lowercase" || cls == "capitalize" || cls == "normal-case" { continue }
         if cls == "tabular-nums" || cls == "slashed-zero" || cls == "oldstyle-nums" || cls == "diagonal-fractions" || cls == "stacked-fractions" || cls == "lining-nums" || cls == "proportional-nums" || cls == "ordinal" || cls == "normal-nums" { continue }
         if cls.hasPrefix("font-stretch-") { continue }
         if cls.hasPrefix("whitespace-") || cls.hasPrefix("[tab-size:") { continue }
@@ -1000,9 +1021,18 @@ private func collectModifierOps(
 
         // Effects (gradients, clip/origin, shadow, inset-shadow, filters, blend, mask, transforms, perspective)
         if cls == "mask-none" || cls.hasPrefix("perspective-") || cls.hasPrefix("origin-") { continue }
+        if cls == "mask-alpha" { maskMode = .alpha; continue }
+        if cls == "mask-luminance" { maskMode = .luminance; continue }
+        if cls == "mask-add" { maskComposite = .add; continue }
+        if cls == "mask-subtract" { maskComposite = .subtract; continue }
+        if cls == "mask-intersect" { maskComposite = .intersect; continue }
+        if cls == "mask-exclude" { maskComposite = .exclude; continue }
         if cls == "mask-[linear-gradient(#ffff,#0000)]" { hasMaskWhiteToClear = true; continue }
         if cls == "mask-[radial-gradient(#ffff,#0000)]" { hasMaskRadialWhiteToClear = true; continue }
         if cls == "mask-[conic-gradient(#ffff,#0000)]" { hasMaskConicWhiteToClear = true; continue }
+        if cls == "mask-[linear-gradient(to_right,#ffffff,#000000)]" { hasMaskLinearWhiteToBlackRight = true; continue }
+        if cls == "mask-[radial-gradient(#ffffff,#000000)]" { hasMaskRadialWhiteToBlack = true; continue }
+        if cls == "mask-[linear-gradient(to_right,#ffff,#0000),linear-gradient(to_bottom,#ffff,#0000)]" { hasMaskCompositeCross = true; continue }
         if let bm = parseBlendModeSwift(cls) { blendModeVal = bm; continue }
         if cls.hasPrefix("bg-clip-") {
             if let b = parseBackgroundBox(String(cls.dropFirst(8))) { gradSpec.clip = b; hasBgClip = true }
@@ -1398,19 +1428,23 @@ private func collectModifierOps(
             else { innerOps.append(.maxBlock(try parseUtilityLength(arg, theme: theme))) }
         } else if cls.hasPrefix("min-w-") {
             let arg = String(cls.dropFirst(6))
-            innerOps.append(.minW(try parseUtilityLength(arg, theme: theme, extraNamespaces: ["container"])))
+            if let vpFrac = parseViewportWidthFraction(arg) { innerOps.append(.minWViewport(vpFrac)) }
+            else { innerOps.append(.minW(try parseUtilityLength(arg, theme: theme, extraNamespaces: ["container"]))) }
         } else if cls.hasPrefix("max-w-") {
             let arg = String(cls.dropFirst(6))
             if arg == "none" { innerOps.append(.maxWNone) }
+            else if let vpFrac = parseViewportWidthFraction(arg) { innerOps.append(.maxWViewport(vpFrac)) }
             else { innerOps.append(.maxW(try parseUtilityLength(arg, theme: theme, extraNamespaces: ["container"]))) }
         } else if cls.hasPrefix("min-h-") {
             let arg = String(cls.dropFirst(6))
             if viewportHeightTokens.contains(arg) { innerOps.append(.minHScreen) }
+            else if let vpFrac = parseViewportHeightFraction(arg) { innerOps.append(.minHViewport(vpFrac)) }
             else { innerOps.append(.minH(try parseUtilityLength(arg, theme: theme))) }
         } else if cls.hasPrefix("max-h-") {
             let arg = String(cls.dropFirst(6))
             if arg == "none" { innerOps.append(.maxHNone) }
             else if viewportHeightTokens.contains(arg) { innerOps.append(.maxHScreen) }
+            else if let vpFrac = parseViewportHeightFraction(arg) { innerOps.append(.maxHViewport(vpFrac)) }
             else { innerOps.append(.maxH(try parseUtilityLength(arg, theme: theme))) }
         } else if cls.hasPrefix("inline-") {
             let arg = String(cls.dropFirst(7))
@@ -1443,6 +1477,7 @@ private func collectModifierOps(
             else if arg == "auto" { innerOps.append(.hAuto) }
             else if arg == "max" { innerOps.append(.hMax) }
             else if viewportHeightTokens.contains(arg) { innerOps.append(.hScreen) }
+            else if let vpFrac = parseViewportHeightFraction(arg) { innerOps.append(.hViewport(vpFrac)) }
             else if let frac = parseFraction(arg) { innerOps.append(.hFraction(frac)) }
             else { innerOps.append(.h(try parseUtilityLength(arg, theme: theme, extraNamespaces: ["height"]))) }
         } else if cls.hasPrefix("size-") {
@@ -1495,13 +1530,22 @@ private func collectModifierOps(
         innerOps.append(.ring(ringColor, ringWidth, ringInset))
     }
     if hasMaskWhiteToClear {
-        innerOps.append(.maskLinearWhiteToClear)
+        innerOps.append(.maskLinearWhiteToClear(maskMode))
     }
     if hasMaskRadialWhiteToClear {
-        innerOps.append(.maskRadialWhiteToClear)
+        innerOps.append(.maskRadialWhiteToClear(maskMode))
     }
     if hasMaskConicWhiteToClear {
-        innerOps.append(.maskConicWhiteToClear)
+        innerOps.append(.maskConicWhiteToClear(maskMode))
+    }
+    if hasMaskLinearWhiteToBlackRight {
+        innerOps.append(.maskLinearWhiteToBlackRight(maskMode))
+    }
+    if hasMaskRadialWhiteToBlack {
+        innerOps.append(.maskRadialWhiteToBlack(maskMode))
+    }
+    if hasMaskCompositeCross {
+        innerOps.append(.maskCompositeCross(maskComposite, maskMode))
     }
     for fop in filterOps {
         innerOps.append(.filterOp(fop))
@@ -1746,8 +1790,13 @@ private func applyOps<V: View>(_ view: V, _ ops: ArraySlice<ElementModifierOp>) 
     case .wScreen: return applyOps(view.wScreen(), rest)
     case let .wViewport(fraction): return applyOps(view.wViewport(fraction), rest)
     case .hScreen: return applyOps(view.hScreen(), rest)
+    case let .hViewport(fraction): return applyOps(view.hViewport(fraction), rest)
+    case let .minWViewport(fraction): return applyOps(view.minWViewport(fraction), rest)
+    case let .maxWViewport(fraction): return applyOps(view.maxWViewport(fraction), rest)
     case .minHScreen: return applyOps(view.minHScreen(), rest)
+    case let .minHViewport(fraction): return applyOps(view.minHViewport(fraction), rest)
     case .maxHScreen: return applyOps(view.maxHScreen(), rest)
+    case let .maxHViewport(fraction): return applyOps(view.maxHViewport(fraction), rest)
     case let .aspect(ratio): return applyOps(view.aspect(ratio), rest)
     case .boxBorder: return applyOps(view.boxBorder(), rest)
     case .boxContent: return applyOps(view.boxContent(), rest)
@@ -1921,15 +1970,34 @@ private func applyOps<V: View>(_ view: V, _ ops: ArraySlice<ElementModifierOp>) 
         }
     case let .blendModeOp(bm):
         return applyOps(view.blendMode(bm), rest)
-    case .maskLinearWhiteToClear:
+    case let .maskLinearWhiteToClear(mode):
         let stops: [Gradient.Stop] = [.init(color: .white, location: 0), .init(color: .clear, location: 1)]
-        return applyOps(view.maskLinear(stops, degrees: 180, interpolation: .sRGB), rest)
-    case .maskRadialWhiteToClear:
+        return applyOps(view.maskLinear(stops, degrees: 180, interpolation: .sRGB, mode: mode), rest)
+    case let .maskRadialWhiteToClear(mode):
         let stops: [Gradient.Stop] = [.init(color: .white, location: 0), .init(color: .clear, location: 1)]
-        return applyOps(view.maskRadial(stops, center: .center, shape: .ellipse, interpolation: .sRGB), rest)
-    case .maskConicWhiteToClear:
+        return applyOps(view.maskRadial(stops, center: .center, shape: .ellipse, interpolation: .sRGB, mode: mode), rest)
+    case let .maskConicWhiteToClear(mode):
         let stops: [Gradient.Stop] = [.init(color: .white, location: 0), .init(color: .clear, location: 1)]
-        return applyOps(view.maskConic(stops, center: .center, degrees: 0, interpolation: .sRGB), rest)
+        return applyOps(view.maskConic(stops, center: .center, degrees: 0, interpolation: .sRGB, mode: mode), rest)
+    case let .maskLinearWhiteToBlackRight(mode):
+        let stops: [Gradient.Stop] = [
+            .init(color: Color(.sRGB, red: 1, green: 1, blue: 1, opacity: 1), location: 0),
+            .init(color: Color(.sRGB, red: 0, green: 0, blue: 0, opacity: 1), location: 1),
+        ]
+        return applyOps(view.maskLinear(stops, degrees: 90, interpolation: .sRGB, mode: mode), rest)
+    case let .maskRadialWhiteToBlack(mode):
+        let stops: [Gradient.Stop] = [
+            .init(color: Color(.sRGB, red: 1, green: 1, blue: 1, opacity: 1), location: 0),
+            .init(color: Color(.sRGB, red: 0, green: 0, blue: 0, opacity: 1), location: 1),
+        ]
+        return applyOps(view.maskRadial(stops, center: .center, shape: .ellipse, interpolation: .sRGB, mode: mode), rest)
+    case let .maskCompositeCross(composite, mode):
+        let stops: [Gradient.Stop] = [.init(color: .white, location: 0), .init(color: .clear, location: 1)]
+        let layers: [TW.MaskLayer] = [
+            .linear(stops, degrees: 90, interpolation: .sRGB, composite: composite, mode: mode),
+            .linear(stops, degrees: 180, interpolation: .sRGB, composite: .add, mode: mode),
+        ]
+        return applyOps(view.maskLayers(layers), rest)
     case let .transformOp(t, persp):
         var v = AnyView(view)
         if let sx = t.skewX { v = AnyView(v.skewX(sx, origin: t.origin)) }
@@ -1979,6 +2047,8 @@ private func buildNode(
         var wrap: TW.FlexWrap = .nowrap
         var gapX: Double = 0
         var gapY: Double = 0
+        var gapXToken: TW.ThemeLength? = nil
+        var gapYToken: TW.ThemeLength? = nil
         var justify: TW.Justify = .start
         var justifySafe = false
         var items: TW.Align = .stretch
@@ -1998,15 +2068,22 @@ private func buildNode(
             default:
                 if cls.hasPrefix("gap-x-") {
                     let v = try parseUtilityLength(String(cls.dropFirst(6)), theme: theme)
-                    gapX = resolvePoints(v) / TW.spacingUnit
+                    switch v {
+                    case let .scale(u): gapX = u; gapXToken = nil
+                    case let .theme(t): gapXToken = t
+                    }
                 } else if cls.hasPrefix("gap-y-") {
                     let v = try parseUtilityLength(String(cls.dropFirst(6)), theme: theme)
-                    gapY = resolvePoints(v) / TW.spacingUnit
+                    switch v {
+                    case let .scale(u): gapY = u; gapYToken = nil
+                    case let .theme(t): gapYToken = t
+                    }
                 } else if cls.hasPrefix("gap-") {
                     let v = try parseUtilityLength(String(cls.dropFirst(4)), theme: theme)
-                    let units = resolvePoints(v) / TW.spacingUnit
-                    gapX = units
-                    gapY = units
+                    switch v {
+                    case let .scale(u): gapX = u; gapY = u; gapXToken = nil; gapYToken = nil
+                    case let .theme(t): gapXToken = t; gapYToken = t
+                    }
                 } else if cls.hasPrefix("justify-") {
                     let (j, safe) = parseJustifyValue(String(cls.dropFirst(8)))
                     justify = j; justifySafe = safe
@@ -2030,7 +2107,7 @@ private func buildNode(
                 siblingCount: children.count
             )
         }
-        let flexView = TWFlex(
+        var flexView = TWFlex(
             direction: direction, wrap: wrap, gapX: gapX, gapY: gapY,
             justify: justify, items: items, contentAlignment: contentAlign,
             justifySafe: justifySafe, alignSafe: alignSafe, itemsSafe: itemsSafe
@@ -2038,6 +2115,12 @@ private func buildNode(
             ForEach(Array(builtChildren.enumerated()), id: \.offset) { _, child in
                 child
             }
+        }
+        if let tx = gapXToken, let ty = gapYToken, tx.name == ty.name {
+            flexView = flexView.gap(tx)
+        } else {
+            if let tx = gapXToken { flexView = flexView.gapX(tx) }
+            if let ty = gapYToken { flexView = flexView.gapY(ty) }
         }
         return applyOps(flexView, ops[...])
     } else if node.type == "grid" {
@@ -2424,6 +2507,8 @@ private func buildNode(
                 combined.append(piece)
             }
             textView = AnyView(Text(combined))
+        } else if classes.contains("capitalize") {
+            textView = AnyView(TW.capitalize(textStr))
         } else {
             textView = hasWMin
                 ? AnyView(Text(textStr).wMin(AttributedString(textStr), overflowWrap: overflowWrap))
@@ -2461,6 +2546,9 @@ private func buildNode(
             case "leading-normal": textView = AnyView(textView.leading(.normal))
             case "underline": textView = AnyView(textView.underlineText())
             case "line-through": textView = AnyView(textView.lineThrough())
+            case "uppercase": textView = AnyView(textView.uppercase())
+            case "lowercase": textView = AnyView(textView.lowercase())
+            case "normal-case": textView = AnyView(textView.normalCase())
             case "truncate": textView = AnyView(textView.truncate())
             case "text-shadow-none": textView = AnyView(textView.textShadowNone())
             case "text-shadow-2xs":

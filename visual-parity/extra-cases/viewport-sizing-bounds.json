@@ -1,0 +1,26 @@
+{
+  "id": "viewport-sizing-bounds",
+  "direction": "ltr",
+  "viewport": { "width": 400, "height": 200 },
+  "root": {
+    "type": "flex",
+    "classes": ["flex", "flex-col", "items-start", "gap-2", "py-3", "bg-slate-100"],
+    "children": [
+      {
+        "type": "box",
+        "classes": ["w-[50vw]", "h-[40vh]", "bg-indigo-500"]
+      },
+      {
+        "type": "flex",
+        "classes": ["flex", "min-w-[25vw]", "h-6", "bg-emerald-500"],
+        "children": [
+          { "type": "box", "classes": ["w-4", "h-6", "bg-emerald-700"] }
+        ]
+      },
+      {
+        "type": "box",
+        "classes": ["w-screen", "max-w-[75vw]", "h-6", "bg-rose-500"]
+      }
+    ]
+  }
+}

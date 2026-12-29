@@ -1,8 +1,12 @@
 package io.github.hotaritobu.tailwind.jetpackcompose
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.Scrollable2DState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -176,5 +180,115 @@ class TouchAction2DTest {
         composeRule.waitForIdle()
 
         assertEquals(0f, abs(total.x) + abs(total.y), 0.01f)
+    }
+
+    @Test
+    fun singleAxisVerticalScrollHonorsPanYPanXAndNone() {
+        lateinit var panYState: ScrollState
+        lateinit var panXState: ScrollState
+        lateinit var noneState: ScrollState
+
+        composeRule.setContent {
+            panYState = rememberScrollState()
+            panXState = rememberScrollState()
+            noneState = rememberScrollState()
+            Row {
+                Box(
+                    modifier = Modifier
+                        .size(200.dp)
+                        .verticalScroll(panYState, touchAction = TW.TouchAction.PanY)
+                        .testTag("v-pany"),
+                ) {
+                    Box(Modifier.size(width = 200.dp, height = 800.dp))
+                }
+                Box(
+                    modifier = Modifier
+                        .size(200.dp)
+                        .verticalScroll(panXState, touchAction = TW.TouchAction.PanX)
+                        .testTag("v-panx"),
+                ) {
+                    Box(Modifier.size(width = 200.dp, height = 800.dp))
+                }
+                Box(
+                    modifier = Modifier
+                        .size(200.dp)
+                        .verticalScroll(noneState, touchAction = TW.TouchAction.None)
+                        .testTag("v-none"),
+                ) {
+                    Box(Modifier.size(width = 200.dp, height = 800.dp))
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("v-pany").performTouchInput {
+            swipe(start = Offset(100f, 300f), end = Offset(100f, 60f), durationMillis = 120)
+        }
+        composeRule.onNodeWithTag("v-panx").performTouchInput {
+            swipe(start = Offset(100f, 300f), end = Offset(100f, 60f), durationMillis = 120)
+        }
+        composeRule.onNodeWithTag("v-none").performTouchInput {
+            swipe(start = Offset(100f, 300f), end = Offset(100f, 60f), durationMillis = 120)
+        }
+        composeRule.waitForIdle()
+
+        assertTrue("Expected verticalScroll with PanY to scroll, got ${panYState.value}", panYState.value > 0)
+        assertEquals("Expected verticalScroll with PanX to block vertical drag", 0, panXState.value)
+        assertEquals("Expected verticalScroll with None to block vertical drag", 0, noneState.value)
+    }
+
+    @Test
+    fun singleAxisHorizontalScrollHonorsPanXPanYAndNone() {
+        lateinit var panXState: ScrollState
+        lateinit var panYState: ScrollState
+        lateinit var noneState: ScrollState
+
+        composeRule.setContent {
+            panXState = rememberScrollState()
+            panYState = rememberScrollState()
+            noneState = rememberScrollState()
+            Column {
+                Box(
+                    modifier = Modifier
+                        .size(200.dp)
+                        .horizontalScroll(panXState, touchAction = TW.TouchAction.PanX)
+                        .testTag("h-panx"),
+                ) {
+                    Box(Modifier.size(width = 800.dp, height = 200.dp))
+                }
+                Box(
+                    modifier = Modifier
+                        .size(200.dp)
+                        .horizontalScroll(panYState, touchAction = TW.TouchAction.PanY)
+                        .testTag("h-pany"),
+                ) {
+                    Box(Modifier.size(width = 800.dp, height = 200.dp))
+                }
+                Box(
+                    modifier = Modifier
+                        .size(200.dp)
+                        .horizontalScroll(noneState, touchAction = TW.TouchAction.None)
+                        .testTag("h-none"),
+                ) {
+                    Box(Modifier.size(width = 800.dp, height = 200.dp))
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("h-panx").performTouchInput {
+            swipe(start = Offset(300f, 100f), end = Offset(60f, 100f), durationMillis = 120)
+        }
+        composeRule.onNodeWithTag("h-pany").performTouchInput {
+            swipe(start = Offset(300f, 100f), end = Offset(60f, 100f), durationMillis = 120)
+        }
+        composeRule.onNodeWithTag("h-none").performTouchInput {
+            swipe(start = Offset(300f, 100f), end = Offset(60f, 100f), durationMillis = 120)
+        }
+        composeRule.waitForIdle()
+
+        assertTrue("Expected horizontalScroll with PanX to scroll, got ${panXState.value}", panXState.value > 0)
+        assertEquals("Expected horizontalScroll with PanY to block horizontal drag", 0, panYState.value)
+        assertEquals("Expected horizontalScroll with None to block horizontal drag", 0, noneState.value)
     }
 }

@@ -1,0 +1,32 @@
+{
+  "id": "text-case-transforms",
+  "direction": "ltr",
+  "maxAeRatio": 0.08,
+  "root": {
+    "type": "flex",
+    "classes": ["flex", "flex-col", "gap-2", "p-4", "bg-white"],
+    "style": { "width": 240 },
+    "children": [
+      {
+        "type": "text",
+        "classes": ["text-sm", "font-sans", "text-slate-900", "uppercase"],
+        "text": "hello Tailwind World"
+      },
+      {
+        "type": "text",
+        "classes": ["text-sm", "font-sans", "text-slate-900", "lowercase"],
+        "text": "HELLO Tailwind WORLD"
+      },
+      {
+        "type": "text",
+        "classes": ["text-sm", "font-sans", "text-slate-900", "capitalize"],
+        "text": "hello tW world"
+      },
+      {
+        "type": "text",
+        "classes": ["text-sm", "font-sans", "text-slate-900", "normal-case"],
+        "text": "Hello Tailwind World"
+      }
+    ]
+  }
+}
