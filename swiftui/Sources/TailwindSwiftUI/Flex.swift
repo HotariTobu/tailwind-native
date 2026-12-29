@@ -289,10 +289,10 @@ struct TWFlexLayout: Layout {
                 }
             }
         }
-        for child in subviews {
-            TWSizingTraits(child).gridCell?.stretchContext?.configure([], width: nil, height: nil)
-        }
         let traits = subviews.map { TWSizingTraits($0) }
+        for trait in traits {
+            trait.gridCell?.stretchContext?.configure([], width: nil, height: nil)
+        }
         #if DEBUG
         if ProcessInfo.processInfo.environment["TW_ELEMENT_DIAGNOSTIC"] == "1" {
             print("ELEMENT_FLEX_WARM_DIAGNOSTIC", "reference", referenceWidth as Any,
@@ -390,12 +390,28 @@ struct TWFlexLayout: Layout {
         return Plan(lines: lines, main: mainSize, cross: crossSize)
     }
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews allSubviews: Subviews, cache: inout ()) -> CGSize {
+    struct Cache {
+        struct SizeKey: Hashable {
+            let proposal: TWProposalKey
+            let rtl: Bool
+        }
+        var sizes: [SizeKey: CGSize] = [:]
+    }
+    func makeCache(subviews: Subviews) -> Cache { Cache() }
+    func updateCache(_ cache: inout Cache, subviews: Subviews) {
+        cache = Cache()
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews allSubviews: Subviews, cache: inout Cache) -> CGSize {
+        let key = Cache.SizeKey(proposal: TWProposalKey(proposal), rtl: allSubviews.layoutDirection == .rightToLeft)
+        if let cached = cache.sizes[key] { return cached }
         let subviews = twDisplayedSubviews(allSubviews)
         let result = plan(proposal, subviews: subviews)
-        return size(result.main, result.cross)
+        let measured = size(result.main, result.cross)
+        cache.sizes[key] = measured
+        return measured
     }
-    func placeSubviews(in bounds: CGRect, proposal proposed: ProposedViewSize, subviews allSubviews: Subviews, cache: inout ()) {
+    func placeSubviews(in bounds: CGRect, proposal proposed: ProposedViewSize, subviews allSubviews: Subviews, cache: inout Cache) {
         let subviews = twDisplayedSubviews(allSubviews)
         // A measured native bound does not make an unspecified axis definite.
         // Explicit intrinsic sizing utilities supply their resolved proposal.
