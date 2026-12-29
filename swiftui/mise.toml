@@ -7,6 +7,12 @@ ios_version = "27.1"
 tvos_device = "Apple TV 4K (3rd generation)"
 tvos_version = "27.0"
 
+[tasks.fmt]
+run = "swift format format --in-place --recursive --parallel Package.swift Sources Tests"
+
+[tasks.lint]
+run = "swift format lint --strict --recursive --parallel Package.swift Sources Tests"
+
 [tasks.build]
 run = "swift build"
 
@@ -15,9 +21,6 @@ run = 'swift build --sdk "$(xcrun --sdk iphoneos --show-sdk-path)" --triple arm6
 
 [tasks."build:tvos"]
 run = 'swift build --sdk "$(xcrun --sdk appletvos --show-sdk-path)" --triple arm64-apple-tvos26.0 --scratch-path .build/tvos'
-
-[tasks.publish]
-run = "swift package-registry publish hotaritobu.tailwind-swiftui"
 
 [tasks.test]
 depends = ["visual-parity:prepare"]
@@ -41,3 +44,6 @@ flag "--device <device>" default="{{vars.tvos_device}}"
 flag "--version <version>" default="{{vars.tvos_version}}"
 '''
 run = 'xcodebuild test -scheme TailwindSwiftUI -destination "platform=tvOS Simulator,name=${usage_device}${usage_version:+,OS=$usage_version}"'
+
+[tasks.publish]
+run = "swift package-registry publish hotaritobu.tailwind-swiftui"

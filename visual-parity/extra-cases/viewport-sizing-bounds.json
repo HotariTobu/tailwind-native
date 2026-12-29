@@ -13,9 +13,7 @@
       {
         "type": "flex",
         "classes": ["flex", "min-w-[25vw]", "h-6", "bg-emerald-500"],
-        "children": [
-          { "type": "box", "classes": ["w-4", "h-6", "bg-emerald-700"] }
-        ]
+        "children": [{ "type": "box", "classes": ["w-4", "h-6", "bg-emerald-700"] }]
       },
       {
         "type": "box",

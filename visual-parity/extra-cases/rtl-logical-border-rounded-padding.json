@@ -8,11 +8,17 @@
     "children": [
       {
         "type": "box",
-        "classes": ["bg-white", "border-s-4", "border-blue-600", "rounded-s-xl", "ps-6", "pe-2", "py-3"],
+        "classes": [
+          "bg-white",
+          "border-s-4",
+          "border-blue-600",
+          "rounded-s-xl",
+          "ps-6",
+          "pe-2",
+          "py-3"
+        ],
         "style": { "width": 160 },
-        "children": [
-          { "type": "box", "classes": ["w-full", "h-6", "bg-emerald-500"] }
-        ]
+        "children": [{ "type": "box", "classes": ["w-full", "h-6", "bg-emerald-500"] }]
       }
     ]
   }

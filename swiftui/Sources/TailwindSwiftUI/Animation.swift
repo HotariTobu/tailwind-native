@@ -1,13 +1,17 @@
 import SwiftUI
 import Synchronization
 
-public extension TW {
-    struct Ease: Sendable, Hashable {
+extension TW {
+    public struct Ease: Sendable, Hashable {
         public let x1, y1, x2, y2: Double
         public init(_ x1: Double, _ y1: Double, _ x2: Double, _ y2: Double) {
-            precondition([x1, y1, x2, y2].allSatisfy(\.isFinite) && (0...1).contains(x1) && (0...1).contains(x2),
-                         "Bezier control points must be finite; x must be between zero and one")
-            self.x1 = x1; self.y1 = y1; self.x2 = x2; self.y2 = y2
+            precondition(
+                [x1, y1, x2, y2].allSatisfy(\.isFinite) && (0...1).contains(x1) && (0...1).contains(x2),
+                "Bezier control points must be finite; x must be between zero and one")
+            self.x1 = x1
+            self.y1 = y1
+            self.x2 = x2
+            self.y2 = y2
         }
         public static let linear = Self(0, 0, 1, 1)
         public static let `in` = Self(0.4, 0, 1, 1)
@@ -19,9 +23,10 @@ public extension TW {
     }
 
     /// Milliseconds, matching Tailwind duration and delay values.
-    static func transition(duration: Double = 150, delay: Double = 0, ease: Ease = .inOut) -> Animation {
-        precondition(duration.isFinite && duration >= 0 && delay.isFinite,
-                     "Transition duration must be finite and nonnegative; delay must be finite")
+    public static func transition(duration: Double = 150, delay: Double = 0, ease: Ease = .inOut) -> Animation {
+        precondition(
+            duration.isFinite && duration >= 0 && delay.isFinite,
+            "Transition duration must be finite and nonnegative; delay must be finite")
         return .timingCurve(ease.native, duration: duration / 1000).delay(delay / 1000)
     }
 }
@@ -53,7 +58,9 @@ private struct TWScopedTransitionAnimation: CustomAnimation {
         lhs.base == rhs.base && lhs.gate === rhs.gate && lhs.generation == rhs.generation
     }
     func hash(into hasher: inout Hasher) {
-        hasher.combine(base); hasher.combine(ObjectIdentifier(gate)); hasher.combine(generation)
+        hasher.combine(base)
+        hasher.combine(ObjectIdentifier(gate))
+        hasher.combine(generation)
     }
     func animate<V: VectorArithmetic>(value: V, time: TimeInterval, context: inout AnimationContext<V>) -> V? {
         guard gate.contains(generation) else { return nil }
@@ -62,14 +69,18 @@ private struct TWScopedTransitionAnimation: CustomAnimation {
     func velocity<V: VectorArithmetic>(value: V, time: TimeInterval, context: AnimationContext<V>) -> V? {
         gate.contains(generation) ? base.velocity(value: value, time: time, context: context) : .zero
     }
-    func shouldMerge<V: VectorArithmetic>(previous: Animation, value: V, time: TimeInterval,
-        context: inout AnimationContext<V>) -> Bool {
+    func shouldMerge<V: VectorArithmetic>(
+        previous: Animation, value: V, time: TimeInterval,
+        context: inout AnimationContext<V>
+    ) -> Bool {
         guard gate.contains(generation) else { return false }
         let previousTiming: Animation
         if let previous = previous.base as? Self {
             guard previous.gate === gate && previous.generation == generation else { return false }
             previousTiming = previous.base
-        } else { previousTiming = previous }
+        } else {
+            previousTiming = previous
+        }
         return base.shouldMerge(previous: previousTiming, value: value, time: time, context: &context)
     }
 }
@@ -100,8 +111,9 @@ private struct TWScopedTransition<Base: View, AnimatedContent: View>: View, TWEl
             return (base, laterElementRecords, false)
         }
         if let source = base as? any TWTransitionScalarSizingSource,
-           let (projected, size) = source.twTransferringTransitionScalarSize(),
-           let original = projected as? Base, size.width != nil, size.height != nil {
+            let (projected, size) = source.twTransferringTransitionScalarSize(),
+            let original = projected as? Base, size.width != nil, size.height != nil
+        {
             return (original, [.sizing(TWElementSizingDeclaration(size))] + laterElementRecords, true)
         }
         let hasEarlierScope = (base as? any TWElementDeclarationSource)?.twHasElementScope == true
@@ -126,9 +138,9 @@ private struct TWScopedTransition<Base: View, AnimatedContent: View>: View, TWEl
             let generated = selectingPadding(content(placeholder), enabled: selectsPadding)
             TWElementDeclaration(content: generated, own: records)
         }
-            .onChange(of: active, initial: true) { _, active in
-                if !active { gate.cancel() }
-            }
+        .onChange(of: active, initial: true) { _, active in
+            if !active { gate.cancel() }
+        }
     }
 }
 
@@ -138,19 +150,21 @@ private struct TWSpinModifier: ViewModifier {
     @Environment(\.layoutDirection) private var direction
     func body(content: Content) -> some View {
         let physicalDirection = direction
-        content.animateKeyframes(initialValue: 0, frames: [.init(360, at: 1000, ease: .linear)],
-            enabled: enabled, paused: paused) { view, degrees in
+        content.animateKeyframes(
+            initialValue: 0, frames: [.init(360, at: 1000, ease: .linear)],
+            enabled: enabled, paused: paused
+        ) { view, degrees in
             view.modifier(TWPhysicalAffine(direction: physicalDirection, degrees: degrees, origin: .center))
         }
     }
 }
 
 let twPulseFrames: [TW.Keyframe] = [
-    .init(0.5, at: 1000, ease: TW.Ease(0.4, 0, 0.6, 1)), .init(1, at: 2000, ease: TW.Ease(0.4, 0, 0.6, 1))
+    .init(0.5, at: 1000, ease: TW.Ease(0.4, 0, 0.6, 1)), .init(1, at: 2000, ease: TW.Ease(0.4, 0, 0.6, 1)),
 ]
 let twPingFrames: [TW.Keyframe] = [.init(1, at: 750, ease: .out), .init(1, at: 1000, ease: .linear)]
 let twBounceFrames: [TW.Keyframe] = [
-    .init(-0.25, at: 0), .init(0, at: 500, ease: TW.Ease(0.8, 0, 1, 1)), .init(-0.25, at: 1000, ease: .out)
+    .init(-0.25, at: 0), .init(0, at: 500, ease: TW.Ease(0.8, 0, 1, 1)), .init(-0.25, at: 1000, ease: .out),
 ]
 
 private struct TWHeightTranslation: GeometryEffect {
@@ -168,9 +182,11 @@ private struct TWBounceModifier: ViewModifier {
     let enabled: Bool
     let paused: Bool
     func body(content: Content) -> some View {
-        content.animateKeyframes(initialValue: 0,
+        content.animateKeyframes(
+            initialValue: 0,
             frames: twBounceFrames,
-            enabled: enabled, paused: paused) { view, fraction in
+            enabled: enabled, paused: paused
+        ) { view, fraction in
             view.modifier(TWHeightTranslation(fraction: fraction))
         }
     }
@@ -180,9 +196,11 @@ private struct TWPingModifier: ViewModifier {
     let enabled: Bool
     let paused: Bool
     func body(content: Content) -> some View {
-        content.animateKeyframes(initialValue: 0,
+        content.animateKeyframes(
+            initialValue: 0,
             frames: twPingFrames,
-            enabled: enabled, paused: paused) { view, progress in
+            enabled: enabled, paused: paused
+        ) { view, progress in
             view.scaleEffect(1 + progress).opacity(1 - progress)
         }
     }
@@ -192,50 +210,58 @@ private struct TWPulseModifier: ViewModifier {
     let enabled: Bool
     let paused: Bool
     func body(content: Content) -> some View {
-        content.animateKeyframes(initialValue: 1, frames: twPulseFrames,
-            enabled: enabled, paused: paused) { view, opacity in view.opacity(opacity) }
+        content.animateKeyframes(
+            initialValue: 1, frames: twPulseFrames,
+            enabled: enabled, paused: paused
+        ) { view, opacity in view.opacity(opacity) }
     }
 }
 
-public extension View {
+extension View {
     /// Bounces by a quarter of its own height each second, suppressed by Reduce Motion.
-    func animateBounce(_ enabled: Bool = true, paused: Bool = false) -> some View {
+    public func animateBounce(_ enabled: Bool = true, paused: Bool = false) -> some View {
         modifier(TWBounceModifier(enabled: enabled, paused: paused))
     }
     /// Expands to twice its size while fading, repeating each second unless Reduce Motion is enabled.
-    func animatePing(_ enabled: Bool = true, paused: Bool = false) -> some View {
+    public func animatePing(_ enabled: Bool = true, paused: Bool = false) -> some View {
         modifier(TWPingModifier(enabled: enabled, paused: paused))
     }
     /// Fades to half opacity and back over two seconds, suppressed by Reduce Motion.
-    func animatePulse(_ enabled: Bool = true, paused: Bool = false) -> some View {
+    public func animatePulse(_ enabled: Bool = true, paused: Bool = false) -> some View {
         modifier(TWPulseModifier(enabled: enabled, paused: paused))
     }
     /// A clockwise turn each second, suppressed by Reduce Motion.
-    func animateSpin(_ enabled: Bool = true, paused: Bool = false) -> some View {
+    public func animateSpin(_ enabled: Bool = true, paused: Bool = false) -> some View {
         modifier(TWSpinModifier(enabled: enabled, paused: paused))
     }
     /// Animates changed values with Tailwind timing, following Reduce Motion.
-    func transition<Value: Equatable>(value: Value, duration: Double = 150, delay: Double = 0,
-                                      ease: TW.Ease = .inOut) -> some View {
-        modifier(TWTransitionModifier(value: value, animation: TW.transition(duration: duration, delay: delay, ease: ease)))
+    public func transition<Value: Equatable>(
+        value: Value, duration: Double = 150, delay: Double = 0,
+        ease: TW.Ease = .inOut
+    ) -> some View {
+        modifier(
+            TWTransitionModifier(value: value, animation: TW.transition(duration: duration, delay: delay, ease: ease)))
     }
 
     /// Applies Tailwind timing to the modifiers selected by the native animation body.
-    func transition<AnimatedContent: View>(duration: Double = 150, delay: Double = 0,
+    public func transition<AnimatedContent: View>(
+        duration: Double = 150, delay: Double = 0,
         ease: TW.Ease = .inOut, enabled: Bool = true,
-        @ViewBuilder body: @escaping (PlaceholderContentView<Self>) -> AnimatedContent) -> some View {
-        TWScopedTransition(base: self, animation: TW.transition(duration: duration, delay: delay, ease: ease),
+        @ViewBuilder body: @escaping (PlaceholderContentView<Self>) -> AnimatedContent
+    ) -> some View {
+        TWScopedTransition(
+            base: self, animation: TW.transition(duration: duration, delay: delay, ease: ease),
             enabled: enabled, content: body)
     }
 }
 
-public extension TW {
-    enum AnimationFillMode: Sendable, Hashable, CaseIterable {
+extension TW {
+    public enum AnimationFillMode: Sendable, Hashable, CaseIterable {
         case none, forwards, backwards, both
         var fillsBefore: Bool { self == .backwards || self == .both }
         var fillsAfter: Bool { self == .forwards || self == .both }
     }
-    enum AnimationDirection: Sendable, Hashable, CaseIterable {
+    public enum AnimationDirection: Sendable, Hashable, CaseIterable {
         case normal, reverse, alternate, alternateReverse
         func reverses(_ cycle: Int) -> Bool {
             switch self {
@@ -250,18 +276,24 @@ public extension TW {
 
     /// A scalar keyframe at an absolute time in milliseconds. Ease applies to
     /// the segment ending at this frame; a frame at zero replaces the initial value.
-    struct Keyframe: Sendable, Hashable {
+    public struct Keyframe: Sendable, Hashable {
         public let value: Double
         public let time: Double
         public let ease: Ease
         public init(_ value: Double, at time: Double, ease: Ease = .inOut) {
-            precondition(value.isFinite && time.isFinite && time >= 0, "Keyframe values and times must be finite; time must be nonnegative")
-            self.value = value; self.time = time; self.ease = ease
+            precondition(
+                value.isFinite && time.isFinite && time >= 0,
+                "Keyframe values and times must be finite; time must be nonnegative")
+            self.value = value
+            self.time = time
+            self.ease = ease
         }
     }
 
     /// Produces a native timeline; a frame at zero supplies its initial value.
-    static func keyframes(initialValue: Double, frames: [Keyframe], iterations: Int = 1, direction: AnimationDirection = .normal) -> KeyframeTimeline<Double> {
+    public static func keyframes(
+        initialValue: Double, frames: [Keyframe], iterations: Int = 1, direction: AnimationDirection = .normal
+    ) -> KeyframeTimeline<Double> {
         precondition(iterations > 0, "Keyframe iterations must be positive")
         let initial = twKeyframeInitialValue(initialValue, frames: frames)
         return KeyframeTimeline(initialValue: direction.reverses(0) ? frames.last!.value : initial) {
@@ -276,20 +308,24 @@ private struct TWKeyframeSegment {
     let ease: TW.Ease
 }
 
-private extension TW.Ease {
-    var reversed: Self { Self(1 - x2, 1 - y2, 1 - x1, 1 - y1) }
+extension TW.Ease {
+    fileprivate var reversed: Self { Self(1 - x2, 1 - y2, 1 - x1, 1 - y1) }
 }
 
-private func twKeyframeSegments(initialValue: Double, frames: [TW.Keyframe], iterations: Int,
-    direction: TW.AnimationDirection) -> [TWKeyframeSegment] {
+private func twKeyframeSegments(
+    initialValue: Double, frames: [TW.Keyframe], iterations: Int,
+    direction: TW.AnimationDirection
+) -> [TWKeyframeSegment] {
     let positive = frames.indices.filter { frames[$0].time > 0 }
     let forward = positive.map { index in
-        TWKeyframeSegment(value: frames[index].value,
+        TWKeyframeSegment(
+            value: frames[index].value,
             duration: (frames[index].time - (index == 0 ? 0 : frames[index - 1].time)) / 1000,
             ease: frames[index].ease)
     }
     let backward = forward.indices.reversed().map { index in
-        TWKeyframeSegment(value: index == 0 ? initialValue : forward[index - 1].value,
+        TWKeyframeSegment(
+            value: index == 0 ? initialValue : forward[index - 1].value,
             duration: forward[index].duration, ease: forward[index].ease.reversed)
     }
     var result: [TWKeyframeSegment] = []
@@ -320,18 +356,27 @@ private func twKeyframeSegments(initialValue: Double, frames: [TW.Keyframe], ite
 }
 
 @KeyframeTrackContentBuilder<Double>
-private func twCustomKeyframes(initialValue: Double, frames: [TW.Keyframe], iterations: Int = 1,
-    direction: TW.AnimationDirection = .normal) -> some KeyframeTrackContent<Double> {
+private func twCustomKeyframes(
+    initialValue: Double, frames: [TW.Keyframe], iterations: Int = 1,
+    direction: TW.AnimationDirection = .normal
+) -> some KeyframeTrackContent<Double> {
     MoveKeyframe(direction.reverses(0) ? frames.last!.value : initialValue)
-    for segment in twKeyframeSegments(initialValue: initialValue, frames: frames, iterations: iterations, direction: direction) {
-        if segment.duration == 0 { MoveKeyframe(segment.value) }
-        else { LinearKeyframe(segment.value, duration: segment.duration, timingCurve: segment.ease.native) }
+    for segment in twKeyframeSegments(
+        initialValue: initialValue, frames: frames, iterations: iterations, direction: direction)
+    {
+        if segment.duration == 0 {
+            MoveKeyframe(segment.value)
+        } else {
+            LinearKeyframe(segment.value, duration: segment.duration, timingCurve: segment.ease.native)
+        }
     }
 }
 
 private func twKeyframeInitialValue(_ initialValue: Double, frames: [TW.Keyframe]) -> Double {
-    precondition(initialValue.isFinite && !frames.isEmpty, "A finite initial value and at least one keyframe are required")
-    precondition(zip(frames, frames.dropFirst()).allSatisfy { $0.time < $1.time }, "Keyframes must have increasing times")
+    precondition(
+        initialValue.isFinite && !frames.isEmpty, "A finite initial value and at least one keyframe are required")
+    precondition(
+        zip(frames, frames.dropFirst()).allSatisfy { $0.time < $1.time }, "Keyframes must have increasing times")
     return frames[0].time == 0 ? frames[0].value : initialValue
 }
 
@@ -389,12 +434,15 @@ struct TWAnimationTime: Sendable {
     init(configuration: TWKeyframeLoopConfiguration, paused: Bool) {
         self.configuration = configuration
         timing = TWAnimationTime(paused: paused)
-        sampler = TWKeyframeSampler(initialValue: configuration.initialValue, frames: configuration.frames,
+        sampler = TWKeyframeSampler(
+            initialValue: configuration.initialValue, frames: configuration.frames,
             iterations: configuration.direction.alternates ? 2 : 1, direction: configuration.direction)
-        duration = sampler.duration; delay = configuration.delay
+        duration = sampler.duration
+        delay = configuration.delay
     }
     func value(at date: Date) -> Double {
-        sampler.loopValue(elapsed: elapsed(at: date), delay: delay,
+        sampler.loopValue(
+            elapsed: elapsed(at: date), delay: delay,
             fillMode: configuration.fillMode, underlying: configuration.initialValue)
     }
     func elapsed(at date: Date) -> Double { timing.elapsed(at: date) }
@@ -412,8 +460,11 @@ private struct TWRepeatingKeyframeClock: View {
         _clock = StateObject(wrappedValue: TWKeyframeLoopClock(configuration: configuration, paused: paused))
     }
     var body: some View {
-        TimelineView(.animation(paused: !configuration.active || paused ||
-            (clock.duration == 0 && (clock.delay <= 0 || instantaneousEndReached)))) { context in
+        TimelineView(
+            .animation(
+                paused: !configuration.active || paused
+                    || (clock.duration == 0 && (clock.delay <= 0 || instantaneousEndReached)))
+        ) { context in
             Color.clear.frame(width: 0, height: 0)
                 .preference(key: TWKeyframeProgressKey.self, value: clock.value(at: context.date))
                 .onChange(of: context.date, initial: true) { _, date in
@@ -442,38 +493,52 @@ private struct TWRepeatingKeyframes<Base: View, AnimatedContent: View>: View {
 
     var body: some View {
         let active = enabled && !reduceMotion
-        let configuration = TWKeyframeLoopConfiguration(initialValue: underlyingValue, frames: frames, direction: direction, active: active, delay: delay, fillMode: fillMode)
+        let configuration = TWKeyframeLoopConfiguration(
+            initialValue: underlyingValue, frames: frames, direction: direction, active: active, delay: delay,
+            fillMode: fillMode)
         let progress: Double
-        if sample?.configuration == configuration { progress = sample!.value }
-        else if delay > 0 && !fillMode.fillsBefore { progress = underlyingValue }
-        else if frames.last!.time == 0 && delay <= 0 && !fillMode.fillsAfter { progress = underlyingValue }
-        else if delay < 0 {
-            let timeline = TW.keyframes(initialValue: initialValue, frames: frames, iterations: direction.alternates ? 2 : 1, direction: direction)
+        if sample?.configuration == configuration {
+            progress = sample!.value
+        } else if delay > 0 && !fillMode.fillsBefore {
+            progress = underlyingValue
+        } else if frames.last!.time == 0 && delay <= 0 && !fillMode.fillsAfter {
+            progress = underlyingValue
+        } else if delay < 0 {
+            let timeline = TW.keyframes(
+                initialValue: initialValue, frames: frames, iterations: direction.alternates ? 2 : 1,
+                direction: direction)
             progress = timeline.value(time: twKeyframeLoopTime(elapsed: 0, duration: timeline.duration, delay: delay))
-        } else { progress = direction.reverses(0) ? frames.last!.value : initialValue }
+        } else {
+            progress = direction.reverses(0) ? frames.last!.value : initialValue
+        }
         // The rendered native content keeps a stable identity. Only the invisible
         // native clock restarts when its track configuration changes.
         return content(base, active ? progress : underlyingValue)
-        .background {
-            TWRepeatingKeyframeClock(configuration: configuration, paused: paused)
-                .onPreferenceChange(TWKeyframeProgressKey.self) { value in
-                    sample = TWKeyframeLoopSample(configuration: configuration, value: value ?? progress)
-                }
-                .id(configuration)
-                .allowsHitTesting(false).accessibilityHidden(true)
-        }
+            .background {
+                TWRepeatingKeyframeClock(configuration: configuration, paused: paused)
+                    .onPreferenceChange(TWKeyframeProgressKey.self) { value in
+                        sample = TWKeyframeLoopSample(configuration: configuration, value: value ?? progress)
+                    }
+                    .id(configuration)
+                    .allowsHitTesting(false).accessibilityHidden(true)
+            }
     }
 }
 
-public extension View {
+extension View {
     /// Repeats scalar keyframes on the original native content, following Reduce Motion.
     /// Delay is in milliseconds, applies once, and seeks forward when negative.
-    func animateKeyframes<AnimatedContent: View>(initialValue: Double, frames: [TW.Keyframe], enabled: Bool = true, direction: TW.AnimationDirection = .normal, delay: Double = 0, fillMode: TW.AnimationFillMode = .none, paused: Bool = false,
-        @ViewBuilder content: @escaping @Sendable (Self, Double) -> AnimatedContent) -> some View {
+    public func animateKeyframes<AnimatedContent: View>(
+        initialValue: Double, frames: [TW.Keyframe], enabled: Bool = true, direction: TW.AnimationDirection = .normal,
+        delay: Double = 0, fillMode: TW.AnimationFillMode = .none, paused: Bool = false,
+        @ViewBuilder content: @escaping @Sendable (Self, Double) -> AnimatedContent
+    ) -> some View {
         precondition(delay.isFinite, "Keyframe delay must be finite")
         let initial = twKeyframeInitialValue(initialValue, frames: frames)
-        return TWRepeatingKeyframes(base: self, underlyingValue: initialValue, initialValue: initial,
-            frames: frames, enabled: enabled, direction: direction, delay: delay, fillMode: fillMode, paused: paused, content: content)
+        return TWRepeatingKeyframes(
+            base: self, underlyingValue: initialValue, initialValue: initial,
+            frames: frames, enabled: enabled, direction: direction, delay: delay, fillMode: fillMode, paused: paused,
+            content: content)
     }
 }
 
@@ -495,9 +560,11 @@ final class TWKeyframeSampler: Sendable {
         self.init(initialValue: initialValue, frames: frames, iterations: Double(iterations), direction: direction)
     }
     init(initialValue: Double, frames: [TW.Keyframe], iterations: Double, direction: TW.AnimationDirection) {
-        precondition(iterations.isFinite && iterations >= 0 && iterations.rounded(.up) < Double(Int.max),
-                     "Keyframe iterations must be finite, nonnegative, and within the native cycle range")
-        let native = TW.keyframes(initialValue: initialValue, frames: frames,
+        precondition(
+            iterations.isFinite && iterations >= 0 && iterations.rounded(.up) < Double(Int.max),
+            "Keyframe iterations must be finite, nonnegative, and within the native cycle range")
+        let native = TW.keyframes(
+            initialValue: initialValue, frames: frames,
             iterations: max(1, Int(iterations.rounded(.up))), direction: direction)
         duration = frames.last!.time * iterations / 1000
         precondition(duration.isFinite, "Keyframe duration must be finite")
@@ -543,16 +610,23 @@ private struct TWTriggeredKeyframeClock: View {
     @StateObject private var clock: TWTriggeredKeyframeTime
     @State private var finished = false
     init(sampler: TWKeyframeSampler, delay: Double, fillMode: TW.AnimationFillMode, underlying: Double, paused: Bool) {
-        self.sampler = sampler; self.delay = delay; self.fillMode = fillMode
-        self.underlying = underlying; self.paused = paused
-        _clock = StateObject(wrappedValue: TWTriggeredKeyframeTime(duration: sampler.duration, delay: delay, paused: paused))
+        self.sampler = sampler
+        self.delay = delay
+        self.fillMode = fillMode
+        self.underlying = underlying
+        self.paused = paused
+        _clock = StateObject(
+            wrappedValue: TWTriggeredKeyframeTime(duration: sampler.duration, delay: delay, paused: paused))
     }
     var body: some View {
         TimelineView(.animation(paused: paused || finished)) { context in
             let elapsed = clock.elapsed(at: context.date)
             Color.clear.frame(width: 0, height: 0)
-                .preference(key: TWKeyframeProgressKey.self,
-                    value: sampler.displayedValue(elapsed: elapsed, delay: delay, fillMode: fillMode, underlying: underlying))
+                .preference(
+                    key: TWKeyframeProgressKey.self,
+                    value: sampler.displayedValue(
+                        elapsed: elapsed, delay: delay, fillMode: fillMode, underlying: underlying)
+                )
                 .onChange(of: context.date, initial: true) { _, date in
                     if clock.elapsed(at: date) >= clock.end { finished = true }
                 }
@@ -585,46 +659,63 @@ private struct TWTriggeredKeyframes<Base: View, Trigger: Equatable, AnimatedCont
     @State private var sample: TWTriggeredKeyframeSample<Trigger>?
     var body: some View {
         let active = enabled && !reduceMotion
-        let run = TWKeyframeRunKey(value: trigger, initialValue: initialValue, frames: frames, active: active,
+        let run = TWKeyframeRunKey(
+            value: trigger, initialValue: initialValue, frames: frames, active: active,
             iterations: iterations, direction: direction, delay: delay, fillMode: fillMode)
-        let progress = sample?.run == run ? sample!.value :
-            sampler.displayedValue(elapsed: -1, delay: delay, fillMode: fillMode, underlying: initialValue)
+        let progress =
+            sample?.run == run
+            ? sample!.value
+            : sampler.displayedValue(elapsed: -1, delay: delay, fillMode: fillMode, underlying: initialValue)
         content(base, active ? progress : initialValue)
             .background {
                 if started && active {
-                    TWTriggeredKeyframeClock(sampler: sampler, delay: delay, fillMode: fillMode,
-                        underlying: initialValue, paused: paused)
-                        .id(generation)
-                        .onPreferenceChange(TWKeyframeProgressKey.self) { next in
-                            if let next { sample = TWTriggeredKeyframeSample(run: run, value: next) }
-                        }
-                        .allowsHitTesting(false).accessibilityHidden(true)
+                    TWTriggeredKeyframeClock(
+                        sampler: sampler, delay: delay, fillMode: fillMode,
+                        underlying: initialValue, paused: paused
+                    )
+                    .id(generation)
+                    .onPreferenceChange(TWKeyframeProgressKey.self) { next in
+                        if let next { sample = TWTriggeredKeyframeSample(run: run, value: next) }
+                    }
+                    .allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
             .onChange(of: run) { _, _ in
-                sample = nil; generation += 1; started = true
+                sample = nil
+                generation += 1
+                started = true
             }
     }
 }
 
-public extension View {
+extension View {
     /// Plays when the trigger or configuration changes. Fill mode controls values outside playback;
     /// disabling motion always restores the underlying value. Pausing preserves playback and any remaining delay.
     /// Delay is in milliseconds, applies once, and seeks forward when negative.
-    func animateKeyframes<Trigger: Equatable, AnimatedContent: View>(initialValue: Double, frames: [TW.Keyframe],
-        trigger: Trigger, enabled: Bool = true, iterations: Int = 1, direction: TW.AnimationDirection = .normal, delay: Double = 0, fillMode: TW.AnimationFillMode = .none, paused: Bool = false,
-        @ViewBuilder content: @escaping @Sendable (Self, Double) -> AnimatedContent) -> some View {
-        animateKeyframes(initialValue: initialValue, frames: frames, trigger: trigger,
-            enabled: enabled, iterations: Double(iterations), direction: direction, delay: delay, fillMode: fillMode, paused: paused, content: content)
+    public func animateKeyframes<Trigger: Equatable, AnimatedContent: View>(
+        initialValue: Double, frames: [TW.Keyframe],
+        trigger: Trigger, enabled: Bool = true, iterations: Int = 1, direction: TW.AnimationDirection = .normal,
+        delay: Double = 0, fillMode: TW.AnimationFillMode = .none, paused: Bool = false,
+        @ViewBuilder content: @escaping @Sendable (Self, Double) -> AnimatedContent
+    ) -> some View {
+        animateKeyframes(
+            initialValue: initialValue, frames: frames, trigger: trigger,
+            enabled: enabled, iterations: Double(iterations), direction: direction, delay: delay, fillMode: fillMode,
+            paused: paused, content: content)
     }
 
     /// Fractional counts stop at the corresponding point in the final cycle, preserving its easing.
-    func animateKeyframes<Trigger: Equatable, AnimatedContent: View>(initialValue: Double, frames: [TW.Keyframe],
-        trigger: Trigger, enabled: Bool = true, iterations: Double, direction: TW.AnimationDirection = .normal, delay: Double = 0, fillMode: TW.AnimationFillMode = .none, paused: Bool = false,
-        @ViewBuilder content: @escaping @Sendable (Self, Double) -> AnimatedContent) -> some View {
+    public func animateKeyframes<Trigger: Equatable, AnimatedContent: View>(
+        initialValue: Double, frames: [TW.Keyframe],
+        trigger: Trigger, enabled: Bool = true, iterations: Double, direction: TW.AnimationDirection = .normal,
+        delay: Double = 0, fillMode: TW.AnimationFillMode = .none, paused: Bool = false,
+        @ViewBuilder content: @escaping @Sendable (Self, Double) -> AnimatedContent
+    ) -> some View {
         precondition(delay.isFinite, "Keyframe delay must be finite")
-        let timeline = TWKeyframeSampler(initialValue: initialValue, frames: frames, iterations: iterations, direction: direction)
-        return TWTriggeredKeyframes(base: self, trigger: trigger, initialValue: initialValue, frames: frames,
+        let timeline = TWKeyframeSampler(
+            initialValue: initialValue, frames: frames, iterations: iterations, direction: direction)
+        return TWTriggeredKeyframes(
+            base: self, trigger: trigger, initialValue: initialValue, frames: frames,
             enabled: enabled, iterations: iterations, direction: direction, delay: delay, fillMode: fillMode,
             paused: paused, sampler: timeline, content: content)
     }

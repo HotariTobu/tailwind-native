@@ -15,6 +15,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  visual-parity:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: visual-parity
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+        with:
+          version: '2026.12.20'
+          working_directory: visual-parity
+      - name: Lint
+        run: mise run lint
+
   jetpackcompose:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
@@ -31,10 +46,10 @@ jobs:
         with:
           version: '2026.12.20'
           working_directory: jetpackcompose
-      - name: Build
-        run: mise run build
       - name: Lint
         run: mise run lint
+      - name: Build
+        run: mise run build
       - name: Test
         run: mise run test
 
@@ -52,6 +67,8 @@ jobs:
         with:
           version: '2026.12.20'
           working_directory: swiftui
+      - name: Lint
+        run: mise run lint
       - name: Build macOS
         run: mise run build
       - name: Build iOS

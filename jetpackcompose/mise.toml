@@ -1,17 +1,24 @@
 [tools]
 gradle = "9.8.2"
 java = "temurin-25.0.5+8.0.LTS"
+"aqua:Kotlin/ktfmt" = "0.65.1"
 android-sdk = { version = "24.0", packages = ["platform-tools", "platforms;android-37.0", "build-tools;36.0.0"] }
+
+[tasks.fmt]
+run = "ktfmt --kotlinlang-style src build.gradle.kts settings.gradle.kts"
+
+[tasks.lint]
+run = [
+  "ktfmt --kotlinlang-style --dry-run --set-exit-if-changed src build.gradle.kts settings.gradle.kts",
+  "gradle lintRelease",
+]
 
 [tasks.build]
 run = "gradle assembleRelease"
 
-[tasks.lint]
-run = "gradle lintRelease"
-
-[tasks.publish]
-run = "gradle publishReleasePublicationToCloudsmithRepository"
-
 [tasks.test]
 depends = ["visual-parity:prepare"]
 run = 'gradle testDebugUnitTest -PvisualParityDir="{{vars.visual_parity_dir}}" --rerun-tasks'
+
+[tasks.publish]
+run = "gradle publishReleasePublicationToCloudsmithRepository"

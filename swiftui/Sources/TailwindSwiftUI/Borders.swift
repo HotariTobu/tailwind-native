@@ -1,61 +1,67 @@
 import SwiftUI
 
-public extension TW {
-    enum Edge: Hashable, Sendable { case top, bottom, left, right, start, end }
-    enum LineStyle: Sendable { case solid, dashed, dotted, double, none }
+extension TW {
+    public enum Edge: Hashable, Sendable { case top, bottom, left, right, start, end }
+    public enum LineStyle: Sendable { case solid, dashed, dotted, double, none }
 }
 
-public extension View {
-    func borderEdges(_ edges: Set<TW.Edge>, _ color: Color, width: CGFloat = 1, style: TW.LineStyle = .solid) -> some View {
+extension View {
+    public func borderEdges(_ edges: Set<TW.Edge>, _ color: Color, width: CGFloat = 1, style: TW.LineStyle = .solid)
+        -> some View
+    {
         precondition(width.isFinite && width >= 0, "Border width must be finite and nonnegative")
         return twElementBorder(edges, paint: .color(color), width: width, style: style)
     }
-    func borderBS(_ color: Color, width: CGFloat = 1, style: TW.LineStyle = .solid) -> some View {
+    public func borderBS(_ color: Color, width: CGFloat = 1, style: TW.LineStyle = .solid) -> some View {
         borderT(color, width: width, style: style)
     }
-    func borderBE(_ color: Color, width: CGFloat = 1, style: TW.LineStyle = .solid) -> some View {
+    public func borderBE(_ color: Color, width: CGFloat = 1, style: TW.LineStyle = .solid) -> some View {
         borderB(color, width: width, style: style)
     }
-    func borderT(_ color: Color, width: CGFloat = 1, style: TW.LineStyle = .solid) -> some View {
+    public func borderT(_ color: Color, width: CGFloat = 1, style: TW.LineStyle = .solid) -> some View {
         borderEdges([.top], color, width: width, style: style)
     }
-    func borderB(_ color: Color, width: CGFloat = 1, style: TW.LineStyle = .solid) -> some View {
+    public func borderB(_ color: Color, width: CGFloat = 1, style: TW.LineStyle = .solid) -> some View {
         borderEdges([.bottom], color, width: width, style: style)
     }
-    func borderL(_ color: Color, width: CGFloat = 1, style: TW.LineStyle = .solid) -> some View {
+    public func borderL(_ color: Color, width: CGFloat = 1, style: TW.LineStyle = .solid) -> some View {
         borderEdges([.left], color, width: width, style: style)
     }
-    func borderR(_ color: Color, width: CGFloat = 1, style: TW.LineStyle = .solid) -> some View {
+    public func borderR(_ color: Color, width: CGFloat = 1, style: TW.LineStyle = .solid) -> some View {
         borderEdges([.right], color, width: width, style: style)
     }
-    func borderS(_ color: Color, width: CGFloat = 1, style: TW.LineStyle = .solid) -> some View {
+    public func borderS(_ color: Color, width: CGFloat = 1, style: TW.LineStyle = .solid) -> some View {
         borderEdges([.start], color, width: width, style: style)
     }
-    func borderE(_ color: Color, width: CGFloat = 1, style: TW.LineStyle = .solid) -> some View {
+    public func borderE(_ color: Color, width: CGFloat = 1, style: TW.LineStyle = .solid) -> some View {
         borderEdges([.end], color, width: width, style: style)
     }
-    func borderX(_ color: Color, width: CGFloat = 1, style: TW.LineStyle = .solid) -> some View {
+    public func borderX(_ color: Color, width: CGFloat = 1, style: TW.LineStyle = .solid) -> some View {
         borderEdges([.left, .right], color, width: width, style: style)
     }
-    func borderY(_ color: Color, width: CGFloat = 1, style: TW.LineStyle = .solid) -> some View {
+    public func borderY(_ color: Color, width: CGFloat = 1, style: TW.LineStyle = .solid) -> some View {
         borderEdges([.top, .bottom], color, width: width, style: style)
     }
 
-    func outline(_ color: Color, width: CGFloat = 1, offset: CGFloat = 0,
-                 style: TW.LineStyle = .solid) -> some View {
+    public func outline(
+        _ color: Color, width: CGFloat = 1, offset: CGFloat = 0,
+        style: TW.LineStyle = .solid
+    ) -> some View {
         twElementOutline(.color(color), width: width, offset: offset, radius: nil, style: style)
     }
 
-    func outline(_ color: Color, width: CGFloat = 1, offset: CGFloat = 0,
-                 radius: TW.Radius, style: TW.LineStyle = .solid) -> some View {
+    public func outline(
+        _ color: Color, width: CGFloat = 1, offset: CGFloat = 0,
+        radius: TW.Radius, style: TW.LineStyle = .solid
+    ) -> some View {
         twElementOutline(.color(color), width: width, offset: offset, radius: radius, style: style)
     }
 
-    func ring(_ color: Color, width: CGFloat = 1, inset: Bool = false) -> some View {
+    public func ring(_ color: Color, width: CGFloat = 1, inset: Bool = false) -> some View {
         twElementRing(.color(color), width: width, inset: inset, radius: nil)
     }
 
-    func ring(_ color: Color, width: CGFloat = 1, inset: Bool = false, radius: TW.Radius) -> some View {
+    public func ring(_ color: Color, width: CGFloat = 1, inset: Bool = false, radius: TW.Radius) -> some View {
         twElementRing(.color(color), width: width, inset: inset, radius: radius)
     }
 }
@@ -71,7 +77,10 @@ struct TWOutlineShape: Shape {
 
     var animatableData: AnimatablePair<CGFloat, CGFloat> {
         get { AnimatablePair(width, offset) }
-        set { width = newValue.first; offset = newValue.second }
+        set {
+            width = newValue.first
+            offset = newValue.second
+        }
     }
 
     func path(in rect: CGRect) -> Path {
@@ -104,20 +113,25 @@ struct TWOutlineShape: Shape {
                     return
                 }
                 let transform = CGAffineTransform(a: rx[index], b: 0, c: 0, d: ry[index], tx: center.x, ty: center.y)
-                path.addArc(center: .zero, radius: 1, startAngle: start, endAngle: end, clockwise: false, transform: transform)
+                path.addArc(
+                    center: .zero, radius: 1, startAngle: start, endAngle: end, clockwise: false, transform: transform)
             }
             path.move(to: CGPoint(x: expanded.minX + rx[0], y: expanded.minY))
             path.addLine(to: CGPoint(x: expanded.maxX - rx[1], y: expanded.minY))
-            corner(1, center: CGPoint(x: expanded.maxX - rx[1], y: expanded.minY + ry[1]), start: -.pi / 2, end: 0,
+            corner(
+                1, center: CGPoint(x: expanded.maxX - rx[1], y: expanded.minY + ry[1]), start: -.pi / 2, end: 0,
                 endpoint: CGPoint(x: expanded.maxX, y: expanded.minY))
             path.addLine(to: CGPoint(x: expanded.maxX, y: expanded.maxY - ry[2]))
-            corner(2, center: CGPoint(x: expanded.maxX - rx[2], y: expanded.maxY - ry[2]), start: 0, end: .pi / 2,
+            corner(
+                2, center: CGPoint(x: expanded.maxX - rx[2], y: expanded.maxY - ry[2]), start: 0, end: .pi / 2,
                 endpoint: CGPoint(x: expanded.maxX, y: expanded.maxY))
             path.addLine(to: CGPoint(x: expanded.minX + rx[3], y: expanded.maxY))
-            corner(3, center: CGPoint(x: expanded.minX + rx[3], y: expanded.maxY - ry[3]), start: .pi / 2, end: .pi,
+            corner(
+                3, center: CGPoint(x: expanded.minX + rx[3], y: expanded.maxY - ry[3]), start: .pi / 2, end: .pi,
                 endpoint: CGPoint(x: expanded.minX, y: expanded.maxY))
             path.addLine(to: CGPoint(x: expanded.minX, y: expanded.minY + ry[0]))
-            corner(0, center: CGPoint(x: expanded.minX + rx[0], y: expanded.minY + ry[0]), start: .pi, end: .pi * 1.5,
+            corner(
+                0, center: CGPoint(x: expanded.minX + rx[0], y: expanded.minY + ry[0]), start: .pi, end: .pi * 1.5,
                 endpoint: CGPoint(x: expanded.minX, y: expanded.minY))
             path.closeSubpath()
             return Path(path)
@@ -129,9 +143,11 @@ struct TWOutlineShape: Shape {
             return contour(0).subtracting(contour(width / 3))
                 .union(contour(width * 2 / 3).subtracting(contour(width)))
         case .dashed, .dotted:
-            return contour(width / 2).strokedPath(StrokeStyle(lineWidth: width,
-                lineCap: style == .dotted ? .round : .butt,
-                dash: style == .dashed ? [width * 3, width * 3] : [0, width * 2]))
+            return contour(width / 2).strokedPath(
+                StrokeStyle(
+                    lineWidth: width,
+                    lineCap: style == .dotted ? .round : .butt,
+                    dash: style == .dashed ? [width * 3, width * 3] : [0, width * 2]))
         }
     }
 }
@@ -145,14 +161,18 @@ private struct TWEdgeBorder: ViewModifier {
     func body(content: Content) -> some View {
         content.overlay {
             GeometryReader { proxy in
-                let w = min(width, proxy.size.width), h = min(width, proxy.size.height)
+                let w = min(width, proxy.size.width)
+                let h = min(width, proxy.size.height)
                 let left = edges.contains(.left) || edges.contains(direction == .leftToRight ? .start : .end)
                 let right = edges.contains(.right) || edges.contains(direction == .leftToRight ? .end : .start)
                 let bands = [
                     (edges.contains(.top), CGRect(x: 0, y: 0, width: proxy.size.width, height: h), true),
-                    (edges.contains(.bottom), CGRect(x: 0, y: proxy.size.height - h, width: proxy.size.width, height: h), true),
+                    (
+                        edges.contains(.bottom),
+                        CGRect(x: 0, y: proxy.size.height - h, width: proxy.size.width, height: h), true
+                    ),
                     (left, CGRect(x: 0, y: 0, width: w, height: proxy.size.height), false),
-                    (right, CGRect(x: proxy.size.width - w, y: 0, width: w, height: proxy.size.height), false)
+                    (right, CGRect(x: proxy.size.width - w, y: 0, width: w, height: proxy.size.height), false),
                 ]
                 bands.filter { $0.0 }.reduce(Path()) { path, band in
                     path.union(twBorderBand(band.1, horizontal: band.2, style: style))
@@ -183,10 +203,14 @@ private func twBorderBand(_ band: CGRect, horizontal: Bool, style: TW.LineStyle)
         let line = CGMutablePath()
         line.move(to: horizontal ? CGPoint(x: band.minX, y: band.midY) : CGPoint(x: band.midX, y: band.minY))
         line.addLine(to: horizontal ? CGPoint(x: band.maxX, y: band.midY) : CGPoint(x: band.midX, y: band.maxY))
-        return Path(line.copy(dashingWithPhase: 0,
-                              lengths: style == .dashed ? [3 * thickness, 3 * thickness] : [0, 2 * thickness])
-            .copy(strokingWithWidth: thickness, lineCap: style == .dotted ? .round : .butt,
-                  lineJoin: .miter, miterLimit: 10))
+        return Path(
+            line.copy(
+                dashingWithPhase: 0,
+                lengths: style == .dashed ? [3 * thickness, 3 * thickness] : [0, 2 * thickness]
+            )
+            .copy(
+                strokingWithWidth: thickness, lineCap: style == .dotted ? .round : .butt,
+                lineJoin: .miter, miterLimit: 10))
     }
 }
 
@@ -195,16 +219,22 @@ func twDividerEdges(horizontal: Bool, index: Int, count: Int, reverse: Bool) -> 
     return [horizontal ? (reverse ? .start : .end) : (reverse ? .top : .bottom)]
 }
 
-public extension View {
+extension View {
     /// Apply to each collection child using its source index; the last child has no divider.
-    func divideX(_ color: Color, index: Int, count: Int, width: CGFloat = 1,
-                 reverse: Bool = false, style: TW.LineStyle = .solid) -> some View {
-        borderEdges(twDividerEdges(horizontal: true, index: index, count: count, reverse: reverse),
-                    color, width: width, style: style)
+    public func divideX(
+        _ color: Color, index: Int, count: Int, width: CGFloat = 1,
+        reverse: Bool = false, style: TW.LineStyle = .solid
+    ) -> some View {
+        borderEdges(
+            twDividerEdges(horizontal: true, index: index, count: count, reverse: reverse),
+            color, width: width, style: style)
     }
-    func divideY(_ color: Color, index: Int, count: Int, width: CGFloat = 1,
-                 reverse: Bool = false, style: TW.LineStyle = .solid) -> some View {
-        borderEdges(twDividerEdges(horizontal: false, index: index, count: count, reverse: reverse),
-                    color, width: width, style: style)
+    public func divideY(
+        _ color: Color, index: Int, count: Int, width: CGFloat = 1,
+        reverse: Bool = false, style: TW.LineStyle = .solid
+    ) -> some View {
+        borderEdges(
+            twDividerEdges(horizontal: false, index: index, count: count, reverse: reverse),
+            color, width: width, style: style)
     }
 }

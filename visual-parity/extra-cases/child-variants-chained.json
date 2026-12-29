@@ -9,22 +9,50 @@
     "children": [
       {
         "type": "box",
-        "classes": ["w-full", "p-3", "odd:bg-slate-100", "even:bg-white", "first:rounded-t-2xl", "last:rounded-b-2xl"],
+        "classes": [
+          "w-full",
+          "p-3",
+          "odd:bg-slate-100",
+          "even:bg-white",
+          "first:rounded-t-2xl",
+          "last:rounded-b-2xl"
+        ],
         "style": { "height": 36 }
       },
       {
         "type": "box",
-        "classes": ["w-full", "p-3", "odd:bg-slate-100", "even:bg-white", "first:rounded-t-2xl", "last:rounded-b-2xl"],
+        "classes": [
+          "w-full",
+          "p-3",
+          "odd:bg-slate-100",
+          "even:bg-white",
+          "first:rounded-t-2xl",
+          "last:rounded-b-2xl"
+        ],
         "style": { "height": 36 }
       },
       {
         "type": "box",
-        "classes": ["w-full", "p-3", "odd:bg-slate-100", "even:bg-white", "first:rounded-t-2xl", "last:rounded-b-2xl"],
+        "classes": [
+          "w-full",
+          "p-3",
+          "odd:bg-slate-100",
+          "even:bg-white",
+          "first:rounded-t-2xl",
+          "last:rounded-b-2xl"
+        ],
         "style": { "height": 36 }
       },
       {
         "type": "box",
-        "classes": ["w-full", "p-3", "odd:bg-slate-100", "even:bg-white", "first:rounded-t-2xl", "last:rounded-b-2xl"],
+        "classes": [
+          "w-full",
+          "p-3",
+          "odd:bg-slate-100",
+          "even:bg-white",
+          "first:rounded-t-2xl",
+          "last:rounded-b-2xl"
+        ],
         "style": { "height": 36 }
       }
     ]

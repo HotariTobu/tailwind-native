@@ -2,8 +2,8 @@
 // Retain the OKLCH source values instead of rounding to 8-bit sRGB.
 import SwiftUI
 
-public extension TW {
-    enum Palette {
+extension TW {
+    public enum Palette {
         public static let red50 = twPaletteColor(0.971, 0.013, 17.38)
         public static let red100 = twPaletteColor(0.936, 0.032, 17.717)
         public static let red200 = twPaletteColor(0.885, 0.062, 18.334)
@@ -290,8 +290,8 @@ public extension TW {
         public static let taupe800 = twPaletteColor(0.268, 0.011, 36.5)
         public static let taupe900 = twPaletteColor(0.214, 0.009, 43.1)
         public static let taupe950 = twPaletteColor(0.147, 0.004, 49.3)
-        public static let black = Color(.sRGB, red: 0/255.0, green: 0/255.0, blue: 0/255.0, opacity: 1)
-        public static let white = Color(.sRGB, red: 255/255.0, green: 255/255.0, blue: 255/255.0, opacity: 1)
+        public static let black = Color(.sRGB, red: 0 / 255.0, green: 0 / 255.0, blue: 0 / 255.0, opacity: 1)
+        public static let white = Color(.sRGB, red: 255 / 255.0, green: 255 / 255.0, blue: 255 / 255.0, opacity: 1)
         public static let transparent = Color.clear
     }
 }

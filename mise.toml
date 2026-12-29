@@ -9,11 +9,11 @@ visual_parity_dir = "{{config_root}}/.visual-parity"
 hide = true
 sources = ["tailwindcss/pnpm-lock.yaml"]
 outputs = ["tailwindcss/node_modules/.modules.yaml"]
-run = '''
-pnpm --dir tailwindcss install --frozen-lockfile
-pnpm --dir tailwindcss exec playwright install chromium
-touch tailwindcss/node_modules/.modules.yaml
-'''
+run = [
+  "pnpm --dir tailwindcss install --frozen-lockfile",
+  "pnpm --dir tailwindcss exec playwright install chromium",
+  "touch tailwindcss/node_modules/.modules.yaml",
+]
 
 [tasks."visual-parity:generate"]
 hide = true

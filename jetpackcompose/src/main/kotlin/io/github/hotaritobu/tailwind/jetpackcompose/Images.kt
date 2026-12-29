@@ -16,15 +16,23 @@ import androidx.compose.ui.platform.LocalDensity
 
 /** Physical fractions plus drawing-point offsets, resolved with the current native density. */
 @Composable
-fun TW.objectPosition(x: Float = .5f, y: Float = .5f, offsetX: Number = 0, offsetY: Number = 0): TW.ObjectPosition {
+fun TW.objectPosition(
+    x: Float = .5f,
+    y: Float = .5f,
+    offsetX: Number = 0,
+    offsetY: Number = 0,
+): TW.ObjectPosition {
     val density = LocalDensity.current.density
-    return TW.ObjectPosition(x, y).offsetPixels(nativeFloat(finiteNumber(offsetX) * density),
-        nativeFloat(finiteNumber(offsetY) * density))
+    return TW.ObjectPosition(x, y)
+        .offsetPixels(
+            nativeFloat(finiteNumber(offsetX) * density),
+            nativeFloat(finiteNumber(offsetY) * density),
+        )
 }
 
 /**
- * Replaced image element that clips its content to any Tailwind rounded corners
- * (including border-inset and RTL logical corners) without requiring `overflowHidden()`.
+ * Replaced image element that clips its content to any Tailwind rounded corners (including
+ * border-inset and RTL logical corners) without requiring `overflowHidden()`.
  */
 @Composable
 fun TW.Image(
@@ -48,8 +56,8 @@ fun TW.Image(
 }
 
 /**
- * Replaced bitmap image element that clips its content to any Tailwind rounded corners
- * (including border-inset and RTL logical corners) without requiring `overflowHidden()`.
+ * Replaced bitmap image element that clips its content to any Tailwind rounded corners (including
+ * border-inset and RTL logical corners) without requiring `overflowHidden()`.
  */
 @Composable
 fun TW.Image(
@@ -75,8 +83,8 @@ fun TW.Image(
 }
 
 /**
- * Replaced vector image element that clips its content to any Tailwind rounded corners
- * (including border-inset and RTL logical corners) without requiring `overflowHidden()`.
+ * Replaced vector image element that clips its content to any Tailwind rounded corners (including
+ * border-inset and RTL logical corners) without requiring `overflowHidden()`.
  */
 @Composable
 fun TW.Image(

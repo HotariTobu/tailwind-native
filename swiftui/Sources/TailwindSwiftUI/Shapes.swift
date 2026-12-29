@@ -22,7 +22,11 @@ struct TWUniformRoundedShape: InsettableShape {
 
     var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, CGFloat> {
         get { AnimatablePair(AnimatablePair(points, fraction), insetAmount) }
-        set { points = newValue.first.first; fraction = newValue.first.second; insetAmount = newValue.second }
+        set {
+            points = newValue.first.first
+            fraction = newValue.first.second
+            insetAmount = newValue.second
+        }
     }
 
     func path(in rect: CGRect) -> Path {
@@ -36,13 +40,13 @@ struct TWUniformRoundedShape: InsettableShape {
     }
 }
 
-public extension Shape {
-    func fill<S: ShapeStyle>(_ style: S, evenOdd: Bool) -> some View {
+extension Shape {
+    public func fill<S: ShapeStyle>(_ style: S, evenOdd: Bool) -> some View {
         fill(style, style: FillStyle(eoFill: evenOdd))
     }
 
     /// Stroke widths use drawing points, independent of the spacing scale.
-    func stroke<S: ShapeStyle>(_ style: S, width: CGFloat) -> some View {
+    public func stroke<S: ShapeStyle>(_ style: S, width: CGFloat) -> some View {
         precondition(width.isFinite && width >= 0, "Stroke width must be finite and nonnegative")
         return stroke(style, style: StrokeStyle(lineWidth: width, miterLimit: 4))
             .opacity(width == 0 ? 0 : 1)

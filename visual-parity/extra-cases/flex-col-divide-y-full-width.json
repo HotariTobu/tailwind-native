@@ -13,23 +13,17 @@
           {
             "type": "box",
             "classes": ["py-3", "px-4"],
-            "children": [
-              { "type": "box", "classes": ["w-10", "h-4", "bg-blue-500"] }
-            ]
+            "children": [{ "type": "box", "classes": ["w-10", "h-4", "bg-blue-500"] }]
           },
           {
             "type": "box",
             "classes": ["py-3", "px-4"],
-            "children": [
-              { "type": "box", "classes": ["w-12", "h-4", "bg-emerald-500"] }
-            ]
+            "children": [{ "type": "box", "classes": ["w-12", "h-4", "bg-emerald-500"] }]
           },
           {
             "type": "box",
             "classes": ["py-3", "px-4"],
-            "children": [
-              { "type": "box", "classes": ["w-8", "h-4", "bg-amber-500"] }
-            ]
+            "children": [{ "type": "box", "classes": ["w-8", "h-4", "bg-amber-500"] }]
           }
         ]
       }

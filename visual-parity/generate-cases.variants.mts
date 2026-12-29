@@ -53,7 +53,12 @@ export function buildVariantsCases(
       })
     }
   } else if (rec.test === 'nth') {
-    for (const candidate of ['nth-3:flex', 'nth-[2n+1]:flex', 'nth-last-3:flex', 'nth-last-[2n+1]:flex']) {
+    for (const candidate of [
+      'nth-3:flex',
+      'nth-[2n+1]:flex',
+      'nth-last-3:flex',
+      'nth-last-[2n+1]:flex',
+    ]) {
       if (!h.cssContainsCandidate(rec.css, candidate)) continue
       cases.push({
         id: h.nextId(`tw-var-nth-${candidate}`),
@@ -188,7 +193,12 @@ export function buildVariantsCases(
   }
   // 7. Container queries
   else if (rec.test === 'container queries') {
-    const cqSpecs: { candidate: string; containerClass: string; containerCss: string; widths: number[] }[] = [
+    const cqSpecs: {
+      candidate: string
+      containerClass: string
+      containerCss: string
+      widths: number[]
+    }[] = [
       {
         candidate: '@lg:flex',
         containerClass: '@container',

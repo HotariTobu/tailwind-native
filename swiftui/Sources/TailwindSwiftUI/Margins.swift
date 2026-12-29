@@ -10,8 +10,8 @@ enum TWMarginLength: Sendable {
 
     func resolved(_ theme: TW.Theme) -> CGFloat {
         switch self {
-        case let .points(value): return value
-        case let .theme(token, negative): return CGFloat(theme.length(token)) * (negative ? -1 : 1)
+        case .points(let value): return value
+        case .theme(let token, let negative): return CGFloat(theme.length(token)) * (negative ? -1 : 1)
         }
     }
 }
@@ -54,11 +54,16 @@ struct TWMarginView<Content: View>: View, TWMarginSource {
             let value = entry.length.resolved(theme)
             switch entry.edges {
             case .all:
-                top = value; bottom = value; leading = value; trailing = value
+                top = value
+                bottom = value
+                leading = value
+                trailing = value
             case .horizontal:
-                leading = value; trailing = value
+                leading = value
+                trailing = value
             case .vertical:
-                top = value; bottom = value
+                top = value
+                bottom = value
             case .top:
                 top = value
             case .bottom:
@@ -86,51 +91,56 @@ struct TWMarginView<Content: View>: View, TWMarginSource {
     }
 }
 
-public extension View {
-    func m(_ value: Double) -> some View {
+extension View {
+    public func m(_ value: Double) -> some View {
         TWMarginView(content: self, ownEntry: TWMarginEntry(edges: .all, length: .points(TW.signedSpacing(value))))
     }
-    func mx(_ value: Double) -> some View {
-        TWMarginView(content: self, ownEntry: TWMarginEntry(edges: .horizontal, length: .points(TW.signedSpacing(value))))
+    public func mx(_ value: Double) -> some View {
+        TWMarginView(
+            content: self, ownEntry: TWMarginEntry(edges: .horizontal, length: .points(TW.signedSpacing(value))))
     }
-    func my(_ value: Double) -> some View {
+    public func my(_ value: Double) -> some View {
         TWMarginView(content: self, ownEntry: TWMarginEntry(edges: .vertical, length: .points(TW.signedSpacing(value))))
     }
-    func mbs(_ value: Double) -> some View { mt(value) }
-    func mbe(_ value: Double) -> some View { mb(value) }
-    func mt(_ value: Double) -> some View {
+    public func mbs(_ value: Double) -> some View { mt(value) }
+    public func mbe(_ value: Double) -> some View { mb(value) }
+    public func mt(_ value: Double) -> some View {
         TWMarginView(content: self, ownEntry: TWMarginEntry(edges: .top, length: .points(TW.signedSpacing(value))))
     }
-    func mb(_ value: Double) -> some View {
+    public func mb(_ value: Double) -> some View {
         TWMarginView(content: self, ownEntry: TWMarginEntry(edges: .bottom, length: .points(TW.signedSpacing(value))))
     }
-    func ms(_ value: Double) -> some View {
+    public func ms(_ value: Double) -> some View {
         TWMarginView(content: self, ownEntry: TWMarginEntry(edges: .start, length: .points(TW.signedSpacing(value))))
     }
-    func me(_ value: Double) -> some View {
+    public func me(_ value: Double) -> some View {
         TWMarginView(content: self, ownEntry: TWMarginEntry(edges: .end, length: .points(TW.signedSpacing(value))))
     }
-    func ml(_ value: Double) -> some View {
+    public func ml(_ value: Double) -> some View {
         TWMarginView(content: self, ownEntry: TWMarginEntry(edges: .left, length: .points(TW.signedSpacing(value))))
     }
-    func mr(_ value: Double) -> some View {
+    public func mr(_ value: Double) -> some View {
         TWMarginView(content: self, ownEntry: TWMarginEntry(edges: .right, length: .points(TW.signedSpacing(value))))
     }
 }
 
-public extension View {
+extension View {
     /// Signed spacing between collection children; source indices are unchanged by reverse layout.
-    func spaceX(_ value: Double, index: Int, count: Int, reverse: Bool = false) -> some View {
+    public func spaceX(_ value: Double, index: Int, count: Int, reverse: Bool = false) -> some View {
         let points = TW.signedSpacing(value)
         let amount = TW.matchesChild(.last, index: index, count: count) ? 0 : points
-        return padding(EdgeInsets(top: 0, leading: reverse ? amount : 0,
-                                  bottom: 0, trailing: reverse ? 0 : amount))
+        return padding(
+            EdgeInsets(
+                top: 0, leading: reverse ? amount : 0,
+                bottom: 0, trailing: reverse ? 0 : amount))
     }
-    func spaceY(_ value: Double, index: Int, count: Int, reverse: Bool = false) -> some View {
+    public func spaceY(_ value: Double, index: Int, count: Int, reverse: Bool = false) -> some View {
         let points = TW.signedSpacing(value)
         let amount = TW.matchesChild(.last, index: index, count: count) ? 0 : points
-        return padding(EdgeInsets(top: reverse ? amount : 0, leading: 0,
-                                  bottom: reverse ? 0 : amount, trailing: 0))
+        return padding(
+            EdgeInsets(
+                top: reverse ? amount : 0, leading: 0,
+                bottom: reverse ? 0 : amount, trailing: 0))
     }
 }
 
@@ -138,10 +148,11 @@ struct TWAutoMarginsKey: LayoutValueKey {
     static var defaultValue: Set<TW.Edge>? { nil }
 }
 
-public extension View {
+extension View {
     /// Auto margins resolved by Tailwind Native's Flex and Grid layouts.
-    func autoMargins(_ edges: Set<TW.Edge>) -> some View {
-        TWElementDeclaration(content:layoutValue(key:TWAutoMarginsKey.self,value:edges),
-            own:[.layoutTrait(.autoMargins(edges))])
+    public func autoMargins(_ edges: Set<TW.Edge>) -> some View {
+        TWElementDeclaration(
+            content: layoutValue(key: TWAutoMarginsKey.self, value: edges),
+            own: [.layoutTrait(.autoMargins(edges))])
     }
 }

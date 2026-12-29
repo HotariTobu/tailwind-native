@@ -1,5 +1,5 @@
-import SwiftUI
 import Observation
+import SwiftUI
 import Synchronization
 
 struct TWSubgridTracksConfiguration: Equatable, Sendable {
@@ -29,8 +29,11 @@ final class TWSubgridTracksContext: Observable, Sendable, Equatable {
         let count = config.sizes?.count ?? 0
         let mapped = values.map { value -> TWSubgridContribution in
             var value = value
-            let adjustment = (gap - config.gap) / 2 * CGFloat((value.range.lowerBound > 0 ? 1 : 0) + (value.range.upperBound < count ? 1 : 0))
-            value.minimum += adjustment; value.maximum += adjustment
+            let adjustment =
+                (gap - config.gap) / 2
+                * CGFloat((value.range.lowerBound > 0 ? 1 : 0) + (value.range.upperBound < count ? 1 : 0))
+            value.minimum += adjustment
+            value.maximum += adjustment
             if let minimum = value.minimumContribution { value.minimumContribution = minimum + adjustment }
             if config.rtl != rtl {
                 value.range = (count - value.range.upperBound)..<(count - value.range.lowerBound)
@@ -48,7 +51,10 @@ final class TWSubgridTracksContext: Observable, Sendable, Equatable {
     }
     func configure(sizes: [CGFloat], gap: CGFloat, rtl: Bool, intrinsic: Bool = false, transient: Bool = false) {
         let value = TWSubgridTracksConfiguration(sizes: sizes, gap: gap, rtl: rtl, intrinsic: intrinsic)
-        if intrinsic || transient { query.withLock { $0 = value }; return }
+        if intrinsic || transient {
+            query.withLock { $0 = value }
+            return
+        }
         query.withLock { $0 = nil }
         guard storage.withLock({ $0 != value }) else { return }
         observation.withMutation(of: self, keyPath: \.configuration) { storage.withLock { $0 = value } }
@@ -93,17 +99,19 @@ private struct TWSubgridModifier: ViewModifier {
     }
 }
 
-public extension View {
+extension View {
     /// Shares the resolved rows and gutters of the parent grid area.
-    func subgridRows(_ enabled: Bool = true) -> some View {
-        TWElementDeclaration(content:modifier(TWSubgridModifier(enabled:enabled,rows:true)),
-            own:[.layoutTrait(.subgridRows(enabled))])
+    public func subgridRows(_ enabled: Bool = true) -> some View {
+        TWElementDeclaration(
+            content: modifier(TWSubgridModifier(enabled: enabled, rows: true)),
+            own: [.layoutTrait(.subgridRows(enabled))])
     }
 
     /// Shares the resolved columns and gutters of the parent grid area.
-    func subgridColumns(_ enabled: Bool = true) -> some View {
-        TWElementDeclaration(content:modifier(TWSubgridModifier(enabled:enabled)),
-            own:[.layoutTrait(.subgridColumns(enabled))])
+    public func subgridColumns(_ enabled: Bool = true) -> some View {
+        TWElementDeclaration(
+            content: modifier(TWSubgridModifier(enabled: enabled)),
+            own: [.layoutTrait(.subgridColumns(enabled))])
     }
 }
 

@@ -29,8 +29,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w800dp-h1200dp-xhdpi")
 class OverscrollTest {
-    @get:Rule
-    val composeRule = createComposeRule()
+    @get:Rule val composeRule = createComposeRule()
 
     @Test
     fun overscrollAutoChainsNestedScrollToOuterContainer() {
@@ -42,16 +41,15 @@ class OverscrollTest {
             innerState = rememberScrollState()
             val innerOverscroll = TW.overscrollAuto()
             Column(
-                modifier = Modifier
-                    .size(width = 240.dp, height = 240.dp)
-                    .verticalScroll(outerState),
+                modifier =
+                    Modifier.size(width = 240.dp, height = 240.dp).verticalScroll(outerState),
             ) {
                 Box(
-                    modifier = Modifier
-                        .size(width = 240.dp, height = 160.dp)
-                        .then(innerOverscroll.modifier)
-                        .verticalScroll(innerState, overscrollEffect = innerOverscroll.effect)
-                        .testTag("inner"),
+                    modifier =
+                        Modifier.size(width = 240.dp, height = 160.dp)
+                            .then(innerOverscroll.modifier)
+                            .verticalScroll(innerState, overscrollEffect = innerOverscroll.effect)
+                            .testTag("inner"),
                 ) {
                     Box(Modifier.size(width = 240.dp, height = 220.dp))
                 }
@@ -60,13 +58,17 @@ class OverscrollTest {
         }
 
         composeRule.waitForIdle()
-        // Swipe upward well past inner's remaining scroll range (60dp) so leftover scroll chains to outer.
+        // Swipe upward well past inner's remaining scroll range (60dp) so leftover scroll chains to
+        // outer.
         composeRule.onNodeWithTag("inner").performTouchInput {
             swipe(start = Offset(120f, 280f), end = Offset(120f, 20f), durationMillis = 150)
         }
         composeRule.waitForIdle()
 
-        assertTrue("Expected outer container to scroll via chaining with overscrollAuto, got ${outerState.value}", outerState.value > 0)
+        assertTrue(
+            "Expected outer container to scroll via chaining with overscrollAuto, got ${outerState.value}",
+            outerState.value > 0,
+        )
     }
 
     @Test
@@ -79,16 +81,15 @@ class OverscrollTest {
             innerState = rememberScrollState()
             val innerOverscroll = TW.overscrollContain()
             Column(
-                modifier = Modifier
-                    .size(width = 240.dp, height = 240.dp)
-                    .verticalScroll(outerState),
+                modifier =
+                    Modifier.size(width = 240.dp, height = 240.dp).verticalScroll(outerState),
             ) {
                 Box(
-                    modifier = Modifier
-                        .size(width = 240.dp, height = 160.dp)
-                        .then(innerOverscroll.modifier)
-                        .verticalScroll(innerState, overscrollEffect = innerOverscroll.effect)
-                        .testTag("inner"),
+                    modifier =
+                        Modifier.size(width = 240.dp, height = 160.dp)
+                            .then(innerOverscroll.modifier)
+                            .verticalScroll(innerState, overscrollEffect = innerOverscroll.effect)
+                            .testTag("inner"),
                 ) {
                     Box(Modifier.size(width = 240.dp, height = 220.dp))
                 }
@@ -103,7 +104,11 @@ class OverscrollTest {
         composeRule.waitForIdle()
 
         assertTrue("Expected inner container to scroll to its boundary", innerState.value > 0)
-        assertEquals("Expected overscrollContain to block chaining to outer container", 0, outerState.value)
+        assertEquals(
+            "Expected overscrollContain to block chaining to outer container",
+            0,
+            outerState.value,
+        )
     }
 
     @Test
@@ -118,16 +123,15 @@ class OverscrollTest {
             val innerOverscroll = TW.overscrollNone()
             capturedEffect = innerOverscroll.effect
             Column(
-                modifier = Modifier
-                    .size(width = 240.dp, height = 240.dp)
-                    .verticalScroll(outerState),
+                modifier =
+                    Modifier.size(width = 240.dp, height = 240.dp).verticalScroll(outerState),
             ) {
                 Box(
-                    modifier = Modifier
-                        .size(width = 240.dp, height = 160.dp)
-                        .then(innerOverscroll.modifier)
-                        .verticalScroll(innerState, overscrollEffect = innerOverscroll.effect)
-                        .testTag("inner"),
+                    modifier =
+                        Modifier.size(width = 240.dp, height = 160.dp)
+                            .then(innerOverscroll.modifier)
+                            .verticalScroll(innerState, overscrollEffect = innerOverscroll.effect)
+                            .testTag("inner"),
                 ) {
                     Box(Modifier.size(width = 240.dp, height = 220.dp))
                 }
@@ -144,6 +148,10 @@ class OverscrollTest {
         composeRule.waitForIdle()
 
         assertTrue("Expected inner container to scroll to its boundary", innerState.value > 0)
-        assertEquals("Expected overscrollNone to block chaining to outer container", 0, outerState.value)
+        assertEquals(
+            "Expected overscrollNone to block chaining to outer container",
+            0,
+            outerState.value,
+        )
     }
 }

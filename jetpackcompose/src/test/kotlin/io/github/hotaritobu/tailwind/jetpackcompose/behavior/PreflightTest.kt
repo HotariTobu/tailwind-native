@@ -29,8 +29,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w800dp-h1200dp-xhdpi")
 class PreflightTest {
-    @get:Rule
-    val composeRule = createComposeRule()
+    @get:Rule val composeRule = createComposeRule()
 
     @Test
     fun preflightProvidesDarkThemeAndBaseTextDefaultsWithOverrideSupport() {
@@ -43,7 +42,8 @@ class PreflightTest {
             TWPreflight(dark = true) {
                 darkValue = LocalTWDarkTheme.current
                 defaultPreflight = TextStyle.Default.preflight()
-                overriddenPreflight = TextStyle(fontSize = 22.sp, color = TW.Palette.indigo500).preflight()
+                overriddenPreflight =
+                    TextStyle(fontSize = 22.sp, color = TW.Palette.indigo500).preflight()
 
                 CompositionLocalProvider(
                     LocalTWTextStyle provides TextStyle(color = TW.Palette.rose500),
@@ -89,9 +89,7 @@ class PreflightTest {
                             onValueChange = {},
                             textStyle = TextStyle.Default.preflight(),
                             cursorBrush = accentBrush,
-                            modifier = Modifier
-                                .width(180.dp)
-                                .testTag("caret-field"),
+                            modifier = Modifier.width(180.dp).testTag("caret-field"),
                         )
                     }
                 }

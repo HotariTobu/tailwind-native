@@ -1,5 +1,5 @@
-import SwiftUI
 import CoreText
+import SwiftUI
 
 struct TWPreflightModifier: ViewModifier {
     @Environment(\.font) private var inheritedFont
@@ -15,29 +15,29 @@ struct TWPreflightModifier: ViewModifier {
             .environment(\.defaultMinListRowHeight, 0)
             .environment(\.defaultMinListHeaderHeight, 0)
         #if os(iOS) || os(visionOS)
-        reset.scrollContentBackground(.hidden)
-            .textEditorStyle(TWUIKitPreflightTextEditorStyle())
-            .groupBoxStyle(TWPreflightGroupBoxStyle())
-            #if os(iOS)
-            .background(TWNativePreflightRowBackground())
-            #endif
-            .listRowSeparator(.hidden)
-            .listSectionSeparator(.hidden)
-            .listRowSpacing(0)
-            .listSectionSpacing(0)
-            .listSectionMargins(.all, 0)
+            reset.scrollContentBackground(.hidden)
+                .textEditorStyle(TWUIKitPreflightTextEditorStyle())
+                .groupBoxStyle(TWPreflightGroupBoxStyle())
+                #if os(iOS)
+                    .background(TWNativePreflightRowBackground())
+                #endif
+                .listRowSeparator(.hidden)
+                .listSectionSeparator(.hidden)
+                .listRowSpacing(0)
+                .listSectionSpacing(0)
+                .listSectionMargins(.all, 0)
         #elseif os(macOS)
-        reset.scrollContentBackground(.hidden)
-            .textEditorStyle(TWPreflightTextEditorStyle())
-            .groupBoxStyle(TWPreflightGroupBoxStyle())
-            .datePickerStyle(TWPreflightDatePickerStyle())
-            .listRowSeparator(.hidden)
-            .listSectionSeparator(.hidden)
+            reset.scrollContentBackground(.hidden)
+                .textEditorStyle(TWPreflightTextEditorStyle())
+                .groupBoxStyle(TWPreflightGroupBoxStyle())
+                .datePickerStyle(TWPreflightDatePickerStyle())
+                .listRowSeparator(.hidden)
+                .listSectionSeparator(.hidden)
         #elseif os(watchOS)
-        reset.scrollContentBackground(.hidden)
-            .listSectionSpacing(0)
+            reset.scrollContentBackground(.hidden)
+                .listSectionSpacing(0)
         #else
-        reset
+            reset
         #endif
     }
 }

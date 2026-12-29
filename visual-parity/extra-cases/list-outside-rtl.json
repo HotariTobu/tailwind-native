@@ -9,7 +9,14 @@
     "children": [
       {
         "type": "ol",
-        "classes": ["list-outside", "list-decimal", "ps-6", "font-sans", "text-sm", "text-slate-900"],
+        "classes": [
+          "list-outside",
+          "list-decimal",
+          "ps-6",
+          "font-sans",
+          "text-sm",
+          "text-slate-900"
+        ],
         "children": [
           { "type": "li", "text": "First item" },
           { "type": "li", "text": "Second item" }
@@ -18,10 +25,7 @@
       {
         "type": "ul",
         "classes": ["list-outside", "list-disc", "ps-6", "font-sans", "text-sm", "text-slate-900"],
-        "children": [
-          { "type": "li", "text": "Alpha" },
-          { "type": "li", "text": "Beta" }
-        ]
+        "children": [{ "type": "li", "text": "Alpha" }, { "type": "li", "text": "Beta" }]
       }
     ]
   }

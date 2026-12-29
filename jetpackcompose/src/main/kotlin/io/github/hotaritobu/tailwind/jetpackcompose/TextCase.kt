@@ -20,21 +20,35 @@ fun TW.lowercase(text: String, active: Boolean = true): String =
 
 @Composable
 fun TW.capitalize(text: String, active: Boolean = true): String =
-    if (active) CaseMap.toTitle().noLowercase().apply(LocalLocale.current.platformLocale, null, text) else text
+    if (active)
+        CaseMap.toTitle().noLowercase().apply(LocalLocale.current.platformLocale, null, text)
+    else text
 
 /** Display-only case conversion for the standard BasicTextField outputTransformation. */
-@Composable fun TW.uppercase(active: Boolean = true): OutputTransformation = caseOutput(TextCase.Upper, active)
-@Composable fun TW.lowercase(active: Boolean = true): OutputTransformation = caseOutput(TextCase.Lower, active)
-@Composable fun TW.capitalize(active: Boolean = true): OutputTransformation = caseOutput(TextCase.Title, active)
+@Composable
+fun TW.uppercase(active: Boolean = true): OutputTransformation = caseOutput(TextCase.Upper, active)
 
-private enum class TextCase { Upper, Lower, Title }
+@Composable
+fun TW.lowercase(active: Boolean = true): OutputTransformation = caseOutput(TextCase.Lower, active)
 
-@Composable private fun caseOutput(mode: TextCase, active: Boolean): OutputTransformation {
+@Composable
+fun TW.capitalize(active: Boolean = true): OutputTransformation = caseOutput(TextCase.Title, active)
+
+private enum class TextCase {
+    Upper,
+    Lower,
+    Title,
+}
+
+@Composable
+private fun caseOutput(mode: TextCase, active: Boolean): OutputTransformation {
     val modeState = rememberUpdatedState(mode)
     val activeState = rememberUpdatedState(active)
     val localeState = rememberUpdatedState(LocalLocale.current.platformLocale)
     return remember {
-        OutputTransformation { if (activeState.value) transformCase(modeState.value, localeState.value) }
+        OutputTransformation {
+            if (activeState.value) transformCase(modeState.value, localeState.value)
+        }
     }
 }
 
@@ -54,7 +68,12 @@ private fun TextFieldBuffer.transformCase(mode: TextCase, locale: Locale) {
     while (iterator.next()) {
         val from = iterator.sourceIndex()
         val output = iterator.destinationIndex()
-        changes += Triple(from, from + iterator.oldLength(), result.substring(output, output + iterator.newLength()))
+        changes +=
+            Triple(
+                from,
+                from + iterator.oldLength(),
+                result.substring(output, output + iterator.newLength()),
+            )
     }
     for ((start, end, replacement) in changes.asReversed()) replace(start, end, replacement)
 }

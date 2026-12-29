@@ -38,26 +38,60 @@ export interface CollectedRecord {
 export interface EffectsBuildHelpers {
   nextId: (raw: string) => string
   cssContainsCandidate: (css: string, candidate: string) => boolean
-  parseLengthPx: (raw: string, theme: Record<string, string>, extraNamespaces?: string[]) => number | null
-  isSupportedColorArg: (rest: string, theme: Record<string, string>, extraNamespaces: string[]) => boolean
+  parseLengthPx: (
+    raw: string,
+    theme: Record<string, string>,
+    extraNamespaces?: string[],
+  ) => number | null
+  isSupportedColorArg: (
+    rest: string,
+    theme: Record<string, string>,
+    extraNamespaces: string[],
+  ) => boolean
 }
 
 const GRADIENT_DIRECTIONS = new Set([
-  'to-t', 'to-tr', 'to-r', 'to-br', 'to-b', 'to-bl', 'to-l', 'to-tl',
+  'to-t',
+  'to-tr',
+  'to-r',
+  'to-br',
+  'to-b',
+  'to-bl',
+  'to-l',
+  'to-tl',
 ])
 
 const SUPPORTED_GRADIENT_INTERP = new Set(['oklab', 'srgb'])
 
 const SUPPORTED_BLEND_MODES = new Set([
-  'normal', 'multiply', 'screen', 'overlay', 'darken', 'lighten',
-  'color-dodge', 'color-burn', 'hard-light', 'soft-light',
-  'difference', 'exclusion', 'hue', 'saturation', 'color', 'luminosity',
+  'normal',
+  'multiply',
+  'screen',
+  'overlay',
+  'darken',
+  'lighten',
+  'color-dodge',
+  'color-burn',
+  'hard-light',
+  'soft-light',
+  'difference',
+  'exclusion',
+  'hue',
+  'saturation',
+  'color',
+  'luminosity',
 ])
 
 const SUPPORTED_ORIGINS = new Set([
-  'origin-center', 'origin-top', 'origin-top-right', 'origin-right',
-  'origin-bottom-right', 'origin-bottom', 'origin-bottom-left',
-  'origin-left', 'origin-top-left',
+  'origin-center',
+  'origin-top',
+  'origin-top-right',
+  'origin-right',
+  'origin-bottom-right',
+  'origin-bottom',
+  'origin-bottom-left',
+  'origin-left',
+  'origin-top-left',
 ])
 
 function isSupportedGradientCandidate(candidate: string): boolean {
@@ -138,7 +172,9 @@ export function buildEffectsCases(
         css: `${helperCss}\n${rec.css}`,
         root: {
           type: 'flex',
-          classes: isX ? ['flex', 'flex-row-reverse', 'space-x-4', candidate] : ['flex', 'flex-col-reverse', 'space-y-4', candidate],
+          classes: isX
+            ? ['flex', 'flex-row-reverse', 'space-x-4', candidate]
+            : ['flex', 'flex-col-reverse', 'space-y-4', candidate],
           style: { background: '#f1f5f9' },
           children: [
             { type: 'box', style: { width: 20, height: 20, background: '#ef4444' } },
@@ -154,7 +190,12 @@ export function buildEffectsCases(
     const isX = rec.test === 'overflow-x'
     for (const candidate of rec.candidates) {
       if (!h.cssContainsCandidate(rec.css, candidate)) continue
-      if (!candidate.endsWith('-hidden') && !candidate.endsWith('-clip') && !candidate.endsWith('-visible')) continue
+      if (
+        !candidate.endsWith('-hidden') &&
+        !candidate.endsWith('-clip') &&
+        !candidate.endsWith('-visible')
+      )
+        continue
       cases.push({
         id: h.nextId(`tw-${rec.test}-${candidate}`),
         source: { kind: 'tailwind', file: rec.file, test: rec.test, candidate },
@@ -170,7 +211,12 @@ export function buildEffectsCases(
               type: 'box',
               classes: [candidate],
               style: { width: 32, height: 32, background: '#f1f5f9' },
-              children: [{ type: 'box', style: { width: isX ? 48 : 24, height: isX ? 24 : 48, background: '#3b82f6' } }],
+              children: [
+                {
+                  type: 'box',
+                  style: { width: isX ? 48 : 24, height: isX ? 24 : 48, background: '#3b82f6' },
+                },
+              ],
             },
           ],
         },
@@ -194,7 +240,13 @@ export function buildEffectsCases(
           children: [
             {
               type: 'box',
-              classes: ['p-[8px]', 'border-[6px]', 'border-[#1d4ed8]/50', 'bg-[#ef4444]', candidate],
+              classes: [
+                'p-[8px]',
+                'border-[6px]',
+                'border-[#1d4ed8]/50',
+                'bg-[#ef4444]',
+                candidate,
+              ],
               style: { width: 64, height: 48 },
             },
           ],
@@ -205,7 +257,8 @@ export function buildEffectsCases(
   // 5. bg-origin
   else if (rec.test === 'bg-origin') {
     for (const candidate of rec.candidates) {
-      if (!['bg-origin-border', 'bg-origin-padding', 'bg-origin-content'].includes(candidate)) continue
+      if (!['bg-origin-border', 'bg-origin-padding', 'bg-origin-content'].includes(candidate))
+        continue
       cases.push({
         id: h.nextId(`tw-bg-origin-${candidate}`),
         source: { kind: 'tailwind', file: rec.file, test: rec.test, candidate },
@@ -220,7 +273,13 @@ export function buildEffectsCases(
           children: [
             {
               type: 'box',
-              classes: ['p-[10px]', 'border-[6px]', 'border-[#1d4ed8]/50', 'bg-linear-to-r-srgb', candidate],
+              classes: [
+                'p-[10px]',
+                'border-[6px]',
+                'border-[#1d4ed8]/50',
+                'bg-linear-to-r-srgb',
+                candidate,
+              ],
               style: { width: 72, height: 56 },
             },
           ],
@@ -310,7 +369,8 @@ export function buildEffectsCases(
         arg === '[10px_10px]/25'
       const isColor = !isPresetOrArb && h.isSupportedColorArg(arg, theme, ['box-shadow-color'])
       if (!isPresetOrArb && !isColor) continue
-      const isZeroBlur = arg === 'none' || arg.startsWith('[12px_12px') || arg.startsWith('[10px_10px')
+      const isZeroBlur =
+        arg === 'none' || arg.startsWith('[12px_12px') || arg.startsWith('[10px_10px')
       const baseClasses = isColor ? ['shadow-base-hard', candidate] : [candidate]
       const baseCss = isColor
         ? '.shadow-base-hard { --tw-shadow: 6px 6px 0px 0px var(--tw-shadow-color, #000000); box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow); }'
@@ -353,9 +413,11 @@ export function buildEffectsCases(
         arg === '[12px_12px_#0088cc]/25' ||
         arg === '[10px_10px]' ||
         arg === '[10px_10px]/25'
-      const isColor = !isPresetOrArb && arg !== '' && h.isSupportedColorArg(arg, theme, ['box-shadow-color'])
+      const isColor =
+        !isPresetOrArb && arg !== '' && h.isSupportedColorArg(arg, theme, ['box-shadow-color'])
       if (!isPresetOrArb && !isColor) continue
-      const isZeroBlur = arg === 'none' || arg.startsWith('[12px_12px') || arg.startsWith('[10px_10px')
+      const isZeroBlur =
+        arg === 'none' || arg.startsWith('[12px_12px') || arg.startsWith('[10px_10px')
       const baseClasses = isColor ? ['inset-shadow-base-hard', candidate] : [candidate]
       const baseCss = isColor
         ? '.inset-shadow-base-hard { --tw-inset-shadow: inset 6px 6px 0px 0px var(--tw-inset-shadow-color, #000000); box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow); }'
@@ -418,12 +480,23 @@ export function buildEffectsCases(
         candidate === 'drop-shadow-none'
       if (!supported) continue
 
-      const isDropColor = candidate === 'drop-shadow-red-500' || candidate === 'drop-shadow-red-500/50'
+      const isDropColor =
+        candidate === 'drop-shadow-red-500' || candidate === 'drop-shadow-red-500/50'
       const isBlurOrShadow =
         candidate.startsWith('blur-[') ||
         (candidate === 'blur-none' && Boolean(theme['--blur-none'])) ||
-        (candidate.startsWith('drop-shadow') && candidate !== 'drop-shadow-none' && candidate !== 'drop-shadow-[0_0_red]')
-      const isColorMatrix = candidate.startsWith('hue-rotate') || candidate.startsWith('-hue-rotate') || candidate.startsWith('saturate') || candidate.startsWith('sepia') || candidate.startsWith('grayscale') || candidate.startsWith('contrast') || candidate.startsWith('brightness') || candidate.startsWith('invert')
+        (candidate.startsWith('drop-shadow') &&
+          candidate !== 'drop-shadow-none' &&
+          candidate !== 'drop-shadow-[0_0_red]')
+      const isColorMatrix =
+        candidate.startsWith('hue-rotate') ||
+        candidate.startsWith('-hue-rotate') ||
+        candidate.startsWith('saturate') ||
+        candidate.startsWith('sepia') ||
+        candidate.startsWith('grayscale') ||
+        candidate.startsWith('contrast') ||
+        candidate.startsWith('brightness') ||
+        candidate.startsWith('invert')
       const baseCss = isDropColor
         ? '.drop-shadow-base { --tw-drop-shadow-size: drop-shadow(6px 6px 0px var(--tw-drop-shadow-color, #000000)); --tw-drop-shadow: var(--tw-drop-shadow-size); filter: var(--tw-blur,) var(--tw-brightness,) var(--tw-contrast,) var(--tw-grayscale,) var(--tw-hue-rotate,) var(--tw-invert,) var(--tw-saturate,) var(--tw-sepia,) var(--tw-drop-shadow,); }'
         : ''
@@ -471,8 +544,16 @@ export function buildEffectsCases(
           classes: ['flex', 'relative', 'isolate'],
           style: { width: 64, height: 64, background: '#f8fafc' },
           children: [
-            { type: 'box', classes: ['absolute', 'top-0', 'left-0'], style: { width: 40, height: 40, background: '#ef4444' } },
-            { type: 'box', classes: ['absolute', 'top-4', 'left-4', candidate], style: { width: 40, height: 40, background: '#3b82f6' } },
+            {
+              type: 'box',
+              classes: ['absolute', 'top-0', 'left-0'],
+              style: { width: 40, height: 40, background: '#ef4444' },
+            },
+            {
+              type: 'box',
+              classes: ['absolute', 'top-4', 'left-4', candidate],
+              style: { width: 40, height: 40, background: '#3b82f6' },
+            },
           ],
         },
       })
@@ -705,7 +786,8 @@ export function buildEffectsCases(
         id: h.nextId(`tw-${rec.test}-${candidate}`),
         source: { kind: 'tailwind', file: rec.file, test: rec.test, candidate },
         direction: 'ltr',
-        maxAeRatio: rec.test === 'border-collapse' && candidate === 'border-collapse' ? 0.015 : undefined,
+        maxAeRatio:
+          rec.test === 'border-collapse' && candidate === 'border-collapse' ? 0.015 : undefined,
         theme,
         css: `table { border-spacing: 0; } td { box-sizing: content-box; padding: 0; border: 2px solid #1e293b; } ${extraCss}\n${rec.css}`,
         root: {
@@ -746,10 +828,26 @@ export function buildEffectsCases(
           classes: ['col-gap-16', candidate],
           style: { width, background: '#f1f5f9' },
           children: [
-            { type: 'box', classes: ['w-full', 'break-inside-avoid'], style: { height: 20, background: '#ef4444' } },
-            { type: 'box', classes: ['w-full', 'break-inside-avoid'], style: { height: 20, background: '#22c55e' } },
-            { type: 'box', classes: ['w-full', 'break-inside-avoid'], style: { height: 20, background: '#3b82f6' } },
-            { type: 'box', classes: ['w-full', 'break-inside-avoid'], style: { height: 20, background: '#f59e0b' } },
+            {
+              type: 'box',
+              classes: ['w-full', 'break-inside-avoid'],
+              style: { height: 20, background: '#ef4444' },
+            },
+            {
+              type: 'box',
+              classes: ['w-full', 'break-inside-avoid'],
+              style: { height: 20, background: '#22c55e' },
+            },
+            {
+              type: 'box',
+              classes: ['w-full', 'break-inside-avoid'],
+              style: { height: 20, background: '#3b82f6' },
+            },
+            {
+              type: 'box',
+              classes: ['w-full', 'break-inside-avoid'],
+              style: { height: 20, background: '#f59e0b' },
+            },
           ],
         },
       })

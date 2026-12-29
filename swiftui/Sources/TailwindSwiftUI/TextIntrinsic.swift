@@ -1,14 +1,15 @@
-import SwiftUI
 import CoreText
+import SwiftUI
+
 #if os(macOS)
-import AppKit
+    import AppKit
 #elseif os(iOS) || os(tvOS) || os(visionOS)
-import UIKit
+    import UIKit
 #endif
 
-public extension TW {
-    enum TextIntrinsicWrap: Sendable { case normal, nowrap, anywhere }
-    enum TextIntrinsicHyphens: Sendable { case none, manual }
+extension TW {
+    public enum TextIntrinsicWrap: Sendable { case normal, nowrap, anywhere }
+    public enum TextIntrinsicHyphens: Sendable { case none, manual }
 }
 
 struct TWTextIntrinsicContextKey: LayoutValueKey {
@@ -35,19 +36,25 @@ struct TWTextIntrinsicMetrics: Equatable, Sendable {
 
 /// Resolves the supplied text's actual runs, including native font fallback.
 /// The caller supplies displayed content; this does not inspect opaque Text storage.
-@MainActor func twTextIntrinsicAttributedString(_ source: AttributedString, environment: EnvironmentValues) -> NSAttributedString {
+@MainActor func twTextIntrinsicAttributedString(_ source: AttributedString, environment: EnvironmentValues)
+    -> NSAttributedString
+{
     let result = NSMutableAttributedString(attributedString: NSAttributedString(source))
     for run in source.runs {
         let range = NSRange(run.range, in: source)
         var font: Font
-        if let explicit = run.swiftUI.font { font = explicit }
-        else {
+        if let explicit = run.swiftUI.font {
+            font = explicit
+        } else {
             #if os(macOS)
-            font = (range.length > 0 ? (result.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont).map(Font.init) : nil) ?? environment.font ?? .body
+                font =
+                    (range.length > 0
+                        ? (result.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont).map(Font.init)
+                        : nil) ?? environment.font ?? .body
             #elseif os(iOS) || os(tvOS) || os(visionOS)
-            font = run.uiKit.font.map(Font.init) ?? environment.font ?? .body
+                font = run.uiKit.font.map(Font.init) ?? environment.font ?? .body
             #else
-            font = environment.font ?? .body
+                font = environment.font ?? .body
             #endif
         }
         if let intent = run.inlinePresentationIntent {
@@ -56,21 +63,25 @@ struct TWTextIntrinsicMetrics: Equatable, Sendable {
             if intent.contains(.code) { font = font.monospaced() }
         }
         #if os(macOS) || os(iOS) || os(tvOS) || os(visionOS)
-        result.removeAttribute(.font, range: range)
+            result.removeAttribute(.font, range: range)
         #endif
-        result.addAttribute(NSAttributedString.Key(kCTFontAttributeName as String),
-                            value: font.resolve(in: environment.fontResolutionContext).ctFont, range: range)
-        result.addAttribute(NSAttributedString.Key(kCTLanguageAttributeName as String),
-                            value: run.languageIdentifier ?? environment.locale.identifier, range: range)
+        result.addAttribute(
+            NSAttributedString.Key(kCTFontAttributeName as String),
+            value: font.resolve(in: environment.fontResolutionContext).ctFont, range: range)
+        result.addAttribute(
+            NSAttributedString.Key(kCTLanguageAttributeName as String),
+            value: run.languageIdentifier ?? environment.locale.identifier, range: range)
         if let kern = run.swiftUI.kern {
             result.addAttribute(NSAttributedString.Key(kCTKernAttributeName as String), value: kern, range: range)
         }
         if let tracking = run.swiftUI.tracking {
-            result.addAttribute(NSAttributedString.Key(kCTTrackingAttributeName as String), value: tracking, range: range)
+            result.addAttribute(
+                NSAttributedString.Key(kCTTrackingAttributeName as String), value: tracking, range: range)
         }
         if let color = run.swiftUI.foregroundColor {
-            result.addAttribute(NSAttributedString.Key(kCTForegroundColorAttributeName as String),
-                                value: color.resolve(in: environment).cgColor, range: range)
+            result.addAttribute(
+                NSAttributedString.Key(kCTForegroundColorAttributeName as String),
+                value: color.resolve(in: environment).cgColor, range: range)
         }
     }
     return result
@@ -79,9 +90,12 @@ struct TWTextIntrinsicMetrics: Equatable, Sendable {
 private func twTextLineRanges(_ string: NSString) -> [NSRange] {
     guard string.length > 0 else { return [] }
     let cf = string as CFString
-    var result: [NSRange] = [], index = 0
+    var result: [NSRange] = []
+    var index = 0
     while index < string.length {
-        var start = 0, end = 0, contentsEnd = 0
+        var start = 0
+        var end = 0
+        var contentsEnd = 0
         CFStringGetLineBounds(cf, CFRange(location: index, length: 0), &start, &end, &contentsEnd)
         result.append(NSRange(location: start, length: contentsEnd - start))
         guard end > index else { break }
@@ -94,39 +108,54 @@ private func twTextBreakRanges(_ string: NSString, hyphens: TW.TextIntrinsicHyph
     // The language-neutral line iterator follows Unicode opportunities. CF's
     // Japanese dictionary path can instead return words, including breaks
     // inside combining sequences. Actual run languages remain on the typesetter.
-    let tokenizer = CFStringTokenizerCreate(nil, string as CFString, CFRange(location: 0, length: string.length),
-                                           kCFStringTokenizerUnitLineBreak, Locale(identifier: "und") as CFLocale)
+    let tokenizer = CFStringTokenizerCreate(
+        nil, string as CFString, CFRange(location: 0, length: string.length),
+        kCFStringTokenizerUnitLineBreak, Locale(identifier: "und") as CFLocale)
     var result: [NSRange] = []
     while CFStringTokenizerAdvanceToNextToken(tokenizer).rawValue != 0 {
         let value = CFStringTokenizerGetCurrentTokenRange(tokenizer)
         let range = NSRange(location: value.location, length: value.length)
         if hyphens == .none, let last = result.last, last.length > 0,
-           string.character(at: NSMaxRange(last) - 1) == 0x00ad {
+            string.character(at: NSMaxRange(last) - 1) == 0x00ad
+        {
             result[result.count - 1] = NSRange(location: last.location, length: NSMaxRange(range) - last.location)
-        } else { result.append(range) }
+        } else {
+            result.append(range)
+        }
     }
     return result
 }
 private func twTextTrimCollapsibleEnds(_ original: NSRange, string: NSString) -> NSRange {
     // CSS Text phase II: NBSP and other non-collapsible Unicode spaces stay intact.
-    func collapsible(_ value: unichar) -> Bool { value == 0x20 || value == 0x09 || value == 0x0a || value == 0x0c || value == 0x0d }
+    func collapsible(_ value: unichar) -> Bool {
+        value == 0x20 || value == 0x09 || value == 0x0a || value == 0x0c || value == 0x0d
+    }
     var range = original
     while range.length > 0 && collapsible(string.character(at: NSMaxRange(range) - 1)) { range.length -= 1 }
-    while range.length > 0 && collapsible(string.character(at: range.location)) { range.location += 1; range.length -= 1 }
+    while range.length > 0 && collapsible(string.character(at: range.location)) {
+        range.location += 1
+        range.length -= 1
+    }
     return range
 }
 
 /// Source-aware native shaping. nil means the native hyphen insertion was not available.
-func twTextIntrinsicMetrics(_ source: NSAttributedString, locale: Locale,
-                            wrapping: TW.TextIntrinsicWrap, hyphens: TW.TextIntrinsicHyphens) -> TWTextIntrinsicMetrics? {
+func twTextIntrinsicMetrics(
+    _ source: NSAttributedString, locale: Locale,
+    wrapping: TW.TextIntrinsicWrap, hyphens: TW.TextIntrinsicHyphens
+) -> TWTextIntrinsicMetrics? {
     guard source.length > 0 else { return TWTextIntrinsicMetrics(minimum: 0, maximum: 0) }
     if wrapping == .anywhere { return twTextAnywhereIntrinsicMetrics(source) }
     let string = source.string as NSString
     let typesetter = CTTypesetterCreateWithAttributedString(source as CFAttributedString)
     func width(_ range: NSRange) -> CGFloat {
         guard range.length > 0 else { return 0 }
-        return max(0, CTLineGetTypographicBounds(CTTypesetterCreateLine(typesetter,
-            CFRange(location: range.location, length: range.length)), nil, nil, nil))
+        return max(
+            0,
+            CTLineGetTypographicBounds(
+                CTTypesetterCreateLine(
+                    typesetter,
+                    CFRange(location: range.location, length: range.length)), nil, nil, nil))
     }
     let lines = twTextLineRanges(string)
     let maximum = lines.map { width($0) }.max() ?? 0
@@ -145,15 +174,24 @@ func twTextIntrinsicMetrics(_ source: NSAttributedString, locale: Locale,
             // Ask the native language hyphenator for its insertion character. Never
             // measure the missing SHY font glyph or guess a fixed-width dash.
             var character: UTF32Char = 0
-            let language = source.attribute(NSAttributedString.Key(kCTLanguageAttributeName as String), at: range.location, effectiveRange: nil) as? String
-            _ = CFStringGetHyphenationLocationBeforeIndex(string as CFString, NSMaxRange(range),
+            let language =
+                source.attribute(
+                    NSAttributedString.Key(kCTLanguageAttributeName as String), at: range.location, effectiveRange: nil)
+                as? String
+            _ = CFStringGetHyphenationLocationBeforeIndex(
+                string as CFString, NSMaxRange(range),
                 CFRange(location: range.location, length: range.length), 0,
                 (language.map(Locale.init(identifier:)) ?? locale) as CFLocale, &character)
             guard character > 0, let scalar = UnicodeScalar(character) else { return nil }
             let fragment = NSMutableAttributedString(attributedString: source.attributedSubstring(from: range))
             fragment.replaceCharacters(in: NSRange(location: fragment.length - 1, length: 1), with: String(scalar))
-            measured = max(0, CTLineGetTypographicBounds(CTLineCreateWithAttributedString(fragment as CFAttributedString), nil, nil, nil))
-        } else { measured = width(range) }
+            measured = max(
+                0,
+                CTLineGetTypographicBounds(
+                    CTLineCreateWithAttributedString(fragment as CFAttributedString), nil, nil, nil))
+        } else {
+            measured = width(range)
+        }
         minimum = max(minimum, measured)
     }
     return TWTextIntrinsicMetrics(minimum: minimum, maximum: max(minimum, maximum))
@@ -164,7 +202,8 @@ struct TWTextIntrinsicWidth: Sendable {
     let wrapping: TW.TextIntrinsicWrap
     let hyphens: TW.TextIntrinsicHyphens
     @MainActor func minimum(in environment: EnvironmentValues) -> CGFloat? {
-        twTextIntrinsicMetrics(twTextIntrinsicAttributedString(source, environment: environment),
+        twTextIntrinsicMetrics(
+            twTextIntrinsicAttributedString(source, environment: environment),
             locale: environment.locale, wrapping: wrapping, hyphens: hyphens)?.minimum
     }
 }
@@ -181,9 +220,12 @@ private protocol TWTextIntrinsicPaddingSource: View {
 extension Text: TWTextIntrinsicPaddingSource {
     fileprivate var twIntrinsicNativePaddingWidth: CGFloat? { 0 }
 }
-extension ModifiedContent: TWTextIntrinsicPaddingSource where Content:TWTextIntrinsicPaddingSource, Modifier:ViewModifier {
+extension ModifiedContent: TWTextIntrinsicPaddingSource
+where Content: TWTextIntrinsicPaddingSource, Modifier: ViewModifier {
     fileprivate var twIntrinsicNativePaddingWidth: CGFloat? {
-        guard !twIsNativeSizeBoundary(modifier), let inherited = content.twIntrinsicNativePaddingWidth else { return nil }
+        guard !twIsNativeSizeBoundary(modifier), let inherited = content.twIntrinsicNativePaddingWidth else {
+            return nil
+        }
         if let explicit = twExplicitNativePaddingInsets(modifier) { return inherited + explicit.width }
         return Modifier.Body.self == Never.self ? inherited : nil
     }
@@ -197,10 +239,10 @@ private protocol TWKnownImmutableTextCarrier: View {
 extension Text: TWKnownImmutableTextCarrier {
     fileprivate var twHasKnownImmutableText: Bool { true }
 }
-extension TWPreferredSize: TWKnownImmutableTextCarrier where Content:TWKnownImmutableTextCarrier {
+extension TWPreferredSize: TWKnownImmutableTextCarrier where Content: TWKnownImmutableTextCarrier {
     fileprivate var twHasKnownImmutableText: Bool { content.twHasKnownImmutableText }
 }
-extension TWElementDeclaration: TWKnownImmutableTextCarrier where Content:TWKnownImmutableTextCarrier {
+extension TWElementDeclaration: TWKnownImmutableTextCarrier where Content: TWKnownImmutableTextCarrier {
     fileprivate var twHasKnownImmutableText: Bool { content.twHasKnownImmutableText }
 }
 
@@ -208,7 +250,8 @@ private protocol TWNativeFrameAroundOwnedText: View {
     var twHasNativeFrameAroundOwnedText: Bool { get }
     var twSeparatesAuthoredTextMinimum: Bool { get }
 }
-extension ModifiedContent: TWNativeFrameAroundOwnedText where Content: TWKnownImmutableTextCarrier, Modifier: ViewModifier {
+extension ModifiedContent: TWNativeFrameAroundOwnedText
+where Content: TWKnownImmutableTextCarrier, Modifier: ViewModifier {
     fileprivate var twHasNativeFrameAroundOwnedText: Bool {
         (Modifier.self == _FrameLayout.self || Modifier.self == _FlexFrameLayout.self)
             && content.twHasKnownImmutableText
@@ -245,9 +288,12 @@ private protocol TWGridAuthoredTextFrame: View {
 extension ModifiedContent: TWGridAuthoredTextFrame where Content: View, Modifier: ViewModifier {
     fileprivate func twGridAuthoredTextFrameEnvelope() -> AnyView? {
         guard Modifier.self == _FrameLayout.self || Modifier.self == _FlexFrameLayout.self,
-              (content as? any TWAdmittedAuthoredTextIntrinsic)?.twHasAuthoredTextIntrinsic == true else { return nil }
-        return AnyView(TWNativeFrameIntrinsicEnvelope(content: content, modifier: modifier,
-                                                      usesAuthoredTextGuide: true))
+            (content as? any TWAdmittedAuthoredTextIntrinsic)?.twHasAuthoredTextIntrinsic == true
+        else { return nil }
+        return AnyView(
+            TWNativeFrameIntrinsicEnvelope(
+                content: content, modifier: modifier,
+                usesAuthoredTextGuide: true))
     }
 }
 
@@ -265,9 +311,14 @@ private struct TWTextIntrinsicView<Content: View>: View, TWTextIntrinsicSource {
     }
     @ViewBuilder var body: some View {
         if usesOwnedSource {
-            let packet = intrinsic.resolvedMetrics(in:environment).map { TWTextIntrinsicPacket(metrics:$0,provenance:.authored) }
-            let records = packet.map { [TWResolvedElementRecord.authoredTextIntrinsic(TWResolvedTextIntrinsicSource(packet:$0))] } ?? []
-            twElementAppending(content,records + laterElementRecords)
+            let packet = intrinsic.resolvedMetrics(in: environment).map {
+                TWTextIntrinsicPacket(metrics: $0, provenance: .authored)
+            }
+            let records =
+                packet.map {
+                    [TWResolvedElementRecord.authoredTextIntrinsic(TWResolvedTextIntrinsicSource(packet: $0))]
+                } ?? []
+            twElementAppending(content, records + laterElementRecords)
         } else {
             content.modifier(intrinsic)
         }
@@ -278,13 +329,15 @@ extension TWTextIntrinsicView: TWNativeTextIntrinsicDeclaration {
     var twIsDirectNativeText: Bool { Content.self == Text.self }
     var twCanMeasureNativeText: Bool { content is any TWTextIntrinsicSource && content is any TWSizingSource }
 }
-extension TWTextIntrinsicView: TWKnownImmutableTextCarrier where Content:TWKnownImmutableTextCarrier {
+extension TWTextIntrinsicView: TWKnownImmutableTextCarrier where Content: TWKnownImmutableTextCarrier {
     fileprivate var twHasKnownImmutableText: Bool { usesOwnedSource }
 }
 extension TWTextIntrinsicView: TWPaddingSource {
     var twHasPadding: Bool { (content as? any TWPaddingSource)?.twHasPadding == true }
     func twAppendingPadding(_ values: [TWResolvedPadding]) -> Self {
-        var copy = self; copy.content = twPaddingAppending(content, values); return copy
+        var copy = self
+        copy.content = twPaddingAppending(content, values)
+        return copy
     }
 }
 extension TWTextIntrinsicView: TWSizingSource where Content: TWSizingSource {
@@ -293,15 +346,23 @@ extension TWTextIntrinsicView: TWSizingSource where Content: TWSizingSource {
         if !intrinsic.active { return content.twNativeIntrinsicContent(source) }
         return twNativeTextIntrinsicContent(self, source: source)
     }
-    func twSizedContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
-                        context: TWPreferredSizeContext, theme: TW.Theme) -> AnyView {
-        AnyView(TWIntrinsicSizingSourceResolver(content: content, intrinsic: intrinsic,
-            options: options, metadata: metadata, context: context, theme: theme))
+    func twSizedContent(
+        _ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+        context: TWPreferredSizeContext, theme: TW.Theme
+    ) -> AnyView {
+        AnyView(
+            TWIntrinsicSizingSourceResolver(
+                content: content, intrinsic: intrinsic,
+                options: options, metadata: metadata, context: context, theme: theme))
     }
-    func twSizedGridContent(_ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
-                           context: TWPreferredSizeContext, theme: TW.Theme, cell: TWGridCell) -> AnyView {
-        AnyView(TWIntrinsicGridSourceResolver(content: content, intrinsic: intrinsic,
-            options: options, metadata: metadata, context: context, theme: theme, cell: cell))
+    func twSizedGridContent(
+        _ options: TWResolvedSizeOptions, metadata: TWResolvedSizeOptions,
+        context: TWPreferredSizeContext, theme: TW.Theme, cell: TWGridCell
+    ) -> AnyView {
+        AnyView(
+            TWIntrinsicGridSourceResolver(
+                content: content, intrinsic: intrinsic,
+                options: options, metadata: metadata, context: context, theme: theme, cell: cell))
     }
 
 }
@@ -311,7 +372,9 @@ extension TWTextIntrinsicView: TWGridNativeFrameIntrinsicProjection where Conten
         // Do not turn an opaque view's supplied metrics into an assumed
         // native frame. The existing typed sizing source knows how to
         // project the original immutable Text through its authored frame.
-        guard (content as? any TWNativeFrameAroundOwnedText)?.twHasNativeFrameAroundOwnedText == true else { return nil }
+        guard (content as? any TWNativeFrameAroundOwnedText)?.twHasNativeFrameAroundOwnedText == true else {
+            return nil
+        }
         return twAppendingElementRecords(records)
     }
 }
@@ -325,9 +388,13 @@ private struct TWIntrinsicSizingSourceResolver<Content: TWSizingSource>: View {
     let theme: TW.Theme
     @Environment(\.self) private var environment
     var body: some View {
-        let metrics = intrinsic.active ? twTextIntrinsicMetrics(twTextIntrinsicAttributedString(intrinsic.source, environment: environment),
-            locale: environment.locale, wrapping: intrinsic.wrapping, hyphens: intrinsic.hyphens) : nil
-        let source = TWResolvedTextIntrinsicSource(packet: metrics.map { TWTextIntrinsicPacket(metrics: $0, provenance: .authored) })
+        let metrics =
+            intrinsic.active
+            ? twTextIntrinsicMetrics(
+                twTextIntrinsicAttributedString(intrinsic.source, environment: environment),
+                locale: environment.locale, wrapping: intrinsic.wrapping, hyphens: intrinsic.hyphens) : nil
+        let source = TWResolvedTextIntrinsicSource(
+            packet: metrics.map { TWTextIntrinsicPacket(metrics: $0, provenance: .authored) })
         var resolved = options
         if intrinsic.active { resolved.intrinsicSourceOverride = source }
         return content.twSizedContent(resolved, metadata: metadata, context: context, theme: theme)
@@ -344,11 +411,15 @@ private struct TWIntrinsicGridSourceResolver<Content: TWSizingSource>: View {
     let cell: TWGridCell
     @Environment(\.self) private var environment
     var body: some View {
-        let metrics = intrinsic.active ? twTextIntrinsicMetrics(twTextIntrinsicAttributedString(intrinsic.source, environment: environment),
-            locale: environment.locale, wrapping: intrinsic.wrapping, hyphens: intrinsic.hyphens) : nil
+        let metrics =
+            intrinsic.active
+            ? twTextIntrinsicMetrics(
+                twTextIntrinsicAttributedString(intrinsic.source, environment: environment),
+                locale: environment.locale, wrapping: intrinsic.wrapping, hyphens: intrinsic.hyphens) : nil
         var resolved = cell
         if intrinsic.active && resolved.intrinsicSource?.packet == nil {
-            resolved.intrinsicSource = TWResolvedTextIntrinsicSource(packet: metrics.map { TWTextIntrinsicPacket(metrics: $0, provenance: .authored) })
+            resolved.intrinsicSource = TWResolvedTextIntrinsicSource(
+                packet: metrics.map { TWTextIntrinsicPacket(metrics: $0, provenance: .authored) })
         }
         return content.twSizedGridContent(options, metadata: metadata, context: context, theme: theme, cell: resolved)
     }
@@ -359,15 +430,20 @@ struct TWResolvedTextIntrinsicView<Content: View>: View, TWTextIntrinsicSource {
     let source: TWResolvedTextIntrinsicSource
     @StateObject private var owner = TWTextIntrinsicOwner()
     var body: some View {
-        twTextIntrinsicContent(content, metrics: source.packet?.metrics, context: owner.context,
+        twTextIntrinsicContent(
+            content, metrics: source.packet?.metrics, context: owner.context,
             automatic: source.packet?.provenance == .automatic)
     }
 }
 
-@MainActor func twNativeTextIntrinsicContent<Content: View>(_ content: Content,
-                                                        source: TWResolvedTextIntrinsicSource? = nil) -> AnyView {
+@MainActor func twNativeTextIntrinsicContent<Content: View>(
+    _ content: Content,
+    source: TWResolvedTextIntrinsicSource? = nil
+) -> AnyView {
     #if os(macOS)
-    if let text = content as? Text { return AnyView(TWImmutableTextIntrinsicView(content: text, text: text, sourceOverride: source)) }
+        if let text = content as? Text {
+            return AnyView(TWImmutableTextIntrinsicView(content: text, text: text, sourceOverride: source))
+        }
     #endif
     if let source { return AnyView(TWResolvedTextIntrinsicView(content: content, source: source)) }
     return AnyView(content)
@@ -400,13 +476,16 @@ private let twAuthoredTextSourceMaximum = HorizontalAlignment(TWAuthoredTextSour
 
 func twAuthoredTextIntrinsicRequirement(_ dimensions: ViewDimensions) -> CGFloat? {
     guard let start = dimensions[explicit: twTextSourceStart],
-          let end = dimensions[explicit: twAuthoredTextSourceMinimum] else { return nil }
+        let end = dimensions[explicit: twAuthoredTextSourceMinimum]
+    else { return nil }
     let width = end - start
     return width.isFinite && width > 0 ? width : nil
 }
 
-func twAuthoredTextIntrinsicAlignment(_ guide: HorizontalAlignment, available: CGFloat,
-                                      minimum: CGFloat, maximum: CGFloat) -> CGFloat? {
+func twAuthoredTextIntrinsicAlignment(
+    _ guide: HorizontalAlignment, available: CGFloat,
+    minimum: CGFloat, maximum: CGFloat
+) -> CGFloat? {
     if guide == twTextSourceStart { return 0 }
     if guide == twTextSourceProposal { return available }
     if guide == twTextSourceMinimum || guide == twAuthoredTextSourceMinimum { return minimum }
@@ -416,24 +495,32 @@ func twAuthoredTextIntrinsicAlignment(_ guide: HorizontalAlignment, available: C
 
 /// Reads the source's native response in its own coordinate space. Alignment
 /// coordinates travel through native padding and frames without changing sizing.
-func twTextIntrinsicMinimum(_ child: LayoutSubview, includeAutomatic: Bool = false,
-                            mountedEnvelope: CGFloat? = nil,
-                            recordMaximum: ((CGFloat) -> Void)? = nil) -> CGFloat? {
+func twTextIntrinsicMinimum(
+    _ child: LayoutSubview, includeAutomatic: Bool = false,
+    mountedEnvelope: CGFloat? = nil,
+    recordMaximum: ((CGFloat) -> Void)? = nil
+) -> CGFloat? {
     let zero = child.sizeThatFits(ProposedViewSize(width: 0, height: nil)).width
     // Each source distinguishes its own native floor from ancestor padding.
     let requiredGuide = includeAutomatic ? twTextSourceMinimum : twAuthoredTextSourceMinimum
-    typealias Measurement = (width: CGFloat, source: CGFloat, minimum: CGFloat, authored: Bool, offer: CGFloat?, atMaximum: Bool)
+    typealias Measurement = (
+        width: CGFloat, source: CGFloat, minimum: CGFloat, authored: Bool, offer: CGFloat?, atMaximum: Bool
+    )
     func query(_ width: CGFloat) -> Measurement? {
         let dimensions = child.dimensions(in: ProposedViewSize(width: width, height: nil))
         guard let start = dimensions[explicit: twTextSourceStart],
-              let end = dimensions[explicit: twTextSourceProposal],
-              let minimumEnd = dimensions[explicit: requiredGuide] else { return nil }
-        let source = end - start, minimum = minimumEnd - start
+            let end = dimensions[explicit: twTextSourceProposal],
+            let minimumEnd = dimensions[explicit: requiredGuide]
+        else { return nil }
+        let source = end - start
+        let minimum = minimumEnd - start
         guard dimensions.width.isFinite, dimensions.width >= 0, source.isFinite, minimum.isFinite,
-              source >= 0, minimum >= 0 else { return nil }
+            source >= 0, minimum >= 0
+        else { return nil }
         let authored = dimensions[explicit: twAuthoredTextSourceMinimum] == minimumEnd
         let offer = dimensions[explicit: twAuthoredTextSourceOffer].map { $0 - start }
-        let atMaximum = recordMaximum != nil && source == minimum
+        let atMaximum =
+            recordMaximum != nil && source == minimum
             && dimensions[explicit: twAuthoredTextSourceMaximum] == minimumEnd
         return (dimensions.width, source, minimum, authored, offer, atMaximum)
     }
@@ -450,19 +537,22 @@ func twTextIntrinsicMinimum(_ child: LayoutSubview, includeAutomatic: Bool = fal
     // Verify the measured Grid envelope in the mounted authored source's
     // coordinates, including any padding hidden by a zero-width response.
     if initial.authored, let mountedEnvelope, mountedEnvelope.isFinite, mountedEnvelope > zero,
-       let mounted = query(mountedEnvelope), mounted.authored, mounted.width == mountedEnvelope,
-       mounted.minimum == initial.minimum, mounted.source == mounted.minimum {
+        let mounted = query(mountedEnvelope), mounted.authored, mounted.width == mountedEnvelope,
+        mounted.minimum == initial.minimum, mounted.source == mounted.minimum
+    {
         return resolved(mounted, width: mountedEnvelope)
     }
     // A native flexible frame can offer its floor while the text returns a
     // smaller width. Use the actual offer to reconstruct the envelope, then
     // verify the result through the original frame and source.
     if initial.authored, let offer = initial.offer, offer.isFinite, offer > initial.source,
-       offer <= initial.width, offer < initial.minimum {
+        offer <= initial.width, offer < initial.minimum
+    {
         let proposal = initial.width + initial.minimum - offer
         if proposal.isFinite, let next = query(proposal), next.authored,
-           next.width == proposal, next.minimum == initial.minimum,
-           next.offer == next.minimum, next.source == next.minimum {
+            next.width == proposal, next.minimum == initial.minimum,
+            next.offer == next.minimum, next.source == next.minimum
+        {
             return resolved(next, width: proposal)
         }
     }
@@ -471,7 +561,8 @@ func twTextIntrinsicMinimum(_ child: LayoutSubview, includeAutomatic: Bool = fal
     if first.source >= first.minimum { return resolved(first, width: max(zero, first.width)) }
     let nextProposal = firstProposal + first.minimum - first.source
     guard nextProposal.isFinite, nextProposal > firstProposal,
-          let next = query(nextProposal) else { return nil }
+        let next = query(nextProposal)
+    else { return nil }
     if next.source >= next.minimum { return resolved(next, width: max(zero, next.width)) }
     if next.source == first.source, next.width == first.width {
         return max(zero, next.width)
@@ -493,8 +584,10 @@ struct TWTextIntrinsicProjectionLayout: Layout {
         subviews[0].place(at: bounds.origin, anchor: .topLeading, proposal: proposal)
     }
     func spacing(subviews: Subviews, cache: inout ()) -> ViewSpacing { subviews[0].spacing }
-    func explicitAlignment(of guide: HorizontalAlignment, in bounds: CGRect, proposal: ProposedViewSize,
-                           subviews: Subviews, cache: inout ()) -> CGFloat? {
+    func explicitAlignment(
+        of guide: HorizontalAlignment, in bounds: CGRect, proposal: ProposedViewSize,
+        subviews: Subviews, cache: inout ()
+    ) -> CGFloat? {
         // Resolve the native child before reading a contribution recorded there.
         let dimensions = subviews[0].dimensions(in: proposal)
         if horizontal, twIsProjectedTextGuide(guide), let required = minimum(true) {
@@ -509,8 +602,10 @@ struct TWTextIntrinsicProjectionLayout: Layout {
         if guide == twAuthoredTextSourceMinimum { return minimum(false) }
         return dimensions[explicit: guide]
     }
-    func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize,
-                           subviews: Subviews, cache: inout ()) -> CGFloat? {
+    func explicitAlignment(
+        of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize,
+        subviews: Subviews, cache: inout ()
+    ) -> CGFloat? {
         subviews[0].dimensions(in: proposal)[explicit: guide]
     }
 }
@@ -520,11 +615,11 @@ private struct TWTextIntrinsicLayout: Layout {
     let context: TWPreferredSizeContext
     let nativePaddingWidth: CGFloat
 
-    private func measureMinimum(_ packet:TWTextIntrinsicPacket, child:LayoutSubview, height:CGFloat?) -> CGFloat {
+    private func measureMinimum(_ packet: TWTextIntrinsicPacket, child: LayoutSubview, height: CGFloat?) -> CGFloat {
         // The packet is in glyph coordinates. Give the unchanged padded
         // native foreground enough room to offer that width to its Text.
-        let width = max(0,packet.metrics.minimum + nativePaddingWidth)
-        return child.sizeThatFits(ProposedViewSize(width:width,height:height)).width
+        let width = max(0, packet.metrics.minimum + nativePaddingWidth)
+        return child.sizeThatFits(ProposedViewSize(width: width, height: height)).width
     }
     struct Cache {
         var minimum: CGFloat?
@@ -534,17 +629,22 @@ private struct TWTextIntrinsicLayout: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
         let native = subviews[0].sizeThatFits(proposal)
         var traits = TWSizingTraits(subviews[0])
-        if packet != nil || traits.intrinsicSource == nil { traits.intrinsicSource = TWResolvedTextIntrinsicSource(packet: packet) }
+        if packet != nil || traits.intrinsicSource == nil {
+            traits.intrinsicSource = TWResolvedTextIntrinsicSource(packet: packet)
+        }
         if !traits.projectsIntrinsicWidth {
             let minimum: CGFloat
             if let cached = cache.minimum {
                 minimum = cached
             } else {
-                let floor = proposal == ProposedViewSize(width: 0, height: nil)
+                let floor =
+                    proposal == ProposedViewSize(width: 0, height: nil)
                     ? native.width : subviews[0].sizeThatFits(ProposedViewSize(width: 0, height: nil)).width
-                minimum = packet.map { value in
-                    value.provenance == .automatic && floor > 0 ? floor : max(floor,measureMinimum(value,child:subviews[0],height:nil))
-                } ?? floor
+                minimum =
+                    packet.map { value in
+                        value.provenance == .automatic && floor > 0
+                            ? floor : max(floor, measureMinimum(value, child: subviews[0], height: nil))
+                    } ?? floor
                 cache.minimum = minimum
             }
             traits.intrinsicMinimum = minimum > 0 ? minimum : nil
@@ -558,21 +658,30 @@ private struct TWTextIntrinsicLayout: Layout {
         subviews[0].place(at: bounds.origin, anchor: .topLeading, proposal: proposal)
     }
     func spacing(subviews: Subviews, cache: inout Cache) -> ViewSpacing { subviews[0].spacing }
-    func explicitAlignment(of guide: HorizontalAlignment, in bounds: CGRect, proposal: ProposedViewSize,
-                           subviews: Subviews, cache: inout Cache) -> CGFloat? {
+    func explicitAlignment(
+        of guide: HorizontalAlignment, in bounds: CGRect, proposal: ProposedViewSize,
+        subviews: Subviews, cache: inout Cache
+    ) -> CGFloat? {
         if let packet {
             if guide == twTextSourceStart { return 0 }
             if guide == twTextSourceProposal { return subviews[0].dimensions(in: proposal).width }
             if guide == twAuthoredTextSourceOffer { return packet.provenance == .authored ? proposal.width : nil }
-            if guide == twTextSourceMinimum || (guide == twAuthoredTextSourceMinimum && packet.provenance == .authored) {
-                if packet.provenance == .automatic, subviews[0].sizeThatFits(ProposedViewSize(width: 0, height: proposal.height)).width > 0 { return nil }
-                return measureMinimum(packet,child:subviews[0],height:proposal.height)
+            if guide == twTextSourceMinimum || (guide == twAuthoredTextSourceMinimum && packet.provenance == .authored)
+            {
+                if packet.provenance == .automatic,
+                    subviews[0].sizeThatFits(ProposedViewSize(width: 0, height: proposal.height)).width > 0
+                {
+                    return nil
+                }
+                return measureMinimum(packet, child: subviews[0], height: proposal.height)
             }
         }
         return subviews[0].dimensions(in: proposal)[explicit: guide]
     }
-    func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize,
-                           subviews: Subviews, cache: inout Cache) -> CGFloat? {
+    func explicitAlignment(
+        of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize,
+        subviews: Subviews, cache: inout Cache
+    ) -> CGFloat? {
         subviews[0].dimensions(in: proposal)[explicit: guide]
     }
 }
@@ -588,7 +697,7 @@ private struct TWTextIntrinsicLeaf: View {
     @StateObject private var owner = TWTextIntrinsicOwner()
     var body: some View {
         let context = content.containerValues.twNativeSizingContext ?? (single ? sharedContext : owner.context)
-        TWTextIntrinsicLayout(packet:packet,context:context,nativePaddingWidth:nativePaddingWidth) { content }
+        TWTextIntrinsicLayout(packet: packet, context: context, nativePaddingWidth: nativePaddingWidth) { content }
             .twPublishingDisplay(content.containerValues.twDisplayNone)
             .layoutValue(key: TWTextIntrinsicMetricsKey.self, value: packet)
             .layoutValue(key: TWFractionContextKey.self, value: context)
@@ -596,13 +705,16 @@ private struct TWTextIntrinsicLeaf: View {
             .containerValue(\.twNativeSizingContext, context)
     }
 }
-@MainActor func twTextIntrinsicContent<Content: View>(_ content: Content, metrics: TWTextIntrinsicMetrics?,
-    context:TWPreferredSizeContext,automatic:Bool = false,nativePaddingWidth:CGFloat = 0) -> some View {
+@MainActor func twTextIntrinsicContent<Content: View>(
+    _ content: Content, metrics: TWTextIntrinsicMetrics?,
+    context: TWPreferredSizeContext, automatic: Bool = false, nativePaddingWidth: CGFloat = 0
+) -> some View {
     let packet = metrics.map { TWTextIntrinsicPacket(metrics: $0, provenance: automatic ? .automatic : .authored) }
     return Group(subviews: content) { subviews in
         ForEach(subviews) { child in
-            TWTextIntrinsicLeaf(content:child,packet:packet,sharedContext:context,single:subviews.count == 1,
-                nativePaddingWidth:nativePaddingWidth)
+            TWTextIntrinsicLeaf(
+                content: child, packet: packet, sharedContext: context, single: subviews.count == 1,
+                nativePaddingWidth: nativePaddingWidth)
         }
     }
 }
@@ -615,39 +727,57 @@ private struct TWTextIntrinsicModifier: ViewModifier {
     let hyphens: TW.TextIntrinsicHyphens
     let active: Bool
     let nativePaddingWidth: CGFloat
-    func resolvedMetrics(in environment:EnvironmentValues) -> TWTextIntrinsicMetrics? {
-        active ? twTextIntrinsicMetrics(twTextIntrinsicAttributedString(source, environment: environment),
-            locale: environment.locale, wrapping: wrapping, hyphens: hyphens) : nil
+    func resolvedMetrics(in environment: EnvironmentValues) -> TWTextIntrinsicMetrics? {
+        active
+            ? twTextIntrinsicMetrics(
+                twTextIntrinsicAttributedString(source, environment: environment),
+                locale: environment.locale, wrapping: wrapping, hyphens: hyphens) : nil
     }
     func body(content: Content) -> some View {
-        let metrics = resolvedMetrics(in:environment)
-        twTextIntrinsicContent(content,metrics:metrics,context:owner.context,nativePaddingWidth:nativePaddingWidth)
+        let metrics = resolvedMetrics(in: environment)
+        twTextIntrinsicContent(
+            content, metrics: metrics, context: owner.context, nativePaddingWidth: nativePaddingWidth)
     }
 }
-public extension View {
+extension View {
     /// Supplies displayed text contributions to Tailwind layout parents without changing native measurement.
     /// Keep fonts in the attributed source or outside this modifier, as with fontFeatures.
     /// This does not rewrite characters or text wrapping.
-    func textIntrinsic(_ source: AttributedString, wrapping: TW.TextIntrinsicWrap = .normal,
-                       hyphens: TW.TextIntrinsicHyphens = .manual, _ active: Bool = true) -> some View {
+    public func textIntrinsic(
+        _ source: AttributedString, wrapping: TW.TextIntrinsicWrap = .normal,
+        hyphens: TW.TextIntrinsicHyphens = .manual, _ active: Bool = true
+    ) -> some View {
         let inset = (self as? any TWTextIntrinsicPaddingSource)?.twIntrinsicNativePaddingWidth ?? 0
-        return TWTextIntrinsicView(content:self,intrinsic:TWTextIntrinsicModifier(source:source,wrapping:wrapping,
-            hyphens:hyphens,active:active,nativePaddingWidth:inset)).twAdmittingElementScope()
+        return TWTextIntrinsicView(
+            content: self,
+            intrinsic: TWTextIntrinsicModifier(
+                source: source, wrapping: wrapping,
+                hyphens: hyphens, active: active, nativePaddingWidth: inset)
+        ).twAdmittingElementScope()
     }
     /// Uses the source-aware minimum-content width of the original native view.
-    func wMin(_ source: AttributedString, wrapping: TW.TextIntrinsicWrap = .normal,
-              hyphens: TW.TextIntrinsicHyphens = .manual, _ active: Bool = true) -> some View {
-        TWPreferredSize(content: self, options: TWSizeOptions(width: active
-            ? .minContent(TWTextIntrinsicWidth(source: source, wrapping: wrapping, hyphens: hyphens)) : nil),admitElementScope:true)
+    public func wMin(
+        _ source: AttributedString, wrapping: TW.TextIntrinsicWrap = .normal,
+        hyphens: TW.TextIntrinsicHyphens = .manual, _ active: Bool = true
+    ) -> some View {
+        TWPreferredSize(
+            content: self,
+            options: TWSizeOptions(
+                width: active
+                    ? .minContent(TWTextIntrinsicWidth(source: source, wrapping: wrapping, hyphens: hyphens)) : nil),
+            admitElementScope: true)
     }
 }
 
 extension TWTextIntrinsicView: TWElementDeclarationSource {
     var twHasElementScope: Bool { (content as? any TWElementDeclarationSource)?.twHasElementScope == true }
-    func twAppendingElementRecords(_ records:[TWResolvedElementRecord]) -> Self {
+    func twAppendingElementRecords(_ records: [TWResolvedElementRecord]) -> Self {
         var copy = self
-        if usesOwnedSource { copy.laterElementRecords += records }
-        else { copy.content=twElementAppending(content,records) }
+        if usesOwnedSource {
+            copy.laterElementRecords += records
+        } else {
+            copy.content = twElementAppending(content, records)
+        }
         return copy
     }
 }

@@ -11,8 +11,12 @@ private func twCapitalized(_ text: String, locale: Locale) -> String {
         var range = title.range(of: original, options: [.caseInsensitive, .anchored], range: remaining, locale: locale)
         if range.location == NSNotFound {
             // Localized casing may add or remove combining marks, as in Lithuanian.
-            for candidate in [original.lowercased(with: locale), original.uppercased(with: locale), original.capitalized(with: locale)] {
-                range = title.range(of: candidate, options: [.caseInsensitive, .anchored], range: remaining, locale: locale)
+            for candidate in [
+                original.lowercased(with: locale), original.uppercased(with: locale),
+                original.capitalized(with: locale),
+            ] {
+                range = title.range(
+                    of: candidate, options: [.caseInsensitive, .anchored], range: remaining, locale: locale)
                 if range.location != NSNotFound { break }
             }
         }
@@ -44,9 +48,9 @@ private struct TWCapitalizedStyle: FormatStyle {
     }
 }
 
-public extension TW {
+extension TW {
     /// A native Text that titlecases word beginnings without lowercasing their remaining characters.
-    @MainActor static func capitalize(_ text: String, _ active: Bool = true) -> some View {
+    @MainActor public static func capitalize(_ text: String, _ active: Bool = true) -> some View {
         Text(text, format: TWCapitalizedStyle(active: active))
             .transformEnvironment(\.textCase) { if active { $0 = nil } }
     }

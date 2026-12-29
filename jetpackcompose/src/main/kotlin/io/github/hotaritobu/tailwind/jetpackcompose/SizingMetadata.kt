@@ -9,7 +9,13 @@ import androidx.compose.ui.node.traverseAncestors
 import androidx.compose.ui.node.traverseDescendants
 import androidx.compose.ui.unit.Dp
 
-internal enum class TWSizeKind { Unspecified, Fixed, Fraction, MinContent, MaxContent }
+internal enum class TWSizeKind {
+    Unspecified,
+    Fixed,
+    Fraction,
+    MinContent,
+    MaxContent,
+}
 
 /** Authored sizes only. Allocation and intrinsic-query contexts never cross this boundary. */
 internal data class TWSizingDeclaration(
@@ -21,15 +27,24 @@ internal data class TWSizingDeclaration(
     val maxHeight: Dp? = null,
     val widthKind: TWSizeKind = TWSizeKind.Unspecified,
     val heightKind: TWSizeKind = TWSizeKind.Unspecified,
-    val declared:Set<TWSizeProperty> = buildSet {
-        if(width != null || widthKind != TWSizeKind.Unspecified) add(TWSizeProperty.Width)
-        if(height != null || heightKind != TWSizeKind.Unspecified) add(TWSizeProperty.Height)
-        if(minWidth != null) add(TWSizeProperty.MinWidth); if(maxWidth != null) add(TWSizeProperty.MaxWidth)
-        if(minHeight != null) add(TWSizeProperty.MinHeight); if(maxHeight != null) add(TWSizeProperty.MaxHeight)
+    val declared: Set<TWSizeProperty> = buildSet {
+        if (width != null || widthKind != TWSizeKind.Unspecified) add(TWSizeProperty.Width)
+        if (height != null || heightKind != TWSizeKind.Unspecified) add(TWSizeProperty.Height)
+        if (minWidth != null) add(TWSizeProperty.MinWidth)
+        if (maxWidth != null) add(TWSizeProperty.MaxWidth)
+        if (minHeight != null) add(TWSizeProperty.MinHeight)
+        if (maxHeight != null) add(TWSizeProperty.MaxHeight)
     },
 ) {
-    constructor(sizing: TWSizing) : this(
-        sizing.width, sizing.height, sizing.minWidth, sizing.minHeight, sizing.maxWidth, sizing.maxHeight,
+    constructor(
+        sizing: TWSizing,
+    ) : this(
+        sizing.width,
+        sizing.height,
+        sizing.minWidth,
+        sizing.minHeight,
+        sizing.maxWidth,
+        sizing.maxHeight,
         when {
             sizing.width != null -> TWSizeKind.Fixed
             sizing.widthFraction != null -> TWSizeKind.Fraction
@@ -51,7 +66,9 @@ internal data class TWSizingDeclaration(
 private object TWSizingTraversalKey
 
 internal interface TWSizingMetadataNode : TraversableNode {
-    override val traverseKey: Any get() = TWSizingTraversalKey
+    override val traverseKey: Any
+        get() = TWSizingTraversalKey
+
     val sizingDeclaration: TWSizingDeclaration
 }
 
@@ -63,8 +80,8 @@ internal data class TWOwnedSizingDeclarations(
 
 /**
  * Reads owned size declarations on this native layout, regardless of foreign parent data.
- * Parent/child layouts are rejected before their declarations are read. Public coordinate
- * owner identity is available while attached, including before the first child measure.
+ * Parent/child layouts are rejected before their declarations are read. Public coordinate owner
+ * identity is available while attached, including before the first child measure.
  */
 internal fun DelegatableNode.ownedSizingDeclarations(): TWOwnedSizingDeclarations {
     if (!node.isAttached) return TWOwnedSizingDeclarations()
@@ -72,14 +89,21 @@ internal fun DelegatableNode.ownedSizingDeclarations(): TWOwnedSizingDeclaration
     val before = mutableListOf<TWSizingDeclaration>()
     val after = mutableListOf<TWSizingDeclaration>()
     traverseAncestors(TWSizingTraversalKey) { candidate ->
-        if (!candidate.node.isAttached || candidate.requireLayoutCoordinates().parentLayoutCoordinates !== parent) false
+        if (
+            !candidate.node.isAttached ||
+                candidate.requireLayoutCoordinates().parentLayoutCoordinates !== parent
+        )
+            false
         else {
             before.add((candidate as TWSizingMetadataNode).sizingDeclaration)
             true
         }
     }
     traverseDescendants(TWSizingTraversalKey) { candidate ->
-        if (!candidate.node.isAttached || candidate.requireLayoutCoordinates().parentLayoutCoordinates !== parent)
+        if (
+            !candidate.node.isAttached ||
+                candidate.requireLayoutCoordinates().parentLayoutCoordinates !== parent
+        )
             TraverseDescendantsAction.SkipSubtreeAndContinueTraversal
         else {
             after.add((candidate as TWSizingMetadataNode).sizingDeclaration)
@@ -90,13 +114,21 @@ internal fun DelegatableNode.ownedSizingDeclarations(): TWOwnedSizingDeclaration
 }
 
 /** A distinct traversal node; delegation under another TraversableNode hides this channel. */
-internal data class TWElementSizingMetadataElement(val sizing:TWSizing) :
+internal data class TWElementSizingMetadataElement(val sizing: TWSizing) :
     androidx.compose.ui.node.ModifierNodeElement<TWElementSizingMetadataNode>() {
-    override fun create()=TWElementSizingMetadataNode(sizing)
-    override fun update(node:TWElementSizingMetadataNode) { node.sizing=sizing }
-    override fun androidx.compose.ui.platform.InspectorInfo.inspectableProperties() { name="elementSizingMetadata" }
+    override fun create() = TWElementSizingMetadataNode(sizing)
+
+    override fun update(node: TWElementSizingMetadataNode) {
+        node.sizing = sizing
+    }
+
+    override fun androidx.compose.ui.platform.InspectorInfo.inspectableProperties() {
+        name = "elementSizingMetadata"
+    }
 }
-internal class TWElementSizingMetadataNode(var sizing:TWSizing):
-    androidx.compose.ui.Modifier.Node(),TWSizingMetadataNode {
-    override val sizingDeclaration:TWSizingDeclaration get()=TWSizingDeclaration(elementBorderSizing(sizing))
+
+internal class TWElementSizingMetadataNode(var sizing: TWSizing) :
+    androidx.compose.ui.Modifier.Node(), TWSizingMetadataNode {
+    override val sizingDeclaration: TWSizingDeclaration
+        get() = TWSizingDeclaration(elementBorderSizing(sizing))
 }

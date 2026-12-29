@@ -9,14 +9,18 @@ import androidx.compose.ui.unit.LayoutDirection
 fun Alignment.safe(horizontal: Boolean = true, vertical: Boolean = true): Alignment =
     SafeAlignment(this, horizontal, vertical)
 
-private data class SafeAlignment(val alignment: Alignment, val horizontal: Boolean, val vertical: Boolean) : Alignment {
+private data class SafeAlignment(
+    val alignment: Alignment,
+    val horizontal: Boolean,
+    val vertical: Boolean,
+) : Alignment {
     override fun align(size: IntSize, space: IntSize, layoutDirection: LayoutDirection): IntOffset {
         val offset = alignment.align(size, space, layoutDirection)
         return IntOffset(
             if (horizontal && size.width > space.width) {
                 if (layoutDirection == LayoutDirection.Rtl) space.width - size.width else 0
             } else offset.x,
-            if (vertical && size.height > space.height) 0 else offset.y
+            if (vertical && size.height > space.height) 0 else offset.y,
         )
     }
 }

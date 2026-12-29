@@ -41,23 +41,23 @@ public struct TWDisplayModifier: ViewModifier {
     }
 }
 
-public extension View {
+extension View {
     /// Use with a native Layout.displayAware(), TWFlex or TWGridLayout to remove all layout space.
     /// The content remains in the graph; hiding ends native focus and excludes accessibility.
-    func displayNone(_ hidden: Bool = true) -> ModifiedContent<Self, TWDisplayModifier> {
+    public func displayNone(_ hidden: Bool = true) -> ModifiedContent<Self, TWDisplayModifier> {
         modifier(TWDisplayModifier(hidden: hidden))
     }
 }
-public extension ModifiedContent where Content: View, Modifier == TWDisplayModifier {
-    func displayNone(_ hidden: Bool = true) -> ModifiedContent<Content, TWDisplayModifier> {
+extension ModifiedContent where Content: View, Modifier == TWDisplayModifier {
+    public func displayNone(_ hidden: Bool = true) -> ModifiedContent<Content, TWDisplayModifier> {
         content.modifier(TWDisplayModifier(hidden: hidden))
     }
 }
 
-public extension Layout {
+extension Layout {
     /// Uses the native layout algorithm with only displayed children, including native gap/baseline calculations.
-    func displayAware() -> TWDisplayLayout<Self> { TWDisplayLayout(base: self) }
-    func displayAware<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+    public func displayAware() -> TWDisplayLayout<Self> { TWDisplayLayout(base: self) }
+    public func displayAware<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         TWDisplayLayout(base: self)(content)
     }
 }
@@ -104,13 +104,17 @@ public struct TWDisplayLayout<Base: Layout>: Layout {
         let children = visible(subviews, cache: &cache)
         base.placeSubviews(in: bounds, proposal: proposal, subviews: children, cache: &cache.base)
     }
-    public func explicitAlignment(of guide: HorizontalAlignment, in bounds: CGRect, proposal: ProposedViewSize,
-                                  subviews: Subviews, cache: inout Cache) -> CGFloat? {
+    public func explicitAlignment(
+        of guide: HorizontalAlignment, in bounds: CGRect, proposal: ProposedViewSize,
+        subviews: Subviews, cache: inout Cache
+    ) -> CGFloat? {
         let children = visible(subviews, cache: &cache)
         return base.explicitAlignment(of: guide, in: bounds, proposal: proposal, subviews: children, cache: &cache.base)
     }
-    public func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize,
-                                  subviews: Subviews, cache: inout Cache) -> CGFloat? {
+    public func explicitAlignment(
+        of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize,
+        subviews: Subviews, cache: inout Cache
+    ) -> CGFloat? {
         let children = visible(subviews, cache: &cache)
         return base.explicitAlignment(of: guide, in: bounds, proposal: proposal, subviews: children, cache: &cache.base)
     }

@@ -34,10 +34,10 @@ extension ModifiedContent: TWElementModifierType {
     }
     var modifiers = [modifier(.automatic), modifier(.plain)]
     #if os(macOS) || os(iOS) || os(visionOS)
-    modifiers.append(modifier(.roundedBorder))
+        modifiers.append(modifier(.roundedBorder))
     #endif
     #if os(macOS)
-    modifiers.append(modifier(.squareBorder))
+        modifiers.append(modifier(.squareBorder))
     #endif
     return Set(modifiers.compactMap { $0 })
 }()
@@ -49,12 +49,12 @@ extension TWElementUnpaintedNativeControl {
     fileprivate var twIsUnpaintedNativeControl: Bool { true }
 }
 #if os(macOS) || os(iOS) || os(visionOS)
-extension TextField: TWElementUnpaintedNativeControl {}
-extension SecureField: TWElementUnpaintedNativeControl {}
-extension TextEditor: TWElementUnpaintedNativeControl {}
+    extension TextField: TWElementUnpaintedNativeControl {}
+    extension SecureField: TWElementUnpaintedNativeControl {}
+    extension TextEditor: TWElementUnpaintedNativeControl {}
 #endif
 extension ModifiedContent: TWElementUnpaintedNativeControl
-    where Content: TWElementUnpaintedNativeControl, Modifier: ViewModifier {
+where Content: TWElementUnpaintedNativeControl, Modifier: ViewModifier {
     fileprivate var twIsUnpaintedNativeControl: Bool {
         guard content.twIsUnpaintedNativeControl else { return false }
         return modifier is any TWElementControlGeometry
@@ -72,24 +72,26 @@ extension TWObjectFitImage: TWElementLeafProjectionSource {
     @MainActor func twElementLeaf(_ corners: [TWCornerDeclaration]) -> Self { twProjectNativeCorners(corners) }
 }
 #if os(macOS) || os(iOS) || os(visionOS)
-extension TextField: TWElementLeafProjectionSource {
-    @MainActor func twElementLeaf(_ corners: [TWCornerDeclaration]) -> some View { twProjectNativeCorners(corners) }
-}
-extension SecureField: TWElementLeafProjectionSource {
-    @MainActor func twElementLeaf(_ corners: [TWCornerDeclaration]) -> some View { twProjectNativeCorners(corners) }
-}
-extension TextEditor: TWElementLeafProjectionSource {
-    @MainActor func twElementLeaf(_ corners: [TWCornerDeclaration]) -> some View { twProjectNativeCorners(corners) }
-}
+    extension TextField: TWElementLeafProjectionSource {
+        @MainActor func twElementLeaf(_ corners: [TWCornerDeclaration]) -> some View { twProjectNativeCorners(corners) }
+    }
+    extension SecureField: TWElementLeafProjectionSource {
+        @MainActor func twElementLeaf(_ corners: [TWCornerDeclaration]) -> some View { twProjectNativeCorners(corners) }
+    }
+    extension TextEditor: TWElementLeafProjectionSource {
+        @MainActor func twElementLeaf(_ corners: [TWCornerDeclaration]) -> some View { twProjectNativeCorners(corners) }
+    }
 #endif
-extension ModifiedContent: TWElementLeafProjectionSource where Content: TWElementLeafProjectionSource, Modifier: ViewModifier {
+extension ModifiedContent: TWElementLeafProjectionSource
+where Content: TWElementLeafProjectionSource, Modifier: ViewModifier {
     @MainActor func twElementLeaf(_ corners: [TWCornerDeclaration]) -> ModifiedContent<Content.ElementLeaf, Modifier> {
         ModifiedContent<Content.ElementLeaf, Modifier>(content: content.twElementLeaf(corners), modifier: modifier)
     }
 
     @MainActor func twFramedElementControl(_ corners: [TWCornerDeclaration]) -> AnyView? {
-        if (Modifier.self == _FrameLayout.self || Modifier.self == _FlexFrameLayout.self),
-           (content as? any TWElementUnpaintedNativeControl)?.twIsUnpaintedNativeControl == true {
+        if Modifier.self == _FrameLayout.self || Modifier.self == _FlexFrameLayout.self,
+            (content as? any TWElementUnpaintedNativeControl)?.twIsUnpaintedNativeControl == true
+        {
             return AnyView(TWCornerReplacedContent(content: self, declarations: corners))
         }
         guard let control = content.twFramedElementControl(corners) else { return nil }
@@ -122,8 +124,10 @@ private func twElementPhysicalCornerDeclarations(_ corners: [TW.Radius]) -> [TWC
     }
 }
 
-@MainActor private func twProjectedElementLeaf<Source: TWElementLeafProjectionSource>(_ source: Source,
-    decoration: TWElementDecorationState, intrinsic: TWResolvedTextIntrinsicSource?) -> AnyView {
+@MainActor private func twProjectedElementLeaf<Source: TWElementLeafProjectionSource>(
+    _ source: Source,
+    decoration: TWElementDecorationState, intrinsic: TWResolvedTextIntrinsicSource?
+) -> AnyView {
     let corners = twElementPhysicalCornerDeclarations(decoration.corners)
     if let control = source.twFramedElementControl(corners) { return control }
     return twNativeTextIntrinsicContent(source.twElementLeaf(corners), source: intrinsic)
@@ -131,8 +135,10 @@ private func twElementPhysicalCornerDeclarations(_ corners: [TW.Radius]) -> [TWC
 
 /// Call before Group(subviews:) erases the concrete native source. Both routes
 /// preserve the pre-existing immutable Text intrinsic bridge before leaf sizing.
-@MainActor func twElementOriginalForeground<Content: View>(_ content: Content,
-    decoration: TWElementDecorationState, intrinsic: TWResolvedTextIntrinsicSource?) -> AnyView {
+@MainActor func twElementOriginalForeground<Content: View>(
+    _ content: Content,
+    decoration: TWElementDecorationState, intrinsic: TWResolvedTextIntrinsicSource?
+) -> AnyView {
     if let source = content as? any TWElementLeafProjectionSource {
         return twProjectedElementLeaf(source, decoration: decoration, intrinsic: intrinsic)
     }

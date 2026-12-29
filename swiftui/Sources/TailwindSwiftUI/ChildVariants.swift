@@ -1,14 +1,17 @@
 import SwiftUI
 
-public extension TW {
-    indirect enum ChildCondition: Sendable {
+extension TW {
+    public indirect enum ChildCondition: Sendable {
         case first, last, only, odd, even
-        case nth(a: Int, b: Int), nthLast(a: Int, b: Int)
-        case not(ChildCondition), all([ChildCondition]), any([ChildCondition])
+        case nth(a: Int, b: Int)
+        case nthLast(a: Int, b: Int)
+        case not(ChildCondition)
+        case all([ChildCondition])
+        case any([ChildCondition])
     }
 
     /// Collection indices are zero-based; an+b uses one-based positions and n >= 0.
-    static func matchesChild(_ condition: ChildCondition, index: Int, count: Int) -> Bool {
+    public static func matchesChild(_ condition: ChildCondition, index: Int, count: Int) -> Bool {
         precondition(index >= 0 && index < count, "Child index must belong to the collection")
         func nth(_ ordinal: Int, _ a: Int, _ b: Int) -> Bool {
             if a == 0 { return ordinal == b }
@@ -24,21 +27,23 @@ public extension TW {
             case .only: count == 1
             case .odd: index % 2 == 0
             case .even: index % 2 == 1
-            case let .nth(a, b): nth(index + 1, a, b)
-            case let .nthLast(a, b): nth(count - index, a, b)
-            case let .not(value): !matches(value)
-            case let .all(values): values.allSatisfy(matches)
-            case let .any(values): values.contains(where: matches)
+            case .nth(let a, let b): nth(index + 1, a, b)
+            case .nthLast(let a, let b): nth(count - index, a, b)
+            case .not(let value): !matches(value)
+            case .all(let values): values.allSatisfy(matches)
+            case .any(let values): values.contains(where: matches)
             }
         }
         return matches(condition)
     }
 }
 
-public extension View {
+extension View {
     /// Supply the position from the native collection; the original view stays in place.
-    func atChild<Content: View>(_ condition: TW.ChildCondition, index: Int, count: Int,
-                               @ViewBuilder transform: (Self, Bool) -> Content) -> some View {
+    public func atChild<Content: View>(
+        _ condition: TW.ChildCondition, index: Int, count: Int,
+        @ViewBuilder transform: (Self, Bool) -> Content
+    ) -> some View {
         variant(TW.matchesChild(condition, index: index, count: count), transform: transform)
     }
 }

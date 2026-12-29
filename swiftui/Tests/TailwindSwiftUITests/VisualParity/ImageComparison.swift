@@ -17,9 +17,10 @@ enum ComparisonResult {
 
 func loadPNGAsRGBA(_ url: URL) throws -> RGBAImage {
     guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-          let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil)
+        let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil)
     else {
-        throw NSError(domain: "VisualParity", code: 1, userInfo: [NSLocalizedDescriptionKey: "Failed to load PNG: \(url.path)"])
+        throw NSError(
+            domain: "VisualParity", code: 1, userInfo: [NSLocalizedDescriptionKey: "Failed to load PNG: \(url.path)"])
     }
     return try cgImageToRGBA(cgImage)
 }
@@ -29,17 +30,18 @@ func cgImageToRGBA(_ image: CGImage) throws -> RGBAImage {
     let height = image.height
     var premul = [UInt8](repeating: 0, count: width * height * 4)
     guard let srgb = CGColorSpace(name: CGColorSpace.sRGB),
-          let context = CGContext(
-              data: &premul,
-              width: width,
-              height: height,
-              bitsPerComponent: 8,
-              bytesPerRow: width * 4,
-              space: srgb,
-              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-          )
+        let context = CGContext(
+            data: &premul,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: width * 4,
+            space: srgb,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )
     else {
-        throw NSError(domain: "VisualParity", code: 2, userInfo: [NSLocalizedDescriptionKey: "Failed to create sRGB CGContext"])
+        throw NSError(
+            domain: "VisualParity", code: 2, userInfo: [NSLocalizedDescriptionKey: "Failed to create sRGB CGContext"])
     }
     context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
 
@@ -47,9 +49,15 @@ func cgImageToRGBA(_ image: CGImage) throws -> RGBAImage {
     for i in stride(from: 0, to: premul.count, by: 4) {
         let a = Int(premul[i + 3])
         if a == 0 {
-            bytes[i] = 0; bytes[i + 1] = 0; bytes[i + 2] = 0; bytes[i + 3] = 0
+            bytes[i] = 0
+            bytes[i + 1] = 0
+            bytes[i + 2] = 0
+            bytes[i + 3] = 0
         } else if a == 255 {
-            bytes[i] = premul[i]; bytes[i + 1] = premul[i + 1]; bytes[i + 2] = premul[i + 2]; bytes[i + 3] = 255
+            bytes[i] = premul[i]
+            bytes[i + 1] = premul[i + 1]
+            bytes[i + 2] = premul[i + 2]
+            bytes[i + 3] = 255
         } else {
             bytes[i] = UInt8(min(255, (Int(premul[i]) * 255 + a / 2) / a))
             bytes[i + 1] = UInt8(min(255, (Int(premul[i + 1]) * 255 + a / 2) / a))
@@ -116,8 +124,7 @@ private func verifyUADash(_ browser: RGBAImage, _ native: RGBAImage, rects: [[In
                 let bSum = Int(browser.bytes[idx]) + Int(browser.bytes[idx + 1]) + Int(browser.bytes[idx + 2])
                 let nSum = Int(native.bytes[idx]) + Int(native.bytes[idx + 1]) + Int(native.bytes[idx + 2])
                 if bSum < 360 { bDark += 1 }
-                if nSum < 360 { nStroke += 1 }
-                else if nSum > 540 { nGap += 1 }
+                if nSum < 360 { nStroke += 1 } else if nSum > 540 { nGap += 1 }
             }
         }
     }
@@ -140,7 +147,10 @@ private func verifyUADash(_ browser: RGBAImage, _ native: RGBAImage, rects: [[In
         for x in (x0 + 1)..<x1 {
             let idx = (my * w + x) * 4
             let on = (Int(native.bytes[idx]) + Int(native.bytes[idx + 1]) + Int(native.bytes[idx + 2])) < 450
-            if on != prevOn { transitions += 1; prevOn = on }
+            if on != prevOn {
+                transitions += 1
+                prevOn = on
+            }
         }
     } else {
         let mx = (x0 + x1) / 2
@@ -149,7 +159,10 @@ private func verifyUADash(_ browser: RGBAImage, _ native: RGBAImage, rects: [[In
         for y in (y0 + 1)..<y1 {
             let idx = (y * w + mx) * 4
             let on = (Int(native.bytes[idx]) + Int(native.bytes[idx + 1]) + Int(native.bytes[idx + 2])) < 450
-            if on != prevOn { transitions += 1; prevOn = on }
+            if on != prevOn {
+                transitions += 1
+                prevOn = on
+            }
         }
     }
 
@@ -164,7 +177,8 @@ func compareRGBAImages(
     uaDashBandRects: [[Int]]?
 ) -> ComparisonResult {
     if browser.width != native.width || browser.height != native.height {
-        return .fail("dimension mismatch: browser=\(browser.width)x\(browser.height), native=\(native.width)x\(native.height)")
+        return .fail(
+            "dimension mismatch: browser=\(browser.width)x\(browser.height), native=\(native.width)x\(native.height)")
     }
     let totalPixels = browser.width * browser.height
     var diffPixels = 0
@@ -186,9 +200,13 @@ func compareRGBAImages(
     if let rects = uaDashBandRects, !rects.isEmpty {
         let (ok, reason) = verifyUADash(browser, native, rects: rects)
         if ok { return .pass }
-        return .fail("AE=\(String(format: "%.3f", errorSum)) (\(String(format: "%.6f", ratio)), px=\(diffPixels)), uaDash=\(reason)")
+        return .fail(
+            "AE=\(String(format: "%.3f", errorSum)) (\(String(format: "%.6f", ratio)), px=\(diffPixels)), uaDash=\(reason)"
+        )
     }
-    return .fail("AE=\(String(format: "%.3f", errorSum)) (\(String(format: "%.6f", ratio)), px=\(diffPixels)), maxAeRatio=\(maxAeRatio)")
+    return .fail(
+        "AE=\(String(format: "%.3f", errorSum)) (\(String(format: "%.6f", ratio)), px=\(diffPixels)), maxAeRatio=\(maxAeRatio)"
+    )
 }
 
 func writeDiffPNG(browser: RGBAImage, native: RGBAImage, to url: URL) throws {
@@ -209,22 +227,28 @@ func writeDiffPNG(browser: RGBAImage, native: RGBAImage, to url: URL) throws {
                     out[oi + 2] = UInt8(Int(browser.bytes[bi + 2]) / 3 + 170)
                     out[oi + 3] = 255
                 } else {
-                    out[oi] = 255; out[oi + 1] = 0; out[oi + 2] = 0; out[oi + 3] = 255
+                    out[oi] = 255
+                    out[oi + 1] = 0
+                    out[oi + 2] = 0
+                    out[oi + 3] = 255
                 }
             } else {
-                out[oi] = 255; out[oi + 1] = 0; out[oi + 2] = 0; out[oi + 3] = 255
+                out[oi] = 255
+                out[oi + 1] = 0
+                out[oi + 2] = 0
+                out[oi + 3] = 255
             }
         }
     }
     guard let srgb = CGColorSpace(name: CGColorSpace.sRGB),
-          let provider = CGDataProvider(data: Data(out) as CFData),
-          let cg = CGImage(
-              width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32,
-              bytesPerRow: w * 4, space: srgb,
-              bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
-              provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
-          ),
-          let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)
+        let provider = CGDataProvider(data: Data(out) as CFData),
+        let cg = CGImage(
+            width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32,
+            bytesPerRow: w * 4, space: srgb,
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
+            provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
+        ),
+        let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)
     else { return }
     CGImageDestinationAddImage(dest, cg, nil)
     CGImageDestinationFinalize(dest)

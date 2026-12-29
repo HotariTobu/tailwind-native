@@ -33,23 +33,26 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w800dp-h1200dp-xhdpi")
 class ParagraphLinksTest {
-    @get:Rule
-    val composeRule = createComposeRule()
+    @get:Rule val composeRule = createComposeRule()
 
     @Test
     fun twoColumnParagraphLinksFlowAcrossColumnsAndInvokeClickListeners() {
         val clickedUrls = mutableListOf<String>()
 
-        val primaryStyles = TextLinkStyles(
-            style = SpanStyle(color = Color(0xFF2563EB), textDecoration = TextDecoration.Underline),
-            focusedStyle = SpanStyle(color = Color(0xFF1D4ED8)),
-            hoveredStyle = SpanStyle(color = Color(0xFF4F46E5)),
-            pressedStyle = SpanStyle(color = Color(0xFF1E40AF)),
-        )
-        val secondaryStyles = TextLinkStyles(
-            style = SpanStyle(color = Color(0xFFDB2777), textDecoration = TextDecoration.Underline),
-            pressedStyle = SpanStyle(color = Color(0xFFBE185D)),
-        )
+        val primaryStyles =
+            TextLinkStyles(
+                style =
+                    SpanStyle(color = Color(0xFF2563EB), textDecoration = TextDecoration.Underline),
+                focusedStyle = SpanStyle(color = Color(0xFF1D4ED8)),
+                hoveredStyle = SpanStyle(color = Color(0xFF4F46E5)),
+                pressedStyle = SpanStyle(color = Color(0xFF1E40AF)),
+            )
+        val secondaryStyles =
+            TextLinkStyles(
+                style =
+                    SpanStyle(color = Color(0xFFDB2777), textDecoration = TextDecoration.Underline),
+                pressedStyle = SpanStyle(color = Color(0xFFBE185D)),
+            )
 
         val annotated = buildAnnotatedString {
             append("Read the ")
@@ -79,7 +82,9 @@ class ParagraphLinksTest {
             ) {
                 append("multi-column specification")
             }
-            append(" to verify that links spanning the second column remain independently clickable.")
+            append(
+                " to verify that links spanning the second column remain independently clickable.",
+            )
         }
 
         composeRule.setContent {
@@ -88,16 +93,17 @@ class ParagraphLinksTest {
                 count = 2,
                 columnGap = 24.dp,
                 textStyle = TextStyle(fontSize = 14.sp),
-                modifier = Modifier
-                    .width(480.dp)
-                    .testTag("columns-links"),
+                modifier = Modifier.width(480.dp).testTag("columns-links"),
             )
         }
 
         composeRule.waitForIdle()
         val containerBounds = composeRule.onNodeWithTag("columns-links").getUnclippedBoundsInRoot()
         assertEquals(480f, containerBounds.width.value, 1f)
-        assertTrue("Expected positive height for two-column links", containerBounds.height.value > 0f)
+        assertTrue(
+            "Expected positive height for two-column links",
+            containerBounds.height.value > 0f,
+        )
 
         val linkNodes = composeRule.onAllNodes(hasClickAction())
         linkNodes.fetchSemanticsNodes().let { nodes ->

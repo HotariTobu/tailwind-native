@@ -16,7 +16,11 @@
             "classes": ["flex", "flex-row", "w-full", "h-full"],
             "children": [
               { "type": "box", "classes": ["bg-sky-200"], "style": { "width": 40, "height": 64 } },
-              { "type": "box", "classes": ["bg-amber-200"], "style": { "width": 40, "height": 64 } },
+              {
+                "type": "box",
+                "classes": ["bg-amber-200"],
+                "style": { "width": 40, "height": 64 }
+              },
               { "type": "box", "classes": ["bg-sky-200"], "style": { "width": 40, "height": 64 } },
               { "type": "box", "classes": ["bg-amber-200"], "style": { "width": 40, "height": 64 } }
             ]

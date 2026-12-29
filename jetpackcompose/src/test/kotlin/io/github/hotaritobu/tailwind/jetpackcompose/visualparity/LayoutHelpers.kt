@@ -41,19 +41,37 @@ internal data class PositionSpec(
 )
 
 internal fun isFlexContainerClass(cls: String): Boolean {
-    if (cls == "flex" || cls == "flex-row" || cls == "flex-col" || cls == "flex-row-reverse" || cls == "flex-col-reverse"
-        || cls == "flex-nowrap" || cls == "flex-wrap" || cls == "flex-wrap-reverse"
-    ) return true
-    return cls.startsWith("gap-") || cls.startsWith("justify-") || cls.startsWith("items-") || cls.startsWith("content-")
+    if (
+        cls == "flex" ||
+            cls == "flex-row" ||
+            cls == "flex-col" ||
+            cls == "flex-row-reverse" ||
+            cls == "flex-col-reverse" ||
+            cls == "flex-nowrap" ||
+            cls == "flex-wrap" ||
+            cls == "flex-wrap-reverse"
+    )
+        return true
+    return cls.startsWith("gap-") ||
+        cls.startsWith("justify-") ||
+        cls.startsWith("items-") ||
+        cls.startsWith("content-")
 }
 
 internal fun isGridContainerClass(cls: String): Boolean {
     if (cls == "grid") return true
-    return cls.startsWith("grid-cols-") || cls.startsWith("grid-rows-") || cls.startsWith("grid-flow-")
-        || cls.startsWith("auto-cols-") || cls.startsWith("auto-rows-")
-        || cls.startsWith("place-content-") || cls.startsWith("place-items-")
-        || cls.startsWith("justify-items-") || cls.startsWith("justify-")
-        || cls.startsWith("items-") || cls.startsWith("content-") || cls.startsWith("gap-")
+    return cls.startsWith("grid-cols-") ||
+        cls.startsWith("grid-rows-") ||
+        cls.startsWith("grid-flow-") ||
+        cls.startsWith("auto-cols-") ||
+        cls.startsWith("auto-rows-") ||
+        cls.startsWith("place-content-") ||
+        cls.startsWith("place-items-") ||
+        cls.startsWith("justify-items-") ||
+        cls.startsWith("justify-") ||
+        cls.startsWith("items-") ||
+        cls.startsWith("content-") ||
+        cls.startsWith("gap-")
 }
 
 internal fun isSpaceClass(cls: String): Boolean {
@@ -64,86 +82,106 @@ internal fun isSpaceClass(cls: String): Boolean {
 internal fun parseJustifyValue(raw: String): Pair<TW.Justify, Boolean> {
     val safe = raw.endsWith("-safe")
     val base = if (safe) raw.removeSuffix("-safe") else raw
-    val value = when (base) {
-        "normal", "start" -> TW.Justify.Start
-        "end" -> TW.Justify.End
-        "center" -> TW.Justify.Center
-        "between" -> TW.Justify.Between
-        "around" -> TW.Justify.Around
-        "evenly" -> TW.Justify.Evenly
-        "stretch" -> TW.Justify.Stretch
-        else -> TW.Justify.Start
-    }
+    val value =
+        when (base) {
+            "normal",
+            "start" -> TW.Justify.Start
+            "end" -> TW.Justify.End
+            "center" -> TW.Justify.Center
+            "between" -> TW.Justify.Between
+            "around" -> TW.Justify.Around
+            "evenly" -> TW.Justify.Evenly
+            "stretch" -> TW.Justify.Stretch
+            else -> TW.Justify.Start
+        }
     return value to safe
 }
 
 internal fun parseAlignValue(raw: String): Pair<TW.Align, Boolean>? {
     val safe = raw.endsWith("-safe")
     val base = if (safe) raw.removeSuffix("-safe") else raw
-    val value = when (base) {
-        "start" -> TW.Align.Start
-        "end" -> TW.Align.End
-        "center" -> TW.Align.Center
-        "stretch" -> TW.Align.Stretch
-        "baseline" -> TW.Align.Baseline
-        else -> return null
-    }
+    val value =
+        when (base) {
+            "start" -> TW.Align.Start
+            "end" -> TW.Align.End
+            "center" -> TW.Align.Center
+            "stretch" -> TW.Align.Stretch
+            "baseline" -> TW.Align.Baseline
+            else -> return null
+        }
     return value to safe
 }
 
 internal fun parseAlignContentValue(raw: String): Pair<TW.AlignContent, Boolean> {
     val safe = raw.endsWith("-safe")
     val base = if (safe) raw.removeSuffix("-safe") else raw
-    val value = when (base) {
-        "normal", "stretch" -> TW.AlignContent.Stretch
-        "start" -> TW.AlignContent.Start
-        "end" -> TW.AlignContent.End
-        "center" -> TW.AlignContent.Center
-        "between" -> TW.AlignContent.Between
-        "around" -> TW.AlignContent.Around
-        "evenly" -> TW.AlignContent.Evenly
-        else -> TW.AlignContent.Stretch
-    }
+    val value =
+        when (base) {
+            "normal",
+            "stretch" -> TW.AlignContent.Stretch
+            "start" -> TW.AlignContent.Start
+            "end" -> TW.AlignContent.End
+            "center" -> TW.AlignContent.Center
+            "between" -> TW.AlignContent.Between
+            "around" -> TW.AlignContent.Around
+            "evenly" -> TW.AlignContent.Evenly
+            else -> TW.AlignContent.Stretch
+        }
     return value to safe
 }
 
 internal fun parseGridContentJustify(raw: String): Pair<TW.Justify, Boolean> {
     val safe = raw.endsWith("-safe")
     val base = if (safe) raw.removeSuffix("-safe") else raw
-    val value = when (base) {
-        "normal", "stretch" -> TW.Justify.Stretch
-        "start" -> TW.Justify.Start
-        "end" -> TW.Justify.End
-        "center" -> TW.Justify.Center
-        "between" -> TW.Justify.Between
-        "around" -> TW.Justify.Around
-        "evenly" -> TW.Justify.Evenly
-        else -> TW.Justify.Stretch
-    }
+    val value =
+        when (base) {
+            "normal",
+            "stretch" -> TW.Justify.Stretch
+            "start" -> TW.Justify.Start
+            "end" -> TW.Justify.End
+            "center" -> TW.Justify.Center
+            "between" -> TW.Justify.Between
+            "around" -> TW.Justify.Around
+            "evenly" -> TW.Justify.Evenly
+            else -> TW.Justify.Stretch
+        }
     return value to safe
 }
 
-internal fun parseGridTrackToken(raw: String): TW.GridTrack? = when (val part = raw.trim()) {
-    "auto" -> TW.GridTrack.Auto
-    "min-content", "min" -> TW.GridTrack.MinContent
-    "max-content", "max" -> TW.GridTrack.MaxContent
-    "fr" -> TW.GridTrack.Fr(1f)
-    else -> when {
-        part.endsWith("fr") -> part.removeSuffix("fr").toFloatOrNull()?.let { TW.GridTrack.Fr(it) }
-        part.endsWith("px") -> part.removeSuffix("px").toFloatOrNull()?.let { TW.GridTrack.Points(it) }
-        part.endsWith("rem") -> part.removeSuffix("rem").toFloatOrNull()?.let { TW.GridTrack.Points(it * 16f) }
-        else -> part.toFloatOrNull()?.let { TW.GridTrack.Points(it) }
+internal fun parseGridTrackToken(raw: String): TW.GridTrack? =
+    when (val part = raw.trim()) {
+        "auto" -> TW.GridTrack.Auto
+        "min-content",
+        "min" -> TW.GridTrack.MinContent
+        "max-content",
+        "max" -> TW.GridTrack.MaxContent
+        "fr" -> TW.GridTrack.Fr(1f)
+        else ->
+            when {
+                part.endsWith("fr") ->
+                    part.removeSuffix("fr").toFloatOrNull()?.let { TW.GridTrack.Fr(it) }
+                part.endsWith("px") ->
+                    part.removeSuffix("px").toFloatOrNull()?.let { TW.GridTrack.Points(it) }
+                part.endsWith("rem") ->
+                    part.removeSuffix("rem").toFloatOrNull()?.let { TW.GridTrack.Points(it * 16f) }
+                else -> part.toFloatOrNull()?.let { TW.GridTrack.Points(it) }
+            }
     }
-}
 
 internal fun parseGridTrackList(raw: String): List<TW.GridTrack>? {
     val tracks = raw.split(' ', '_').filter { it.isNotEmpty() }.mapNotNull(::parseGridTrackToken)
     return tracks.ifEmpty { null }
 }
 
-internal fun parseGridTrack(raw: String, theme: Map<String, String> = emptyMap(), namespace: String? = null): TW.GridTrack? {
+internal fun parseGridTrack(
+    raw: String,
+    theme: Map<String, String> = emptyMap(),
+    namespace: String? = null,
+): TW.GridTrack? {
     if (namespace != null) {
-        theme["--$namespace-$raw"]?.let(::parseGridTrackToken)?.let { return it }
+        theme["--$namespace-$raw"]?.let(::parseGridTrackToken)?.let {
+            return it
+        }
     }
     return when (raw) {
         "auto" -> TW.GridTrack.Auto
@@ -160,14 +198,22 @@ internal fun parseGridTrack(raw: String, theme: Map<String, String> = emptyMap()
     }
 }
 
-internal fun parseGridTemplateTracks(arg: String, theme: Map<String, String> = emptyMap(), namespace: String? = null): List<TW.GridTrack>? {
+internal fun parseGridTemplateTracks(
+    arg: String,
+    theme: Map<String, String> = emptyMap(),
+    namespace: String? = null,
+): List<TW.GridTrack>? {
     if (namespace != null) {
-        theme["--$namespace-$arg"]?.let(::parseGridTrackList)?.let { return it }
+        theme["--$namespace-$arg"]?.let(::parseGridTrackList)?.let {
+            return it
+        }
     }
     if (arg == "none" || arg == "subgrid") return null
-    arg.toIntOrNull()?.takeIf { it > 0 }?.let { count ->
-        return List(count) { TW.GridTrack.Fr(1f) }
-    }
+    arg.toIntOrNull()
+        ?.takeIf { it > 0 }
+        ?.let { count ->
+            return List(count) { TW.GridTrack.Fr(1f) }
+        }
     if (arg.startsWith("[") && arg.endsWith("]")) {
         return parseGridTrackList(arg.substring(1, arg.length - 1))
     }
@@ -182,8 +228,16 @@ internal fun parseSpaceSpec(classes: List<String>, parsePx: (String) -> Double?)
         if (!isSpaceClass(cls)) continue
         val neg = cls.startsWith("-")
         val body = if (neg) cls.substring(1) else cls
-        if (body == "space-x-reverse") { horizontal = true; reverse = true; continue }
-        if (body == "space-y-reverse") { horizontal = false; reverse = true; continue }
+        if (body == "space-x-reverse") {
+            horizontal = true
+            reverse = true
+            continue
+        }
+        if (body == "space-y-reverse") {
+            horizontal = false
+            reverse = true
+            continue
+        }
         val isX = body.startsWith("space-x-")
         val arg = body.substring(8)
         horizontal = isX
@@ -199,20 +253,24 @@ internal fun parseSpaceSpec(classes: List<String>, parsePx: (String) -> Double?)
     return SpaceSpec(h, u, reverse)
 }
 
-internal fun gridAlignment(justify: String, align: String): Alignment = when (align) {
-    "center" -> when (justify) {
-        "center" -> Alignment.Center
-        "end" -> Alignment.CenterEnd
-        else -> Alignment.CenterStart
+internal fun gridAlignment(justify: String, align: String): Alignment =
+    when (align) {
+        "center" ->
+            when (justify) {
+                "center" -> Alignment.Center
+                "end" -> Alignment.CenterEnd
+                else -> Alignment.CenterStart
+            }
+        "end" ->
+            when (justify) {
+                "center" -> Alignment.BottomCenter
+                "end" -> Alignment.BottomEnd
+                else -> Alignment.BottomStart
+            }
+        else ->
+            when (justify) {
+                "center" -> Alignment.TopCenter
+                "end" -> Alignment.TopEnd
+                else -> Alignment.TopStart
+            }
     }
-    "end" -> when (justify) {
-        "center" -> Alignment.BottomCenter
-        "end" -> Alignment.BottomEnd
-        else -> Alignment.BottomStart
-    }
-    else -> when (justify) {
-        "center" -> Alignment.TopCenter
-        "end" -> Alignment.TopEnd
-        else -> Alignment.TopStart
-    }
-}

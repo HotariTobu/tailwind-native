@@ -60,27 +60,32 @@ struct TWElementDecorationState {
     var insetRing: TWElementRing?
 
     var effectiveBorderWidths: TWBoxInsets {
-        TWBoxInsets(top: borders[0].effectiveWidth, right: borders[1].effectiveWidth,
+        TWBoxInsets(
+            top: borders[0].effectiveWidth, right: borders[1].effectiveWidth,
             bottom: borders[2].effectiveWidth, left: borders[3].effectiveWidth)
     }
     mutating func apply(_ operation: TWElementDecorationOperation) {
         switch operation {
-        case let .background(value): background = value
-        case let .backgroundPaint(color, geometry): background = color; backgroundGeometry = geometry
-        case let .backgroundImage(value): backgroundImage = value; backgroundGeometry = value.geometry
-        case let .border(value):
+        case .background(let value): background = value
+        case .backgroundPaint(let color, let geometry):
+            background = color
+            backgroundGeometry = geometry
+        case .backgroundImage(let value):
+            backgroundImage = value
+            backgroundGeometry = value.geometry
+        case .border(let value):
             for side in value.sides {
                 borders[side.rawValue] = TWElementBorderEdge(color: value.color, width: value.width, style: value.style)
             }
             if let radius = value.radiusOverride { corners = Array(repeating: radius, count: 4) }
-        case let .outline(value): outline = value
-        case let .ring(value, inset):
+        case .outline(let value): outline = value
+        case .ring(let value, let inset):
             if inset { insetRing = value } else { outerRing = value }
-        case let .corner(value):
+        case .corner(let value):
             for index in value.indices(value.direction ?? .leftToRight) { corners[index] = value.radius }
-        case let .overflowHidden(value): overflowHidden = value
-        case let .outerShadow(value): outerShadow = value
-        case let .insetShadow(value): insetShadow = value
+        case .overflowHidden(let value): overflowHidden = value
+        case .outerShadow(let value): outerShadow = value
+        case .insetShadow(let value): insetShadow = value
         }
     }
 }
@@ -95,33 +100,46 @@ private enum TWElementAuthoredDecoration {
     case ring(TWCornerPaint, CGFloat, Bool, TW.Radius?)
     case corner(TWCornerDeclaration)
 
-    func resolve(theme: TW.Theme, direction: LayoutDirection, environment: EnvironmentValues) -> TWElementDecorationOperation {
+    func resolve(theme: TW.Theme, direction: LayoutDirection, environment: EnvironmentValues)
+        -> TWElementDecorationOperation
+    {
         switch self {
-        case let .resolved(operation):
+        case .resolved(let operation):
             switch operation {
-            case let .background(color): return .background(Color(color.resolve(in: environment)))
-            case let .outerShadow(value): return .outerShadow(TWElementBoxShadowParameters(layers: value.layers,
-                color: Color(value.color.resolve(in: environment)), radiusOverride: value.radiusOverride))
-            case let .insetShadow(value): return .insetShadow(TWElementBoxShadowParameters(layers: value.layers,
-                color: Color(value.color.resolve(in: environment)), radiusOverride: value.radiusOverride))
+            case .background(let color): return .background(Color(color.resolve(in: environment)))
+            case .outerShadow(let value):
+                return .outerShadow(
+                    TWElementBoxShadowParameters(
+                        layers: value.layers,
+                        color: Color(value.color.resolve(in: environment)), radiusOverride: value.radiusOverride))
+            case .insetShadow(let value):
+                return .insetShadow(
+                    TWElementBoxShadowParameters(
+                        layers: value.layers,
+                        color: Color(value.color.resolve(in: environment)), radiusOverride: value.radiusOverride))
             default: return operation
             }
-        case let .background(paint): return .background(Color(paint.resolve(theme).resolve(in: environment)))
-        case let .clippedBackground(color, original):
-            var geometry = original; geometry.direction = direction
+        case .background(let paint): return .background(Color(paint.resolve(theme).resolve(in: environment)))
+        case .clippedBackground(let color, let original):
+            var geometry = original
+            geometry.direction = direction
             return .backgroundPaint(Color(color.resolve(in: environment)), geometry)
-        case let .richBackground(paint): return .backgroundImage(paint.resolved(in: environment, direction: direction))
-        case let .outline(paint, width, offset, radius, style):
-            return .outline(TWElementOutline(color: Color(paint.resolve(theme).resolve(in: environment)),
-                width: width, offset: offset, radiusOverride: radius, style: style))
-        case let .ring(paint, width, inset, radius):
-            return .ring(TWElementRing(color: Color(paint.resolve(theme).resolve(in: environment)),
-                width: width, radiusOverride: radius), inset: inset)
-        case let .corner(original):
+        case .richBackground(let paint): return .backgroundImage(paint.resolved(in: environment, direction: direction))
+        case .outline(let paint, let width, let offset, let radius, let style):
+            return .outline(
+                TWElementOutline(
+                    color: Color(paint.resolve(theme).resolve(in: environment)),
+                    width: width, offset: offset, radiusOverride: radius, style: style))
+        case .ring(let paint, let width, let inset, let radius):
+            return .ring(
+                TWElementRing(
+                    color: Color(paint.resolve(theme).resolve(in: environment)),
+                    width: width, radiusOverride: radius), inset: inset)
+        case .corner(let original):
             var declaration = original
             declaration.direction = direction
             return .corner(declaration)
-        case let .border(edges, paint, width, style, radius):
+        case .border(let edges, let paint, let width, let style, let radius):
             var sides: Set<TWElementBorderSide> = []
             for edge in edges {
                 switch edge {
@@ -133,8 +151,10 @@ private enum TWElementAuthoredDecoration {
                 case .end: sides.insert(direction == .leftToRight ? .right : .left)
                 }
             }
-            return .border(TWElementBorderDeclaration(sides: sides, color: Color(paint.resolve(theme).resolve(in: environment)),
-                width: width, style: style, radiusOverride: radius))
+            return .border(
+                TWElementBorderDeclaration(
+                    sides: sides, color: Color(paint.resolve(theme).resolve(in: environment)),
+                    width: width, style: style, radiusOverride: radius))
         }
     }
 }
@@ -152,8 +172,10 @@ private struct TWElementRelayedBackgroundShape: Shape {
     func path(in rect: CGRect) -> Path { twElementDecorationContour(rect, corners: corners) }
 }
 
-func twElementRecordsAcrossNativeGeometry(_ records: [TWResolvedElementRecord], sizeBoundary: Bool,
-    padding: CGSize?, separatesPaint: Bool) -> [TWResolvedElementRecord] {
+func twElementRecordsAcrossNativeGeometry(
+    _ records: [TWResolvedElementRecord], sizeBoundary: Bool,
+    padding: CGSize?, separatesPaint: Bool
+) -> [TWResolvedElementRecord] {
     // A native size wrapper owns its own background extent. Color writers
     // on that extent still reduce together. Rich paint uses its existing
     // canonical geometry, including its image and clip configuration.
@@ -163,22 +185,25 @@ func twElementRecordsAcrossNativeGeometry(_ records: [TWResolvedElementRecord], 
         default: false
         }
     }
-    let lastBackground = separatesPaint && !hasRichBackground ? records.lastIndex {
-        if case .backgroundConsumer = $0 { return true }
-        return false
-    } : nil
+    let lastBackground =
+        separatesPaint && !hasRichBackground
+        ? records.lastIndex {
+            if case .backgroundConsumer = $0 { return true }
+            return false
+        } : nil
     return records.enumerated().compactMap { index, record in
         switch record {
-        case var .sizingTransport(value):
-            if sizeBoundary { value.crossesNativeSizeBoundary = true }
-            else if let padding, !value.crossesNativeSizeBoundary {
+        case .sizingTransport(var value):
+            if sizeBoundary {
+                value.crossesNativeSizeBoundary = true
+            } else if let padding, !value.crossesNativeSizeBoundary {
                 value.outerNativePadding.width += padding.width
                 value.outerNativePadding.height += padding.height
             }
             return .sizingTransport(value)
         case .nativeFieldMaxContentWidth where sizeBoundary:
             return nil
-        case let .backgroundConsumer(scope, _) where lastBackground != nil:
+        case .backgroundConsumer(let scope, _) where lastBackground != nil:
             return index == lastBackground ? .backgroundRelay(scope) : nil
         default:
             return record
@@ -189,7 +214,9 @@ func twElementRecordsAcrossNativeGeometry(_ records: [TWResolvedElementRecord], 
 /// Its original installed native environment resolves the declaration before
 /// forwarding to the shared scope. A color background relayed back from a
 /// native size boundary is painted at the original consumer's extent.
-private struct TWElementDecorationDeclaration<Content: View>: View, TWElementDeclarationSource, TWStaticElementDeclarationSource {
+private struct TWElementDecorationDeclaration<Content: View>: View, TWElementDeclarationSource,
+    TWStaticElementDeclarationSource
+{
     @Environment(\.layoutDirection) private var direction
     @Environment(\.twTheme) private var theme
     @Environment(\.self) private var environment
@@ -199,16 +226,19 @@ private struct TWElementDecorationDeclaration<Content: View>: View, TWElementDec
     let operation: TWElementAuthoredDecoration
     var later: [TWResolvedElementRecord] = []
     init(content: Content, operation: TWElementAuthoredDecoration) {
-        self.content = content; self.operation = operation
+        self.content = content
+        self.operation = operation
     }
     static var twStaticallyHasElementScope: Bool { true }
     var twHasElementScope: Bool { true }
     func twAppendingElementRecords(_ records: [TWResolvedElementRecord]) -> Self {
-        var copy = self; copy.later += records; return copy
+        var copy = self
+        copy.later += records
+        return copy
     }
     @ViewBuilder var body: some View {
         let resolved = operation.resolve(theme: theme, direction: direction, environment: environment)
-        if case .background = operation, case let .background(color) = resolved {
+        if case .background = operation, case .background(let color) = resolved {
             let scope = backgroundScope
             twElementForward(content: content, records: [.backgroundConsumer(scope, color)] + later + inherited)
                 .backgroundPreferenceValue(TWElementBackgroundScopePreference.self) { scopes in
@@ -237,14 +267,19 @@ extension View {
         TWElementDecorationDeclaration(content: self, operation: .richBackground(paint))
     }
     func twElementCorner(_ target: TWCornerDeclaration.Target, _ radius: TW.Radius) -> some View {
-        TWElementDecorationDeclaration(content: self, operation: .corner(TWCornerDeclaration(target: target, radius: radius)))
+        TWElementDecorationDeclaration(
+            content: self, operation: .corner(TWCornerDeclaration(target: target, radius: radius)))
     }
-    func twElementBorder(_ edges: Set<TW.Edge>, paint: TWCornerPaint, width: CGFloat,
-        style: TW.LineStyle, radius: TW.Radius? = nil) -> some View {
+    func twElementBorder(
+        _ edges: Set<TW.Edge>, paint: TWCornerPaint, width: CGFloat,
+        style: TW.LineStyle, radius: TW.Radius? = nil
+    ) -> some View {
         TWElementDecorationDeclaration(content: self, operation: .border(edges, paint, width, style, radius))
     }
-    func twElementOutline(_ paint: TWCornerPaint, width: CGFloat, offset: CGFloat,
-                          radius: TW.Radius?, style: TW.LineStyle) -> some View {
+    func twElementOutline(
+        _ paint: TWCornerPaint, width: CGFloat, offset: CGFloat,
+        radius: TW.Radius?, style: TW.LineStyle
+    ) -> some View {
         precondition(width.isFinite && width >= 0 && offset.isFinite, "Invalid outline width or offset")
         return TWElementDecorationDeclaration(content: self, operation: .outline(paint, width, offset, radius, style))
     }
@@ -257,21 +292,29 @@ extension View {
 extension TWElementDecorationDeclaration: TWPaddingSource where Content: TWPaddingSource {
     var twHasPadding: Bool { content.twHasPadding }
     func twAppendingPadding(_ values: [TWResolvedPadding]) -> Self {
-        var copy = self; copy.content = content.twAppendingPadding(values); return copy
+        var copy = self
+        copy.content = content.twAppendingPadding(values)
+        return copy
     }
 }
 extension TWElementDecorationDeclaration: TWOpacityDeclarationSource where Content: TWOpacityDeclarationSource {
     func twNeutralizingOpacityDeclaration() -> Self {
-        var copy = self; copy.content = content.twNeutralizingOpacityDeclaration(); return copy
+        var copy = self
+        copy.content = content.twNeutralizingOpacityDeclaration()
+        return copy
     }
 }
 extension TWElementDecorationDeclaration: TWVisibilityDeclarationSource where Content: TWVisibilityDeclarationSource {
     func twNeutralizingVisibilityDeclaration() -> Self {
-        var copy = self; copy.content = content.twNeutralizingVisibilityDeclaration(); return copy
+        var copy = self
+        copy.content = content.twNeutralizingVisibilityDeclaration()
+        return copy
     }
 }
 extension TWElementDecorationDeclaration: TWTextColorDeclarationSource where Content: TWTextColorDeclarationSource {
     func twNeutralizingTextColorDeclaration() -> Self {
-        var copy = self; copy.content = content.twNeutralizingTextColorDeclaration(); return copy
+        var copy = self
+        copy.content = content.twNeutralizingTextColorDeclaration()
+        return copy
     }
 }

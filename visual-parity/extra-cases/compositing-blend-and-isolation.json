@@ -10,18 +10,42 @@
         "type": "flex",
         "classes": ["flex", "flex-row", "gap-2", "p-2", "isolation-auto"],
         "children": [
-          { "type": "box", "classes": ["bg-blue-500", "mix-blend-multiply"], "style": { "width": 32, "height": 32 } },
-          { "type": "box", "classes": ["bg-blue-500", "mix-blend-screen"], "style": { "width": 32, "height": 32 } },
-          { "type": "box", "classes": ["bg-blue-500", "mix-blend-difference"], "style": { "width": 32, "height": 32 } }
+          {
+            "type": "box",
+            "classes": ["bg-blue-500", "mix-blend-multiply"],
+            "style": { "width": 32, "height": 32 }
+          },
+          {
+            "type": "box",
+            "classes": ["bg-blue-500", "mix-blend-screen"],
+            "style": { "width": 32, "height": 32 }
+          },
+          {
+            "type": "box",
+            "classes": ["bg-blue-500", "mix-blend-difference"],
+            "style": { "width": 32, "height": 32 }
+          }
         ]
       },
       {
         "type": "flex",
         "classes": ["flex", "flex-row", "gap-2", "p-2", "isolate"],
         "children": [
-          { "type": "box", "classes": ["bg-blue-500", "mix-blend-multiply"], "style": { "width": 32, "height": 32 } },
-          { "type": "box", "classes": ["bg-blue-500", "mix-blend-screen"], "style": { "width": 32, "height": 32 } },
-          { "type": "box", "classes": ["bg-blue-500", "mix-blend-difference"], "style": { "width": 32, "height": 32 } }
+          {
+            "type": "box",
+            "classes": ["bg-blue-500", "mix-blend-multiply"],
+            "style": { "width": 32, "height": 32 }
+          },
+          {
+            "type": "box",
+            "classes": ["bg-blue-500", "mix-blend-screen"],
+            "style": { "width": 32, "height": 32 }
+          },
+          {
+            "type": "box",
+            "classes": ["bg-blue-500", "mix-blend-difference"],
+            "style": { "width": 32, "height": 32 }
+          }
         ]
       }
     ]

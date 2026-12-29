@@ -25,8 +25,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w800dp-h1200dp-xhdpi")
 class FieldSizingTest {
-    @get:Rule
-    val composeRule = createComposeRule()
+    @get:Rule val composeRule = createComposeRule()
 
     @Test
     fun fieldSizingContentExpandsForLongerText() {
@@ -38,17 +37,13 @@ class FieldSizingTest {
                     value = "Hi",
                     onValueChange = {},
                     onTextLayout = { shortLayout = it },
-                    modifier = Modifier
-                        .fieldSizingContent(shortLayout)
-                        .testTag("field-short"),
+                    modifier = Modifier.fieldSizingContent(shortLayout).testTag("field-short"),
                 )
                 BasicTextField(
                     value = "Field Sizing Content Auto-Expands",
                     onValueChange = {},
                     onTextLayout = { longLayout = it },
-                    modifier = Modifier
-                        .fieldSizingContent(longLayout)
-                        .testTag("field-long"),
+                    modifier = Modifier.fieldSizingContent(longLayout).testTag("field-long"),
                 )
             }
         }

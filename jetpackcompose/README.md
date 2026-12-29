@@ -48,7 +48,8 @@ Run the following in this directory:
 
 ```sh
 ANDROID_SDK_ACCEPT_LICENSES=1 mise install
-mise run build
+mise run fmt
 mise run lint
+mise run build
 mise run test
 ```

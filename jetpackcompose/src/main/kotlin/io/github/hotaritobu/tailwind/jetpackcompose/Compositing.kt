@@ -12,15 +12,21 @@ internal fun Modifier.groupOpacity(alpha: () -> Float): Modifier = drawWithCache
     onDrawWithContent {
         paint.alpha = (alpha() * 255).roundToInt().coerceIn(0, 255)
         if (paint.alpha == 255) drawContent()
-        else drawIntoCanvas { canvas ->
-            val checkpoint = canvas.nativeCanvas.saveLayer(null, paint)
-            try { drawContent() } finally { canvas.nativeCanvas.restoreToCount(checkpoint) }
-        }
+        else
+            drawIntoCanvas { canvas ->
+                val checkpoint = canvas.nativeCanvas.saveLayer(null, paint)
+                try {
+                    drawContent()
+                } finally {
+                    canvas.nativeCanvas.restoreToCount(checkpoint)
+                }
+            }
     }
 }
 
 /** Blends this native layer with its backdrop, using Compose's blend modes. */
-fun Modifier.blendMode(mode: BlendMode): Modifier = elementDeclaration(TWResolvedElementRecord.Blend(mode))
+fun Modifier.blendMode(mode: BlendMode): Modifier =
+    elementDeclaration(TWResolvedElementRecord.Blend(mode))
 
 /** Limits descendant blend modes to this group's own backdrop. */
 fun Modifier.isolate(): Modifier = elementDeclaration(TWResolvedElementRecord.Isolate)

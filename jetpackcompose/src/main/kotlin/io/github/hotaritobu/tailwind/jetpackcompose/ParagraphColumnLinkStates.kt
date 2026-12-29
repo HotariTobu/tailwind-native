@@ -7,13 +7,22 @@ import kotlin.math.ceil
 import kotlin.math.floor
 
 internal data class TWParagraphLinkKey(val start: Int, val end: Int, val occurrence: Int)
-internal data class TWParagraphLinkStates(val focused: TWParagraphLinkKey? = null,
-    val hovered: TWParagraphLinkKey? = null, val pressed: TWParagraphLinkKey? = null)
 
-internal fun paragraphAccessibleLinks(source: AnnotatedString): List<AnnotatedString.Range<LinkAnnotation>> =
+internal data class TWParagraphLinkStates(
+    val focused: TWParagraphLinkKey? = null,
+    val hovered: TWParagraphLinkKey? = null,
+    val pressed: TWParagraphLinkKey? = null,
+)
+
+internal fun paragraphAccessibleLinks(
+    source: AnnotatedString,
+): List<AnnotatedString.Range<LinkAnnotation>> =
     source.getLinkAnnotations(0, source.length).filter { it.start < it.end }
 
-internal fun paragraphLinkBindings(source: AnnotatedString, mapping: TWParagraphWhitespaceMapping? = null): List<Pair<TWParagraphLinkKey, AnnotatedString.Range<LinkAnnotation>>> {
+internal fun paragraphLinkBindings(
+    source: AnnotatedString,
+    mapping: TWParagraphWhitespaceMapping? = null,
+): List<Pair<TWParagraphLinkKey, AnnotatedString.Range<LinkAnnotation>>> {
     if (mapping != null) return mapping.linkBindings()
     val occurrences = mutableMapOf<Pair<Int, Int>, Int>()
     return paragraphAccessibleLinks(source).map { range ->
@@ -24,7 +33,10 @@ internal fun paragraphLinkBindings(source: AnnotatedString, mapping: TWParagraph
     }
 }
 
-internal fun paragraphLinkBounds(flow: TWParagraphColumnFlow, range: AnnotatedString.Range<LinkAnnotation>): IntRect {
+internal fun paragraphLinkBounds(
+    flow: TWParagraphColumnFlow,
+    range: AnnotatedString.Range<LinkAnnotation>,
+): IntRect {
     val boxes = flow.selection(range.start, range.end).map { it.second.getBounds() }
     if (boxes.isEmpty()) return IntRect.Zero
     return IntRect(

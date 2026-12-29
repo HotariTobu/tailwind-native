@@ -1,6 +1,7 @@
 import SwiftUI
-@testable import TailwindSwiftUI
 import Testing
+
+@testable import TailwindSwiftUI
 
 @Suite
 struct AnimationTests {
@@ -31,7 +32,7 @@ struct AnimationTests {
     @Test
     func keyframeSamplerInterpolatesLinearTimeline() {
         let frames: [TW.Keyframe] = [
-            .init(100, at: 1000, ease: .linear),
+            .init(100, at: 1000, ease: .linear)
         ]
         let sampler = TWKeyframeSampler(initialValue: 0, frames: frames, iterations: 1, direction: .normal)
 
@@ -81,21 +82,21 @@ struct AnimationTests {
     }
 
     #if os(macOS)
-    @Test
-    @MainActor
-    func builtInAnimationsHostCleanly() {
-        let view = VStack(spacing: 8) {
-            Color.blue.frame(width: 24, height: 24).animateSpin()
-            Color.green.frame(width: 24, height: 24).animatePulse()
-            Color.orange.frame(width: 24, height: 24).animateBounce()
-            Color.red.frame(width: 24, height: 24).animatePing()
-            Color.purple.frame(width: 24, height: 24).transition(value: true, duration: 200, ease: .inOut)
-        }
-        .frame(width: 200, height: 200)
+        @Test
+        @MainActor
+        func builtInAnimationsHostCleanly() {
+            let view = VStack(spacing: 8) {
+                Color.blue.frame(width: 24, height: 24).animateSpin()
+                Color.green.frame(width: 24, height: 24).animatePulse()
+                Color.orange.frame(width: 24, height: 24).animateBounce()
+                Color.red.frame(width: 24, height: 24).animatePing()
+                Color.purple.frame(width: 24, height: 24).transition(value: true, duration: 200, ease: .inOut)
+            }
+            .frame(width: 200, height: 200)
 
-        let hosted = hostAndMeasure(view, size: CGSize(width: 200, height: 200))
-        #expect(hosted.bounds.width == 200)
-        #expect(hosted.bounds.height == 200)
-    }
+            let hosted = hostAndMeasure(view, size: CGSize(width: 200, height: 200))
+            #expect(hosted.bounds.width == 200)
+            #expect(hosted.bounds.height == 200)
+        }
     #endif
 }

@@ -81,7 +81,8 @@ function renderNode(node: ElementNode, isRoot = false): string {
   if (styleObj.width !== undefined) styleParts.push(`width: ${styleObj.width}px`)
   if (styleObj.height !== undefined) styleParts.push(`height: ${styleObj.height}px`)
   if (styleObj.background !== undefined) styleParts.push(`background-color: ${styleObj.background}`)
-  if (node.bgImage !== undefined) styleParts.push(`background-image: url('${getTestImageDataUri(node.bgImage)}')`)
+  if (node.bgImage !== undefined)
+    styleParts.push(`background-image: url('${getTestImageDataUri(node.bgImage)}')`)
 
   const attrs: string[] = []
   if (isRoot) attrs.push('id="case-root"')
@@ -161,8 +162,10 @@ function renderNode(node: ElementNode, isRoot = false): string {
         const cClasses = cell.classes ?? []
         const cStyle = cell.style ?? {}
         const tdAttrs: string[] = []
-        if (cell.rowSpan !== undefined && cell.rowSpan > 1) tdAttrs.push(`rowspan="${cell.rowSpan}"`)
-        if (cell.colSpan !== undefined && cell.colSpan > 1) tdAttrs.push(`colspan="${cell.colSpan}"`)
+        if (cell.rowSpan !== undefined && cell.rowSpan > 1)
+          tdAttrs.push(`rowspan="${cell.rowSpan}"`)
+        if (cell.colSpan !== undefined && cell.colSpan > 1)
+          tdAttrs.push(`colspan="${cell.colSpan}"`)
         if (cClasses.length > 0) tdAttrs.push(`class="${escapeHtml(cClasses.join(' '))}"`)
         const tdStyle: string[] = []
         if (cStyle.width !== undefined) tdStyle.push(`width: ${cStyle.width}px`)
