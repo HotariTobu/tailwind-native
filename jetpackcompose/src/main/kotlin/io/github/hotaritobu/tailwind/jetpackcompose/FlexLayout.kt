@@ -148,7 +148,11 @@ fun TW.flexLayout(direction: TW.FlexDirection = TW.FlexDirection.Row, wrap: TW.F
         val cells = data.map { it.flex ?: TWFlexCell() }
         // Provisional intrinsic queries must not publish a different allocation
         // into a context observed by the same native measure pass.
-        val allocationContexts=cells.flatMap { listOfNotNull(it.widthAllocation,it.heightAllocation) }.distinct()
+        val allocationContexts=cells.flatMap {
+            listOfNotNull(it.widthAllocation, it.heightAllocation,
+                it.widthIntrinsic?.context, it.heightIntrinsic?.context,
+                it.widthFraction?.context, it.heightFraction?.context)
+        }.distinct()
         val allocationQueries=allocationContexts.map { it.beginQuery() }
         val finalAllocations=linkedMapOf<TWFractionContext,TWFractionResolution>()
         return@MeasurePolicy try {
@@ -237,8 +241,14 @@ fun TW.flexLayout(direction: TW.FlexDirection = TW.FlexDirection.Row, wrap: TW.F
                             finalAllocations[context]=TWFractionResolution(axis,reference)
                         }
                     }
-                    allocate(cell.widthAllocation,horizontal || fixedCross != null,constraints.maxWidth.takeUnless { it == Constraints.Infinity })
-                    allocate(cell.heightAllocation,!horizontal || fixedCross != null,constraints.maxHeight.takeUnless { it == Constraints.Infinity })
+                    val maxWidthRef = constraints.maxWidth.takeUnless { it == Constraints.Infinity }
+                    val maxHeightRef = constraints.maxHeight.takeUnless { it == Constraints.Infinity }
+                    allocate(cell.widthAllocation,horizontal || fixedCross != null,maxWidthRef)
+                    allocate(cell.heightAllocation,!horizontal || fixedCross != null,maxHeightRef)
+                    allocate(cell.widthIntrinsic?.context, horizontal, maxWidthRef)
+                    allocate(cell.heightIntrinsic?.context, !horizontal, maxHeightRef)
+                    allocate(cell.widthFraction?.context, horizontal, maxWidthRef)
+                    allocate(cell.heightFraction?.context, !horizontal, maxHeightRef)
                     placeables[i] = measurables[i].measure(childConstraints)
                 }
                 // Baseline ascent/descent can enlarge the line. Measure stretched siblings only
