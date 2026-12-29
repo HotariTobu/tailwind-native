@@ -149,7 +149,10 @@ extension TWElementState {
     }
 }
 
-extension TWPreferredSize: TWElementDeclarationSource {
+extension TWPreferredSize: TWElementDeclarationSource, TWStaticElementDeclarationSource {
+    static var twStaticallyHasElementScope: Bool {
+        (Content.self as? any TWStaticElementDeclarationSource.Type)?.twStaticallyHasElementScope == true
+    }
     var twHasElementScope: Bool { ownsElementDeclaration || (content as? any TWElementDeclarationSource)?.twHasElementScope == true }
     func twAppendingElementRecords(_ records:[TWResolvedElementRecord]) -> Self {
         var copy=self
@@ -158,7 +161,8 @@ extension TWPreferredSize: TWElementDeclarationSource {
         return copy
     }
 }
-extension TWPadding: TWElementDeclarationSource {
+extension TWPadding: TWElementDeclarationSource, TWStaticElementDeclarationSource {
+    static var twStaticallyHasElementScope: Bool { true }
     var twHasElementScope: Bool { true }
     func twAppendingElementRecords(_ records:[TWResolvedElementRecord]) -> Self {
         var copy=self;copy.laterElementRecords += records;return copy

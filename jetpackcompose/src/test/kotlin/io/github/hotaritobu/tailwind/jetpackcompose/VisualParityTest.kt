@@ -868,6 +868,24 @@ private fun RenderElement(
             }
             continue
         }
+        if (cls.startsWith("@") && cls.contains(":bg-")) {
+            val colonIdx = cls.indexOf(':')
+            val prefix = cls.substring(1, colonIdx)
+            val utility = cls.substring(colonIdx + 1)
+            val parts = prefix.split("/", limit = 2)
+            val container = parseContainerTokenKt(parts[0])
+            if (container != null) {
+                val containerName = if (parts.size == 2) parts[1] else null
+                val cv = parseColorToken(utility.removePrefix("bg-"), "background-color", theme)
+                modifier = modifier.atContainer(container, name = containerName) {
+                    when (cv) {
+                        is ColorValue.Direct -> bg(cv.color)
+                        is ColorValue.Theme -> bg(cv.token)
+                    }
+                }
+                continue
+            }
+        }
         if (cls.startsWith("dark:text-")) {
             val cv = parseColorToken(cls.removePrefix("dark:text-"), "color", theme)
             textStyle = textStyle.dark {

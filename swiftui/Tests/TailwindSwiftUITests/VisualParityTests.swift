@@ -559,6 +559,7 @@ private enum ElementModifierOp {
     case boxContent
     case bg(ColorValue)
     case darkBg(ColorValue)
+    case containerBg(TW.Container, name: String?, ColorValue)
     case textColor(ColorValue)
     case darkTextColor(ColorValue)
     case opacityPercent(Double)
@@ -1038,6 +1039,19 @@ private func collectModifierOps(
             innerOps.append(.darkBg(colorVal))
             continue
         }
+        if cls.hasPrefix("@"), let colonIdx = cls.firstIndex(of: ":") {
+            let prefix = String(cls[cls.index(after: cls.startIndex)..<colonIdx])
+            let utility = String(cls[cls.index(after: colonIdx)...])
+            if utility.hasPrefix("bg-") {
+                let parts = prefix.split(separator: "/", maxSplits: 1).map(String.init)
+                if let container = parseContainerToken(parts[0]) {
+                    let containerName: String? = parts.count == 2 ? parts[1] : nil
+                    let colorVal = try parseColorToken(String(utility.dropFirst(3)), namespace: "background-color", theme: theme)
+                    innerOps.append(.containerBg(container, name: containerName, colorVal))
+                    continue
+                }
+            }
+        }
         if cls.hasPrefix("dark:text-") {
             let token = String(cls.dropFirst(10))
             let colorVal = try parseColorToken(token, namespace: "color", theme: theme)
@@ -1435,6 +1449,10 @@ private func applyOps<V: View>(_ view: V, _ ops: ArraySlice<ElementModifierOp>) 
     case let .bg(.theme(token)): return applyOps(view.bg(token), rest)
     case let .darkBg(.direct(color)): return applyOps(view.dark { v, active in if active { v.bg(color) } else { v } }, rest)
     case let .darkBg(.theme(token)): return applyOps(view.dark { v, active in if active { v.bg(token) } else { v } }, rest)
+    case let .containerBg(container, name, .direct(color)):
+        return applyOps(view.atContainer(container, name: name) { v, matched in if matched { v.bg(color) } else { v } }, rest)
+    case let .containerBg(container, name, .theme(token)):
+        return applyOps(view.atContainer(container, name: name) { v, matched in if matched { v.bg(token) } else { v } }, rest)
     case let .textColor(.direct(color)): return applyOps(view.text(color), rest)
     case let .textColor(.theme(token)): return applyOps(view.text(token), rest)
     case let .darkTextColor(.direct(color)): return applyOps(view.dark { v, active in if active { v.text(color) } else { v } }, rest)

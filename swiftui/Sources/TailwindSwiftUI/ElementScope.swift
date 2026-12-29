@@ -156,15 +156,75 @@ struct TWElementState {
     }
 }
 
+private struct TWInheritedElementRecordsKey: EnvironmentKey {
+    static var defaultValue: [TWResolvedElementRecord] { [] }
+}
+extension EnvironmentValues {
+    var twInheritedElementRecords: [TWResolvedElementRecord] {
+        get { self[TWInheritedElementRecordsKey.self] }
+        set { self[TWInheritedElementRecordsKey.self] = newValue }
+    }
+}
+
 /// Only known single-foreground carriers adopt this protocol. No body is read.
 protocol TWElementDeclarationSource: View {
     var twHasElementScope: Bool { get }
     func twAppendingElementRecords(_ records: [TWResolvedElementRecord]) -> Self
 }
 
+/// Views that statically guarantee an active element scope without inspecting runtime state.
+@MainActor protocol TWStaticElementDeclarationSource: View {
+    static var twStaticallyHasElementScope: Bool { get }
+}
+
+/// Views containing a conditional branch whose arms all guarantee an element scope,
+/// allowing later element records to be forwarded via environment without leaking to descendants.
+@MainActor protocol TWElementConditionalRelaySource: View {
+    var twHasConditionalElementScope: Bool { get }
+}
+
 @MainActor func twElementAppending<V: View>(_ content: V, _ records: [TWResolvedElementRecord]) -> V {
     guard let source = content as? any TWElementDeclarationSource, source.twHasElementScope else { return content }
     return source.twAppendingElementRecords(records) as! V
+}
+
+@MainActor @ViewBuilder func twElementForward<Content: View>(
+    content: Content,
+    records: [TWResolvedElementRecord]
+) -> some View {
+    if (content as? any TWElementDeclarationSource)?.twHasElementScope == true {
+        twElementAppending(content, records)
+            .environment(\.twInheritedElementRecords, [])
+    } else if (content as? any TWElementConditionalRelaySource)?.twHasConditionalElementScope == true {
+        content
+            .environment(\.twInheritedElementRecords, records)
+    } else {
+        TWElementScope(content: content, records: records)
+            .environment(\.twInheritedElementRecords, [])
+    }
+}
+
+extension _ConditionalContent: TWStaticElementDeclarationSource, TWElementConditionalRelaySource
+where TrueContent: View, FalseContent: View {
+    static var twStaticallyHasElementScope: Bool {
+        (TrueContent.self as? any TWStaticElementDeclarationSource.Type)?.twStaticallyHasElementScope == true
+            && (FalseContent.self as? any TWStaticElementDeclarationSource.Type)?.twStaticallyHasElementScope == true
+    }
+    var twHasConditionalElementScope: Bool { Self.twStaticallyHasElementScope }
+}
+
+extension ModifiedContent: TWStaticElementDeclarationSource, TWElementConditionalRelaySource
+where Content: View, Modifier: ViewModifier {
+    static var twStaticallyHasElementScope: Bool {
+        !(Modifier.self is any TWSizeBoundaryModifier.Type)
+            && Modifier.self != _PaddingLayout.self
+            && (Content.self as? any TWStaticElementDeclarationSource.Type)?.twStaticallyHasElementScope == true
+    }
+    var twHasConditionalElementScope: Bool {
+        !twIsNativeSizeBoundary(modifier)
+            && twExplicitNativePaddingGeometry(modifier)?.changesGeometry != true
+            && (content as? any TWElementConditionalRelaySource)?.twHasConditionalElementScope == true
+    }
 }
 
 extension ModifiedContent: TWElementDeclarationSource where Content: View, Modifier: ViewModifier {
@@ -202,9 +262,11 @@ private protocol TWElementTransparentCollectionLeaves {}
 extension Group: TWElementTransparentCollectionLeaves where Content: View {}
 extension ForEach: TWElementTransparentCollectionLeaves where Content: View {}
 
-struct TWElementScope<Content: View>: View, TWElementDeclarationSource {
+struct TWElementScope<Content: View>: View, TWElementDeclarationSource, TWStaticElementDeclarationSource {
+    @Environment(\.twInheritedElementRecords) private var inherited
     let content: Content
     var records: [TWResolvedElementRecord]
+    static var twStaticallyHasElementScope: Bool { true }
     var twHasElementScope: Bool { true }
     func twAppendingElementRecords(_ records: [TWResolvedElementRecord]) -> Self {
         var copy = self; copy.records += records; return copy
@@ -215,7 +277,7 @@ struct TWElementScope<Content: View>: View, TWElementDeclarationSource {
         // typed leaf, not from a descendant or its rendered body.
         let intrinsicDeclaration = content as? any TWNativeTextIntrinsicDeclaration
         let directText = intrinsicDeclaration?.twIsDirectNativeText == true
-        let state = TWElementState(records, originalGridText: content is any TWTextIntrinsicSource,
+        let state = TWElementState(records + inherited, originalGridText: content is any TWTextIntrinsicSource,
             originalNativeTextDeclaration: directText)
         // Only Grid's direct Text entry point independently captures an
         // automatic source. A disabled declaration on a wrapped Grid child
@@ -339,7 +401,9 @@ private struct TWElementNativeBox<Content: View>: View {
         preferred: TWPreferredSizeContext,liveRowReceiver:TWElementSizingReceiver?) -> some View {
         // The receiver targets this logical element, never the contents of an
         // opaque original component.
-        let foreground = content.environment(\.twElementSizingReceiver,nil)
+        let foreground = content
+            .environment(\.twElementSizingReceiver, nil)
+            .environment(\.twInheritedElementRecords, [])
         if nativeSpacer && layoutState.sizing.usesNativeScalarSpacerFrame {
             let padding = layoutState.padding, border = layoutState.border
             let left = padding.left + border.left, right = padding.right + border.right
@@ -366,21 +430,18 @@ private struct TWElementNativeBox<Content: View>: View {
 
 /// A declaration carrier resolves at its original mounted environment, then
 /// copies records into an earlier owner without moving any native modifier.
-struct TWElementDeclaration<Content: View>: View, TWElementDeclarationSource {
+struct TWElementDeclaration<Content: View>: View, TWElementDeclarationSource, TWStaticElementDeclarationSource {
+    @Environment(\.twInheritedElementRecords) private var inherited
     var content: Content
     let own: [TWResolvedElementRecord]
     var later: [TWResolvedElementRecord] = []
+    static var twStaticallyHasElementScope: Bool { true }
     var twHasElementScope: Bool { true }
     func twAppendingElementRecords(_ records: [TWResolvedElementRecord]) -> Self {
         var copy = self; copy.later += records; return copy
     }
     @ViewBuilder var body: some View {
-        let records = own + later
-        if (content as? any TWElementDeclarationSource)?.twHasElementScope == true {
-            twElementAppending(content, records)
-        } else {
-            TWElementScope(content: content, records: records)
-        }
+        twElementForward(content: content, records: own + later + inherited)
     }
 }
 

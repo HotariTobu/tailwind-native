@@ -336,7 +336,7 @@ extension TWSizingSource {
     func applySizingTheme(_ options: TWSizeOptions) -> TWSizeOptions
     func applySizingEnvironment(_ theme: TW.Theme) -> TW.Theme
 }
-private protocol TWSizeBoundaryModifier {}
+protocol TWSizeBoundaryModifier {}
 extension _FrameLayout: TWSizeBoundaryModifier {}
 extension _FlexFrameLayout: TWSizeBoundaryModifier {}
 
