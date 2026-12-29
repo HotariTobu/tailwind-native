@@ -61,6 +61,7 @@ private data class BoxStyle(
 
 private data class ElementNode(
     val type: String,
+    val columns: Int? = null,
     val classes: List<String>,
     val style: BoxStyle?,
     val children: List<ElementNode>,
@@ -293,6 +294,7 @@ private fun parseNode(obj: JSONObject): ElementNode {
     }
     return ElementNode(
         type = obj.getString("type"),
+        columns = if (obj.has("columns")) obj.getInt("columns") else null,
         classes = classes,
         style = style,
         children = children,
@@ -1236,9 +1238,10 @@ private fun RenderElement(
                 }
             }
         }
+        val isLegacyTable = node.children.all { it.classes.isEmpty() && it.children.isEmpty() }
         val cellBorder = TW.TableCellBorders(TW.TableBorder(width = 2f, color = parseHexColor("#1e293b"), style = TW.TableBorderStyle.Solid))
         val tableLayout = TW.table(
-            columns = 2,
+            columns = node.columns ?: 2,
             mode = mode,
             width = node.style?.width,
             borderModel = borderModel,
@@ -1248,14 +1251,22 @@ private fun RenderElement(
         Layout(
             content = {
                 node.children.forEach { cell ->
-                    val bg = cell.style?.background?.let(::parseHexColor) ?: Color.Transparent
-                    val h = cell.style?.height ?: 20f
-                    Box(
-                        modifier = Modifier
-                            .tableCell(width = cell.style?.width?.let { it + 4f }, borders = cellBorder)
-                            .h(TW.ThemeLength("cell-h-$h", h))
-                            .bg(bg),
-                    )
+                    if (isLegacyTable) {
+                        val bg = cell.style?.background?.let(::parseHexColor) ?: Color.Transparent
+                        val h = cell.style?.height ?: 20f
+                        Box(
+                            modifier = Modifier
+                                .tableCell(width = cell.style?.width?.let { it + 4f }, borders = cellBorder)
+                                .h(TW.ThemeLength("cell-h-$h", h))
+                                .bg(bg),
+                        )
+                    } else {
+                        RenderElement(
+                            cell,
+                            theme,
+                            extraModifier = Modifier.tableCell(width = cell.style?.width),
+                        )
+                    }
                 }
             },
             modifier = modifier.tableBorders(tableLayout),

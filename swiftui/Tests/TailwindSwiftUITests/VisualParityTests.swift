@@ -49,6 +49,7 @@ private struct BoxStyle: Decodable {
 
 private struct ElementNode: Decodable {
     let type: String
+    let columns: Int?
     let classes: [String]?
     let style: BoxStyle?
     let children: [ElementNode]?
@@ -1780,9 +1781,10 @@ private func buildNode(
                 spacingX = u; spacingY = u
             }
         }
+        let isLegacyTable = children.allSatisfy { ($0.classes ?? []).isEmpty && ($0.children ?? []).isEmpty }
         let cellBorder = TW.TableCellBorders(TW.TableBorder(try parseHexColor("#1e293b"), width: 2, style: .solid))
         let tableLayout = TWTableLayout(
-            columns: 2,
+            columns: node.columns ?? 2,
             mode: mode,
             width: node.style?.width.map { CGFloat($0) },
             borderModel: borderModel,
@@ -1790,14 +1792,20 @@ private func buildNode(
             borderSpacingY: spacingY
         )
         let builtCells: [AnyView] = try children.map { cell in
-            let bg = try cell.style?.background.map(parseHexColor) ?? .clear
-            let h = cell.style?.height ?? 20
-            let w = cell.style?.width.map { CGFloat($0 + 4) }
-            let v = Color.clear
-                .h(TW.ThemeLength("cell-h-\(h)", fallback: h))
-                .bg(bg)
-                .tableCell(width: w, borders: cellBorder)
-            return AnyView(v)
+            if isLegacyTable {
+                let bg = try cell.style?.background.map(parseHexColor) ?? .clear
+                let h = cell.style?.height ?? 20
+                let w = cell.style?.width.map { CGFloat($0 + 4) }
+                let v = Color.clear
+                    .h(TW.ThemeLength("cell-h-\(h)", fallback: h))
+                    .bg(bg)
+                    .tableCell(width: w, borders: cellBorder)
+                return AnyView(v)
+            } else {
+                let v = try buildNode(cell, theme: theme)
+                    .tableCell(width: cell.style?.width.map { CGFloat($0) })
+                return AnyView(v)
+            }
         }
         let tableView = tableLayout {
             ForEach(Array(builtCells.enumerated()), id: \.offset) { _, cell in

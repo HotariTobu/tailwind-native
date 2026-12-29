@@ -11,6 +11,7 @@ interface BoxStyle {
 
 interface ElementNode {
   type: string
+  columns?: number
   classes?: string[]
   style?: BoxStyle
   children?: ElementNode[]
@@ -61,17 +62,23 @@ function renderNode(node: ElementNode, isRoot = false): string {
   const children = node.children ?? []
   const attrStr = attrs.length > 0 ? ` ${attrs.join(' ')}` : ''
   if (node.type === 'table') {
+    const colCount = node.columns ?? 2
     const rowsHtml: string[] = []
-    for (let idx = 0; idx < children.length; idx += 2) {
+    for (let idx = 0; idx < children.length; idx += colCount) {
       const rowCells: string[] = []
-      for (const cell of children.slice(idx, idx + 2)) {
+      for (const cell of children.slice(idx, idx + colCount)) {
+        const cClasses = cell.classes ?? []
         const cStyle = cell.style ?? {}
+        const tdAttrs: string[] = []
+        if (cClasses.length > 0) tdAttrs.push(`class="${escapeHtml(cClasses.join(' '))}"`)
         const tdStyle: string[] = []
         if (cStyle.width !== undefined) tdStyle.push(`width: ${cStyle.width}px`)
         if (cStyle.height !== undefined) tdStyle.push(`height: ${cStyle.height}px`)
         if (cStyle.background !== undefined) tdStyle.push(`background-color: ${cStyle.background}`)
-        const tdAttr = tdStyle.length > 0 ? ` style="${escapeHtml(tdStyle.join('; '))}"` : ''
-        rowCells.push(`<td${tdAttr}></td>`)
+        if (tdStyle.length > 0) tdAttrs.push(`style="${escapeHtml(tdStyle.join('; '))}"`)
+        const tdAttr = tdAttrs.length > 0 ? ` ${tdAttrs.join(' ')}` : ''
+        const cellHtml = (cell.children ?? []).map((child) => renderNode(child)).join('')
+        rowCells.push(`<td${tdAttr}>${cellHtml}</td>`)
       }
       rowsHtml.push(`<tr>${rowCells.join('')}</tr>`)
     }
