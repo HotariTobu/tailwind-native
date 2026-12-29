@@ -42,10 +42,10 @@ jobs:
         with:
           version: '2026.12.20'
           working_directory: jetpackcompose
-      - name: Build
-        run: mise run build
       - name: Lint
         run: mise run lint
+      - name: Build
+        run: mise run build
       - name: Test
         run: mise run test
 
@@ -63,14 +63,14 @@ jobs:
         with:
           version: '2026.12.20'
           working_directory: swiftui
+      - name: Lint
+        run: mise run lint
       - name: Build macOS
         run: mise run build
       - name: Build iOS
         run: mise run build:ios
       - name: Build tvOS
         run: mise run build:tvos
-      - name: Lint
-        run: mise run lint
       - name: Test macOS
         run: mise run test
       - name: Test iOS Simulator

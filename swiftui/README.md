@@ -45,8 +45,8 @@ Run the following in this directory:
 ```sh
 mise install
 mise run fmt
-mise run build
 mise run lint
+mise run build
 mise run test
 ```
 
