@@ -1,0 +1,32 @@
+{
+  "id": "grid-cards-border-rounded-shadow",
+  "direction": "ltr",
+  "maxAeRatio": 0.04,
+  "root": {
+    "type": "box",
+    "classes": ["p-4", "bg-slate-100"],
+    "children": [
+      {
+        "type": "grid",
+        "classes": ["grid", "grid-cols-2", "gap-4"],
+        "style": { "width": 240 },
+        "children": [
+          {
+            "type": "box",
+            "classes": ["p-4", "bg-white", "border", "border-slate-200", "rounded-xl", "shadow-md"],
+            "children": [
+              { "type": "box", "classes": ["w-10", "h-5", "bg-indigo-500"] }
+            ]
+          },
+          {
+            "type": "box",
+            "classes": ["p-4", "bg-white", "border", "border-slate-200", "rounded-xl", "shadow-md"],
+            "children": [
+              { "type": "box", "classes": ["w-10", "h-5", "bg-emerald-500"] }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
