@@ -1,6 +1,6 @@
 import SwiftUI
 
-struct TWFloatColumnChild {
+struct TWFloatColumnChild: Equatable {
     let size: CGSize
     let side: TW.FloatSide
     let clear: TW.ClearSide
