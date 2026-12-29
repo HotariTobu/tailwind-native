@@ -18,8 +18,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
@@ -77,6 +83,8 @@ private data class ElementNode(
     val colSpan: Int? = null,
     val text: String? = null,
     val image: String? = null,
+    val bgImage: String? = null,
+    val shape: String? = null,
     val classes: List<String>,
     val style: BoxStyle?,
     val children: List<ElementNode>,
@@ -314,6 +322,8 @@ private fun parseNode(obj: JSONObject): ElementNode {
         colSpan = if (obj.has("colSpan")) obj.getInt("colSpan") else null,
         text = if (obj.has("text")) obj.getString("text") else null,
         image = if (obj.has("image")) obj.getString("image") else null,
+        bgImage = if (obj.has("bgImage")) obj.getString("bgImage") else null,
+        shape = if (obj.has("shape")) obj.getString("shape") else null,
         classes = classes,
         style = style,
         children = children,
@@ -900,6 +910,10 @@ private fun RenderElement(
 
     var gradSpec = GradientSpec()
     var hasBgClip = innerClasses.any { it.startsWith("bg-clip-") }
+    val hasBgClipText = "bg-clip-text" in innerClasses
+    var bgImageSize: TW.BackgroundSize = TW.BackgroundSize.Auto
+    var bgImagePosition: TW.ObjectPosition = TW.ObjectPosition.TopLeft
+    var bgImageRepeat: TW.BackgroundRepeat = TW.BackgroundRepeat.Repeat
     var clippedBgColor: Color? = null
     var outerShadowSpec = ShadowSpec()
     var innerShadowSpec = ShadowSpec()
@@ -948,6 +962,41 @@ private fun RenderElement(
         if ((node.type == "ol" || node.type == "ul") && cls in setOf("list-outside", "list-inside", "list-decimal", "list-disc", "list-circle", "list-square", "list-none")) continue
         if (cls == "break-inside-avoid" || cls == "[column-span:all]" || cls == "flex-col-root" || isVariantClassKt(cls)) continue
         if (cls == "truncate" || cls.startsWith("line-clamp-") || cls.startsWith("text-shadow-") || cls.startsWith("leading-")) continue
+        if (cls == "underline" || cls == "line-through" || cls == "no-underline") continue
+        if (cls in setOf("tabular-nums", "slashed-zero", "oldstyle-nums", "diagonal-fractions", "stacked-fractions", "lining-nums", "proportional-nums", "ordinal", "normal-nums")) continue
+        if (cls.startsWith("font-stretch-")) continue
+        if (cls.startsWith("whitespace-") || cls.startsWith("[tab-size:")) continue
+        if (node.type == "svg" && (cls.startsWith("fill-") || cls.startsWith("stroke-") || cls.startsWith("[fill-rule:"))) continue
+        if (node.bgImage != null) {
+            when {
+                cls == "bg-cover" -> { bgImageSize = TW.BackgroundSize.Cover; continue }
+                cls == "bg-contain" -> { bgImageSize = TW.BackgroundSize.Contain; continue }
+                cls == "bg-auto" -> { bgImageSize = TW.BackgroundSize.Auto; continue }
+                cls.startsWith("bg-[length:") && cls.endsWith("]") -> {
+                    val inner = cls.removePrefix("bg-[length:").removeSuffix("]")
+                    val dims = inner.split("_")
+                    val w = dims.getOrNull(0)?.let { parseCSSLengthPx(it)?.toFloat() }
+                    val h = dims.getOrNull(1)?.let { parseCSSLengthPx(it)?.toFloat() }
+                    bgImageSize = TW.BackgroundSize.Points(width = w, height = h)
+                    continue
+                }
+                cls == "bg-center" -> { bgImagePosition = TW.ObjectPosition.Center; continue }
+                cls == "bg-top" -> { bgImagePosition = TW.ObjectPosition.Top; continue }
+                cls == "bg-bottom" -> { bgImagePosition = TW.ObjectPosition.Bottom; continue }
+                cls == "bg-left" -> { bgImagePosition = TW.ObjectPosition.Left; continue }
+                cls == "bg-right" -> { bgImagePosition = TW.ObjectPosition.Right; continue }
+                cls == "bg-left-top" || cls == "bg-top-left" -> { bgImagePosition = TW.ObjectPosition.TopLeft; continue }
+                cls == "bg-right-top" || cls == "bg-top-right" -> { bgImagePosition = TW.ObjectPosition.TopRight; continue }
+                cls == "bg-left-bottom" || cls == "bg-bottom-left" -> { bgImagePosition = TW.ObjectPosition.BottomLeft; continue }
+                cls == "bg-right-bottom" || cls == "bg-bottom-right" -> { bgImagePosition = TW.ObjectPosition.BottomRight; continue }
+                cls == "bg-repeat" -> { bgImageRepeat = TW.BackgroundRepeat.Repeat; continue }
+                cls == "bg-no-repeat" -> { bgImageRepeat = TW.BackgroundRepeat.NoRepeat; continue }
+                cls == "bg-repeat-x" -> { bgImageRepeat = TW.BackgroundRepeat.RepeatX; continue }
+                cls == "bg-repeat-y" -> { bgImageRepeat = TW.BackgroundRepeat.RepeatY; continue }
+                cls == "bg-repeat-space" -> { bgImageRepeat = TW.BackgroundRepeat.Space; continue }
+                cls == "bg-repeat-round" -> { bgImageRepeat = TW.BackgroundRepeat.Round; continue }
+            }
+        }
         if (cls == "wrap-normal" || cls == "wrap-anywhere" || cls == "wrap-break-word") continue
         if ((node.type == "text" || node.text != null) && cls == "w-min") continue
         if (cls == "font-sans" || cls == "font-serif" || cls == "font-mono" || cls == "font-medium" || cls == "font-semibold" || cls == "font-bold") continue
@@ -1182,11 +1231,17 @@ private fun RenderElement(
     if (clippedBgColor != null && hasBgClip) {
         modifier = modifier.bg(clippedBgColor, clip = gradSpec.clip)
     }
-    when (val gk = gradSpec.kind) {
-        is GradientKind.Linear -> modifier = modifier.bgLinear(buildGradientStopsKt(gradSpec), degrees = gk.degrees, interpolation = gradSpec.interpolation, origin = gradSpec.origin, clip = gradSpec.clip)
-        is GradientKind.Radial -> modifier = modifier.bgRadial(buildGradientStopsKt(gradSpec), center = gk.center, shape = gk.shape, interpolation = gradSpec.interpolation, origin = gradSpec.origin, clip = gradSpec.clip)
-        is GradientKind.Conic -> modifier = modifier.bgConic(buildGradientStopsKt(gradSpec), center = gk.center, degrees = gk.degrees, interpolation = gradSpec.interpolation, origin = gradSpec.origin, clip = gradSpec.clip)
-        null -> Unit
+    if (!hasBgClipText) {
+        when (val gk = gradSpec.kind) {
+            is GradientKind.Linear -> modifier = modifier.bgLinear(buildGradientStopsKt(gradSpec), degrees = gk.degrees, interpolation = gradSpec.interpolation, origin = gradSpec.origin, clip = gradSpec.clip)
+            is GradientKind.Radial -> modifier = modifier.bgRadial(buildGradientStopsKt(gradSpec), center = gk.center, shape = gk.shape, interpolation = gradSpec.interpolation, origin = gradSpec.origin, clip = gradSpec.clip)
+            is GradientKind.Conic -> modifier = modifier.bgConic(buildGradientStopsKt(gradSpec), center = gk.center, degrees = gk.degrees, interpolation = gradSpec.interpolation, origin = gradSpec.origin, clip = gradSpec.clip)
+            null -> Unit
+        }
+    }
+    if (node.bgImage != null) {
+        val bgBitmap = remember(node.bgImage) { makeTestImageBitmap(node.bgImage) }
+        modifier = modifier.bgImage(bgBitmap, size = bgImageSize, position = bgImagePosition, repeat = bgImageRepeat)
     }
     if (borderEdgeWidths.isNotEmpty()) {
         val uniqueWidths = borderEdgeWidths.values.toSet()
@@ -1538,16 +1593,79 @@ private fun RenderElement(
                 cls.startsWith("gap-") -> columnGap = resolveDp(parseUtilityLength(cls.removePrefix("gap-"), theme)).dp
             }
         }
-        Layout(
-            content = {
-                node.children.forEach { child ->
-                    val extra = if ("[column-span:all]" in child.classes) Modifier.columnSpanAll() else Modifier
-                    RenderElement(child, theme, extraModifier = extra)
+        if (node.text != null) {
+            var pStyle = textStyle
+            var ws: TW.ParagraphWhitespace? = null
+            for (cls in node.classes) {
+                when (cls) {
+                    "whitespace-normal" -> ws = TW.ParagraphWhitespace.Normal
+                    "whitespace-pre-line" -> ws = TW.ParagraphWhitespace.PreLine
+                    "whitespace-pre" -> ws = TW.ParagraphWhitespace.Pre
+                    "whitespace-nowrap" -> ws = TW.ParagraphWhitespace.Nowrap
+                    "text-xs" -> pStyle = pStyle.text(TW.TextSize.Xs)
+                    "text-sm" -> pStyle = pStyle.text(TW.TextSize.Sm)
+                    "text-base" -> pStyle = pStyle.text(TW.TextSize.Base)
+                    "text-lg" -> pStyle = pStyle.text(TW.TextSize.Lg)
+                    "font-sans" -> pStyle = pStyle.fontSans()
+                    "font-serif" -> pStyle = pStyle.fontSerif()
+                    "font-mono" -> pStyle = pStyle.fontMono()
+                    "font-medium" -> pStyle = pStyle.font(TW.Weight.Medium)
+                    "font-semibold" -> pStyle = pStyle.font(TW.Weight.Semibold)
+                    "font-bold" -> pStyle = pStyle.font(TW.Weight.Bold)
                 }
-            },
-            modifier = modifier,
-            measurePolicy = TW.columns(count = count, columnWidth = colWidth, columnGap = columnGap),
-        )
+            }
+            TW.Columns(
+                text = AnnotatedString(node.text),
+                modifier = modifier,
+                textStyle = pStyle,
+                count = count,
+                columnWidth = colWidth,
+                columnGap = columnGap,
+                whitespace = ws,
+            )
+        } else {
+            Layout(
+                content = {
+                    node.children.forEach { child ->
+                        val extra = if ("[column-span:all]" in child.classes) Modifier.columnSpanAll() else Modifier
+                        RenderElement(child, theme, extraModifier = extra)
+                    }
+                },
+                modifier = modifier,
+                measurePolicy = TW.columns(count = count, columnWidth = colWidth, columnGap = columnGap),
+            )
+        }
+    } else if (node.type == "svg") {
+        var fillColor: Color? = null
+        var strokeColor: Color? = null
+        var strokeWidth = 1f
+        var isEvenOdd = false
+        for (cls in node.classes) {
+            when {
+                cls == "[fill-rule:evenodd]" -> isEvenOdd = true
+                cls == "[fill-rule:nonzero]" -> isEvenOdd = false
+                cls.startsWith("fill-") -> {
+                    fillColor = when (val cv = parseColorToken(cls.removePrefix("fill-"), "fill", theme)) {
+                        is ColorValue.Direct -> cv.color
+                        is ColorValue.Theme -> cv.token.fallback
+                    }
+                }
+                cls.startsWith("stroke-") -> {
+                    val arg = cls.removePrefix("stroke-")
+                    val w = parseLineWidth(arg, theme, "--default-stroke-width")
+                    if (w != null) strokeWidth = w
+                    else strokeColor = when (val cv = parseColorToken(arg, "stroke", theme)) {
+                        is ColorValue.Direct -> cv.color
+                        is ColorValue.Theme -> cv.token.fallback
+                    }
+                }
+            }
+        }
+        val shape = visualParityShape(node.shape ?: "rect")
+        var svgMod = modifier
+        fillColor?.let { svgMod = svgMod.fill(it, shape = shape, evenOdd = isEvenOdd) }
+        strokeColor?.let { svgMod = svgMod.stroke(it, width = strokeWidth, shape = shape) }
+        Box(modifier = svgMod)
     } else if (node.type == "img") {
         var contentScale: ContentScale = TW.ObjectFit.Fill
         var alignment: Alignment = TW.ObjectPosition.Center
@@ -1641,6 +1759,15 @@ private fun RenderElement(
                 cls == "leading-tight" -> style = style.leading(TW.Leading.Tight)
                 cls == "leading-snug" -> style = style.leading(TW.Leading.Snug)
                 cls == "leading-normal" -> style = style.leading(TW.Leading.Normal)
+                cls == "underline" -> style = style.underlineText()
+                cls == "line-through" -> style = style.lineThrough()
+                cls == "tabular-nums" -> style = style.tabularNums()
+                cls == "slashed-zero" -> style = style.slashedZero()
+                cls == "oldstyle-nums" -> style = style.oldstyleNums()
+                cls == "diagonal-fractions" -> style = style.diagonalFractions()
+                cls == "font-stretch-condensed" -> resolveSystemStretchFontFamily(TW.FontStretch.Condensed)?.let { style = style.copy(fontFamily = it) }
+                cls == "font-stretch-normal" -> resolveSystemStretchFontFamily(TW.FontStretch.Normal)?.let { style = style.copy(fontFamily = it) }
+                cls == "font-stretch-expanded" -> resolveSystemStretchFontFamily(TW.FontStretch.Expanded)?.let { style = style.copy(fontFamily = it) }
                 cls.startsWith("leading-") -> cls.removePrefix("leading-").toDoubleOrNull()?.let { style = style.leading(it) }
                 cls == "truncate" -> isTruncate = true
                 cls.startsWith("line-clamp-") -> lineClamp = cls.removePrefix("line-clamp-").toIntOrNull()?.takeIf { it > 0 }
@@ -1672,6 +1799,10 @@ private fun RenderElement(
             }
         }
         val textContent = node.text.orEmpty()
+        if (hasBgClipText && gradSpec.kind != null) {
+            val stops = buildGradientStopsKt(gradSpec)
+            style = style.bgClipText(Brush.horizontalGradient(*stops.toTypedArray()))
+        }
         val hasSpanChildren = node.children.any { it.type == "span" }
         val maxLines = if (isTruncate) 1 else lineClamp ?: Int.MAX_VALUE
         val softWrap = !isTruncate
@@ -1794,6 +1925,45 @@ private fun RenderElement(
             }
         }
     }
+    }
+}
+
+private fun resolveSystemStretchFontFamily(stretch: TW.FontStretch): androidx.compose.ui.text.font.FontFamily? {
+    val fonts = android.graphics.fonts.SystemFonts.getAvailableFonts()
+    val roboto = fonts.firstOrNull { font ->
+        val name = font.file?.name?.lowercase().orEmpty()
+        (name.contains("roboto") || name.contains("sans")) &&
+            font.style.slant == android.graphics.fonts.FontStyle.FONT_SLANT_UPRIGHT &&
+            font.style.weight == android.graphics.fonts.FontStyle.FONT_WEIGHT_NORMAL
+    } ?: fonts.firstOrNull { font ->
+        font.style.slant == android.graphics.fonts.FontStyle.FONT_SLANT_UPRIGHT
+    } ?: return null
+    val nativeFamily = android.graphics.fonts.FontFamily.Builder(roboto).build()
+    return TW.fontStretch(nativeFamily, stretch)
+}
+
+private fun visualParityShape(kind: String): Shape = object : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val path = Path()
+        when (kind) {
+            "circle" -> {
+                val r = minOf(size.width, size.height) / 2f - 8f * density.density
+                val cx = size.width / 2f
+                val cy = size.height / 2f
+                path.addOval(Rect(cx - r, cy - r, cx + r, cy + r))
+            }
+            "even-odd-rings" -> {
+                val outer = 8f * density.density
+                val inner = 20f * density.density
+                path.addRect(Rect(outer, outer, size.width - outer, size.height - outer))
+                path.addRect(Rect(inner, inner, size.width - inner, size.height - inner))
+            }
+            else -> {
+                val inset = 8f * density.density
+                path.addRect(Rect(inset, inset, size.width - inset, size.height - inset))
+            }
+        }
+        return Outline.Generic(path)
     }
 }
 

@@ -1,0 +1,32 @@
+{
+  "id": "paragraph-whitespace-modes",
+  "direction": "ltr",
+  "maxAeRatio": 0.08,
+  "root": {
+    "type": "box",
+    "classes": ["p-4", "bg-white"],
+    "style": { "width": 260, "height": 208 },
+    "children": [
+      {
+        "type": "columns",
+        "text": "Alpha   beta\ngamma   delta epsilon zeta eta theta.",
+        "classes": ["columns-2", "gap-4", "mb-3", "font-sans", "text-sm", "text-slate-900", "whitespace-normal"]
+      },
+      {
+        "type": "columns",
+        "text": "Line   one\nLine   two\nLine   three\nLine   four",
+        "classes": ["columns-2", "gap-4", "mb-3", "font-sans", "text-sm", "text-slate-900", "whitespace-pre-line"]
+      },
+      {
+        "type": "columns",
+        "text": "A\tB\nC   D",
+        "classes": ["columns-1", "mb-3", "font-mono", "text-sm", "text-slate-900", "whitespace-pre", "[tab-size:4]"]
+      },
+      {
+        "type": "columns",
+        "text": "Single   line\ncollapsed   nowrap",
+        "classes": ["columns-1", "font-sans", "text-sm", "text-slate-900", "whitespace-nowrap"]
+      }
+    ]
+  }
+}

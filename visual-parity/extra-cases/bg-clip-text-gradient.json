@@ -1,0 +1,27 @@
+{
+  "id": "bg-clip-text-gradient",
+  "direction": "ltr",
+  "maxAeRatio": 0.08,
+  "root": {
+    "type": "flex",
+    "classes": ["flex", "flex-col", "items-start", "gap-2", "p-4", "bg-white"],
+    "style": { "width": 220 },
+    "children": [
+      {
+        "type": "text",
+        "text": "Gradient Headline",
+        "classes": [
+          "font-sans",
+          "text-lg",
+          "font-bold",
+          "bg-linear-to-r/srgb",
+          "from-indigo-500",
+          "via-purple-500",
+          "to-pink-500",
+          "bg-clip-text",
+          "text-transparent"
+        ]
+      }
+    ]
+  }
+}

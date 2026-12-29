@@ -1,0 +1,171 @@
+import SwiftUI
+@testable import TailwindSwiftUI
+import Testing
+
+#if os(macOS)
+import AppKit
+
+@MainActor
+private func collectSubviews(in root: NSView) -> [NSView] {
+    var result: [NSView] = [root]
+    for child in root.subviews {
+        result.append(contentsOf: collectSubviews(in: child))
+    }
+    return result
+}
+
+@MainActor
+private func hostInWindow<V: View>(
+    _ view: V,
+    size: CGSize,
+    settleTicks: Int = 6
+) async throws -> (NSHostingView<V>, NSWindow) {
+    let hostingView = NSHostingView(rootView: view)
+    hostingView.frame = NSRect(origin: .zero, size: size)
+    let window = NSWindow(
+        contentRect: NSRect(origin: .zero, size: size),
+        styleMask: [.borderless],
+        backing: .buffered,
+        defer: false
+    )
+    window.contentView = hostingView
+    hostingView.layoutSubtreeIfNeeded()
+    for _ in 0..<settleTicks {
+        try await Task.sleep(for: .milliseconds(20))
+        hostingView.layoutSubtreeIfNeeded()
+    }
+    return (hostingView, window)
+}
+
+@MainActor
+private func findFirst<T: NSView>(_ type: T.Type, in root: NSView) -> T? {
+    collectSubviews(in: root).compactMap { $0 as? T }.first
+}
+#endif
+
+@Suite
+struct PreflightTests {
+    #if os(macOS)
+    @Test
+    @MainActor
+    func preflightAppliesBaseDefaultsAndHostsNativeControlsCleanly() {
+        var resolvedFont: Font?
+        var resolvedLineHeight: AttributedString.LineHeight?
+
+        let view = VStack(alignment: .leading, spacing: 8) {
+            Text("Preflight Text")
+                .background(
+                    GeometryReader { _ in
+                        Color.clear
+                    }
+                )
+            Button("Action") {}
+            TextField("Name", text: .constant("Alice"))
+            PreflightEnvironmentProbe { font, lineHeight in
+                resolvedFont = font
+                resolvedLineHeight = lineHeight
+            }
+        }
+        .preflight()
+        .frame(width: 240, height: 140)
+
+        let host = hostAndMeasure(view, size: CGSize(width: 240, height: 140))
+
+        #expect(host.fittingSize.width > 0)
+        #expect(host.fittingSize.height > 0)
+        #expect(resolvedFont != nil)
+        #expect(resolvedLineHeight != nil)
+    }
+
+    @Test
+    @MainActor
+    func preflightPreservesExplicitOuterFont() {
+        var innerFont: Font?
+        let explicitFont = Font.system(size: 22, weight: .bold)
+
+        let view = PreflightEnvironmentProbe { font, _ in
+            innerFont = font
+        }
+        .preflight()
+        .font(explicitFont)
+        .frame(width: 160, height: 40)
+
+        let _ = hostAndMeasure(view, size: CGSize(width: 160, height: 40))
+
+        #expect(innerFont == explicitFont)
+    }
+
+    @Test
+    @MainActor
+    func caretColorsEditableTextViewAndRestoresWhenInactive() async throws {
+        let activeColor = TW.Palette.rose500
+        let activeView = TextEditor(text: .constant("Hello caret"))
+            .caret(activeColor)
+            .frame(width: 200, height: 80)
+
+        let (host, activeWindow) = try await hostInWindow(activeView, size: CGSize(width: 200, height: 80))
+        let textView = findFirst(NSTextView.self, in: host)
+        #expect(textView != nil)
+
+        if let textView, let expected = NSColor(activeColor).usingColorSpace(.sRGB),
+           let actual = textView.insertionPointColor.usingColorSpace(.sRGB) {
+            #expect(abs(actual.redComponent - expected.redComponent) < 0.02)
+            #expect(abs(actual.greenComponent - expected.greenComponent) < 0.02)
+            #expect(abs(actual.blueComponent - expected.blueComponent) < 0.02)
+        }
+        _ = activeWindow
+
+        let inactiveView = TextEditor(text: .constant("Inactive caret"))
+            .caret(activeColor, false)
+            .frame(width: 200, height: 80)
+
+        let (inactiveHost, inactiveWindow) = try await hostInWindow(inactiveView, size: CGSize(width: 200, height: 80))
+        let inactiveTextView = findFirst(NSTextView.self, in: inactiveHost)
+        #expect(inactiveTextView != nil)
+        if let inactiveTextView, let expected = NSColor(activeColor).usingColorSpace(.sRGB),
+           let actual = inactiveTextView.insertionPointColor.usingColorSpace(.sRGB) {
+            let matchesRose = abs(actual.redComponent - expected.redComponent) < 0.02
+                && abs(actual.greenComponent - expected.greenComponent) < 0.02
+                && abs(actual.blueComponent - expected.blueComponent) < 0.02
+            #expect(!matchesRose)
+        }
+        _ = inactiveWindow
+    }
+
+    @Test
+    @MainActor
+    func nestedCaretOverridesInheritedCaretColor() async throws {
+        let innerColor = TW.Palette.indigo500
+        let view = VStack {
+            TextEditor(text: .constant("Nested caret"))
+                .caret(innerColor)
+                .frame(width: 200, height: 80)
+        }
+        .caret(TW.Palette.rose500)
+        .frame(width: 200, height: 80)
+
+        let (host, window) = try await hostInWindow(view, size: CGSize(width: 200, height: 80))
+        let textView = findFirst(NSTextView.self, in: host)
+        #expect(textView != nil)
+
+        if let textView, let expected = NSColor(innerColor).usingColorSpace(.sRGB),
+           let actual = textView.insertionPointColor.usingColorSpace(.sRGB) {
+            #expect(abs(actual.redComponent - expected.redComponent) < 0.02)
+            #expect(abs(actual.greenComponent - expected.greenComponent) < 0.02)
+            #expect(abs(actual.blueComponent - expected.blueComponent) < 0.02)
+        }
+        _ = window
+    }
+    #endif
+}
+
+private struct PreflightEnvironmentProbe: View {
+    @Environment(\.font) private var font
+    @Environment(\.lineHeight) private var lineHeight
+    let onRead: (Font?, AttributedString.LineHeight?) -> Void
+
+    var body: some View {
+        let _ = onRead(font, lineHeight)
+        Color.clear.frame(width: 1, height: 1)
+    }
+}

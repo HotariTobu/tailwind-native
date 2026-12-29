@@ -1,7 +1,15 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { chromium } from '../tailwindcss/node_modules/@playwright/test/index.mjs'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+const __dirname = fileURLToPath(new URL('.', import.meta.url))
+const tailwindRepoRoot = process.env.VISUAL_PARITY_TAILWIND_DIR
+  ? path.resolve(process.env.VISUAL_PARITY_TAILWIND_DIR)
+  : path.resolve(__dirname, '../tailwindcss')
+const { chromium } = await import(
+  pathToFileURL(path.resolve(tailwindRepoRoot, 'node_modules/@playwright/test/index.mjs')).href
+)
 
 interface BoxStyle {
   width?: number
@@ -16,6 +24,8 @@ interface ElementNode {
   colSpan?: number
   text?: string
   image?: string
+  bgImage?: string
+  shape?: string
   classes?: string[]
   style?: BoxStyle
   children?: ElementNode[]
@@ -71,6 +81,7 @@ function renderNode(node: ElementNode, isRoot = false): string {
   if (styleObj.width !== undefined) styleParts.push(`width: ${styleObj.width}px`)
   if (styleObj.height !== undefined) styleParts.push(`height: ${styleObj.height}px`)
   if (styleObj.background !== undefined) styleParts.push(`background-color: ${styleObj.background}`)
+  if (node.bgImage !== undefined) styleParts.push(`background-image: url('${getTestImageDataUri(node.bgImage)}')`)
 
   const attrs: string[] = []
   if (isRoot) attrs.push('id="case-root"')
@@ -92,6 +103,21 @@ function renderNode(node: ElementNode, isRoot = false): string {
   if (node.type === 'img') {
     const src = getTestImageDataUri(node.image ?? 'quadrant-2x1')
     return `<img src="${src}" alt=""${attrStr} />`
+  }
+  if (node.type === 'svg') {
+    const w = styleObj.width ?? 64
+    const h = styleObj.height ?? 64
+    const shape = node.shape ?? 'rect'
+    let inner = ''
+    if (shape === 'circle') {
+      const r = Math.min(w, h) / 2 - 8
+      inner = `<circle cx="${w / 2}" cy="${h / 2}" r="${r}" />`
+    } else if (shape === 'even-odd-rings') {
+      inner = `<path d="M 8 8 H ${w - 8} V ${h - 8} H 8 Z M 20 20 H ${w - 20} V ${h - 20} H 20 Z" />`
+    } else {
+      inner = `<rect x="8" y="8" width="${w - 16}" height="${h - 16}" />`
+    }
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}"${attrStr}>${inner}</svg>`
   }
   if (node.type === 'table') {
     const colCount = node.columns ?? 2

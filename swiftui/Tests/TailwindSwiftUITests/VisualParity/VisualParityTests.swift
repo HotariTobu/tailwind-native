@@ -1,3 +1,6 @@
+#if os(macOS)
+import AppKit
+#endif
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -41,6 +44,11 @@ private func hasContainerQuery(_ node: ElementNode) -> Bool {
     return (node.children ?? []).contains(where: hasContainerQuery)
 }
 
+private func hasNativeParagraphColumns(_ node: ElementNode) -> Bool {
+    if node.type == "columns" && node.text != nil { return true }
+    return (node.children ?? []).contains(where: hasNativeParagraphColumns)
+}
+
 private struct BoxStyle: Decodable {
     let width: Double?
     let height: Double?
@@ -54,6 +62,8 @@ private struct ElementNode: Decodable {
     let colSpan: Int?
     let text: String?
     let image: String?
+    let bgImage: String?
+    let shape: String?
     let classes: [String]?
     let style: BoxStyle?
     let children: [ElementNode]?
@@ -115,6 +125,8 @@ struct VisualParityTests {
                 cgImage = try await renderInViewport(rootView, width: viewport.width, height: viewport.height, fitContent: fitContent, caseId: visualCase.id)
             } else if hasContainerQuery(visualCase.root) {
                 cgImage = try await renderInViewport(rootView, width: 1200, height: 1024, fitContent: true, caseId: visualCase.id)
+            } else if hasNativeParagraphColumns(visualCase.root) {
+                cgImage = try await renderViaNSHostingView(rootView, scale: visualCase.scale ?? 1, caseId: visualCase.id)
             } else {
                 cgImage = try await renderImageRendererReliably(rootView, scale: visualCase.scale ?? 1, caseId: visualCase.id)
             }
@@ -264,6 +276,63 @@ private func renderImageRendererReliably<V: View>(_ content: V, scale: Double, c
     let renderer = ImageRenderer(content: content)
     renderer.scale = scale
     return try await captureImageRendererReliably(renderer, caseId: caseId)
+}
+
+@MainActor
+private func renderViaNSHostingView<V: View>(_ content: V, scale: Double, caseId: String) async throws -> CGImage {
+    #if os(macOS)
+    let hostingView = NSHostingView(rootView: content)
+    let initialSize = hostingView.fittingSize
+    let w = max(1, Int(ceil(initialSize.width)))
+    let h = max(1, Int(ceil(initialSize.height)))
+    hostingView.frame = NSRect(x: 0, y: 0, width: w, height: h)
+    let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: w, height: h),
+        styleMask: [.borderless],
+        backing: .buffered,
+        defer: false
+    )
+    window.isReleasedWhenClosed = false
+    window.isOpaque = false
+    window.backgroundColor = .clear
+    window.contentView = hostingView
+    defer { window.close() }
+    hostingView.layoutSubtreeIfNeeded()
+    try await Task.sleep(for: .milliseconds(30))
+    hostingView.layoutSubtreeIfNeeded()
+    let finalSize = hostingView.fittingSize
+    let fw = max(1, Int(ceil(finalSize.width)))
+    let fh = max(1, Int(ceil(finalSize.height)))
+    if fw != w || fh != h {
+        window.setContentSize(NSSize(width: fw, height: fh))
+        hostingView.frame = NSRect(x: 0, y: 0, width: fw, height: fh)
+        hostingView.layoutSubtreeIfNeeded()
+    }
+    let pixelW = max(1, Int(round(Double(fw) * scale)))
+    let pixelH = max(1, Int(round(Double(fh) * scale)))
+    guard let rep = NSBitmapImageRep(
+        bitmapDataPlanes: nil,
+        pixelsWide: pixelW,
+        pixelsHigh: pixelH,
+        bitsPerSample: 8,
+        samplesPerPixel: 4,
+        hasAlpha: true,
+        isPlanar: false,
+        colorSpaceName: .deviceRGB,
+        bytesPerRow: 0,
+        bitsPerPixel: 0
+    ) else {
+        throw VisualRenderError(message: "Failed to allocate bitmap rep for case \(caseId)")
+    }
+    rep.size = NSSize(width: fw, height: fh)
+    hostingView.cacheDisplay(in: hostingView.bounds, to: rep)
+    guard let cg = rep.cgImage else {
+        throw VisualRenderError(message: "Failed to capture CGImage for case \(caseId)")
+    }
+    return cg
+    #else
+    return try await renderImageRendererReliably(content, scale: scale, caseId: caseId)
+    #endif
 }
 
 private func parseThemeLengths(_ theme: [String: String]) -> [String: Double] {
@@ -616,6 +685,7 @@ private enum ElementModifierOp {
     case relativePos(PositionSpec)
     case bgClipped(Color, TW.BackgroundBox)
     case bgGradient(GradientSpec)
+    case bgImage(Image, TW.BackgroundSize, TW.ObjectPosition, TW.BackgroundRepeat)
     case outerShadow([TW.ShadowLayer], Color)
     case innerShadow([TW.ShadowLayer], Color)
     case filterOp(FilterOp)
@@ -740,6 +810,8 @@ private func extractTableCellProps(
         colSpan: cell.colSpan,
         text: cell.text,
         image: cell.image,
+        bgImage: cell.bgImage,
+        shape: cell.shape,
         classes: remaining,
         style: cell.style,
         children: cell.children
@@ -855,6 +927,10 @@ private func collectModifierOps(
 
     var gradSpec = GradientSpec()
     var hasBgClip = false
+    let hasBgClipText = (node.classes ?? []).contains("bg-clip-text")
+    var bgImageSize: TW.BackgroundSize = .auto
+    var bgImagePosition: TW.ObjectPosition = .topLeft
+    var bgImageRepeat: TW.BackgroundRepeat = .repeat
     var clippedBgColor: Color? = nil
     var outerShadowSpec = ShadowSpec()
     var innerShadowSpec = ShadowSpec()
@@ -883,6 +959,39 @@ private func collectModifierOps(
         if (node.type == "ol" || node.type == "ul") && (cls == "list-outside" || cls == "list-inside" || cls == "list-decimal" || cls == "list-disc" || cls == "list-circle" || cls == "list-square" || cls == "list-none") { continue }
         if cls == "break-inside-avoid" || cls == "[column-span:all]" || cls == "flex-col-root" || cls == "w-fit" || isVariantClass(cls) { continue }
         if cls == "truncate" || cls.hasPrefix("line-clamp-") || cls.hasPrefix("text-shadow-") || cls.hasPrefix("leading-") { continue }
+        if cls == "underline" || cls == "line-through" || cls == "no-underline" { continue }
+        if cls == "tabular-nums" || cls == "slashed-zero" || cls == "oldstyle-nums" || cls == "diagonal-fractions" || cls == "stacked-fractions" || cls == "lining-nums" || cls == "proportional-nums" || cls == "ordinal" || cls == "normal-nums" { continue }
+        if cls.hasPrefix("font-stretch-") { continue }
+        if cls.hasPrefix("whitespace-") || cls.hasPrefix("[tab-size:") { continue }
+        if node.type == "svg" && (cls.hasPrefix("fill-") || cls.hasPrefix("stroke-") || cls.hasPrefix("[fill-rule:")) { continue }
+        if node.bgImage != nil {
+            if cls == "bg-cover" { bgImageSize = .cover; continue }
+            if cls == "bg-contain" { bgImageSize = .contain; continue }
+            if cls == "bg-auto" { bgImageSize = .auto; continue }
+            if cls.hasPrefix("bg-[length:") && cls.hasSuffix("]") {
+                let inner = String(cls.dropFirst(11).dropLast())
+                let dims = inner.split(separator: "_").map(String.init)
+                let w = dims.first.flatMap { parseCSSLengthPx($0) }
+                let h = dims.count > 1 ? parseCSSLengthPx(dims[1]) : nil
+                bgImageSize = .points(width: w, height: h)
+                continue
+            }
+            if cls == "bg-center" { bgImagePosition = .center; continue }
+            if cls == "bg-top" { bgImagePosition = .top; continue }
+            if cls == "bg-bottom" { bgImagePosition = .bottom; continue }
+            if cls == "bg-left" { bgImagePosition = .left; continue }
+            if cls == "bg-right" { bgImagePosition = .right; continue }
+            if cls == "bg-left-top" || cls == "bg-top-left" { bgImagePosition = .topLeft; continue }
+            if cls == "bg-right-top" || cls == "bg-top-right" { bgImagePosition = .topRight; continue }
+            if cls == "bg-left-bottom" || cls == "bg-bottom-left" { bgImagePosition = .bottomLeft; continue }
+            if cls == "bg-right-bottom" || cls == "bg-bottom-right" { bgImagePosition = .bottomRight; continue }
+            if cls == "bg-repeat" { bgImageRepeat = .repeat; continue }
+            if cls == "bg-no-repeat" { bgImageRepeat = .noRepeat; continue }
+            if cls == "bg-repeat-x" { bgImageRepeat = .repeatX; continue }
+            if cls == "bg-repeat-y" { bgImageRepeat = .repeatY; continue }
+            if cls == "bg-repeat-space" { bgImageRepeat = .space; continue }
+            if cls == "bg-repeat-round" { bgImageRepeat = .round; continue }
+        }
         if cls == "wrap-normal" || cls == "wrap-anywhere" || cls == "wrap-break-word" { continue }
         if (node.type == "text" || node.text != nil) && cls == "w-min" { continue }
         if cls == "font-sans" || cls == "font-serif" || cls == "font-mono" || cls == "font-medium" || cls == "font-semibold" || cls == "font-bold" { continue }
@@ -1350,8 +1459,12 @@ private func collectModifierOps(
     if let c = clippedBgColor, hasBgClip {
         innerOps.append(.bgClipped(c, gradSpec.clip))
     }
-    if gradSpec.kind != nil {
+    if gradSpec.kind != nil && !hasBgClipText {
         innerOps.append(.bgGradient(gradSpec))
+    }
+    if let bgImgName = node.bgImage {
+        let img = try makeTestImage(bgImgName)
+        innerOps.append(.bgImage(img, bgImageSize, bgImagePosition, bgImageRepeat))
     }
     if !borderEdgeWidths.isEmpty {
         let uniqueWidths = Set(borderEdgeWidths.values)
@@ -1788,6 +1901,8 @@ private func applyOps<V: View>(_ view: V, _ ops: ArraySlice<ElementModifierOp>) 
         case let .conic(center, deg):
             return applyOps(view.bgConic(stops, center: center, degrees: deg, interpolation: spec.interpolation, origin: spec.origin, clip: spec.clip), rest)
         }
+    case let .bgImage(img, size, position, repetition):
+        return applyOps(view.bgImage(img, size: size, position: position, repeat: repetition), rest)
     case let .outerShadow(layers, color):
         return applyOps(view.shadow(layers: layers, color: color), rest)
     case let .innerShadow(layers, color):
@@ -2112,6 +2227,46 @@ private func buildNode(
                 columnGap = CGFloat(resolvePoints(v))
             }
         }
+        if let paragraphText = node.text {
+            var ws: TW.ParagraphWhitespace? = nil
+            var tabSize: TW.TabSize? = nil
+            for cls in classes {
+                switch cls {
+                case "whitespace-normal": ws = .normal
+                case "whitespace-pre-line": ws = .preLine
+                case "whitespace-pre": ws = .pre
+                case "whitespace-nowrap": ws = .nowrap
+                default:
+                    if cls.hasPrefix("[tab-size:") && cls.hasSuffix("]"),
+                       let n = Double(cls.dropFirst(10).dropLast()) {
+                        tabSize = .spaces(CGFloat(n))
+                    }
+                }
+            }
+            var colView: AnyView = AnyView(
+                TW.columns(
+                    NSAttributedString(string: paragraphText),
+                    count: count,
+                    columnWidth: colWidth,
+                    columnGap: columnGap,
+                    whitespace: ws,
+                    tabSize: tabSize
+                )
+            )
+            for cls in classes {
+                switch cls {
+                case "text-xs": colView = AnyView(colView.text(.xs))
+                case "text-sm": colView = AnyView(colView.text(.sm))
+                case "text-base": colView = AnyView(colView.text(.base))
+                case "text-lg": colView = AnyView(colView.text(.lg))
+                case "font-sans": colView = AnyView(colView.fontSans())
+                case "font-serif": colView = AnyView(colView.fontSerif())
+                case "font-mono": colView = AnyView(colView.fontMono())
+                default: break
+                }
+            }
+            return applyOps(colView, ops[...])
+        }
         let builtChildren = try children.map { child -> AnyView in
             let v = try buildNode(child, theme: theme)
             if (child.classes ?? []).contains("[column-span:all]") {
@@ -2149,6 +2304,37 @@ private func buildNode(
         }
         let img = try makeTestImage(node.image ?? "quadrant-2x1").objectFit(fit, position: position)
         return applyOps(img, ops[...])
+    } else if node.type == "svg" {
+        var fillColor: Color? = nil
+        var strokeColor: Color? = nil
+        var strokeWidth: CGFloat = 1
+        var isEvenOdd = false
+        for cls in classes {
+            if cls == "[fill-rule:evenodd]" { isEvenOdd = true }
+            else if cls == "[fill-rule:nonzero]" { isEvenOdd = false }
+            else if cls.hasPrefix("fill-") {
+                let cv = try parseColorToken(String(cls.dropFirst(5)), namespace: "fill", theme: theme)
+                fillColor = resolveDirectColor(cv)
+            } else if cls.hasPrefix("stroke-") {
+                let arg = String(cls.dropFirst(7))
+                if let w = parseLineWidth(arg, theme: theme, defaultVar: "--default-stroke-width") {
+                    strokeWidth = w
+                } else {
+                    let cv = try parseColorToken(arg, namespace: "stroke", theme: theme)
+                    strokeColor = resolveDirectColor(cv)
+                }
+            }
+        }
+        let shape = VisualParityShape(kind: node.shape ?? "rect")
+        let svgView = ZStack {
+            if let fillColor {
+                shape.fill(fillColor, evenOdd: isEvenOdd)
+            }
+            if let strokeColor {
+                shape.stroke(strokeColor, width: strokeWidth)
+            }
+        }
+        return applyOps(svgView, ops[...])
     } else if node.type == "ol" || node.type == "ul" {
         let isDecimal = classes.contains("list-decimal") || (node.type == "ol" && !classes.contains("list-disc"))
         var listView: AnyView = AnyView(
@@ -2207,7 +2393,23 @@ private func buildNode(
             }
         }
         var textView: AnyView
-        if hasSpanChildren {
+        if classes.contains("bg-clip-text") {
+            var textGradSpec = GradientSpec()
+            let resolveColorClosure: (String, String?) throws -> Color = { raw, ns in
+                let cv = try parseColorToken(raw, namespace: ns ?? "color", theme: theme)
+                return resolveDirectColor(cv)
+            }
+            for cls in classes {
+                _ = try parseGradientClass(cls, spec: &textGradSpec, resolveColor: resolveColorClosure)
+            }
+            if textGradSpec.kind != nil {
+                let stops = buildGradientStops(textGradSpec)
+                let gradient = LinearGradient(stops: stops, startPoint: .leading, endPoint: .trailing)
+                textView = AnyView(TW.bgClipText(textStr, background: gradient))
+            } else {
+                textView = AnyView(Text(textStr))
+            }
+        } else if hasSpanChildren {
             var combined = AttributedString(textStr)
             for child in children where child.type == "span" {
                 var piece = AttributedString(child.text ?? "")
@@ -2227,6 +2429,20 @@ private func buildNode(
                 ? AnyView(Text(textStr).wMin(AttributedString(textStr), overflowWrap: overflowWrap))
                 : AnyView(Text(textStr))
         }
+        // FontFeatures and FontStretch read @Environment(\.font), so they must be
+        // applied inside (before) .fontSans() / .text(...) / .font(...).
+        for cls in classes {
+            switch cls {
+            case "tabular-nums": textView = AnyView(textView.tabularNums())
+            case "slashed-zero": textView = AnyView(textView.slashedZero())
+            case "oldstyle-nums": textView = AnyView(textView.oldstyleNums())
+            case "diagonal-fractions": textView = AnyView(textView.diagonalFractions())
+            case "font-stretch-condensed": textView = AnyView(textView.fontStretch(.condensed))
+            case "font-stretch-normal": textView = AnyView(textView.fontStretch(.normal))
+            case "font-stretch-expanded": textView = AnyView(textView.fontStretch(.expanded))
+            default: break
+            }
+        }
         for cls in classes {
             switch cls {
             case "text-xs": textView = AnyView(textView.text(.xs))
@@ -2243,6 +2459,8 @@ private func buildNode(
             case "leading-tight": textView = AnyView(textView.leading(.tight))
             case "leading-snug": textView = AnyView(textView.leading(.snug))
             case "leading-normal": textView = AnyView(textView.leading(.normal))
+            case "underline": textView = AnyView(textView.underlineText())
+            case "line-through": textView = AnyView(textView.lineThrough())
             case "truncate": textView = AnyView(textView.truncate())
             case "text-shadow-none": textView = AnyView(textView.textShadowNone())
             case "text-shadow-2xs":
@@ -2326,6 +2544,24 @@ private func buildNode(
             }
         }
         return applyOps(stack, ops[...])
+    }
+}
+
+private struct VisualParityShape: Shape {
+    let kind: String
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        if kind == "circle" {
+            let r = min(rect.width, rect.height) / 2 - 8
+            path.addEllipse(in: CGRect(x: rect.midX - r, y: rect.midY - r, width: r * 2, height: r * 2))
+        } else if kind == "even-odd-rings" {
+            path.addRect(CGRect(x: 8, y: 8, width: rect.width - 16, height: rect.height - 16))
+            path.addRect(CGRect(x: 20, y: 20, width: rect.width - 40, height: rect.height - 40))
+        } else {
+            path.addRect(CGRect(x: 8, y: 8, width: rect.width - 16, height: rect.height - 16))
+        }
+        return path
     }
 }
 

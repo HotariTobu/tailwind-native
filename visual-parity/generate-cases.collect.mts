@@ -5,7 +5,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { CollectedRecord } from './generate-cases.effects.mts'
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url))
-const tailwindRepoRoot = path.resolve(__dirname, '../tailwindcss')
+const tailwindRepoRoot = process.env.VISUAL_PARITY_TAILWIND_DIR
+  ? path.resolve(process.env.VISUAL_PARITY_TAILWIND_DIR)
+  : path.resolve(__dirname, '../tailwindcss')
 const tailwindPkgRoot = path.resolve(tailwindRepoRoot, 'packages/tailwindcss')
 
 const TARGET_TEST_FILES = [
