@@ -1,4 +1,5 @@
 import SwiftUI
+import Synchronization
 
 public extension TW {
     enum FlexDirection: Sendable { case row, rowReverse, column, columnReverse }
@@ -62,10 +63,22 @@ public extension View {
     }
 }
 
+final class TWFlexAllocationContext: Sendable, Equatable {
+    static func == (lhs: TWFlexAllocationContext, rhs: TWFlexAllocationContext) -> Bool { lhs === rhs }
+    private let stored = Mutex<Bool>(false)
+    var expandsHeightToProposal: Bool { stored.withLock { $0 } }
+    func setExpandsHeightToProposal(_ value: Bool) { stored.withLock { $0 = value } }
+}
+
+struct TWFlexAllocationKey: LayoutValueKey {
+    static let defaultValue: TWFlexAllocationContext? = nil
+}
+
 /// Native children retain their identity and source order; order changes only placement.
 public struct TWFlex<Content: View>: View {
     @Environment(\.twTheme) private var theme
     @Environment(\.displayScale) private var displayScale
+    @State private var allocation = TWFlexAllocationContext()
     private var themedGapX: TW.ThemeLength? = nil
     private var themedGapY: TW.ThemeLength? = nil
     private let direction: TW.FlexDirection
@@ -99,9 +112,10 @@ public struct TWFlex<Content: View>: View {
 
     public var body: some View {
         TWFlexLayout(direction: direction, wrap: wrap, gapX: themedGapX.map { CGFloat(theme.length($0)) } ?? gapX, gapY: themedGapY.map { CGFloat(theme.length($0)) } ?? gapY,
-                     justify: justify, items: items, contentAlignment: contentAlignment, justifySafe: justifySafe, alignSafe: alignSafe, itemsSafe: itemsSafe, displayScale: displayScale) {
+                     justify: justify, items: items, contentAlignment: contentAlignment, justifySafe: justifySafe, alignSafe: alignSafe, itemsSafe: itemsSafe, displayScale: displayScale, allocation: allocation) {
             TWLayoutSizingContent(content: content)
         }
+        .layoutValue(key: TWFlexAllocationKey.self, value: allocation)
     }
 }
 
@@ -221,6 +235,7 @@ struct TWFlexLayout: Layout {
     var alignSafe = false
     var itemsSafe = false
     var displayScale: CGFloat = 1
+    var allocation: TWFlexAllocationContext? = nil
 
     private var horizontal: Bool { direction == .row || direction == .rowReverse }
     private var reverse: Bool { direction == .rowReverse || direction == .columnReverse }
@@ -256,13 +271,18 @@ struct TWFlexLayout: Layout {
     }
 
     private func plan(_ proposed: ProposedViewSize, subviews: Subviews, reference: ProposedViewSize? = nil) -> Plan {
-        let proposedMain = horizontal ? proposed.width : proposed.height
-        let proposedCross = horizontal ? proposed.height : proposed.width
+        let expandsHeight = allocation?.expandsHeightToProposal ?? false
+        let effectiveProposed = ProposedViewSize(
+            width: proposed.width,
+            height: expandsHeight ? proposed.height : nil
+        )
+        let proposedMain = horizontal ? effectiveProposed.width : effectiveProposed.height
+        let proposedCross = horizontal ? effectiveProposed.height : effectiveProposed.width
         let limit = proposedMain.flatMap { $0.isFinite ? max(0, $0) : nil }
         let crossLimit = proposedCross.flatMap { $0.isFinite ? max(0, $0) : nil }
-        let containing = reference ?? proposed
+        let containing = reference ?? effectiveProposed
         let referenceWidth = containing.width.flatMap { $0.isFinite ? max(0, $0) : nil }
-        let referenceHeight = containing.height.flatMap { $0.isFinite ? max(0, $0) : nil }
+        let referenceHeight = expandsHeight ? containing.height.flatMap { $0.isFinite ? max(0, $0) : nil } : nil
         let referenceMain = horizontal ? referenceWidth : referenceHeight
         for child in subviews {
             #if DEBUG
@@ -280,6 +300,7 @@ struct TWFlexLayout: Layout {
                 allowsProposalFractionReference:false, preservesIntrinsicTextBlockSize: !horizontal)
             let contexts = [child[TWPreferredWidthKey.self], child[TWPreferredHeightKey.self], child[TWFractionContextKey.self]]
             for context in contexts { context?.configure(configuration) }
+            child[TWFlexAllocationKey.self]?.setExpandsHeightToProposal(false)
             if child[TWFractionContextKey.self] != nil {
                 _ = child.sizeThatFits(proposal(nil, crossLimit))
                 if positioned != (TWSizingTraits(child).absolutePosition != nil) {
@@ -362,6 +383,9 @@ struct TWFlexLayout: Layout {
             var line = Line(items: [], cross: 0, baseline: 0)
             var descent: CGFloat = 0
             for (offset, index) in group.enumerated() {
+                if !horizontal {
+                    subviews[index][TWFlexAllocationKey.self]?.setExpandsHeightToProposal(true)
+                }
                 let p = proposal(lengths[offset], nil)
                 let dimensions = subviews[index].dimensions(in: p)
                 let c = cross(CGSize(width: dimensions.width, height: dimensions.height))
@@ -394,6 +418,7 @@ struct TWFlexLayout: Layout {
         struct SizeKey: Hashable {
             let proposal: TWProposalKey
             let rtl: Bool
+            let expandsHeight: Bool
         }
         var sizes: [SizeKey: CGSize] = [:]
     }
@@ -403,7 +428,11 @@ struct TWFlexLayout: Layout {
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews allSubviews: Subviews, cache: inout Cache) -> CGSize {
-        let key = Cache.SizeKey(proposal: TWProposalKey(proposal), rtl: allSubviews.layoutDirection == .rightToLeft)
+        let key = Cache.SizeKey(
+            proposal: TWProposalKey(proposal),
+            rtl: allSubviews.layoutDirection == .rightToLeft,
+            expandsHeight: allocation?.expandsHeightToProposal ?? false
+        )
         if let cached = cache.sizes[key] { return cached }
         let subviews = twDisplayedSubviews(allSubviews)
         let result = plan(proposal, subviews: subviews)
@@ -480,6 +509,7 @@ struct TWFlexLayout: Layout {
                 } else {
                     stretchedCross = stretch ? line.cross : nil
                 }
+                child[TWFlexAllocationKey.self]?.setExpandsHeightToProposal(!horizontal || stretchCross)
                 let childCross = stretch
                     ? cross(child.sizeThatFits(proposal(item.length, stretchedCross))) : item.cross
                 let scale = max(1, displayScale)
