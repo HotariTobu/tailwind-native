@@ -504,10 +504,24 @@ fun TW.flexLayout(
                                     ?.roundToInt()
                             val main = line.pixelLengths[offset]
                             val crossLow = fixedCross ?: minimum.roundToInt()
+                            val constrainedCrossHigh =
+                                if (
+                                    !horizontal &&
+                                        crossMax != Constraints.Infinity &&
+                                        intrinsicCrossSizes[i] > crossMax
+                                ) {
+                                    crossMax
+                                } else {
+                                    Constraints.Infinity
+                                }
                             val crossHigh =
                                 fixedCross
-                                    ?: if (maximum.isFinite()) maximum.roundToInt()
-                                    else Constraints.Infinity
+                                    ?: (if (maximum.isFinite()) {
+                                            minOf(maximum.roundToInt(), constrainedCrossHigh)
+                                        } else {
+                                            constrainedCrossHigh
+                                        })
+                                        .coerceAtLeast(crossLow)
                             val childConstraints =
                                 if (horizontal) Constraints(main, main, crossLow, crossHigh)
                                 else Constraints(crossLow, crossHigh, main, main)

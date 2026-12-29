@@ -301,6 +301,7 @@ struct TWFlexLayout: Layout {
         var alignment: TW.Align
         var autoMargins: TWFlexAutoMargins
         var proposal: ProposedViewSize
+        var constrainedCross: CGFloat? = nil
     }
     private struct Line {
         var items: [Item]
@@ -463,9 +464,16 @@ struct TWFlexLayout: Layout {
                     horizontal
                     ? (traits[index].hasHeight || traits[index].heightFraction != nil)
                     : (traits[index].hasWidth || traits[index].widthFraction != nil)
-                let p = proposal(lengths[offset], hasExplicitCross ? crossLimit : nil)
-                let dimensions = subviews[index].dimensions(in: p)
-                let c = cross(CGSize(width: dimensions.width, height: dimensions.height))
+                var p = proposal(lengths[offset], hasExplicitCross ? crossLimit : nil)
+                var dimensions = subviews[index].dimensions(in: p)
+                var c = cross(CGSize(width: dimensions.width, height: dimensions.height))
+                var constrainedCross: CGFloat? = nil
+                if !horizontal, !hasExplicitCross, let crossLimit, c > crossLimit {
+                    p = proposal(lengths[offset], crossLimit)
+                    dimensions = subviews[index].dimensions(in: p)
+                    c = cross(CGSize(width: dimensions.width, height: dimensions.height))
+                    constrainedCross = crossLimit
+                }
                 let baseline = horizontal ? dimensions[.firstTextBaseline] : c
                 let intrinsicMain: CGFloat =
                     (traits[index].basis ?? .auto) == .auto
@@ -476,7 +484,7 @@ struct TWFlexLayout: Layout {
                     Item(
                         index: index, length: lengths[offset], intrinsicMain: intrinsicMain, cross: c,
                         baseline: baseline, alignment: traits[index].alignment ?? items, autoMargins: margins[index],
-                        proposal: p))
+                        proposal: p, constrainedCross: constrainedCross))
                 line.cross = max(line.cross, c)
                 if (traits[index].alignment ?? items) == .baseline && margins[index].crossCount == 0 {
                     line.baseline = max(line.baseline, baseline)
@@ -621,7 +629,7 @@ struct TWFlexLayout: Layout {
                 let n = wrap == .wrapReverse ? result.cross - linePosition - c - childCross : linePosition + c
                 let x = horizontal ? snappedStart : n
                 let y = horizontal ? n : snappedStart
-                let placedCross = stretchedCross ?? (hasExplicitCross ? item.cross : nil)
+                let placedCross = stretchedCross ?? (hasExplicitCross ? item.cross : item.constrainedCross)
                 child.place(
                     at: CGPoint(x: bounds.minX + x, y: bounds.minY + y),
                     anchor: .topLeading, proposal: proposal(placedMain, placedCross))
