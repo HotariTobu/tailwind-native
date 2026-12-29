@@ -1,0 +1,32 @@
+{
+  "id": "child-variants-chained",
+  "direction": "ltr",
+  "maxAeRatio": 0.002,
+  "root": {
+    "type": "flex",
+    "classes": ["flex", "flex-col", "p-4", "bg-slate-700"],
+    "style": { "width": 240 },
+    "children": [
+      {
+        "type": "box",
+        "classes": ["w-full", "p-3", "odd:bg-slate-100", "even:bg-white", "first:rounded-t-2xl", "last:rounded-b-2xl"],
+        "style": { "height": 36 }
+      },
+      {
+        "type": "box",
+        "classes": ["w-full", "p-3", "odd:bg-slate-100", "even:bg-white", "first:rounded-t-2xl", "last:rounded-b-2xl"],
+        "style": { "height": 36 }
+      },
+      {
+        "type": "box",
+        "classes": ["w-full", "p-3", "odd:bg-slate-100", "even:bg-white", "first:rounded-t-2xl", "last:rounded-b-2xl"],
+        "style": { "height": 36 }
+      },
+      {
+        "type": "box",
+        "classes": ["w-full", "p-3", "odd:bg-slate-100", "even:bg-white", "first:rounded-t-2xl", "last:rounded-b-2xl"],
+        "style": { "height": 36 }
+      }
+    ]
+  }
+}

@@ -560,6 +560,8 @@ private enum ElementModifierOp {
     case bg(ColorValue)
     case darkBg(ColorValue)
     case containerBg(TW.Container, name: String?, ColorValue)
+    case childBg(TW.ChildCondition, Int, Int, ColorValue)
+    case childRounded(TW.ChildCondition, Int, Int, RoundedTarget, TW.Radius)
     case textColor(ColorValue)
     case darkTextColor(ColorValue)
     case opacityPercent(Double)
@@ -693,7 +695,9 @@ private func collectModifierOps(
     divide: (DivideSpec, Int, Int)? = nil,
     space: (SpaceSpec, Int, Int)? = nil,
     gridParent: GridChildDefaults? = nil,
-    parentPerspective: Double? = nil
+    parentPerspective: Double? = nil,
+    siblingIndex: Int = 0,
+    siblingCount: Int = 1
 ) throws -> [ElementModifierOp] {
     var innerOps: [ElementModifierOp] = []
     var outerOps: [ElementModifierOp] = []
@@ -1048,6 +1052,21 @@ private func collectModifierOps(
                     let containerName: String? = parts.count == 2 ? parts[1] : nil
                     let colorVal = try parseColorToken(String(utility.dropFirst(3)), namespace: "background-color", theme: theme)
                     innerOps.append(.containerBg(container, name: containerName, colorVal))
+                    continue
+                }
+            }
+        }
+        if let colonIdx = cls.firstIndex(of: ":") {
+            let prefix = String(cls[..<colonIdx])
+            let utility = String(cls[cls.index(after: colonIdx)...])
+            if let cond = parseChildCondition(prefix) {
+                if utility.hasPrefix("bg-") {
+                    let colorVal = try parseColorToken(String(utility.dropFirst(3)), namespace: "background-color", theme: theme)
+                    innerOps.append(.childBg(cond, siblingIndex, siblingCount, colorVal))
+                    continue
+                }
+                if case let .rounded(target, radius)? = try parseRoundedOp(utility, theme: theme) {
+                    innerOps.append(.childRounded(cond, siblingIndex, siblingCount, target, radius))
                     continue
                 }
             }
@@ -1453,6 +1472,34 @@ private func applyOps<V: View>(_ view: V, _ ops: ArraySlice<ElementModifierOp>) 
         return applyOps(view.atContainer(container, name: name) { v, matched in if matched { v.bg(color) } else { v } }, rest)
     case let .containerBg(container, name, .theme(token)):
         return applyOps(view.atContainer(container, name: name) { v, matched in if matched { v.bg(token) } else { v } }, rest)
+    case let .childBg(cond, idx, cnt, .direct(color)):
+        return applyOps(view.atChild(cond, index: idx, count: cnt) { v, active in if active { v.bg(color) } else { v } }, rest)
+    case let .childBg(cond, idx, cnt, .theme(token)):
+        return applyOps(view.atChild(cond, index: idx, count: cnt) { v, active in if active { v.bg(token) } else { v } }, rest)
+    case let .childRounded(cond, idx, cnt, target, radius):
+        return applyOps(view.atChild(cond, index: idx, count: cnt) { v, active in
+            if active {
+                switch target {
+                case .all: v.rounded(radius)
+                case .t: v.roundedT(radius)
+                case .r: v.roundedR(radius)
+                case .b: v.roundedB(radius)
+                case .l: v.roundedL(radius)
+                case .s: v.roundedS(radius)
+                case .e: v.roundedE(radius)
+                case .tl: v.roundedTL(radius)
+                case .tr: v.roundedTR(radius)
+                case .br: v.roundedBR(radius)
+                case .bl: v.roundedBL(radius)
+                case .ss: v.roundedSS(radius)
+                case .se: v.roundedSE(radius)
+                case .ee: v.roundedEE(radius)
+                case .es: v.roundedES(radius)
+                }
+            } else {
+                v
+            }
+        }, rest)
     case let .textColor(.direct(color)): return applyOps(view.text(color), rest)
     case let .textColor(.theme(token)): return applyOps(view.text(token), rest)
     case let .darkTextColor(.direct(color)): return applyOps(view.dark { v, active in if active { v.text(color) } else { v } }, rest)
@@ -1615,7 +1662,7 @@ private func buildNode(
 ) throws -> AnyView {
     let classes = node.classes ?? []
     let children = node.children ?? []
-    let ops = try collectModifierOps(node: node, theme: theme, divide: divide, space: space, gridParent: gridParent, parentPerspective: parentPerspective)
+    let ops = try collectModifierOps(node: node, theme: theme, divide: divide, space: space, gridParent: gridParent, parentPerspective: parentPerspective, siblingIndex: siblingIndex, siblingCount: siblingCount)
     let childDivide = try parseDivideSpec(classes, theme: theme)
     let childSpace = parseSpaceSpec(classes, theme: theme) { raw in
         (try? parseUtilityLength(raw, theme: theme)).map(resolvePoints)

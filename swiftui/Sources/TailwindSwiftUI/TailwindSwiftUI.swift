@@ -91,7 +91,7 @@ public extension View {
     }
     /// Vary modifier values using the supplied condition. The transform always
     /// runs and returns one concrete view type, preserving native state and focus.
-    func variant<Content: View>(_ condition: Bool, @ViewBuilder transform: (Self, Bool) -> Content) -> Content {
+    func variant<Content: View>(_ condition: Bool, @ViewBuilder transform: (Self, Bool) -> Content) -> some View {
         transform(self, condition)
     }
 }

@@ -886,6 +886,30 @@ private fun RenderElement(
                 continue
             }
         }
+        if (cls.contains(':')) {
+            val colonIdx = cls.indexOf(':')
+            val prefix = cls.substring(0, colonIdx)
+            val utility = cls.substring(colonIdx + 1)
+            val cond = parseChildConditionKt(prefix)
+            if (cond != null) {
+                if (utility.startsWith("bg-")) {
+                    val cv = parseColorToken(utility.removePrefix("bg-"), "background-color", theme)
+                    modifier = modifier.atChild(cond, siblingIndex, siblingCount) {
+                        when (cv) {
+                            is ColorValue.Direct -> bg(cv.color)
+                            is ColorValue.Theme -> bg(cv.token)
+                        }
+                    }
+                    continue
+                }
+                if (utility == "rounded" || utility.startsWith("rounded-")) {
+                    modifier = modifier.atChild(cond, siblingIndex, siblingCount) {
+                        applyInnerClass(this, utility, node.type, theme)
+                    }
+                    continue
+                }
+            }
+        }
         if (cls.startsWith("dark:text-")) {
             val cv = parseColorToken(cls.removePrefix("dark:text-"), "color", theme)
             textStyle = textStyle.dark {

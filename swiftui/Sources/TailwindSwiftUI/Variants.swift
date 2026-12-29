@@ -110,7 +110,7 @@ public extension View {
 public extension View {
     /// Arbitrary point values support custom viewport or container breakpoints.
     func at<Content: View>(minWidth: Double? = nil, maxWidth: Double? = nil, width: Double,
-                           @ViewBuilder _ transform: (Self, Bool) -> Content) -> Content {
+                           @ViewBuilder _ transform: (Self, Bool) -> Content) -> some View {
         variant(TW.matchesWidth(width, min: minWidth, max: maxWidth), transform: transform)
     }
 }
@@ -133,10 +133,10 @@ public extension TW {
     }
 }
 public extension View {
-    func portrait<Content: View>(width: Double, height: Double, @ViewBuilder _ transform: (Self, Bool) -> Content) -> Content {
+    func portrait<Content: View>(width: Double, height: Double, @ViewBuilder _ transform: (Self, Bool) -> Content) -> some View {
         variant(TW.Orientation.portrait.matches(width: width, height: height), transform: transform)
     }
-    func landscape<Content: View>(width: Double, height: Double, @ViewBuilder _ transform: (Self, Bool) -> Content) -> Content {
+    func landscape<Content: View>(width: Double, height: Double, @ViewBuilder _ transform: (Self, Bool) -> Content) -> some View {
         variant(TW.Orientation.landscape.matches(width: width, height: height), transform: transform)
     }
 }
