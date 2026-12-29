@@ -292,6 +292,7 @@ func parseShadowClass(
     _ cls: String,
     inset: Bool,
     spec: inout ShadowSpec,
+    theme: [String: String],
     resolveColor: (String, String?) throws -> Color
 ) throws -> Bool {
     if !inset && cls == "shadow-base-hard" {
@@ -327,6 +328,12 @@ func parseShadowClass(
         }
         return true
     }
+    if !inset && base == "lg" {
+        spec.layers = TW.Shadow.lg.layers.map { l in
+            TW.ShadowLayer(x: l.x, y: l.y, blur: l.blur, spread: l.spread, opacity: alphaOpt ?? l.opacity)
+        }
+        return true
+    }
     if !inset && base == "xl" {
         spec.layers = TW.Shadow.xl.layers.map { l in
             TW.ShadowLayer(x: l.x, y: l.y, blur: l.blur, spread: l.spread, opacity: alphaOpt ?? l.opacity)
@@ -334,8 +341,9 @@ func parseShadowClass(
         return true
     }
     if inset && base == "sm" {
-        // Tailwind test defines --inset-shadow-sm: inset 0 1px 1px rgb(0 0 0 / 0.05) (= TW.InsetShadow.xs)
-        spec.layers = TW.InsetShadow.xs.layers.map { l in
+        // Tailwind unit test overrides --inset-shadow-sm to 0 1px 1px (= TW.InsetShadow.xs); default theme is 0 2px 4px (= .sm).
+        let token: TW.InsetShadow = (theme["--inset-shadow-sm"]?.contains("0 1px 1px") == true) ? .xs : .sm
+        spec.layers = token.layers.map { l in
             TW.ShadowLayer(x: l.x, y: l.y, blur: l.blur, spread: l.spread, opacity: alphaOpt ?? l.opacity)
         }
         return true

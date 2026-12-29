@@ -1,0 +1,134 @@
+{
+  "id": "gradients-origin-clip-and-transparent-composite",
+  "direction": "ltr",
+  "maxAeRatio": 0.03,
+  "root": {
+    "type": "flex",
+    "classes": ["flex", "flex-col", "gap-4", "p-4", "bg-white"],
+    "children": [
+      {
+        "type": "flex",
+        "classes": ["flex", "flex-row", "gap-3"],
+        "children": [
+          {
+            "type": "box",
+            "classes": [
+              "p-3",
+              "border-4",
+              "border-dashed",
+              "border-slate-800/70",
+              "rounded-lg",
+              "bg-linear-135",
+              "from-indigo-500",
+              "to-rose-500",
+              "bg-origin-border",
+              "bg-clip-border"
+            ],
+            "style": { "width": 100, "height": 64 }
+          },
+          {
+            "type": "box",
+            "classes": [
+              "p-3",
+              "border-4",
+              "border-dashed",
+              "border-slate-800/70",
+              "rounded-lg",
+              "bg-radial",
+              "from-emerald-400",
+              "to-teal-700",
+              "bg-origin-padding",
+              "bg-clip-padding"
+            ],
+            "style": { "width": 100, "height": 64 }
+          },
+          {
+            "type": "box",
+            "classes": [
+              "p-3",
+              "border-4",
+              "border-dashed",
+              "border-slate-800/70",
+              "rounded-lg",
+              "bg-conic",
+              "from-amber-400",
+              "to-indigo-600",
+              "bg-origin-content",
+              "bg-clip-content"
+            ],
+            "style": { "width": 100, "height": 64 }
+          }
+        ]
+      },
+      {
+        "type": "flex",
+        "classes": ["flex", "relative", "overflow-hidden", "rounded-lg"],
+        "style": { "width": 324, "height": 112 },
+        "children": [
+          {
+            "type": "flex",
+            "classes": ["flex", "flex-row", "w-full", "h-full"],
+            "children": [
+              { "type": "box", "classes": ["bg-sky-200"], "style": { "width": 27, "height": 112 } },
+              { "type": "box", "classes": ["bg-amber-200"], "style": { "width": 27, "height": 112 } },
+              { "type": "box", "classes": ["bg-sky-200"], "style": { "width": 27, "height": 112 } },
+              { "type": "box", "classes": ["bg-amber-200"], "style": { "width": 27, "height": 112 } },
+              { "type": "box", "classes": ["bg-sky-200"], "style": { "width": 27, "height": 112 } },
+              { "type": "box", "classes": ["bg-amber-200"], "style": { "width": 27, "height": 112 } },
+              { "type": "box", "classes": ["bg-sky-200"], "style": { "width": 27, "height": 112 } },
+              { "type": "box", "classes": ["bg-amber-200"], "style": { "width": 27, "height": 112 } },
+              { "type": "box", "classes": ["bg-sky-200"], "style": { "width": 27, "height": 112 } },
+              { "type": "box", "classes": ["bg-amber-200"], "style": { "width": 27, "height": 112 } },
+              { "type": "box", "classes": ["bg-sky-200"], "style": { "width": 27, "height": 112 } },
+              { "type": "box", "classes": ["bg-amber-200"], "style": { "width": 27, "height": 112 } }
+            ]
+          },
+          {
+            "type": "flex",
+            "classes": ["absolute", "inset-0", "flex", "flex-row", "items-center", "justify-evenly", "p-4"],
+            "children": [
+              {
+                "type": "box",
+                "classes": [
+                  "bg-transparent",
+                  "rounded-tl-xl",
+                  "rounded-tr-sm",
+                  "rounded-bl-none",
+                  "rounded-br-xl",
+                  "shadow-lg",
+                  "inset-shadow-sm",
+                  "ring-3",
+                  "ring-indigo-600/80",
+                  "outline-2",
+                  "outline-offset-4",
+                  "outline-dashed",
+                  "outline-rose-600"
+                ],
+                "style": { "width": 116, "height": 60 }
+              },
+              {
+                "type": "box",
+                "classes": [
+                  "bg-white/50",
+                  "rounded-tl-xl",
+                  "rounded-tr-sm",
+                  "rounded-bl-none",
+                  "rounded-br-xl",
+                  "shadow-lg",
+                  "inset-shadow-sm",
+                  "ring-3",
+                  "ring-emerald-600/80",
+                  "outline-2",
+                  "outline-offset-4",
+                  "outline-dashed",
+                  "outline-slate-800"
+                ],
+                "style": { "width": 116, "height": 60 }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

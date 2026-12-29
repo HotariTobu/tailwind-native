@@ -1,0 +1,68 @@
+{
+  "id": "table-auto-separate-spacing-styles",
+  "direction": "ltr",
+  "maxAeRatio": 0.025,
+  "root": {
+    "type": "box",
+    "classes": ["p-3", "bg-white"],
+    "children": [
+      {
+        "type": "table",
+        "columns": 3,
+        "classes": [
+          "table-auto",
+          "border-separate",
+          "border-spacing-x-3",
+          "border-spacing-y-1.5",
+          "border-2",
+          "border-slate-700",
+          "bg-slate-50"
+        ],
+        "children": [
+          {
+            "type": "box",
+            "classes": ["p-2", "bg-indigo-100", "border-2", "border-dashed", "border-indigo-600", "align-top"],
+            "children": [
+              { "type": "box", "classes": ["w-6", "h-3", "bg-indigo-700"] }
+            ]
+          },
+          {
+            "type": "box",
+            "classes": ["p-2", "bg-emerald-100", "border-2", "border-dotted", "border-emerald-700", "align-middle"],
+            "children": [
+              { "type": "box", "classes": ["w-16", "h-4", "bg-emerald-700"] }
+            ]
+          },
+          {
+            "type": "box",
+            "classes": ["p-2", "bg-rose-100", "border-2", "border-dashed", "border-rose-600", "align-bottom"],
+            "children": [
+              { "type": "box", "classes": ["w-10", "h-3", "bg-rose-700"] }
+            ]
+          },
+          {
+            "type": "box",
+            "classes": ["p-2", "bg-amber-100", "border-2", "border-dotted", "border-amber-700", "align-top"],
+            "children": [
+              { "type": "box", "classes": ["w-12", "h-5", "bg-amber-600"] }
+            ]
+          },
+          {
+            "type": "box",
+            "classes": ["p-2", "bg-sky-100", "border-2", "border-dashed", "border-sky-600", "align-middle"],
+            "children": [
+              { "type": "box", "classes": ["w-8", "h-3", "bg-sky-700"] }
+            ]
+          },
+          {
+            "type": "box",
+            "classes": ["p-2", "bg-purple-100", "border-2", "border-dotted", "border-purple-700", "align-bottom"],
+            "children": [
+              { "type": "box", "classes": ["w-14", "h-4", "bg-purple-700"] }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
