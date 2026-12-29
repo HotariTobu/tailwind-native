@@ -73,7 +73,7 @@ struct TWNativeFieldContentSnapshot: @unchecked Sendable {
     var minimumWidth: CGFloat {
         let wrapping: TW.TextIntrinsicWrap = lineBreakMode == .byWordWrapping ? .normal : .nowrap
         let text = twTextIntrinsicMetrics(source, locale: .current, wrapping: wrapping, hyphens: .manual)?.minimum ?? 0
-        return text + lineFragmentPadding * 2 + textInsets.width * 2 + chromeInsets.width
+        return ceil(max(0, text + lineFragmentPadding * 2 + textInsets.width * 2 + chromeInsets.width))
     }
 
     func size(width: CGFloat?) -> CGSize {
@@ -96,8 +96,8 @@ struct TWNativeFieldContentSnapshot: @unchecked Sendable {
             options: [.ensuresLayout, .ensuresExtraLineFragment]) { _ in true }
         let used = manager.usageBoundsForTextContainer
         let contentHeight = source.length == 0 ? emptyLineHeight : used.maxY
-        return CGSize(width: max(0, used.maxX + lineFragmentPadding + outerWidth),
-                      height: max(0, contentHeight + textInsets.height * 2 + chromeInsets.height))
+        return CGSize(width: ceil(max(0, used.maxX + lineFragmentPadding + outerWidth)),
+                      height: ceil(max(0, contentHeight + textInsets.height * 2 + chromeInsets.height)))
     }
 }
 #endif
