@@ -491,6 +491,13 @@ private fun parseViewportWidthFraction(arg: String): Float? {
     return inner.removeSuffix("vw").toFloatOrNull()?.div(100f)
 }
 
+private fun parseViewportHeightFraction(arg: String): Float? {
+    if (!arg.startsWith("[") || !arg.endsWith("]")) return null
+    val inner = arg.substring(1, arg.length - 1).trim()
+    if (!inner.endsWith("vh")) return null
+    return inner.removeSuffix("vh").toFloatOrNull()?.div(100f)
+}
+
 private fun isMarginClass(cls: String): Boolean {
     val body = cls.removePrefix("-")
     return body.startsWith("m-") || body.startsWith("mx-") || body.startsWith("my-") ||
@@ -921,6 +928,11 @@ private fun RenderElement(
     var hasMaskWhiteToClear = false
     var hasMaskRadialWhiteToClear = false
     var hasMaskConicWhiteToClear = false
+    var hasMaskLinearWhiteToBlackRight = false
+    var hasMaskRadialWhiteToBlack = false
+    var hasMaskCompositeCross = false
+    var maskMode = TW.MaskMode.Alpha
+    var maskComposite = TW.MaskComposite.Add
     var hasBgCurrent = false
     var textStyle = LocalVisualTextStyle.current
 
@@ -963,6 +975,7 @@ private fun RenderElement(
         if (cls == "break-inside-avoid" || cls == "[column-span:all]" || cls == "flex-col-root" || isVariantClassKt(cls)) continue
         if (cls == "truncate" || cls.startsWith("line-clamp-") || cls.startsWith("text-shadow-") || cls.startsWith("leading-")) continue
         if (cls == "underline" || cls == "line-through" || cls == "no-underline") continue
+        if (cls == "uppercase" || cls == "lowercase" || cls == "capitalize" || cls == "normal-case") continue
         if (cls in setOf("tabular-nums", "slashed-zero", "oldstyle-nums", "diagonal-fractions", "stacked-fractions", "lining-nums", "proportional-nums", "ordinal", "normal-nums")) continue
         if (cls.startsWith("font-stretch-")) continue
         if (cls.startsWith("whitespace-") || cls.startsWith("[tab-size:")) continue
@@ -1003,9 +1016,18 @@ private fun RenderElement(
         if (cls == "text-xs" || cls == "text-sm" || cls == "text-base" || cls == "text-lg") continue
         if (cls == "block" || cls == "isolation-auto" || cls == "overflow-visible" || cls == "overflow-x-visible" || cls == "overflow-y-visible" || cls == "static" || cls == "relative" || cls == "absolute") continue
         if (cls == "mask-none" || cls.startsWith("perspective-") || cls.startsWith("origin-")) continue
+        if (cls == "mask-alpha") { maskMode = TW.MaskMode.Alpha; continue }
+        if (cls == "mask-luminance") { maskMode = TW.MaskMode.Luminance; continue }
+        if (cls == "mask-add") { maskComposite = TW.MaskComposite.Add; continue }
+        if (cls == "mask-subtract") { maskComposite = TW.MaskComposite.Subtract; continue }
+        if (cls == "mask-intersect") { maskComposite = TW.MaskComposite.Intersect; continue }
+        if (cls == "mask-exclude") { maskComposite = TW.MaskComposite.Exclude; continue }
         if (cls == "mask-[linear-gradient(#ffff,#0000)]") { hasMaskWhiteToClear = true; continue }
         if (cls == "mask-[radial-gradient(#ffff,#0000)]") { hasMaskRadialWhiteToClear = true; continue }
         if (cls == "mask-[conic-gradient(#ffff,#0000)]") { hasMaskConicWhiteToClear = true; continue }
+        if (cls == "mask-[linear-gradient(to_right,#ffffff,#000000)]") { hasMaskLinearWhiteToBlackRight = true; continue }
+        if (cls == "mask-[radial-gradient(#ffffff,#000000)]") { hasMaskRadialWhiteToBlack = true; continue }
+        if (cls == "mask-[linear-gradient(to_right,#ffff,#0000),linear-gradient(to_bottom,#ffff,#0000)]") { hasMaskCompositeCross = true; continue }
         parseBlendModeKt(cls)?.let { blendModeVal = it; continue }
         val (matchedGrad, nextGrad) = parseGradientClassKt(cls, gradSpec, resolveColorFn)
         if (matchedGrad) { gradSpec = nextGrad; continue }
@@ -1287,13 +1309,25 @@ private fun RenderElement(
         }
     }
     if (hasMaskWhiteToClear) {
-        modifier = modifier.maskLinear(listOf(0f to Color.White, 1f to Color.Transparent), degrees = 180, interpolation = TW.GradientInterpolation.Srgb)
+        modifier = modifier.maskLinear(listOf(0f to Color.White, 1f to Color.Transparent), degrees = 180, interpolation = TW.GradientInterpolation.Srgb, mode = maskMode)
     }
     if (hasMaskRadialWhiteToClear) {
-        modifier = modifier.maskRadial(listOf(0f to Color.White, 1f to Color.Transparent), center = androidx.compose.ui.geometry.Offset(0.5f, 0.5f), shape = TW.RadialShape.Ellipse, interpolation = TW.GradientInterpolation.Srgb)
+        modifier = modifier.maskRadial(listOf(0f to Color.White, 1f to Color.Transparent), center = androidx.compose.ui.geometry.Offset(0.5f, 0.5f), shape = TW.RadialShape.Ellipse, interpolation = TW.GradientInterpolation.Srgb, mode = maskMode)
     }
     if (hasMaskConicWhiteToClear) {
-        modifier = modifier.maskConic(listOf(0f to Color.White, 1f to Color.Transparent), center = androidx.compose.ui.geometry.Offset(0.5f, 0.5f), degrees = 0, interpolation = TW.GradientInterpolation.Srgb)
+        modifier = modifier.maskConic(listOf(0f to Color.White, 1f to Color.Transparent), center = androidx.compose.ui.geometry.Offset(0.5f, 0.5f), degrees = 0, interpolation = TW.GradientInterpolation.Srgb, mode = maskMode)
+    }
+    if (hasMaskLinearWhiteToBlackRight) {
+        modifier = modifier.maskLinear(listOf(0f to Color.White, 1f to Color.Black), degrees = 90, interpolation = TW.GradientInterpolation.Srgb, mode = maskMode)
+    }
+    if (hasMaskRadialWhiteToBlack) {
+        modifier = modifier.maskRadial(listOf(0f to Color.White, 1f to Color.Black), center = androidx.compose.ui.geometry.Offset(0.5f, 0.5f), shape = TW.RadialShape.Ellipse, interpolation = TW.GradientInterpolation.Srgb, mode = maskMode)
+    }
+    if (hasMaskCompositeCross) {
+        modifier = modifier.maskLayers(listOf(
+            TW.MaskLayer(Brush.horizontalGradient(listOf(Color.White, Color.Transparent)), composite = maskComposite, mode = maskMode),
+            TW.MaskLayer(Brush.verticalGradient(listOf(Color.White, Color.Transparent)), composite = TW.MaskComposite.Add, mode = maskMode),
+        ))
     }
     for (fop in filterOps) {
         modifier = when (fop) {
@@ -1352,13 +1386,22 @@ private fun RenderElement(
                 cls == "flex-wrap" -> wrap = TW.FlexWrap.Wrap
                 cls == "flex-wrap-reverse" -> wrap = TW.FlexWrap.WrapReverse
                 cls.startsWith("gap-x-") -> {
-                    gapX = resolveDp(parseUtilityLength(cls.removePrefix("gap-x-"), theme)) / 4.0
+                    gapX = when (val v = parseUtilityLength(cls.removePrefix("gap-x-"), theme)) {
+                        is LengthValue.Scale -> v.units
+                        is LengthValue.Theme -> TW.length(v.token).toDouble() / 4.0
+                    }
                 }
                 cls.startsWith("gap-y-") -> {
-                    gapY = resolveDp(parseUtilityLength(cls.removePrefix("gap-y-"), theme)) / 4.0
+                    gapY = when (val v = parseUtilityLength(cls.removePrefix("gap-y-"), theme)) {
+                        is LengthValue.Scale -> v.units
+                        is LengthValue.Theme -> TW.length(v.token).toDouble() / 4.0
+                    }
                 }
                 cls.startsWith("gap-") -> {
-                    val units = resolveDp(parseUtilityLength(cls.removePrefix("gap-"), theme)) / 4.0
+                    val units = when (val v = parseUtilityLength(cls.removePrefix("gap-"), theme)) {
+                        is LengthValue.Scale -> v.units
+                        is LengthValue.Theme -> TW.length(v.token).toDouble() / 4.0
+                    }
                     gapX = units; gapY = units
                 }
                 cls.startsWith("justify-") -> {
@@ -1798,7 +1841,13 @@ private fun RenderElement(
                 )
             }
         }
-        val textContent = node.text.orEmpty()
+        val rawTextContent = node.text.orEmpty()
+        val textContent = when {
+            "uppercase" in node.classes -> TW.uppercase(rawTextContent)
+            "lowercase" in node.classes -> TW.lowercase(rawTextContent)
+            "capitalize" in node.classes -> TW.capitalize(rawTextContent)
+            else -> rawTextContent
+        }
         if (hasBgClipText && gradSpec.kind != null) {
             val stops = buildGradientStopsKt(gradSpec)
             style = style.bgClipText(Brush.horizontalGradient(*stops.toTypedArray()))
@@ -2248,25 +2297,34 @@ private fun applyInnerClass(
         }
         cls.startsWith("min-w-") -> {
             val arg = cls.removePrefix("min-w-")
-            when (val v = parseUtilityLength(arg, theme, listOf("container"))) {
-                is LengthValue.Scale -> modifier.minW(v.units)
-                is LengthValue.Theme -> modifier.minW(v.token)
+            when {
+                parseViewportWidthFraction(arg) != null -> modifier.minWViewport(parseViewportWidthFraction(arg)!!)
+                else -> when (val v = parseUtilityLength(arg, theme, listOf("container"))) {
+                    is LengthValue.Scale -> modifier.minW(v.units)
+                    is LengthValue.Theme -> modifier.minW(v.token)
+                }
             }
         }
         cls.startsWith("max-w-") -> {
             val arg = cls.removePrefix("max-w-")
-            if (arg == "none") modifier.maxWNone()
-            else when (val v = parseUtilityLength(arg, theme, listOf("container"))) {
-                is LengthValue.Scale -> modifier.maxW(v.units)
-                is LengthValue.Theme -> modifier.maxW(v.token)
+            when {
+                arg == "none" -> modifier.maxWNone()
+                parseViewportWidthFraction(arg) != null -> modifier.maxWViewport(parseViewportWidthFraction(arg)!!)
+                else -> when (val v = parseUtilityLength(arg, theme, listOf("container"))) {
+                    is LengthValue.Scale -> modifier.maxW(v.units)
+                    is LengthValue.Theme -> modifier.maxW(v.token)
+                }
             }
         }
         cls.startsWith("min-h-") -> {
             val arg = cls.removePrefix("min-h-")
-            if (arg in viewportHeightTokens) modifier.minHScreen()
-            else when (val v = parseUtilityLength(arg, theme)) {
-                is LengthValue.Scale -> modifier.minH(v.units)
-                is LengthValue.Theme -> modifier.minH(v.token)
+            when {
+                arg in viewportHeightTokens -> modifier.minHScreen()
+                parseViewportHeightFraction(arg) != null -> modifier.minHViewport(parseViewportHeightFraction(arg)!!)
+                else -> when (val v = parseUtilityLength(arg, theme)) {
+                    is LengthValue.Scale -> modifier.minH(v.units)
+                    is LengthValue.Theme -> modifier.minH(v.token)
+                }
             }
         }
         cls.startsWith("max-h-") -> {
@@ -2274,6 +2332,7 @@ private fun applyInnerClass(
             when {
                 arg == "none" -> modifier.maxHNone()
                 arg in viewportHeightTokens -> modifier.maxHScreen()
+                parseViewportHeightFraction(arg) != null -> modifier.maxHViewport(parseViewportHeightFraction(arg)!!)
                 else -> when (val v = parseUtilityLength(arg, theme)) {
                     is LengthValue.Scale -> modifier.maxH(v.units)
                     is LengthValue.Theme -> modifier.maxH(v.token)
@@ -2330,6 +2389,7 @@ private fun applyInnerClass(
                 arg == "auto" -> modifier.hAuto()
                 arg == "max" -> modifier.hMax()
                 arg in viewportHeightTokens -> modifier.hScreen()
+                parseViewportHeightFraction(arg) != null -> modifier.hViewport(parseViewportHeightFraction(arg)!!)
                 parseFraction(arg) != null -> modifier.hFraction(parseFraction(arg)!!)
                 else -> when (val v = parseUtilityLength(arg, theme, listOf("height"))) {
                     is LengthValue.Scale -> modifier.h(v.units)

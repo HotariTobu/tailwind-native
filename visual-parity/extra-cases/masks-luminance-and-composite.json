@@ -1,0 +1,58 @@
+{
+  "id": "masks-luminance-and-composite",
+  "direction": "ltr",
+  "maxAeRatio": 0.02,
+  "root": {
+    "type": "flex",
+    "classes": ["flex", "flex-col", "gap-4", "p-4", "bg-white"],
+    "children": [
+      {
+        "type": "flex",
+        "classes": ["flex", "flex-row", "gap-4"],
+        "children": [
+          {
+            "type": "box",
+            "classes": ["bg-indigo-600", "mask-alpha", "mask-[linear-gradient(to_right,#ffffff,#000000)]"],
+            "style": { "width": 48, "height": 48 }
+          },
+          {
+            "type": "box",
+            "classes": ["bg-indigo-600", "mask-luminance", "mask-[linear-gradient(to_right,#ffffff,#000000)]"],
+            "style": { "width": 48, "height": 48 }
+          },
+          {
+            "type": "box",
+            "classes": ["bg-emerald-600", "mask-luminance", "mask-[radial-gradient(#ffffff,#000000)]"],
+            "style": { "width": 48, "height": 48 }
+          }
+        ]
+      },
+      {
+        "type": "flex",
+        "classes": ["flex", "flex-row", "gap-4"],
+        "children": [
+          {
+            "type": "box",
+            "classes": ["bg-rose-600", "mask-add", "mask-[linear-gradient(to_right,#ffff,#0000),linear-gradient(to_bottom,#ffff,#0000)]"],
+            "style": { "width": 48, "height": 48 }
+          },
+          {
+            "type": "box",
+            "classes": ["bg-rose-600", "mask-intersect", "mask-[linear-gradient(to_right,#ffff,#0000),linear-gradient(to_bottom,#ffff,#0000)]"],
+            "style": { "width": 48, "height": 48 }
+          },
+          {
+            "type": "box",
+            "classes": ["bg-rose-600", "mask-subtract", "mask-[linear-gradient(to_right,#ffff,#0000),linear-gradient(to_bottom,#ffff,#0000)]"],
+            "style": { "width": 48, "height": 48 }
+          },
+          {
+            "type": "box",
+            "classes": ["bg-rose-600", "mask-exclude", "mask-[linear-gradient(to_right,#ffff,#0000),linear-gradient(to_bottom,#ffff,#0000)]"],
+            "style": { "width": 48, "height": 48 }
+          }
+        ]
+      }
+    ]
+  }
+}

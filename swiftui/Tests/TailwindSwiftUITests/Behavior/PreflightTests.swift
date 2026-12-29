@@ -156,6 +156,77 @@ struct PreflightTests {
         }
         _ = window
     }
+
+    @Test
+    @MainActor
+    func preflightDatePickerRemovesBezelAndMatchesPreflightAndOuterFont() async throws {
+        let baseView = DatePicker("Date", selection: .constant(Date(timeIntervalSince1970: 1_700_000_000)))
+            .labelsHidden()
+            .preflight()
+            .frame(width: 240, height: 60)
+
+        let (baseHost, baseWindow) = try await hostInWindow(baseView, size: CGSize(width: 240, height: 60))
+        let basePicker = findFirst(NSDatePicker.self, in: baseHost)
+        #expect(basePicker != nil)
+        if let basePicker {
+            #expect(basePicker.isBezeled == false)
+            if let font = basePicker.font {
+                #expect(abs(font.pointSize - 16) < 0.5)
+            } else {
+                Issue.record("Expected NSDatePicker.font to be set under .preflight()")
+            }
+        }
+        _ = baseWindow
+
+        let largeView = DatePicker("Date", selection: .constant(Date(timeIntervalSince1970: 1_700_000_000)))
+            .labelsHidden()
+            .preflight()
+            .font(.system(size: 22))
+            .frame(width: 280, height: 60)
+
+        let (largeHost, largeWindow) = try await hostInWindow(largeView, size: CGSize(width: 280, height: 60))
+        let largePicker = findFirst(NSDatePicker.self, in: largeHost)
+        #expect(largePicker != nil)
+        if let largePicker {
+            #expect(largePicker.isBezeled == false)
+            if let font = largePicker.font {
+                #expect(abs(font.pointSize - 22) < 0.5)
+            } else {
+                Issue.record("Expected NSDatePicker.font to match outer .font(.system(size: 22))")
+            }
+        }
+        _ = largeWindow
+    }
+
+    @Test
+    @MainActor
+    func preflightGroupBoxStripsNativeChromeAndPadding() {
+        let contentBox = Color.blue.frame(width: 80, height: 20)
+
+        let nativeHost = hostAndMeasure(
+            GroupBox {
+                contentBox
+            } label: {
+                Color.red.frame(width: 80, height: 10)
+            },
+            size: CGSize(width: 200, height: 120)
+        )
+
+        let preflightHost = hostAndMeasure(
+            GroupBox {
+                contentBox
+            } label: {
+                Color.red.frame(width: 80, height: 10)
+            }
+            .preflight(),
+            size: CGSize(width: 200, height: 120)
+        )
+
+        #expect(abs(preflightHost.fittingSize.width - 80) < 1)
+        #expect(abs(preflightHost.fittingSize.height - 30) < 1)
+        #expect(preflightHost.fittingSize.width < nativeHost.fittingSize.width)
+        #expect(preflightHost.fittingSize.height < nativeHost.fittingSize.height)
+    }
     #endif
 }
 

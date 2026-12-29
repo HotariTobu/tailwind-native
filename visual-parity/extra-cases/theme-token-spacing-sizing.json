@@ -1,0 +1,24 @@
+{
+  "id": "theme-token-spacing-sizing",
+  "direction": "ltr",
+  "theme": {
+    "--spacing-card": "64px",
+    "--spacing-band": "28px",
+    "--spacing-gutter": "14px",
+    "--spacing-inset": "10px"
+  },
+  "root": {
+    "type": "flex",
+    "classes": ["flex", "flex-row", "gap-gutter", "p-inset", "bg-slate-100"],
+    "children": [
+      {
+        "type": "box",
+        "classes": ["w-card", "h-band", "m-inset", "bg-indigo-500"]
+      },
+      {
+        "type": "box",
+        "classes": ["w-card", "h-band", "bg-emerald-500"]
+      }
+    ]
+  }
+}
