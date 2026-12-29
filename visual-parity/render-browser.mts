@@ -79,6 +79,16 @@ function renderNode(node: ElementNode, isRoot = false): string {
 
   const children = node.children ?? []
   const attrStr = attrs.length > 0 ? ` ${attrs.join(' ')}` : ''
+  if (node.type === 'span') {
+    const textHtml = node.text !== undefined ? escapeHtml(node.text) : ''
+    const childrenHtml = children.map((child) => renderNode(child)).join('')
+    return `<span${attrStr}>${textHtml}${childrenHtml}</span>`
+  }
+  if (node.type === 'ol' || node.type === 'ul' || node.type === 'li') {
+    const textHtml = node.text !== undefined ? escapeHtml(node.text) : ''
+    const childrenHtml = children.map((child) => renderNode(child)).join('')
+    return `<${node.type}${attrStr}>${textHtml}${childrenHtml}</${node.type}>`
+  }
   if (node.type === 'img') {
     const src = getTestImageDataUri(node.image ?? 'quadrant-2x1')
     return `<img src="${src}" alt=""${attrStr} />`
@@ -158,6 +168,7 @@ function buildDocument(visualCase: VisualCase): string {
 <style>
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; background: transparent; color: #000000; }
+ol, ul { margin: 0; padding: 0; }
 img { display: block; }
 ${css}
 </style>

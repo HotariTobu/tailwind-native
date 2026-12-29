@@ -31,8 +31,9 @@ interface ViewportSpec {
 }
 
 interface ElementNode {
-  type: 'box' | 'flex' | 'grid' | 'table' | 'columns' | 'img'
+  type: 'box' | 'flex' | 'grid' | 'table' | 'columns' | 'img' | 'text' | 'span' | 'ol' | 'ul' | 'li'
   image?: string
+  text?: string
   classes?: string[]
   style?: BoxStyle
   children?: ElementNode[]

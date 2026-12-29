@@ -267,5 +267,53 @@ struct FloatTests {
         #expect(heightWithClear >= 148)
         #expect(heightWithClear > heightWithoutClear)
     }
+
+    @Test
+    @MainActor
+    func paragraphFragmentationAndIndentInTwoColumnFloatBalancesWithoutOverflow() {
+        let source = NSAttributedString(
+            string: "First paragraph demonstrates first-line indentation together with fragmentation rules so short paragraphs stay intact across column breaks.\n" +
+                "Second paragraph verifies widows and orphans enforcement when balancing two columns with an explicit paragraph break between blocks."
+        )
+
+        let view = TW.float(
+            source,
+            count: 2,
+            columnGap: 24,
+            selectable: false,
+            fragmentation: TW.ParagraphFragmentation(avoidInside: true, widows: 2, orphans: 2)
+        ) {
+            EmptyView()
+        }
+        .indent(6)
+        .font(.system(size: 12))
+        .frame(width: 480)
+
+        let fitting = NSHostingView(rootView: view).fittingSize
+        let host = hostAndMeasure(view, size: fitting)
+
+        func findColumnsViews(_ root: NSView) -> [TWNativeParagraphColumnsView] {
+            var result: [TWNativeParagraphColumnsView] = []
+            if let columns = root as? TWNativeParagraphColumnsView { result.append(columns) }
+            for subview in root.subviews { result.append(contentsOf: findColumnsViews(subview)) }
+            return result
+        }
+
+        let columnsViews = findColumnsViews(host)
+        #expect(columnsViews.count == 1)
+        let columnsView = columnsViews[0]
+        #expect(columnsView.textViews.count == 2)
+        #expect(columnsView.committedPlan?.columnHeights.count == 2)
+        if let plan = columnsView.committedPlan {
+            #expect(plan.usedRects.count == 2)
+            #expect(plan.usedRects.allSatisfy { !$0.isEmpty })
+            #expect(plan.columnHeights.allSatisfy { $0 > 0 })
+            let maxHeight = plan.columnHeights.max() ?? 0
+            let minHeight = plan.columnHeights.min() ?? 0
+            #expect(maxHeight - minHeight <= 40)
+        }
+        #expect(host.bounds.width <= 480.5)
+        #expect(host.bounds.height > 0)
+    }
     #endif
 }

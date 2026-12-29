@@ -33,9 +33,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntSize
@@ -941,6 +945,7 @@ private fun RenderElement(
         if (node.type == "table" && (cls.startsWith("table-") || cls == "border-collapse" || cls == "border-separate" || cls.startsWith("border-spacing") || parseBorderEdges(cls) != null)) continue
         if (node.type == "columns" && (cls.startsWith("columns-") || cls == "col-gap-16" || cls.startsWith("gap-x-") || cls.startsWith("gap-"))) continue
         if (node.type == "img" && isImageObjectClass(cls)) continue
+        if ((node.type == "ol" || node.type == "ul") && cls in setOf("list-outside", "list-inside", "list-decimal", "list-disc", "list-circle", "list-square", "list-none")) continue
         if (cls == "break-inside-avoid" || cls == "[column-span:all]" || cls == "flex-col-root" || isVariantClassKt(cls)) continue
         if (cls == "truncate" || cls.startsWith("line-clamp-") || cls.startsWith("text-shadow-") || cls.startsWith("leading-")) continue
         if (cls == "wrap-normal" || cls == "wrap-anywhere" || cls == "wrap-break-word") continue
@@ -983,6 +988,38 @@ private fun RenderElement(
         }
         if (cls == "print:hidden") {
             modifier = modifier.print { displayNone(true) }
+            continue
+        }
+        if (cls.startsWith("landscape:bg-")) {
+            val cv = parseColorToken(cls.removePrefix("landscape:bg-"), "background-color", theme)
+            val vp = LocalWindowInfo.current.containerSize
+            modifier = modifier.landscape(vp.width.toFloat(), vp.height.toFloat()) {
+                when (cv) {
+                    is ColorValue.Direct -> bg(cv.color)
+                    is ColorValue.Theme -> bg(cv.token)
+                }
+            }
+            continue
+        }
+        if (cls.startsWith("portrait:bg-")) {
+            val cv = parseColorToken(cls.removePrefix("portrait:bg-"), "background-color", theme)
+            val vp = LocalWindowInfo.current.containerSize
+            modifier = modifier.portrait(vp.width.toFloat(), vp.height.toFloat()) {
+                when (cv) {
+                    is ColorValue.Direct -> bg(cv.color)
+                    is ColorValue.Theme -> bg(cv.token)
+                }
+            }
+            continue
+        }
+        if (cls == "landscape:hidden") {
+            val vp = LocalWindowInfo.current.containerSize
+            modifier = modifier.landscape(vp.width.toFloat(), vp.height.toFloat()) { displayNone(true) }
+            continue
+        }
+        if (cls == "portrait:hidden") {
+            val vp = LocalWindowInfo.current.containerSize
+            modifier = modifier.portrait(vp.width.toFloat(), vp.height.toFloat()) { displayNone(true) }
             continue
         }
         if (cls.startsWith("@") && cls.contains(":bg-")) {
@@ -1541,6 +1578,42 @@ private fun RenderElement(
             alignment = alignment,
             modifier = modifier,
         )
+    } else if (node.type == "ol" || node.type == "ul") {
+        var listTextStyle = textStyle
+        for (cls in node.classes) {
+            when {
+                cls == "text-xs" -> listTextStyle = listTextStyle.text(TW.TextSize.Xs)
+                cls == "text-sm" -> listTextStyle = listTextStyle.text(TW.TextSize.Sm)
+                cls == "text-base" -> listTextStyle = listTextStyle.text(TW.TextSize.Base)
+                cls == "text-lg" -> listTextStyle = listTextStyle.text(TW.TextSize.Lg)
+                cls == "font-sans" -> listTextStyle = listTextStyle.fontSans()
+                cls == "font-serif" -> listTextStyle = listTextStyle.fontSerif()
+                cls == "font-mono" -> listTextStyle = listTextStyle.fontMono()
+                cls == "font-medium" -> listTextStyle = listTextStyle.font(TW.Weight.Medium)
+                cls == "font-semibold" -> listTextStyle = listTextStyle.font(TW.Weight.Semibold)
+                cls == "font-bold" -> listTextStyle = listTextStyle.font(TW.Weight.Bold)
+                cls == "leading-none" -> listTextStyle = listTextStyle.leading(TW.Leading.None)
+                cls == "leading-tight" -> listTextStyle = listTextStyle.leading(TW.Leading.Tight)
+                cls == "leading-snug" -> listTextStyle = listTextStyle.leading(TW.Leading.Snug)
+                cls == "leading-normal" -> listTextStyle = listTextStyle.leading(TW.Leading.Normal)
+                cls.startsWith("leading-") -> cls.removePrefix("leading-").toDoubleOrNull()?.let { listTextStyle = listTextStyle.leading(it) }
+            }
+        }
+        val isDecimal = "list-decimal" in node.classes || (node.type == "ol" && "list-disc" !in node.classes)
+        Column(modifier = modifier) {
+            node.children.forEachIndexed { idx, child ->
+                val marker = if (isDecimal) {
+                    TW.listDecimal(idx + 1, listTextStyle)
+                } else {
+                    TW.listMarker(AnnotatedString("•\u00A0"), listTextStyle)
+                }
+                BasicText(
+                    text = child.text.orEmpty(),
+                    style = listTextStyle,
+                    modifier = Modifier.listOutside(marker),
+                )
+            }
+        }
     } else if (node.type == "text" || node.text != null) {
         var style = textStyle
         var isTruncate = false
@@ -1599,11 +1672,40 @@ private fun RenderElement(
             }
         }
         val textContent = node.text.orEmpty()
+        val hasSpanChildren = node.children.any { it.type == "span" }
         val maxLines = if (isTruncate) 1 else lineClamp ?: Int.MAX_VALUE
         val softWrap = !isTruncate
         val overflow = if (isTruncate || lineClamp != null) TextOverflow.Ellipsis else TextOverflow.Clip
         val layers = textShadowLayers
-        if (layers != null || hasWMin) {
+        if (hasSpanChildren) {
+            val annotated = buildAnnotatedString {
+                if (textContent.isNotEmpty()) append(textContent)
+                for (child in node.children) {
+                    if (child.type != "span") continue
+                    val shift = when {
+                        "align-sub" in child.classes -> BaselineShift.Subscript
+                        "align-super" in child.classes -> BaselineShift.Superscript
+                        "align-baseline" in child.classes -> BaselineShift.None
+                        else -> null
+                    }
+                    if (shift != null) {
+                        withStyle(SpanStyle(baselineShift = shift)) {
+                            append(child.text.orEmpty())
+                        }
+                    } else {
+                        append(child.text.orEmpty())
+                    }
+                }
+            }
+            BasicText(
+                text = annotated,
+                modifier = modifier,
+                style = style,
+                softWrap = softWrap,
+                overflow = overflow,
+                maxLines = maxLines,
+            )
+        } else if (layers != null || hasWMin) {
             var layoutResult by remember(textContent, style) { mutableStateOf<TextLayoutResult?>(null) }
             val sizedModifier = if (hasWMin) modifier.wMin(layoutResult, overflowWrap = overflowWrap) else modifier
             if (layers != null) {

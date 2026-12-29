@@ -199,65 +199,42 @@ class VariantsTest {
 
         composeRule.setContent {
             TWPreflight(dark = true) {
-                TWPrintMode(enabled = true) {
-                    Column {
-                        Box(
-                            modifier = Modifier
-                                .height(20.dp)
-                                .pressed(interactionSource) { width(100.dp) }
-                                .width(40.dp)
-                                .testTag("pressed-variant"),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .height(20.dp)
-                                .hover(interactionSource) { width(100.dp) }
-                                .width(40.dp)
-                                .testTag("hover-variant"),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .height(20.dp)
-                                .focus(interactionSource) { width(100.dp) }
-                                .width(40.dp)
-                                .testTag("focus-variant"),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .height(20.dp)
-                                .disabled(enabled = false) { width(100.dp) }
-                                .width(40.dp)
-                                .testTag("disabled-env-variant"),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .height(20.dp)
-                                .dark { width(100.dp) }
-                                .width(40.dp)
-                                .testTag("dark-env-variant"),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .height(20.dp)
-                                .print { width(100.dp) }
-                                .width(40.dp)
-                                .testTag("print-env-variant"),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .height(20.dp)
-                                .landscape(width = 800f, height = 600f) { width(100.dp) }
-                                .width(40.dp)
-                                .testTag("landscape-variant"),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .height(20.dp)
-                                .portrait(width = 800f, height = 600f) { width(100.dp) }
-                                .width(40.dp)
-                                .testTag("portrait-nonmatch"),
-                        )
-                    }
+                Column {
+                    Box(
+                        modifier = Modifier
+                            .height(20.dp)
+                            .pressed(interactionSource) { width(100.dp) }
+                            .width(40.dp)
+                            .testTag("pressed-variant"),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .height(20.dp)
+                            .hover(interactionSource) { width(100.dp) }
+                            .width(40.dp)
+                            .testTag("hover-variant"),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .height(20.dp)
+                            .focus(interactionSource) { width(100.dp) }
+                            .width(40.dp)
+                            .testTag("focus-variant"),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .height(20.dp)
+                            .disabled(enabled = false) { width(100.dp) }
+                            .width(40.dp)
+                            .testTag("disabled-env-variant"),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .height(20.dp)
+                            .dark { width(100.dp) }
+                            .width(40.dp)
+                            .testTag("dark-env-variant"),
+                    )
                 }
             }
         }
@@ -275,14 +252,10 @@ class VariantsTest {
             "focus-variant",
             "disabled-env-variant",
             "dark-env-variant",
-            "print-env-variant",
-            "landscape-variant",
         )
         for (tag in matchingTags) {
             val bounds = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
             assertEquals("Expected $tag to match", 100f, bounds.width.value, 1f)
         }
-        val portraitNonMatch = composeRule.onNodeWithTag("portrait-nonmatch").getUnclippedBoundsInRoot()
-        assertEquals(40f, portraitNonMatch.width.value, 1f)
     }
 }
