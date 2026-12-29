@@ -580,13 +580,23 @@ private struct TWElementLayout: Layout {
     private func contentProposal(_ proposal: ProposedViewSize, resolved: ProposedViewSize,
         configuration: TWSizingConfiguration) -> ProposedViewSize {
         // Feeding a native child's measured size back on an unowned axis can
-        // apply a descendant's proposal-dependent sizing a second time.
-        let ownsWidth = horizontal != 0 || configuration.axes.contains(.horizontal)
-            || !state.sizingFields.intersection([.width, .minWidth, .maxWidth]).isEmpty
-        let ownsHeight = vertical != 0 || configuration.axes.contains(.vertical)
-            || !state.sizingFields.intersection([.height, .minHeight, .maxHeight]).isEmpty
-        return ProposedViewSize(width: ownsWidth ? resolved.width : finite(proposal.width),
-            height: ownsHeight ? resolved.height : finite(proposal.height))
+        // apply a descendant's proposal-dependent sizing a second time or
+        // squeeze equal-priority stack children with asymmetric insets.
+        let width = finite(proposal.width), height = finite(proposal.height)
+        let options = state.sizing
+        let ownsWidth = (configuration.axes.contains(.horizontal) && width != nil)
+            || options.width != nil || state.runtimeResize.width != nil
+            || (options.widthFraction != nil && configuration.fractionReference(horizontal: true, proposal: width) != nil)
+            || options.widthMinContent || options.widthMaxContent
+            || options.minWidth != nil || options.maxWidth != nil
+        let ownsHeight = (configuration.axes.contains(.vertical) && height != nil)
+            || options.height != nil || state.runtimeResize.height != nil
+            || (options.heightFraction != nil && configuration.fractionReference(horizontal: false, proposal: height) != nil)
+            || options.heightMaxContent
+            || options.minHeight != nil || options.maxHeight != nil
+        return ProposedViewSize(
+            width: ownsWidth ? resolved.width : width.map { max(0, $0 - horizontal) },
+            height: ownsHeight ? resolved.height : height.map { max(0, $0 - vertical) })
     }
     private func configureOriginal(allocation: TWSizingConfiguration, cache: Cache) {
         let gridAllocation = (cache.childGridCell ?? cache.childFractionContext?.traits.gridCell)?.stretchContext
