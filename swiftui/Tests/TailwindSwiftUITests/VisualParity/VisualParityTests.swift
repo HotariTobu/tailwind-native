@@ -292,9 +292,11 @@ private func renderViaNSHostingView<V: View>(_ content: V, scale: Double, caseId
         backing: .buffered,
         defer: false
     )
+    window.isReleasedWhenClosed = false
     window.isOpaque = false
     window.backgroundColor = .clear
     window.contentView = hostingView
+    defer { window.close() }
     hostingView.layoutSubtreeIfNeeded()
     try await Task.sleep(for: .milliseconds(30))
     hostingView.layoutSubtreeIfNeeded()
@@ -327,7 +329,6 @@ private func renderViaNSHostingView<V: View>(_ content: V, scale: Double, caseId
     guard let cg = rep.cgImage else {
         throw VisualRenderError(message: "Failed to capture CGImage for case \(caseId)")
     }
-    _ = window
     return cg
     #else
     return try await renderImageRendererReliably(content, scale: scale, caseId: caseId)
@@ -2428,6 +2429,20 @@ private func buildNode(
                 ? AnyView(Text(textStr).wMin(AttributedString(textStr), overflowWrap: overflowWrap))
                 : AnyView(Text(textStr))
         }
+        // FontFeatures and FontStretch read @Environment(\.font), so they must be
+        // applied inside (before) .fontSans() / .text(...) / .font(...).
+        for cls in classes {
+            switch cls {
+            case "tabular-nums": textView = AnyView(textView.tabularNums())
+            case "slashed-zero": textView = AnyView(textView.slashedZero())
+            case "oldstyle-nums": textView = AnyView(textView.oldstyleNums())
+            case "diagonal-fractions": textView = AnyView(textView.diagonalFractions())
+            case "font-stretch-condensed": textView = AnyView(textView.fontStretch(.condensed))
+            case "font-stretch-normal": textView = AnyView(textView.fontStretch(.normal))
+            case "font-stretch-expanded": textView = AnyView(textView.fontStretch(.expanded))
+            default: break
+            }
+        }
         for cls in classes {
             switch cls {
             case "text-xs": textView = AnyView(textView.text(.xs))
@@ -2446,13 +2461,6 @@ private func buildNode(
             case "leading-normal": textView = AnyView(textView.leading(.normal))
             case "underline": textView = AnyView(textView.underlineText())
             case "line-through": textView = AnyView(textView.lineThrough())
-            case "tabular-nums": textView = AnyView(textView.tabularNums())
-            case "slashed-zero": textView = AnyView(textView.slashedZero())
-            case "oldstyle-nums": textView = AnyView(textView.oldstyleNums())
-            case "diagonal-fractions": textView = AnyView(textView.diagonalFractions())
-            case "font-stretch-condensed": textView = AnyView(textView.fontStretch(.condensed))
-            case "font-stretch-normal": textView = AnyView(textView.fontStretch(.normal))
-            case "font-stretch-expanded": textView = AnyView(textView.fontStretch(.expanded))
             case "truncate": textView = AnyView(textView.truncate())
             case "text-shadow-none": textView = AnyView(textView.textShadowNone())
             case "text-shadow-2xs":

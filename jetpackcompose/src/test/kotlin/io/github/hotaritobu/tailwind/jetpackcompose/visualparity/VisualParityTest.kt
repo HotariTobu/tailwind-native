@@ -1765,6 +1765,9 @@ private fun RenderElement(
                 cls == "slashed-zero" -> style = style.slashedZero()
                 cls == "oldstyle-nums" -> style = style.oldstyleNums()
                 cls == "diagonal-fractions" -> style = style.diagonalFractions()
+                cls == "font-stretch-condensed" -> resolveSystemStretchFontFamily(TW.FontStretch.Condensed)?.let { style = style.copy(fontFamily = it) }
+                cls == "font-stretch-normal" -> resolveSystemStretchFontFamily(TW.FontStretch.Normal)?.let { style = style.copy(fontFamily = it) }
+                cls == "font-stretch-expanded" -> resolveSystemStretchFontFamily(TW.FontStretch.Expanded)?.let { style = style.copy(fontFamily = it) }
                 cls.startsWith("leading-") -> cls.removePrefix("leading-").toDoubleOrNull()?.let { style = style.leading(it) }
                 cls == "truncate" -> isTruncate = true
                 cls.startsWith("line-clamp-") -> lineClamp = cls.removePrefix("line-clamp-").toIntOrNull()?.takeIf { it > 0 }
@@ -1923,6 +1926,20 @@ private fun RenderElement(
         }
     }
     }
+}
+
+private fun resolveSystemStretchFontFamily(stretch: TW.FontStretch): androidx.compose.ui.text.font.FontFamily? {
+    val fonts = android.graphics.fonts.SystemFonts.getAvailableFonts()
+    val roboto = fonts.firstOrNull { font ->
+        val name = font.file?.name?.lowercase().orEmpty()
+        (name.contains("roboto") || name.contains("sans")) &&
+            font.style.slant == android.graphics.fonts.FontStyle.FONT_SLANT_UPRIGHT &&
+            font.style.weight == android.graphics.fonts.FontStyle.FONT_WEIGHT_NORMAL
+    } ?: fonts.firstOrNull { font ->
+        font.style.slant == android.graphics.fonts.FontStyle.FONT_SLANT_UPRIGHT
+    } ?: return null
+    val nativeFamily = android.graphics.fonts.FontFamily.Builder(roboto).build()
+    return TW.fontStretch(nativeFamily, stretch)
 }
 
 private fun visualParityShape(kind: String): Shape = object : Shape {
