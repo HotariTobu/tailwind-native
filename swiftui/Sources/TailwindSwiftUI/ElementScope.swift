@@ -848,15 +848,29 @@ private struct TWElementLayout: Layout {
     }
 
     private func nativePlacementOffset(in bounds: CGRect, dimensions: ViewDimensions, proposal: ProposedViewSize) -> CGPoint {
-        let contentWidth = max(0,bounds.width - horizontal)
+        let config = allocation
+        let contentWidth = max(0, bounds.width - horizontal)
         let inlineFree = contentWidth - dimensions.width
-        let inlineOffset = layoutDirection == .rightToLeft ? inlineFree : 0
+        let inlineOffset: CGFloat
+        switch config.contentHorizontalAlignment {
+        case .start: inlineOffset = layoutDirection == .rightToLeft ? inlineFree : 0
+        case .center: inlineOffset = inlineFree / 2
+        case .end: inlineOffset = layoutDirection == .rightToLeft ? 0 : inlineFree
+        }
         let physicalLeft = state.border.left + padding.left + inlineOffset
-        let top = state.border.top + padding.top
+        let contentHeight = max(0, bounds.height - vertical)
+        let blockFree = contentHeight - dimensions.height
+        let blockOffset: CGFloat
+        switch config.contentVerticalAlignment {
+        case .start: blockOffset = 0
+        case .center: blockOffset = blockFree / 2
+        case .end: blockOffset = blockFree
+        }
+        let top = state.border.top + padding.top + blockOffset
         // SwiftUI mirrors custom Layout placement in RTL. The ledger and paint
         // rectangles remain physical; convert only this native placement input.
         let x = layoutDirection == .rightToLeft ? bounds.width - physicalLeft - dimensions.width : physicalLeft
-        return CGPoint(x:x,y:top)
+        return CGPoint(x: x, y: top)
     }
 
     func explicitAlignment(of guide: HorizontalAlignment, in bounds: CGRect, proposal: ProposedViewSize,

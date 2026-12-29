@@ -69,6 +69,8 @@ private data class BoxStyle(
 private data class ElementNode(
     val type: String,
     val columns: Int? = null,
+    val rowSpan: Int? = null,
+    val colSpan: Int? = null,
     val text: String? = null,
     val image: String? = null,
     val classes: List<String>,
@@ -304,6 +306,8 @@ private fun parseNode(obj: JSONObject): ElementNode {
     return ElementNode(
         type = obj.getString("type"),
         columns = if (obj.has("columns")) obj.getInt("columns") else null,
+        rowSpan = if (obj.has("rowSpan")) obj.getInt("rowSpan") else null,
+        colSpan = if (obj.has("colSpan")) obj.getInt("colSpan") else null,
         text = if (obj.has("text")) obj.getString("text") else null,
         image = if (obj.has("image")) obj.getString("image") else null,
         classes = classes,
@@ -563,6 +567,75 @@ private fun parseBorderEdges(cls: String): Pair<Set<TW.Edge>, String>? {
     return null
 }
 
+private fun parseTableBorderStyle(raw: String): TW.TableBorderStyle? = when (raw) {
+    "solid" -> TW.TableBorderStyle.Solid
+    "dashed" -> TW.TableBorderStyle.Dashed
+    "dotted" -> TW.TableBorderStyle.Dotted
+    "double" -> TW.TableBorderStyle.Double
+    "none" -> TW.TableBorderStyle.None
+    "hidden" -> TW.TableBorderStyle.Hidden
+    else -> null
+}
+
+private fun extractTableCellProps(
+    cell: ElementNode,
+    theme: Map<String, String>,
+): Triple<ElementNode, TW.TableCellBorders, Alignment> {
+    val remaining = mutableListOf<String>()
+    val edgeWidths = mutableMapOf<TW.Edge, Float>()
+    val edgeColors = mutableMapOf<TW.Edge, ColorValue>()
+    var defaultColor: ColorValue = ColorValue.Direct(TW.Palette.black)
+    var style = TW.TableBorderStyle.Solid
+    var alignment: Alignment = Alignment.TopStart
+
+    for (cls in cell.classes) {
+        when (cls) {
+            "align-top" -> { alignment = Alignment.TopStart; continue }
+            "align-middle" -> { alignment = Alignment.CenterStart; continue }
+            "align-bottom" -> { alignment = Alignment.BottomStart; continue }
+        }
+        val parsed = parseBorderEdges(cls)
+        if (parsed != null) {
+            val (edges, arg) = parsed
+            val parsedStyle = if (edges.size == 4) parseTableBorderStyle(arg) else null
+            val parsedWidth = if (parsedStyle == null) parseLineWidth(arg, theme, "--default-border-width") else null
+            when {
+                parsedStyle != null -> style = parsedStyle
+                parsedWidth != null -> for (e in edges) edgeWidths[e] = parsedWidth
+                else -> {
+                    val c = parseColorToken(arg, "border-color", theme)
+                    if (edges.size == 4) defaultColor = c
+                    else for (e in edges) edgeColors[e] = c
+                }
+            }
+            continue
+        }
+        remaining.add(cls)
+    }
+
+    fun resolveColor(cv: ColorValue): Color = when (cv) {
+        is ColorValue.Direct -> cv.color
+        is ColorValue.Theme -> cv.token.fallback.copy(alpha = (cv.token.opacityPercent / 100f).coerceIn(0f, 1f))
+    }
+
+    fun borderFor(edges: List<TW.Edge>): TW.TableBorder {
+        for (e in edges) {
+            val w = edgeWidths[e] ?: continue
+            val c = resolveColor(edgeColors[e] ?: defaultColor)
+            return TW.TableBorder(width = w, color = c, style = style)
+        }
+        return TW.TableBorder.None
+    }
+
+    val borders = TW.TableCellBorders(
+        top = borderFor(listOf(TW.Edge.Top)),
+        end = borderFor(listOf(TW.Edge.End, TW.Edge.Right)),
+        bottom = borderFor(listOf(TW.Edge.Bottom)),
+        start = borderFor(listOf(TW.Edge.Start, TW.Edge.Left)),
+    )
+    return Triple(cell.copy(classes = remaining), borders, alignment)
+}
+
 private fun parseDivideSpec(classes: List<String>, theme: Map<String, String>): DivideSpec? {
     var horizontal: Boolean? = null
     var width: Float? = null
@@ -608,6 +681,7 @@ private fun RenderElement(
     parentPerspective: Double? = null,
     siblingIndex: Int = 0,
     siblingCount: Int = 1,
+    boxAlignment: Alignment = Alignment.TopStart,
 ) {
     // In Compose, modifiers apply outside-in: apply outer layout modifiers BEFORE element-internal sizing/bg/padding.
     var modifier = extraModifier
@@ -1368,10 +1442,18 @@ private fun RenderElement(
                                 .bg(bg),
                         )
                     } else {
+                        val (strippedCell, borders, alignment) = extractTableCellProps(cell, theme)
                         RenderElement(
-                            cell,
+                            strippedCell,
                             theme,
-                            extraModifier = Modifier.tableCell(width = cell.style?.width),
+                            extraModifier = Modifier.tableCell(
+                                rowSpan = cell.rowSpan ?: 1,
+                                columnSpan = cell.colSpan ?: 1,
+                                width = cell.style?.width,
+                                alignment = alignment,
+                                borders = borders,
+                            ),
+                            boxAlignment = alignment,
                         )
                     }
                 }
@@ -1566,7 +1648,7 @@ private fun RenderElement(
     } else if (node.children.isEmpty()) {
         Box(modifier = modifier)
     } else if (node.children.size == 1) {
-        Box(modifier = modifier) {
+        Box(modifier = modifier, contentAlignment = boxAlignment) {
             RenderElement(
                 node.children[0], theme,
                 divide = childDivide?.let { Triple(it, 0, 1) },

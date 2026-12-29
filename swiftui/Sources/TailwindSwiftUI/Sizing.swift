@@ -81,6 +81,10 @@ struct TWProposalKey: Hashable, Sendable {
     }
 }
 
+enum TWContentAxisAlignment: Hashable, Sendable {
+    case start, center, end
+}
+
 struct TWSizingConfiguration: Equatable, Hashable, Sendable {
     var axes: Axis.Set = []
     var width: CGFloat? = nil
@@ -89,6 +93,8 @@ struct TWSizingConfiguration: Equatable, Hashable, Sendable {
     var clampsGridInlineAllocation = false
     var preservesIntrinsicTextBlockSize = false
     var alignsGridStretchAtStart = false
+    var contentHorizontalAlignment: TWContentAxisAlignment = .start
+    var contentVerticalAlignment: TWContentAxisAlignment = .start
 
     func hash(into hasher: inout Hasher) {
         hasher.combine(axes.rawValue)
@@ -98,6 +104,8 @@ struct TWSizingConfiguration: Equatable, Hashable, Sendable {
         hasher.combine(clampsGridInlineAllocation)
         hasher.combine(preservesIntrinsicTextBlockSize)
         hasher.combine(alignsGridStretchAtStart)
+        hasher.combine(contentHorizontalAlignment)
+        hasher.combine(contentVerticalAlignment)
     }
 
     func fractionReference(horizontal:Bool, proposal:CGFloat?) -> CGFloat? {

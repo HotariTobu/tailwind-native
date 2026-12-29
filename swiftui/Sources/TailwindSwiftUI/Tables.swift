@@ -117,13 +117,13 @@ private struct TWTableCellView<Content: View>: View, TWSizingSource {
         native.width = nil; native.minWidth = nil; native.maxWidth = nil
         let source = content as? any TWSizingSource
         let mounted: AnyView
-        if source == nil, (content as? any TWElementDeclarationSource)?.twHasElementScope == true {
+        if source == nil {
             // The cell layout already proposes the allocated width. An empty
-            // sizing carrier would make the inner element report the entire track.
+            // sizing carrier would shadow inner element layout values (such as
+            // alignment/sizing contexts inside AnyView or wrapper views).
             mounted = AnyView(content)
         } else {
-            let sizing = source ?? TWPreferredSize(content: content, options: TWSizeOptions())
-            mounted = sizing.twSizedContent(native, metadata: metadata, context: context, theme: theme)
+            mounted = source!.twSizedContent(native, metadata: metadata, context: context, theme: theme)
         }
         return AnyView(TWTableMeasuredCellContent(content: mounted, cell: resolved, context: context, alignment: alignment))
     }
@@ -163,7 +163,17 @@ private struct TWTableCellContentLayout: Layout {
     let alignment: Alignment
 
     private func configureChild(_ child: LayoutSubview, axes: Axis.Set, width: CGFloat?, height: CGFloat?) {
-        let configuration = TWSizingConfiguration(axes: axes, width: width, height: height)
+        var configuration = TWSizingConfiguration(axes: axes, width: width, height: height)
+        switch alignment.horizontal {
+        case .center: configuration.contentHorizontalAlignment = .center
+        case .trailing: configuration.contentHorizontalAlignment = .end
+        default: configuration.contentHorizontalAlignment = .start
+        }
+        switch alignment.vertical {
+        case .center: configuration.contentVerticalAlignment = .center
+        case .bottom: configuration.contentVerticalAlignment = .end
+        default: configuration.contentVerticalAlignment = .start
+        }
         for inner in [child[TWPreferredWidthKey.self], child[TWPreferredHeightKey.self], child[TWFractionContextKey.self]] {
             guard let inner, inner !== context else { continue }
             inner.configure(configuration)
@@ -172,12 +182,16 @@ private struct TWTableCellContentLayout: Layout {
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let allocation = context.configuration
-        let allocatedH = allocation.axes.contains(.horizontal) && proposal.width.map { $0.isFinite && $0 > 0 } == true
+        let allocatedH = proposal.width.map { $0.isFinite && $0 > 0 } == true
         let allocatedV = allocatedH && proposal.height.map { $0.isFinite && $0 > 0 } == true
-        let targetWidth = allocatedH ? (allocation.width ?? proposal.width) : proposal.width
+        let targetWidth = allocatedH
+            ? (allocation.axes.contains(.horizontal) ? (allocation.width ?? proposal.width) : proposal.width)
+            : proposal.width
         let targetHeight = proposal.height
         if allocatedH {
             configureChild(subviews[0], axes: [.horizontal, .vertical], width: targetWidth, height: nil)
+        } else {
+            configureChild(subviews[0], axes: [], width: nil, height: nil)
         }
         if proposal.width == 0, let intrinsicMin = TWSizingTraits(subviews[0]).intrinsicMinimum {
             minimum.record(twTextIntrinsicMinimum(subviews[0]))
@@ -428,6 +442,15 @@ public struct TWTableLayout: Layout {
         var outside: EdgeInsets
         var size: CGSize
     }
+    private func configureCellContexts(_ subview: LayoutSubview, cell: TWTableCell, axes: Axis.Set, width: CGFloat?) {
+        let configuration = TWSizingConfiguration(axes: axes, width: width, height: nil)
+        cell.sizingContext?.configure(configuration)
+        for inner in [subview[TWPreferredWidthKey.self], subview[TWPreferredHeightKey.self], subview[TWFractionContextKey.self]] {
+            guard let inner, inner !== cell.sizingContext else { continue }
+            inner.configure(configuration)
+        }
+    }
+
     private func geometry(_ proposal: ProposedViewSize, _ subviews: Subviews) -> Geometry {
         let resolved = twTableResolve(subviews.map { $0[TWTableCellKey.self] ?? TWTableCell() }, columns: columns)
         let edges = twTableCollapsedBorders(resolved, tableBorder: tableBorder)
@@ -479,6 +502,7 @@ public struct TWTableLayout: Layout {
                     for column in missing { specified[column] = share }
                 }
             } else {
+                configureCellContexts(subviews[index], cell: cell, axes: [], width: nil)
                 let lower = max(0, cell.minWidth ?? 0)
                 let upper = max(lower, cell.maxWidth ?? .infinity)
                 let nativeZero = subviews[index].sizeThatFits(ProposedViewSize(width: 0, height: nil)).width
@@ -548,7 +572,7 @@ public struct TWTableLayout: Layout {
             let low = max(0, (cell.minWidth ?? 0) - inset.leading - inset.trailing)
             let high = max(low, (cell.maxWidth ?? .infinity) - inset.leading - inset.trailing)
             if !isIntrinsicProbe {
-                cell.sizingContext?.configure([.horizontal, .vertical], width: min(max(contentWidth, low), high), height: nil)
+                configureCellContexts(subviews[index], cell: cell, axes: [.horizontal, .vertical], width: min(max(contentWidth, low), high))
             }
             let size = subviews[index].sizeThatFits(ProposedViewSize(width: contentWidth, height: nil))
             twTableGrow(&heights, cell.row, cell.rowSpan, size.height + inset.top + inset.bottom - CGFloat(cell.rowSpan - 1) * gapY)
@@ -569,6 +593,9 @@ public struct TWTableLayout: Layout {
             let height = geometry.heights[cell.row..<(cell.row + cell.rowSpan)].reduce(0, +) + CGFloat(cell.rowSpan - 1) * geometry.verticalGap
             let contentWidth = max(0, width - inset.leading - inset.trailing)
             let contentHeight = max(0, height - inset.top - inset.bottom)
+            let low = max(0, (cell.minWidth ?? 0) - inset.leading - inset.trailing)
+            let high = max(low, (cell.maxWidth ?? .infinity) - inset.leading - inset.trailing)
+            configureCellContexts(subviews[index], cell: cell, axes: [.horizontal, .vertical], width: min(max(contentWidth, low), high))
             // SwiftUI mirrors native Layout placement in RTL.
             subviews[index].place(at: CGPoint(x: bounds.minX + logicalX + inset.leading, y: bounds.minY + y + inset.top),
                 anchor: .topLeading, proposal: ProposedViewSize(width: contentWidth, height: contentHeight))

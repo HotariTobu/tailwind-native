@@ -240,22 +240,48 @@ class TWTableLayout internal constructor(private val columns: Int, private val m
         val x = FloatArray(columns + 1)
         x[0] = outerInsets.left + gapX
         for (column in 0 until columns) x[column + 1] = x[column] + tracks[column] + gapX
-        val placeables = measurables.mapIndexed { index, measurable ->
+        val allocatedWidths = IntArray(measurables.size) { index ->
             val cell = cells[index]; val inset = insets[index]
             val allocated = (x[cell.column + cell.data.columnSpan] - x[cell.column] - gapX - inset.left - inset.right).coerceAtLeast(0f)
             val low = ((cell.data.minWidth ?: 0f) * density - inset.left - inset.right).coerceAtLeast(0f)
             val high = max(low, (cell.data.maxWidth ?: Float.POSITIVE_INFINITY) * density - inset.left - inset.right)
-            measurable.measure(Constraints.fixedWidth(allocated.coerceIn(low, high).roundToInt()))
+            allocated.coerceIn(low, high).roundToInt()
         }
         val heights = FloatArray(rows)
         cells.indices.sortedWith(compareBy({ cells[it].data.rowSpan }, { cells[it].row }, { cells[it].column })).forEach { index ->
             val cell = cells[index]; val inset = insets[index]
+            val intrinsicH = measurables[index].maxIntrinsicHeight(allocatedWidths[index]).toFloat()
             ensureTableSpan(heights, cell.row, cell.data.rowSpan,
-                placeables[index].height + inset.top + inset.bottom - gapY * (cell.data.rowSpan - 1))
+                intrinsicH + inset.top + inset.bottom - gapY * (cell.data.rowSpan - 1))
         }
         val y = FloatArray(rows + 1)
         y[0] = outerInsets.top + if (rows > 0) gapY else 0f
         for (row in 0 until rows) y[row + 1] = y[row] + heights[row] + gapY
+        val placeables = measurables.mapIndexed { index, measurable ->
+            val cell = cells[index]; val inset = insets[index]
+            val cellHeight = y[cell.row + cell.data.rowSpan] - y[cell.row] - gapY
+            val targetH = (cellHeight - inset.top - inset.bottom).coerceAtLeast(0f).roundToInt()
+            measurable.measure(Constraints(
+                minWidth = allocatedWidths[index],
+                maxWidth = allocatedWidths[index],
+                minHeight = targetH,
+                maxHeight = Constraints.Infinity,
+            ))
+        }
+        var heightsChanged = false
+        cells.indices.sortedWith(compareBy({ cells[it].data.rowSpan }, { cells[it].row }, { cells[it].column })).forEach { index ->
+            val cell = cells[index]; val inset = insets[index]
+            val required = placeables[index].height + inset.top + inset.bottom - gapY * (cell.data.rowSpan - 1)
+            val current = (cell.row until cell.row + cell.data.rowSpan).sumOf { heights[it].toDouble() }.toFloat()
+            if (required > current) {
+                ensureTableSpan(heights, cell.row, cell.data.rowSpan, required)
+                heightsChanged = true
+            }
+        }
+        if (heightsChanged) {
+            y[0] = outerInsets.top + if (rows > 0) gapY else 0f
+            for (row in 0 until rows) y[row + 1] = y[row] + heights[row] + gapY
+        }
         val actualWidth = x.last() + outerInsets.right
         val actualHeight = y.last() + outerInsets.bottom
         val layoutWidth = constraints.constrainWidth(ceil(actualWidth.toDouble()).toInt())

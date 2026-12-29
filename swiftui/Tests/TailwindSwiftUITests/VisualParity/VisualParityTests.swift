@@ -50,6 +50,8 @@ private struct BoxStyle: Decodable {
 private struct ElementNode: Decodable {
     let type: String
     let columns: Int?
+    let rowSpan: Int?
+    let colSpan: Int?
     let text: String?
     let image: String?
     let classes: [String]?
@@ -657,6 +659,88 @@ private func parseBorderEdges(_ cls: String) -> (Set<TW.Edge>, String)? {
         if cls.hasPrefix("\(p)-") { return (edges, String(cls.dropFirst(p.count + 1))) }
     }
     return nil
+}
+
+private func parseTableBorderStyle(_ raw: String) -> TW.TableBorderStyle? {
+    switch raw {
+    case "solid": return .solid
+    case "dashed": return .dashed
+    case "dotted": return .dotted
+    case "double": return .double
+    case "none": return .none
+    case "hidden": return .hidden
+    default: return nil
+    }
+}
+
+private func extractTableCellProps(
+    _ cell: ElementNode,
+    theme: [String: String]
+) throws -> (ElementNode, TW.TableCellBorders, Alignment) {
+    var remaining: [String] = []
+    var edgeWidths: [TW.Edge: CGFloat] = [:]
+    var edgeColors: [TW.Edge: ColorValue] = [:]
+    var defaultColor: ColorValue = .direct(TW.Palette.black)
+    var style: TW.TableBorderStyle = .solid
+    var vertical: VerticalAlignment = .top
+
+    for cls in cell.classes ?? [] {
+        switch cls {
+        case "align-top":
+            vertical = .top
+            continue
+        case "align-middle":
+            vertical = .center
+            continue
+        case "align-bottom":
+            vertical = .bottom
+            continue
+        default:
+            break
+        }
+        if let (edges, arg) = parseBorderEdges(cls) {
+            if edges.count == 4, let s = parseTableBorderStyle(arg) {
+                style = s
+            } else if let w = parseLineWidth(arg, theme: theme, defaultVar: "--default-border-width") {
+                for e in edges { edgeWidths[e] = w }
+            } else {
+                let c = try parseColorToken(arg, namespace: "border-color", theme: theme)
+                if edges.count == 4 { defaultColor = c }
+                else { for e in edges { edgeColors[e] = c } }
+            }
+            continue
+        }
+        remaining.append(cls)
+    }
+
+    func borderFor(_ edges: [TW.Edge]) -> TW.TableBorder {
+        for e in edges {
+            if let w = edgeWidths[e] {
+                let c = resolveDirectColor(edgeColors[e] ?? defaultColor)
+                return TW.TableBorder(c, width: w, style: style)
+            }
+        }
+        return .none
+    }
+
+    let borders = TW.TableCellBorders(
+        top: borderFor([.top]),
+        end: borderFor([.end, .right]),
+        bottom: borderFor([.bottom]),
+        start: borderFor([.start, .left])
+    )
+    let stripped = ElementNode(
+        type: cell.type,
+        columns: cell.columns,
+        rowSpan: cell.rowSpan,
+        colSpan: cell.colSpan,
+        text: cell.text,
+        image: cell.image,
+        classes: remaining,
+        style: cell.style,
+        children: cell.children
+    )
+    return (stripped, borders, Alignment(horizontal: .leading, vertical: vertical))
 }
 
 private func parseRoundedOp(_ cls: String, theme: [String: String]) throws -> ElementModifierOp? {
@@ -1932,8 +2016,15 @@ private func buildNode(
                     .tableCell(width: w, borders: cellBorder)
                 return AnyView(v)
             } else {
-                let v = try buildNode(cell, theme: theme)
-                    .tableCell(width: cell.style?.width.map { CGFloat($0) })
+                let (strippedCell, borders, alignment) = try extractTableCellProps(cell, theme: theme)
+                let v = try buildNode(strippedCell, theme: theme)
+                    .tableCell(
+                        rowSpan: cell.rowSpan ?? 1,
+                        columnSpan: cell.colSpan ?? 1,
+                        width: cell.style?.width.map { CGFloat($0) },
+                        borders: borders,
+                        alignment: alignment
+                    )
                 return AnyView(v)
             }
         }
