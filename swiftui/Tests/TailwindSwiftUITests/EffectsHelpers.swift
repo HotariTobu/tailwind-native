@@ -35,6 +35,7 @@ struct TransformSpec {
     var scaleY: Double? = nil // percent
     var skewX: Double? = nil
     var skewY: Double? = nil
+    var backface: TW.Backface = .visible
 }
 
 enum FilterOp {
@@ -65,6 +66,7 @@ func isEffectsClass(_ cls: String) -> Bool {
         || body.hasPrefix("translate-") || body.hasPrefix("rotate-")
         || body.hasPrefix("scale-") || body.hasPrefix("skew-")
         || cls.hasPrefix("origin-") || cls.hasPrefix("perspective-")
+        || cls == "backface-hidden" || cls == "backface-visible"
 }
 
 func parsePerspectivePx(_ classes: [String], theme: [String: String]) -> Double? {
@@ -455,6 +457,8 @@ func parseFilterClasses(
 func parseTransformSpec(_ classes: [String], theme: [String: String], boxW: Double, boxH: Double) -> TransformSpec {
     var spec = TransformSpec()
     for cls in classes {
+        if cls == "backface-hidden" { spec.backface = .hidden; continue }
+        if cls == "backface-visible" { spec.backface = .visible; continue }
         if let o = parseOrigin(cls, theme: theme, boxW: boxW, boxH: boxH) { spec.origin = o; continue }
         let neg = cls.hasPrefix("-")
         let body = neg ? String(cls.dropFirst()) : cls

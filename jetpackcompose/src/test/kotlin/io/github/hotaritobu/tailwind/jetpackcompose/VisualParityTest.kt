@@ -790,6 +790,7 @@ private fun RenderElement(
             z = transformSpec.rotateZ ?: 0.0,
             perspective = parentPerspective,
             origin = transformSpec.origin,
+            backface = transformSpec.backface,
         )
     } else if (transformSpec.rotateZ != null) {
         modifier = modifier.rotate(transformSpec.rotateZ, origin = transformSpec.origin)
@@ -814,6 +815,8 @@ private fun RenderElement(
     var innerShadowSpec = ShadowSpec()
     var blendModeVal: androidx.compose.ui.graphics.BlendMode? = null
     var hasMaskWhiteToClear = false
+    var hasMaskRadialWhiteToClear = false
+    var hasMaskConicWhiteToClear = false
     var hasBgCurrent = false
     var textStyle = LocalVisualTextStyle.current
 
@@ -825,8 +828,8 @@ private fun RenderElement(
     }
     val filterOps = parseFilterClassesKt(innerClasses, theme, resolveColorFn)
 
-    var borderWidth: Float? = null
-    val borderEdges = mutableSetOf<TW.Edge>()
+    val borderEdgeWidths = mutableMapOf<TW.Edge, Float>()
+    val borderEdgeColors = mutableMapOf<TW.Edge, ColorValue>()
     var borderColor: ColorValue = ColorValue.Direct(TW.Palette.black)
     var borderStyle: TW.LineStyle = TW.LineStyle.Solid
 
@@ -858,6 +861,8 @@ private fun RenderElement(
         if (cls == "block" || cls == "isolation-auto" || cls == "overflow-visible" || cls == "overflow-x-visible" || cls == "overflow-y-visible" || cls == "static" || cls == "relative" || cls == "absolute") continue
         if (cls == "mask-none" || cls.startsWith("perspective-") || cls.startsWith("origin-")) continue
         if (cls == "mask-[linear-gradient(#ffff,#0000)]") { hasMaskWhiteToClear = true; continue }
+        if (cls == "mask-[radial-gradient(#ffff,#0000)]") { hasMaskRadialWhiteToClear = true; continue }
+        if (cls == "mask-[conic-gradient(#ffff,#0000)]") { hasMaskConicWhiteToClear = true; continue }
         parseBlendModeKt(cls)?.let { blendModeVal = it; continue }
         val (matchedGrad, nextGrad) = parseGradientClassKt(cls, gradSpec, resolveColorFn)
         if (matchedGrad) { gradSpec = nextGrad; continue }
@@ -875,6 +880,20 @@ private fun RenderElement(
                     is ColorValue.Theme -> bg(cv.token)
                 }
             }
+            continue
+        }
+        if (cls.startsWith("print:bg-")) {
+            val cv = parseColorToken(cls.removePrefix("print:bg-"), "background-color", theme)
+            modifier = modifier.print {
+                when (cv) {
+                    is ColorValue.Direct -> bg(cv.color)
+                    is ColorValue.Theme -> bg(cv.token)
+                }
+            }
+            continue
+        }
+        if (cls == "print:hidden") {
+            modifier = modifier.print { displayNone(true) }
             continue
         }
         if (cls.startsWith("@") && cls.contains(":bg-")) {
@@ -972,10 +991,13 @@ private fun RenderElement(
             when {
                 parsedStyle != null -> borderStyle = parsedStyle
                 parsedWidth != null -> {
-                    borderWidth = parsedWidth
-                    borderEdges.addAll(edges)
+                    for (edge in edges) borderEdgeWidths[edge] = parsedWidth
                 }
-                else -> borderColor = parseColorToken(arg, "border-color", theme)
+                else -> {
+                    val c = parseColorToken(arg, "border-color", theme)
+                    if (edges.size == 4) borderColor = c
+                    else for (edge in edges) borderEdgeColors[edge] = c
+                }
             }
             continue
         }
@@ -1040,10 +1062,23 @@ private fun RenderElement(
         is GradientKind.Conic -> modifier = modifier.bgConic(buildGradientStopsKt(gradSpec), center = gk.center, degrees = gk.degrees, interpolation = gradSpec.interpolation, origin = gradSpec.origin, clip = gradSpec.clip)
         null -> Unit
     }
-    if (borderWidth != null) {
-        modifier = when (val bc = borderColor) {
-            is ColorValue.Direct -> modifier.borderEdges(borderEdges, bc.color, borderWidth, borderStyle)
-            is ColorValue.Theme -> modifier.borderEdges(borderEdges, bc.token, borderWidth, borderStyle)
+    if (borderEdgeWidths.isNotEmpty()) {
+        val uniqueWidths = borderEdgeWidths.values.toSet()
+        if (uniqueWidths.size == 1 && borderEdgeColors.isEmpty()) {
+            val bw = uniqueWidths.first()
+            modifier = when (val bc = borderColor) {
+                is ColorValue.Direct -> modifier.borderEdges(borderEdgeWidths.keys, bc.color, bw, borderStyle)
+                is ColorValue.Theme -> modifier.borderEdges(borderEdgeWidths.keys, bc.token, bw, borderStyle)
+            }
+        } else {
+            val edgeOrder = listOf(TW.Edge.Top, TW.Edge.Right, TW.Edge.Bottom, TW.Edge.Left, TW.Edge.Start, TW.Edge.End)
+            for (edge in edgeOrder) {
+                val bw = borderEdgeWidths[edge] ?: continue
+                modifier = when (val bc = borderEdgeColors[edge] ?: borderColor) {
+                    is ColorValue.Direct -> modifier.borderEdges(setOf(edge), bc.color, bw, borderStyle)
+                    is ColorValue.Theme -> modifier.borderEdges(setOf(edge), bc.token, bw, borderStyle)
+                }
+            }
         }
     }
     innerShadowSpec.layers?.takeIf { !innerShadowSpec.isNone }?.let { layers ->
@@ -1072,6 +1107,12 @@ private fun RenderElement(
     }
     if (hasMaskWhiteToClear) {
         modifier = modifier.maskLinear(listOf(0f to Color.White, 1f to Color.Transparent), degrees = 180, interpolation = TW.GradientInterpolation.Srgb)
+    }
+    if (hasMaskRadialWhiteToClear) {
+        modifier = modifier.maskRadial(listOf(0f to Color.White, 1f to Color.Transparent), center = androidx.compose.ui.geometry.Offset(0.5f, 0.5f), shape = TW.RadialShape.Ellipse, interpolation = TW.GradientInterpolation.Srgb)
+    }
+    if (hasMaskConicWhiteToClear) {
+        modifier = modifier.maskConic(listOf(0f to Color.White, 1f to Color.Transparent), center = androidx.compose.ui.geometry.Offset(0.5f, 0.5f), degrees = 0, interpolation = TW.GradientInterpolation.Srgb)
     }
     for (fop in filterOps) {
         modifier = when (fop) {

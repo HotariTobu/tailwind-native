@@ -560,6 +560,8 @@ private enum ElementModifierOp {
     case boxContent
     case bg(ColorValue)
     case darkBg(ColorValue)
+    case printBg(ColorValue)
+    case printHidden
     case containerBg(TW.Container, name: String?, ColorValue)
     case childBg(TW.ChildCondition, Int, Int, ColorValue)
     case childRounded(TW.ChildCondition, Int, Int, RoundedTarget, TW.Radius)
@@ -611,6 +613,8 @@ private enum ElementModifierOp {
     case filterOp(FilterOp)
     case blendModeOp(BlendMode)
     case maskLinearWhiteToClear
+    case maskRadialWhiteToClear
+    case maskConicWhiteToClear
     case transformOp(TransformSpec, perspective: Double?)
     case queryContainerOp(name: String?)
 }
@@ -714,8 +718,8 @@ private func collectModifierOps(
     }
 
     // Aggregate border / outline / ring / position / grid item declarations on this element
-    var borderWidth: CGFloat? = nil
-    var borderEdges: Set<TW.Edge> = []
+    var borderEdgeWidths: [TW.Edge: CGFloat] = [:]
+    var borderEdgeColors: [TW.Edge: ColorValue] = [:]
     var borderColor: ColorValue = .direct(TW.Palette.black)
     var borderStyle: TW.LineStyle = .solid
 
@@ -758,6 +762,8 @@ private func collectModifierOps(
     var innerShadowSpec = ShadowSpec()
     var blendModeVal: BlendMode? = nil
     var hasMaskWhiteToClear = false
+    var hasMaskRadialWhiteToClear = false
+    var hasMaskConicWhiteToClear = false
 
     let resolveColorClosure: (String, String?) throws -> Color = { raw, ns in
         let cv = try parseColorToken(raw, namespace: ns ?? "color", theme: theme)
@@ -784,6 +790,8 @@ private func collectModifierOps(
         // Effects (gradients, clip/origin, shadow, inset-shadow, filters, blend, mask, transforms, perspective)
         if cls == "mask-none" || cls.hasPrefix("perspective-") || cls.hasPrefix("origin-") { continue }
         if cls == "mask-[linear-gradient(#ffff,#0000)]" { hasMaskWhiteToClear = true; continue }
+        if cls == "mask-[radial-gradient(#ffff,#0000)]" { hasMaskRadialWhiteToClear = true; continue }
+        if cls == "mask-[conic-gradient(#ffff,#0000)]" { hasMaskConicWhiteToClear = true; continue }
         if let bm = parseBlendModeSwift(cls) { blendModeVal = bm; continue }
         if cls.hasPrefix("bg-clip-") {
             if let b = parseBackgroundBox(String(cls.dropFirst(8))) { gradSpec.clip = b; hasBgClip = true }
@@ -960,10 +968,14 @@ private func collectModifierOps(
             if edges.count == 4, let s = parseLineStyle(arg) {
                 borderStyle = s
             } else if let w = parseLineWidth(arg, theme: theme, defaultVar: "--default-border-width") {
-                borderWidth = w
-                borderEdges.formUnion(edges)
+                for edge in edges { borderEdgeWidths[edge] = w }
             } else {
-                borderColor = try parseColorToken(arg, namespace: "border-color", theme: theme)
+                let c = try parseColorToken(arg, namespace: "border-color", theme: theme)
+                if edges.count == 4 {
+                    borderColor = c
+                } else {
+                    for edge in edges { borderEdgeColors[edge] = c }
+                }
             }
             continue
         }
@@ -1045,6 +1057,16 @@ private func collectModifierOps(
             let token = String(cls.dropFirst(8))
             let colorVal = try parseColorToken(token, namespace: "background-color", theme: theme)
             innerOps.append(.darkBg(colorVal))
+            continue
+        }
+        if cls.hasPrefix("print:bg-") {
+            let token = String(cls.dropFirst(9))
+            let colorVal = try parseColorToken(token, namespace: "background-color", theme: theme)
+            innerOps.append(.printBg(colorVal))
+            continue
+        }
+        if cls == "print:hidden" {
+            innerOps.append(.printHidden)
             continue
         }
         if cls.hasPrefix("@"), let colonIdx = cls.firstIndex(of: ":") {
@@ -1200,8 +1222,18 @@ private func collectModifierOps(
     if gradSpec.kind != nil {
         innerOps.append(.bgGradient(gradSpec))
     }
-    if let bw = borderWidth {
-        innerOps.append(.borderEdges(borderEdges, borderColor, bw, borderStyle))
+    if !borderEdgeWidths.isEmpty {
+        let uniqueWidths = Set(borderEdgeWidths.values)
+        if uniqueWidths.count == 1, borderEdgeColors.isEmpty, let bw = uniqueWidths.first {
+            innerOps.append(.borderEdges(Set(borderEdgeWidths.keys), borderColor, bw, borderStyle))
+        } else {
+            let edgeOrder: [TW.Edge] = [.top, .right, .bottom, .left, .start, .end]
+            for edge in edgeOrder {
+                if let bw = borderEdgeWidths[edge] {
+                    innerOps.append(.borderEdges([edge], borderEdgeColors[edge] ?? borderColor, bw, borderStyle))
+                }
+            }
+        }
     }
     if let layers = innerShadowSpec.layers, !innerShadowSpec.isNone {
         innerOps.append(.innerShadow(layers, innerShadowSpec.color))
@@ -1220,6 +1252,12 @@ private func collectModifierOps(
     }
     if hasMaskWhiteToClear {
         innerOps.append(.maskLinearWhiteToClear)
+    }
+    if hasMaskRadialWhiteToClear {
+        innerOps.append(.maskRadialWhiteToClear)
+    }
+    if hasMaskConicWhiteToClear {
+        innerOps.append(.maskConicWhiteToClear)
     }
     for fop in filterOps {
         innerOps.append(.filterOp(fop))
@@ -1472,6 +1510,9 @@ private func applyOps<V: View>(_ view: V, _ ops: ArraySlice<ElementModifierOp>) 
     case let .bg(.theme(token)): return applyOps(view.bg(token), rest)
     case let .darkBg(.direct(color)): return applyOps(view.dark { v, active in if active { v.bg(color) } else { v } }, rest)
     case let .darkBg(.theme(token)): return applyOps(view.dark { v, active in if active { v.bg(token) } else { v } }, rest)
+    case let .printBg(.direct(color)): return applyOps(view.print { v, active in if active { v.bg(color) } else { v } }, rest)
+    case let .printBg(.theme(token)): return applyOps(view.print { v, active in if active { v.bg(token) } else { v } }, rest)
+    case .printHidden: return applyOps(view.print { v, active in if active { v.displayNone(true) } else { v } }, rest)
     case let .containerBg(container, name, .direct(color)):
         return applyOps(view.atContainer(container, name: name) { v, matched in if matched { v.bg(color) } else { v } }, rest)
     case let .containerBg(container, name, .theme(token)):
@@ -1630,6 +1671,12 @@ private func applyOps<V: View>(_ view: V, _ ops: ArraySlice<ElementModifierOp>) 
     case .maskLinearWhiteToClear:
         let stops: [Gradient.Stop] = [.init(color: .white, location: 0), .init(color: .clear, location: 1)]
         return applyOps(view.maskLinear(stops, degrees: 180, interpolation: .sRGB), rest)
+    case .maskRadialWhiteToClear:
+        let stops: [Gradient.Stop] = [.init(color: .white, location: 0), .init(color: .clear, location: 1)]
+        return applyOps(view.maskRadial(stops, center: .center, shape: .ellipse, interpolation: .sRGB), rest)
+    case .maskConicWhiteToClear:
+        let stops: [Gradient.Stop] = [.init(color: .white, location: 0), .init(color: .clear, location: 1)]
+        return applyOps(view.maskConic(stops, center: .center, degrees: 0, interpolation: .sRGB), rest)
     case let .transformOp(t, persp):
         var v = AnyView(view)
         if let sx = t.skewX { v = AnyView(v.skewX(sx, origin: t.origin)) }
@@ -1641,7 +1688,7 @@ private func applyOps<V: View>(_ view: V, _ ops: ArraySlice<ElementModifierOp>) 
             if let sy = t.scaleY { v = AnyView(v.scaleY(sy, origin: t.origin)) }
         }
         if t.rotateX != nil || t.rotateY != nil {
-            v = AnyView(v.rotate3D(x: t.rotateX ?? 0, y: t.rotateY ?? 0, z: t.rotateZ ?? 0, perspective: persp, origin: t.origin))
+            v = AnyView(v.rotate3D(x: t.rotateX ?? 0, y: t.rotateY ?? 0, z: t.rotateZ ?? 0, perspective: persp, origin: t.origin, backface: t.backface))
         } else if let rz = t.rotateZ {
             v = AnyView(v.rotate(rz, origin: t.origin))
         }

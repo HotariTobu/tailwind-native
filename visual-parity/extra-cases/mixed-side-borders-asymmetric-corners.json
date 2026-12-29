@@ -1,0 +1,46 @@
+{
+  "id": "mixed-side-borders-asymmetric-corners",
+  "direction": "ltr",
+  "maxAeRatio": 0.005,
+  "root": {
+    "type": "flex",
+    "classes": ["flex", "flex-row", "gap-6", "p-6", "bg-slate-50"],
+    "children": [
+      {
+        "type": "box",
+        "classes": [
+          "p-3",
+          "bg-white",
+          "border-t-4",
+          "border-r-2",
+          "border-b-2",
+          "border-l-3",
+          "border-t-blue-600",
+          "border-r-emerald-500",
+          "border-b-amber-500",
+          "border-l-rose-500",
+          "rounded-t-xl",
+          "rounded-b-none"
+        ],
+        "style": { "width": 120, "height": 64 }
+      },
+      {
+        "type": "box",
+        "classes": [
+          "p-3",
+          "bg-white",
+          "rounded-tl-xl",
+          "rounded-tr-none",
+          "rounded-br-xl",
+          "rounded-bl-sm",
+          "border-2",
+          "border-indigo-500",
+          "ring-3",
+          "ring-sky-400",
+          "shadow-md"
+        ],
+        "style": { "width": 120, "height": 64 }
+      }
+    ]
+  }
+}

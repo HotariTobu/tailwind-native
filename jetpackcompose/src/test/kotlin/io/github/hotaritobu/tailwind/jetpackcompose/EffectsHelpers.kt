@@ -40,6 +40,7 @@ internal data class TransformSpec(
     val scaleY: Double? = null,
     val skewX: Double? = null,
     val skewY: Double? = null,
+    val backface: TW.Backface = TW.Backface.Visible,
 )
 
 internal sealed interface FilterOp {
@@ -70,6 +71,7 @@ internal fun isEffectsClass(cls: String): Boolean {
         || body.startsWith("translate-") || body.startsWith("rotate-")
         || body.startsWith("scale-") || body.startsWith("skew-")
         || cls.startsWith("origin-") || cls.startsWith("perspective-")
+        || cls == "backface-hidden" || cls == "backface-visible"
 }
 
 internal fun parseCSSLengthSimple(raw: String): Double? {
@@ -378,6 +380,8 @@ internal fun parseFilterClassesKt(
 internal fun parseTransformSpecKt(classes: List<String>, theme: Map<String, String>, boxW: Double, boxH: Double): TransformSpec {
     var spec = TransformSpec()
     for (cls in classes) {
+        if (cls == "backface-hidden") { spec = spec.copy(backface = TW.Backface.Hidden); continue }
+        if (cls == "backface-visible") { spec = spec.copy(backface = TW.Backface.Visible); continue }
         parseOrigin(cls, theme, boxW, boxH)?.let { spec = spec.copy(origin = it); continue }
         val neg = cls.startsWith("-")
         val body = if (neg) cls.substring(1) else cls
