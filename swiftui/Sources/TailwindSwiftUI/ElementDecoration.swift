@@ -21,7 +21,7 @@ struct TWElementOutline {
     let color: Color
     let width: CGFloat
     let offset: CGFloat
-    let radius: TW.Radius
+    let radiusOverride: TW.Radius?
     let style: TW.LineStyle
 }
 
@@ -91,7 +91,7 @@ private enum TWElementAuthoredDecoration {
     case clippedBackground(Color, TWElementBackgroundGeometry)
     case richBackground(TWElementBackgroundPaint)
     case border(Set<TW.Edge>, TWCornerPaint, CGFloat, TW.LineStyle, TW.Radius?)
-    case outline(TWCornerPaint, CGFloat, CGFloat, TW.Radius, TW.LineStyle)
+    case outline(TWCornerPaint, CGFloat, CGFloat, TW.Radius?, TW.LineStyle)
     case ring(TWCornerPaint, CGFloat, Bool, TW.Radius?)
     case corner(TWCornerDeclaration)
 
@@ -113,7 +113,7 @@ private enum TWElementAuthoredDecoration {
         case let .richBackground(paint): return .backgroundImage(paint.resolved(in: environment, direction: direction))
         case let .outline(paint, width, offset, radius, style):
             return .outline(TWElementOutline(color: Color(paint.resolve(theme).resolve(in: environment)),
-                width: width, offset: offset, radius: radius, style: style))
+                width: width, offset: offset, radiusOverride: radius, style: style))
         case let .ring(paint, width, inset, radius):
             return .ring(TWElementRing(color: Color(paint.resolve(theme).resolve(in: environment)),
                 width: width, radiusOverride: radius), inset: inset)
@@ -244,7 +244,7 @@ extension View {
         TWElementDecorationDeclaration(content: self, operation: .border(edges, paint, width, style, radius))
     }
     func twElementOutline(_ paint: TWCornerPaint, width: CGFloat, offset: CGFloat,
-                          radius: TW.Radius, style: TW.LineStyle) -> some View {
+                          radius: TW.Radius?, style: TW.LineStyle) -> some View {
         precondition(width.isFinite && width >= 0 && offset.isFinite, "Invalid outline width or offset")
         return TWElementDecorationDeclaration(content: self, operation: .outline(paint, width, offset, radius, style))
     }

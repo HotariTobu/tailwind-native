@@ -42,7 +42,12 @@ public extension View {
     }
 
     func outline(_ color: Color, width: CGFloat = 1, offset: CGFloat = 0,
-                 radius: TW.Radius = .none, style: TW.LineStyle = .solid) -> some View {
+                 style: TW.LineStyle = .solid) -> some View {
+        twElementOutline(.color(color), width: width, offset: offset, radius: nil, style: style)
+    }
+
+    func outline(_ color: Color, width: CGFloat = 1, offset: CGFloat = 0,
+                 radius: TW.Radius, style: TW.LineStyle = .solid) -> some View {
         twElementOutline(.color(color), width: width, offset: offset, radius: radius, style: style)
     }
 
@@ -56,11 +61,13 @@ public extension View {
 }
 
 struct TWOutlineShape: Shape {
-    let radius: TW.Radius
+    let corners: [TW.Radius]
     var width: CGFloat
     var offset: CGFloat
     var style: TW.LineStyle = .solid
     var clampOffset = true
+
+    var layoutDirectionBehavior: LayoutDirectionBehavior { .fixed }
 
     var animatableData: AnimatablePair<CGFloat, CGFloat> {
         get { AnimatablePair(width, offset) }
@@ -69,14 +76,51 @@ struct TWOutlineShape: Shape {
 
     func path(in rect: CGRect) -> Path {
         guard width > 0 else { return Path() }
-        let corner = radius.resolved(in: rect.size)
+        let baseRadii = twElementCornerRadii(corners, size: rect.size)
         func contour(_ inset: CGFloat) -> Path {
             let x = (clampOffset ? max(offset, -rect.width / 2) : offset) + width - inset
             let y = (clampOffset ? max(offset, -rect.height / 2) : offset) + width - inset
             let expanded = rect.insetBy(dx: -x, dy: -y)
             guard expanded.width > 0, expanded.height > 0 else { return Path() }
-            return RoundedRectangle(cornerSize: CGSize(width: corner == 0 ? 0 : max(0, corner + x),
-                height: corner == 0 ? 0 : max(0, corner + y)), style: .circular).path(in: expanded)
+            var rx = baseRadii.map { $0 == 0 ? 0 : max(0, $0 + x) }
+            var ry = baseRadii.map { $0 == 0 ? 0 : max(0, $0 + y) }
+            var scale: CGFloat = 1
+            let top = rx[0] + rx[1]
+            if top > expanded.width { scale = min(scale, expanded.width / top) }
+            let bottom = rx[2] + rx[3]
+            if bottom > expanded.width { scale = min(scale, expanded.width / bottom) }
+            let left = ry[0] + ry[3]
+            if left > expanded.height { scale = min(scale, expanded.height / left) }
+            let right = ry[1] + ry[2]
+            if right > expanded.height { scale = min(scale, expanded.height / right) }
+            if scale < 1 {
+                rx = rx.map { $0 * scale }
+                ry = ry.map { $0 * scale }
+            }
+            let path = CGMutablePath()
+            func corner(_ index: Int, center: CGPoint, start: CGFloat, end: CGFloat, endpoint: CGPoint) {
+                guard rx[index] > 0 && ry[index] > 0 else {
+                    if path.currentPoint != endpoint { path.addLine(to: endpoint) }
+                    return
+                }
+                let transform = CGAffineTransform(a: rx[index], b: 0, c: 0, d: ry[index], tx: center.x, ty: center.y)
+                path.addArc(center: .zero, radius: 1, startAngle: start, endAngle: end, clockwise: false, transform: transform)
+            }
+            path.move(to: CGPoint(x: expanded.minX + rx[0], y: expanded.minY))
+            path.addLine(to: CGPoint(x: expanded.maxX - rx[1], y: expanded.minY))
+            corner(1, center: CGPoint(x: expanded.maxX - rx[1], y: expanded.minY + ry[1]), start: -.pi / 2, end: 0,
+                endpoint: CGPoint(x: expanded.maxX, y: expanded.minY))
+            path.addLine(to: CGPoint(x: expanded.maxX, y: expanded.maxY - ry[2]))
+            corner(2, center: CGPoint(x: expanded.maxX - rx[2], y: expanded.maxY - ry[2]), start: 0, end: .pi / 2,
+                endpoint: CGPoint(x: expanded.maxX, y: expanded.maxY))
+            path.addLine(to: CGPoint(x: expanded.minX + rx[3], y: expanded.maxY))
+            corner(3, center: CGPoint(x: expanded.minX + rx[3], y: expanded.maxY - ry[3]), start: .pi / 2, end: .pi,
+                endpoint: CGPoint(x: expanded.minX, y: expanded.maxY))
+            path.addLine(to: CGPoint(x: expanded.minX, y: expanded.minY + ry[0]))
+            corner(0, center: CGPoint(x: expanded.minX + rx[0], y: expanded.minY + ry[0]), start: .pi, end: .pi * 1.5,
+                endpoint: CGPoint(x: expanded.minX, y: expanded.minY))
+            path.closeSubpath()
+            return Path(path)
         }
         switch style {
         case .none: return Path()

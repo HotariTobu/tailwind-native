@@ -1,0 +1,51 @@
+{
+  "id": "outline-asymmetric-rounded",
+  "direction": "ltr",
+  "maxAeRatio": 0.005,
+  "root": {
+    "type": "flex",
+    "classes": ["flex", "flex-row", "gap-8", "p-8", "bg-slate-50"],
+    "children": [
+      {
+        "type": "box",
+        "classes": [
+          "bg-white",
+          "rounded-xl",
+          "outline-2",
+          "outline-offset-4",
+          "outline-blue-600"
+        ],
+        "style": { "width": 96, "height": 56 }
+      },
+      {
+        "type": "box",
+        "classes": [
+          "bg-white",
+          "rounded-tl-xl",
+          "rounded-tr-sm",
+          "rounded-bl-none",
+          "rounded-br-xl",
+          "outline-2",
+          "outline-offset-4",
+          "outline-rose-600"
+        ],
+        "style": { "width": 96, "height": 56 }
+      },
+      {
+        "type": "box",
+        "classes": [
+          "bg-white",
+          "rounded-tl-xl",
+          "rounded-tr-none",
+          "rounded-br-xl",
+          "rounded-bl-sm",
+          "outline-6",
+          "outline-double",
+          "outline-offset-2",
+          "outline-emerald-600"
+        ],
+        "style": { "width": 96, "height": 56 }
+      }
+    ]
+  }
+}

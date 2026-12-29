@@ -96,7 +96,7 @@ fun Modifier.atContainer(minimum: TW.ThemeContainer, until: TW.ThemeContainer? =
     borderEdges(setOf(TW.Edge.Left, TW.Edge.Right), token, width, style)
 @Composable fun Modifier.borderY(token: TW.ThemeColor, width: Float = 1f, style: TW.LineStyle = TW.LineStyle.Solid): Modifier =
     borderEdges(setOf(TW.Edge.Top, TW.Edge.Bottom), token, width, style)
-@Composable fun Modifier.outline(token: TW.ThemeColor, width: Float = 1f, offset: Float = 0f, radius: TW.Radius = TW.Radius.None, style: TW.LineStyle = TW.LineStyle.Solid): Modifier =
+@Composable fun Modifier.outline(token: TW.ThemeColor, width: Float = 1f, offset: Float = 0f, radius: TW.Radius? = null, style: TW.LineStyle = TW.LineStyle.Solid): Modifier =
     outline(TW.color(token), width, offset, radius, style)
 @Composable fun Modifier.ring(token: TW.ThemeColor, width: Float = 1f, inset: Boolean = false, radius: TW.Radius? = null): Modifier =
     ring(TW.color(token), width, inset, radius)

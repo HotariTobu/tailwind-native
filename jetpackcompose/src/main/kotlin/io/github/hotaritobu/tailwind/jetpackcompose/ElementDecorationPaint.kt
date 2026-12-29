@@ -65,14 +65,16 @@ internal fun CacheDrawScope.elementDecorationPaint(operations: List<TWElementDec
     val outer = elementBoxShadowPainter(state.outerShadow,shape,border.size,false)
     val inset = elementBoxShadowPainter(state.insetShadow,paddingShape,padding.size,true)
     val stroke = sideBorderPainter(state.border,shape,border.size,borderSides)
-    val outlinePaint = state.outline?.let { elementOutlinePainter(it, border.size) }
-    fun ringContour(radius: TW.Radius): Outline = TW.roundedShape(radius, radius, radius, radius)
+    fun uniformContour(radius: TW.Radius): Outline = TW.roundedShape(radius, radius, radius, radius)
         .createOutline(border.size, layoutDirection, this)
+    val outlinePaint = state.outline?.let { elementOutline ->
+        elementOutlinePainter(elementOutline, elementOutline.radius?.let(::uniformContour) ?: outline, border.size)
+    }
     val ringPaint = state.outerRing?.let { ring ->
-        elementRingPainter(ring, ring.radius?.let(::ringContour) ?: outline, border.size)
+        elementRingPainter(ring, ring.radius?.let(::uniformContour) ?: outline, border.size)
     }
     val insetRingPaint = state.insetRing?.let { ring ->
-        val contour = ring.radius?.let { insetContour(ringContour(it), padding) } ?: paddingOutline
+        val contour = ring.radius?.let { insetContour(uniformContour(it), padding) } ?: paddingOutline
         elementRingPainter(ring, contour, padding.size)
     }
     val foregroundClip = when {

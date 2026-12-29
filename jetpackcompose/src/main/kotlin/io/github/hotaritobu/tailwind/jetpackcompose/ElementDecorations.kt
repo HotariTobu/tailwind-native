@@ -15,7 +15,7 @@ internal sealed interface TWElementDecorationOperation {
     data class Border(val edges: Set<TW.Edge>?, val side: TWBorderSide,
         val radius: TW.Radius? = null) : TWElementDecorationOperation
     data class Outline(val color: Color, val width: Float, val offset: Float,
-        val radius: TW.Radius, val style: TW.LineStyle) : TWElementDecorationOperation
+        val radius: TW.Radius?, val style: TW.LineStyle) : TWElementDecorationOperation
     data class Ring(val color: Color, val width: Float, val inset: Boolean,
         val radius: TW.Radius?) : TWElementDecorationOperation
     data class OuterShadow(val parameters: TWElementBoxShadowParameters) : TWElementDecorationOperation

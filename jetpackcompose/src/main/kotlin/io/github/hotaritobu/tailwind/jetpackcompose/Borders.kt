@@ -41,7 +41,7 @@ fun Modifier.borderY(color: Color, width: Float = 1f, style: TW.LineStyle = TW.L
     borderEdges(setOf(TW.Edge.Top, TW.Edge.Bottom), color, width, style)
 
 fun Modifier.outline(color: Color, width: Float = 1f, offset: Float = 0f,
-                     radius: TW.Radius = TW.Radius.None, style: TW.LineStyle = TW.LineStyle.Solid): Modifier {
+                     radius: TW.Radius? = null, style: TW.LineStyle = TW.LineStyle.Solid): Modifier {
     require(width.isFinite() && width >= 0 && offset.isFinite()) { "Invalid outline width or offset" }
     return elementDeclaration(TWResolvedElementRecord.Decoration(
         TWElementDecorationOperation.Outline(color, width, offset, radius, style)))
@@ -50,37 +50,67 @@ fun Modifier.outline(color: Color, width: Float = 1f, offset: Float = 0f,
 internal data class TWElementStrokePaint(val bounds: Rect, val paint: DrawScope.() -> Unit)
 
 internal fun Density.elementOutlinePainter(outline: TWElementDecorationOperation.Outline,
-    box: Size): TWElementStrokePaint? {
+    contour: Outline, box: Size): TWElementStrokePaint? {
     val stroke = outline.width * density
     val style = outline.style
     if (stroke <= 0f || style == TW.LineStyle.None) return null
-    val corner = outline.radius.resolved(box, density)
     val offsetX = (outline.offset * density).coerceAtLeast(-box.width / 2)
     val offsetY = (outline.offset * density).coerceAtLeast(-box.height / 2)
-    val cap = if (style == TW.LineStyle.Dotted) StrokeCap.Round else StrokeCap.Butt
-    val effect = when (style) {
-        TW.LineStyle.Dashed -> PathEffect.dashPathEffect(floatArrayOf(stroke * 3, stroke * 3))
-        TW.LineStyle.Dotted -> PathEffect.dashPathEffect(floatArrayOf(0f, stroke * 2))
-        else -> null
-    }
     val outerX = offsetX + stroke
     val outerY = offsetY + stroke
-    return TWElementStrokePaint(Rect(-outerX, -outerY, box.width + outerX, box.height + outerY)) {
-        fun line(expansion: Float, lineWidth: Float) {
-            val x = offsetX + expansion
-            val y = offsetY + expansion
-            val outer = Size(box.width + x * 2, box.height + y * 2)
-            if (outer.width > 0 && outer.height > 0) {
-                drawRoundRect(outline.color, Offset(-x, -y), outer,
-                    CornerRadius(if (corner == 0f) 0f else (corner + x).coerceAtLeast(0f),
-                        if (corner == 0f) 0f else (corner + y).coerceAtLeast(0f)),
-                    style = Stroke(lineWidth, cap = cap, pathEffect = effect))
-            }
+    val bounds = Rect(-outerX, -outerY, box.width + outerX, box.height + outerY)
+    val corners = when (contour) {
+        is Outline.Rectangle -> listOf(CornerRadius.Zero, CornerRadius.Zero, CornerRadius.Zero, CornerRadius.Zero)
+        is Outline.Rounded -> {
+            val r = contour.roundRect
+            listOf(r.topLeftCornerRadius, r.topRightCornerRadius, r.bottomRightCornerRadius, r.bottomLeftCornerRadius)
         }
-        if (style == TW.LineStyle.Double) {
-            line(stroke / 6, stroke / 3)
-            line(stroke * 5 / 6, stroke / 3)
-        } else line(stroke / 2, stroke)
+        is Outline.Generic -> error("Owned outlines require a rectangle or rounded contour")
+    }
+    fun addContour(path: Path, inset: Float, direction: Path.Direction) {
+        val x = offsetX + stroke - inset
+        val y = offsetY + stroke - inset
+        val width = box.width + x * 2
+        val height = box.height + y * 2
+        if (width <= 0f || height <= 0f) return
+        val radii = FloatArray(8)
+        for (i in 0..3) {
+            val c = corners[i]
+            radii[i * 2] = if (c.x == 0f) 0f else (c.x + x).coerceAtLeast(0f)
+            radii[i * 2 + 1] = if (c.y == 0f) 0f else (c.y + y).coerceAtLeast(0f)
+        }
+        path.addRoundRect(-x, -y, box.width + x, box.height + y, radii, direction)
+    }
+    return when (style) {
+        TW.LineStyle.None -> null
+        TW.LineStyle.Solid -> {
+            val band = Path().apply {
+                addContour(this, 0f, Path.Direction.CW)
+                addContour(this, stroke, Path.Direction.CCW)
+            }.asComposePath()
+            TWElementStrokePaint(bounds) { drawPath(band, outline.color) }
+        }
+        TW.LineStyle.Double -> {
+            val band = Path().apply {
+                addContour(this, 0f, Path.Direction.CW)
+                addContour(this, stroke / 3f, Path.Direction.CCW)
+                addContour(this, stroke * 2f / 3f, Path.Direction.CW)
+                addContour(this, stroke, Path.Direction.CCW)
+            }.asComposePath()
+            TWElementStrokePaint(bounds) { drawPath(band, outline.color) }
+        }
+        TW.LineStyle.Dashed, TW.LineStyle.Dotted -> {
+            val cap = if (style == TW.LineStyle.Dotted) StrokeCap.Round else StrokeCap.Butt
+            val effect = if (style == TW.LineStyle.Dashed)
+                PathEffect.dashPathEffect(floatArrayOf(stroke * 3, stroke * 3))
+            else
+                PathEffect.dashPathEffect(floatArrayOf(0f, stroke * 2))
+            val midline = Path().apply {
+                addContour(this, stroke / 2f, Path.Direction.CW)
+            }.asComposePath()
+            val strokeStyle = Stroke(stroke, cap = cap, pathEffect = effect)
+            TWElementStrokePaint(bounds) { drawPath(midline, outline.color, style = strokeStyle) }
+        }
     }
 }
 

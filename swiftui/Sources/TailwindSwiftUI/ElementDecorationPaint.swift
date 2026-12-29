@@ -235,7 +235,8 @@ private func twDrawElementBorder(_ decoration: TWElementDecorationState, borderB
         }.allowsHitTesting(false).accessibilityHidden(true)
     }.overlay {
         if let outline = state.decoration.outline {
-            TWOutlineShape(radius: outline.radius, width: outline.width, offset: outline.offset, style: outline.style)
+            let corners = outline.radiusOverride.map { Array(repeating: $0, count: 4) } ?? state.decoration.corners
+            TWOutlineShape(corners: corners, width: outline.width, offset: outline.offset, style: outline.style)
                 .fill(outline.color).allowsHitTesting(false).accessibilityHidden(true)
         }
     }
