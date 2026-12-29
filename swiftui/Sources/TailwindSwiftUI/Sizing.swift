@@ -939,7 +939,7 @@ private struct TWNativeSizeLeaf: View {
         TWPreferredSizeValues(
             content: TWUnifiedSizeLayout(
                 options: options, metadata: metadata,
-                context: context, configuration: context.configuration, resetInheritedSizing: resetInheritedSizing,
+                context: context, resetInheritedSizing: resetInheritedSizing,
                 childTextAlignment: content.containerValues.twTextAlignment,
                 inheritedTextAlignment: inheritedTextAlignment
             ) {
@@ -1003,9 +1003,9 @@ private struct TWNativeSize<Content: View>: View {
     let spacer: Bool
     let resetInheritedSizing: Bool
     @ViewBuilder var body: some View {
-        let configuration = context.configuration
         let isTextContent = content is any TWTextIntrinsicSource
         if spacer && options.usesNativeScalarSpacerFrame {
+            let configuration = context.configuration
             let _ = context.inherit(metadata.traits())
             twNativeScalarSpacerFrame(content, options: options, configuration: configuration)
         } else {
@@ -1098,7 +1098,6 @@ private struct TWUnifiedSizeLayout: Layout {
     let options: TWResolvedSizeOptions
     let metadata: TWResolvedSizeOptions
     let context: TWPreferredSizeContext
-    let configuration: TWSizingConfiguration
     let resetInheritedSizing: Bool
     let childTextAlignment: TextAlignment?
     let inheritedTextAlignment: TextAlignment?

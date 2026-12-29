@@ -398,15 +398,8 @@ private struct TWElementNativeBox<Content: View>: View {
                 || (acceptsProjectedRow && candidate.projectionToken == state.projectionToken)
                 ? candidate : nil
         }
-        let liveRowReceiver = !crossesBoundary && receiver?.projectionToken != nil ? receiver : nil
-        let _ = receiver.map { receiver in
-            // Tokenized allocation is read live by Layout. Keep the local
-            // configuration pristine so losing the row match can restore it.
-            if receiver.projectionToken == nil {
-                let configuration = crossesBoundary ? TWSizingConfiguration() : receiver.configuration
-                preferred.configure(configuration)
-            }
-        }
+        let liveRowReceiver = !crossesBoundary ? receiver : nil
+        let _ = crossesBoundary ? preferred.configure(TWSizingConfiguration()) : ()
         let layoutState = TWElementLayoutState(state)
         let original = clippedForeground(
             originalForeground(layoutState, preferred: preferred, liveRowReceiver: liveRowReceiver)
@@ -472,13 +465,15 @@ private struct TWElementNativeBox<Content: View>: View {
                 height: padding.vertical + border.vertical)
             let geometryContext = context
             let _ = layoutState.publish(layoutState.borderSizing.traits(), to: preferred)
-            twNativeScalarSpacerFrame(foreground, options: options, configuration: preferred.configuration)
-                .padding(insets)
-                .onGeometryChange(
-                    for: CGSize.self, of: { $0.size },
-                    action: { size in
-                        geometryContext.update(layoutState.geometry(size: size))
-                    })
+            twNativeScalarSpacerFrame(
+                foreground, options: options, configuration: liveRowReceiver?.configuration ?? preferred.configuration
+            )
+            .padding(insets)
+            .onGeometryChange(
+                for: CGSize.self, of: { $0.size },
+                action: { size in
+                    geometryContext.update(layoutState.geometry(size: size))
+                })
         } else {
             let inheritedTextAlignment: TextAlignment? =
                 isTextContent
