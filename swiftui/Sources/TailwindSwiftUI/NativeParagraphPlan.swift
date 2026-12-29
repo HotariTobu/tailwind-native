@@ -133,6 +133,10 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
         storage.addLayoutManager(manager)
         func prepareNativeGeometry() -> Bool {
             #if os(macOS)
+            guard modernMetrics else {
+                if let last = manager.textContainers.last { manager.ensureLayout(for: last) }
+                return true
+            }
             lineGeometry.prepare(source: source, storage: storage, width: max(1, width), padding: 0,
                 exclusionPaths: manager.textContainers.map(\.exclusionPaths))
             #endif
@@ -307,12 +311,13 @@ func twNativeParagraphPlan(_ source: NSAttributedString, proposal: ProposedViewS
     requiresExtraLine = full.extraLine
     intrinsicLineHeights = full.lineHeights
     intrinsicExtraLineHeight = full.extraLineHeight
-    let maximum = proposal.height.flatMap { $0.isFinite ? max(0, $0) : nil }
+    let maximum = fill == .auto ? proposal.height.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } : nil
     var height = max(0, full.height)
     if fill == .balance {
         var low = max(full.lineHeight, floatChildren?.map(\.size.height).max() ?? 0)
         var high = max(height, low)
         for _ in 0..<24 {
+            if ceil(low) >= ceil(high) { break }
             let middle = (low + high) / 2
             // A trial balance height cannot itself justify relaxing paragraph
             // constraints. Only the final externally constrained flow may do so.

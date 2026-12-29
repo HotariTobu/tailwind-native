@@ -47,15 +47,45 @@ private final class TWFloatGeometry: Observable, Sendable {
     }
 }
 
+@MainActor private final class TWFloatColumnPlanCache {
+    private struct Key {
+        let source: NSAttributedString
+        let width: CGFloat
+        let height: CGFloat?
+        let columns: TWFloatColumnsConfiguration
+        let direction: LayoutDirection
+        let children: [TWFloatColumnChild]
+        func matches(_ other: Key) -> Bool {
+            width == other.width && height == other.height && columns == other.columns
+                && direction == other.direction && children == other.children
+                && (source === other.source || source.isEqual(to: other.source))
+        }
+    }
+    private var entries: [(key: Key, plan: TWNativeParagraphPlan)] = []
+    func plan(source: NSAttributedString, width: CGFloat, height: CGFloat?,
+              columns: TWFloatColumnsConfiguration, direction: LayoutDirection,
+              children: [TWFloatColumnChild], make: () -> TWNativeParagraphPlan) -> TWNativeParagraphPlan {
+        let normalizedHeight = columns.fill == .auto ? height.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } : nil
+        let key = Key(source: source, width: width, height: normalizedHeight,
+                      columns: columns, direction: direction, children: children)
+        if let hit = entries.first(where: { $0.key.matches(key) }) { return hit.plan }
+        let computed = make()
+        if entries.count >= 8 { entries.removeFirst() }
+        entries.append((key, computed))
+        return computed
+    }
+}
+
 @MainActor private final class TWNativeFloatOwner: ObservableObject {
     let geometry = TWFloatGeometry()
     let defaults = TWNativeParagraphDefaults()
+    let columnPlanCache = TWFloatColumnPlanCache()
     #if !os(macOS)
     let measurer = TWUIKitFloatMeasurer()
     #endif
 }
 
-private struct TWFloatColumnsConfiguration {
+private struct TWFloatColumnsConfiguration: Equatable {
     let count: Int?
     let preferredWidth: CGFloat?
     let gap: CGFloat
@@ -82,10 +112,11 @@ private struct TWFloatColumnsOptions {
     let direction: LayoutDirection
     let source: NSAttributedString?
     var columns: TWFloatColumnsConfiguration? = nil
+    var columnPlanCache: TWFloatColumnPlanCache? = nil
     #if !os(macOS)
     let measurer: TWUIKitFloatMeasurer
     #endif
-    private struct Plan {
+    fileprivate struct Plan {
         var size: CGSize
         var frames: [CGRect]
         var exclusions: [CGRect]
@@ -116,9 +147,13 @@ private struct TWFloatColumnsOptions {
                 TWFloatColumnChild(size: child.sizeThatFits(childProposal), side: child[TWFloatSideKey.self],
                     clear: child[TWFloatClearKey.self])
             }
-            let paragraph = twNativeParagraphPlan(source, proposal: .init(width: width, height: proposal.height),
-                count: columns.count, preferredWidth: columns.preferredWidth, gap: columns.gap, fill: columns.fill,
-                floatChildren: children, direction: direction)
+            let makePlan = {
+                twNativeParagraphPlan(source, proposal: .init(width: width, height: proposal.height),
+                    count: columns.count, preferredWidth: columns.preferredWidth, gap: columns.gap, fill: columns.fill,
+                    floatChildren: children, direction: direction)
+            }
+            let paragraph = columnPlanCache?.plan(source: source, width: width, height: proposal.height,
+                columns: columns, direction: direction, children: children, make: makePlan) ?? makePlan()
             let rtl = direction == .rightToLeft
             let physical = paragraph.physicalBounds(gap: columns.gap, rightToLeft: rtl, displayScale: columns.displayScale)
             let frames = paragraph.floatPlacements.map { placement in
@@ -175,11 +210,34 @@ private struct TWFloatColumnsOptions {
         frames[0] = CGRect(x: 0, y: paragraphY, width: width, height: bodySize.height)
         return .init(size: CGSize(width: width, height: frames.map(\.maxY).max() ?? 0), frames: frames, exclusions: exclusions)
     }
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        plan(proposal, subviews: subviews).size
+    fileprivate struct ProposalKey: Hashable {
+        let width: CGFloat?
+        let height: CGFloat?
+        init(_ proposal: ProposedViewSize) {
+            self.width = proposal.width.flatMap { $0.isNaN ? nil : $0 }
+            self.height = proposal.height.flatMap { $0.isNaN ? nil : $0 }
+        }
     }
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let result = plan(ProposedViewSize(width: bounds.width, height: proposal.height), subviews: subviews)
+    final class Cache {
+        fileprivate var plans: [ProposalKey: Plan] = [:]
+    }
+    func makeCache(subviews: Subviews) -> Cache { Cache() }
+    func updateCache(_ cache: inout Cache, subviews: Subviews) {
+        cache.plans.removeAll(keepingCapacity: true)
+    }
+    private func cachedPlan(_ proposal: ProposedViewSize, subviews: Subviews, cache: Cache) -> Plan {
+        let key = ProposalKey(proposal)
+        if let existing = cache.plans[key] { return existing }
+        if cache.plans.count >= 16 { cache.plans.removeAll(keepingCapacity: true) }
+        let computed = plan(proposal, subviews: subviews)
+        cache.plans[key] = computed
+        return computed
+    }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+        cachedPlan(proposal, subviews: subviews, cache: cache).size
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
+        let result = cachedPlan(ProposedViewSize(width: bounds.width, height: proposal.height), subviews: subviews, cache: cache)
         geometry.configure(.init(width: bounds.width, exclusions: result.exclusions, columnPlan: result.columnPlan))
         for (index, pair) in zip(subviews, result.frames).enumerated() {
             let (child, frame) = pair
@@ -352,7 +410,8 @@ private struct TWNativeFloatContent<Content: View>: View {
             preferredWidth: $0.preferredWidth, gap: $0.gap ?? resolved.pointSize, fill: $0.fill,
             displayScale: displayScale) }
         #if os(macOS)
-        TWFloatLayout(geometry: owner.geometry, direction: direction, source: attributed, columns: columns) {
+        TWFloatLayout(geometry: owner.geometry, direction: direction, source: attributed,
+            columns: columns, columnPlanCache: owner.columnPlanCache) {
             TWFloatParagraph(source: attributed, font: nativeFont, foreground: foreground,
                 geometry: owner.geometry, selectable: selectable, direction: direction,
                 displayScale: displayScale, openURL: openURL, columns: columns)
@@ -360,7 +419,7 @@ private struct TWNativeFloatContent<Content: View>: View {
         }
         #else
         TWFloatLayout(geometry: owner.geometry, direction: direction, source: attributed,
-            columns: columns, measurer: owner.measurer) {
+            columns: columns, columnPlanCache: owner.columnPlanCache, measurer: owner.measurer) {
             if let columns {
                 TWUIKitFloatColumnsParagraph(source: attributed, geometry: owner.geometry,
                     columns: columns, direction: direction, selectable: selectable, openURL: openURL)
