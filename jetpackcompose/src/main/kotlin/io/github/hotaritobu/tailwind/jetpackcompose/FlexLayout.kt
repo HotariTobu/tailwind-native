@@ -200,7 +200,8 @@ fun TW.flexLayout(direction: TW.FlexDirection = TW.FlexDirection.Row, wrap: TW.F
             FlexLine(group, lengths, naturalCross)
         }
         val naturalCross = lines.sumOf { it.cross } + crossGap * (lines.size - 1).coerceAtLeast(0)
-        var crossSize = if (crossMax == Constraints.Infinity) naturalCross.coerceAtLeast(crossMin) else crossMax
+        val fixedCross = crossMin == crossMax
+        var crossSize = naturalCross.coerceIn(crossMin, crossMax)
         if (wrap == TW.FlexWrap.NoWrap) lines.firstOrNull()?.cross = crossSize
         else if (contentAlignment == TW.AlignContent.Stretch && lines.isNotEmpty() && crossSize > naturalCross) {
             val extra = crossSize - naturalCross
@@ -249,8 +250,8 @@ fun TW.flexLayout(direction: TW.FlexDirection = TW.FlexDirection.Row, wrap: TW.F
             }
             measureStretched.forEach { it() }
         }
-        if (crossMax == Constraints.Infinity) {
-            crossSize = (lines.sumOf { it.cross } + crossGap * (lines.size - 1).coerceAtLeast(0)).coerceAtLeast(crossMin)
+        if (!fixedCross) {
+            crossSize = (lines.sumOf { it.cross } + crossGap * (lines.size - 1).coerceAtLeast(0)).coerceIn(crossMin, crossMax)
         }
         val width = constraints.constrainWidth(if (horizontal) mainSize else crossSize)
         val height = constraints.constrainHeight(if (horizontal) crossSize else mainSize)
