@@ -12,17 +12,6 @@ private final class VariantRecorder {
 
 @Suite
 struct VariantsTests {
-    @Test
-    func orientationMatchesLandscapeAndPortrait() {
-        #expect(TW.Orientation.landscape.matches(width: 800, height: 600))
-        #expect(!TW.Orientation.portrait.matches(width: 800, height: 600))
-        #expect(TW.Orientation.portrait.matches(width: 600, height: 800))
-        #expect(!TW.Orientation.landscape.matches(width: 600, height: 800))
-        // Square is portrait by CSS media query convention (height >= width)
-        #expect(TW.Orientation.portrait.matches(width: 500, height: 500))
-        #expect(!TW.Orientation.landscape.matches(width: 500, height: 500))
-    }
-
     #if os(macOS)
     @Test
     @MainActor
@@ -123,7 +112,7 @@ struct VariantsTests {
 
     @Test
     @MainActor
-    func environmentVariantsEvaluateContrastLessPrintAndOrientation() {
+    func environmentVariantEvaluatesContrastLess() {
         let recorder = VariantRecorder()
 
         let view = VStack(spacing: 4) {
@@ -139,45 +128,13 @@ struct VariantsTests {
                     let _ = recorder.record("contrastLessDefault", active)
                     return view
                 }
-
-            Text("Print Active")
-                .print { view, active in
-                    let _ = recorder.record("printActive", active)
-                    return view
-                }
-                .printMode(true)
-
-            Text("Print Default")
-                .print { view, active in
-                    let _ = recorder.record("printDefault", active)
-                    return view
-                }
-
-            Text("Orientation")
-                .landscape(width: 800, height: 600) { view, active in
-                    let _ = recorder.record("landscape800x600", active)
-                    return view
-                }
-                .portrait(width: 800, height: 600) { view, active in
-                    let _ = recorder.record("portrait800x600", active)
-                    return view
-                }
-                .portrait(width: 600, height: 800) { view, active in
-                    let _ = recorder.record("portrait600x800", active)
-                    return view
-                }
         }
-        .frame(width: 240, height: 140)
+        .frame(width: 240, height: 80)
 
-        let _ = hostAndMeasure(view, size: CGSize(width: 240, height: 140))
+        let _ = hostAndMeasure(view, size: CGSize(width: 240, height: 80))
 
         #expect(recorder.flags["contrastLessActive"] == true)
         #expect(recorder.flags["contrastLessDefault"] == false)
-        #expect(recorder.flags["printActive"] == true)
-        #expect(recorder.flags["printDefault"] == false)
-        #expect(recorder.flags["landscape800x600"] == true)
-        #expect(recorder.flags["portrait800x600"] == false)
-        #expect(recorder.flags["portrait600x800"] == true)
     }
     #endif
 }

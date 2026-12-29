@@ -102,7 +102,7 @@ struct VisualParityTests {
             let direction: LayoutDirection = visualCase.direction == "rtl" ? .rightToLeft : .leftToRight
             let scheme: ColorScheme = visualCase.colorScheme == "dark" ? .dark : .light
             let isPrint = visualCase.media == "print"
-            let rootView = try buildNode(visualCase.root, theme: visualCase.theme)
+            let rootView = try buildNode(visualCase.root, theme: visualCase.theme, viewport: visualCase.viewport)
                 .foregroundStyle(TW.Palette.black)
                 .theme(colors: colors, breakpoints: breakpoints, containers: containers, lengths: lengths)
                 .environment(\.layoutDirection, direction)
@@ -566,6 +566,10 @@ private enum ElementModifierOp {
     case darkBg(ColorValue)
     case printBg(ColorValue)
     case printHidden
+    case landscapeBg(ColorValue, width: Double, height: Double)
+    case portraitBg(ColorValue, width: Double, height: Double)
+    case landscapeHidden(width: Double, height: Double)
+    case portraitHidden(width: Double, height: Double)
     case containerBg(TW.Container, name: String?, ColorValue)
     case childBg(TW.ChildCondition, Int, Int, ColorValue)
     case childRounded(TW.ChildCondition, Int, Int, RoundedTarget, TW.Radius)
@@ -790,6 +794,7 @@ private func parseDivideSpec(_ classes: [String], theme: [String: String]) throw
 private func collectModifierOps(
     node: ElementNode,
     theme: [String: String],
+    viewport: ViewportSpec? = nil,
     divide: (DivideSpec, Int, Int)? = nil,
     space: (SpaceSpec, Int, Int)? = nil,
     gridParent: GridChildDefaults? = nil,
@@ -875,6 +880,7 @@ private func collectModifierOps(
         if node.type == "table" && (cls.hasPrefix("table-") || cls == "border-collapse" || cls == "border-separate" || cls.hasPrefix("border-spacing") || parseBorderEdges(cls) != nil) { continue }
         if node.type == "columns" && (cls.hasPrefix("columns-") || cls == "col-gap-16" || cls.hasPrefix("gap-x-") || cls.hasPrefix("gap-")) { continue }
         if node.type == "img" && isImageObjectClass(cls) { continue }
+        if (node.type == "ol" || node.type == "ul") && (cls == "list-outside" || cls == "list-inside" || cls == "list-decimal" || cls == "list-disc" || cls == "list-circle" || cls == "list-square" || cls == "list-none") { continue }
         if cls == "break-inside-avoid" || cls == "[column-span:all]" || cls == "flex-col-root" || cls == "w-fit" || isVariantClass(cls) { continue }
         if cls == "truncate" || cls.hasPrefix("line-clamp-") || cls.hasPrefix("text-shadow-") || cls.hasPrefix("leading-") { continue }
         if cls == "wrap-normal" || cls == "wrap-anywhere" || cls == "wrap-break-word" { continue }
@@ -1163,6 +1169,34 @@ private func collectModifierOps(
         }
         if cls == "print:hidden" {
             innerOps.append(.printHidden)
+            continue
+        }
+        if cls.hasPrefix("landscape:bg-") {
+            let token = String(cls.dropFirst(13))
+            let colorVal = try parseColorToken(token, namespace: "background-color", theme: theme)
+            if let vp = viewport {
+                innerOps.append(.landscapeBg(colorVal, width: vp.width, height: vp.height))
+            }
+            continue
+        }
+        if cls.hasPrefix("portrait:bg-") {
+            let token = String(cls.dropFirst(12))
+            let colorVal = try parseColorToken(token, namespace: "background-color", theme: theme)
+            if let vp = viewport {
+                innerOps.append(.portraitBg(colorVal, width: vp.width, height: vp.height))
+            }
+            continue
+        }
+        if cls == "landscape:hidden" {
+            if let vp = viewport {
+                innerOps.append(.landscapeHidden(width: vp.width, height: vp.height))
+            }
+            continue
+        }
+        if cls == "portrait:hidden" {
+            if let vp = viewport {
+                innerOps.append(.portraitHidden(width: vp.width, height: vp.height))
+            }
             continue
         }
         if cls.hasPrefix("@"), let colonIdx = cls.firstIndex(of: ":") {
@@ -1611,6 +1645,12 @@ private func applyOps<V: View>(_ view: V, _ ops: ArraySlice<ElementModifierOp>) 
     case let .printBg(.direct(color)): return applyOps(view.print { v, active in if active { v.bg(color) } else { v } }, rest)
     case let .printBg(.theme(token)): return applyOps(view.print { v, active in if active { v.bg(token) } else { v } }, rest)
     case .printHidden: return applyOps(view.print { v, active in if active { v.displayNone(true) } else { v } }, rest)
+    case let .landscapeBg(.direct(color), w, h): return applyOps(view.landscape(width: w, height: h) { v, active in if active { v.bg(color) } else { v } }, rest)
+    case let .landscapeBg(.theme(token), w, h): return applyOps(view.landscape(width: w, height: h) { v, active in if active { v.bg(token) } else { v } }, rest)
+    case let .portraitBg(.direct(color), w, h): return applyOps(view.portrait(width: w, height: h) { v, active in if active { v.bg(color) } else { v } }, rest)
+    case let .portraitBg(.theme(token), w, h): return applyOps(view.portrait(width: w, height: h) { v, active in if active { v.bg(token) } else { v } }, rest)
+    case let .landscapeHidden(w, h): return applyOps(view.landscape(width: w, height: h) { v, active in if active { v.displayNone(true) } else { v } }, rest)
+    case let .portraitHidden(w, h): return applyOps(view.portrait(width: w, height: h) { v, active in if active { v.displayNone(true) } else { v } }, rest)
     case let .containerBg(container, name, .direct(color)):
         return applyOps(view.atContainer(container, name: name) { v, matched in if matched { v.bg(color) } else { v } }, rest)
     case let .containerBg(container, name, .theme(token)):
@@ -1802,6 +1842,7 @@ private func applyOps<V: View>(_ view: V, _ ops: ArraySlice<ElementModifierOp>) 
 private func buildNode(
     _ node: ElementNode,
     theme: [String: String],
+    viewport: ViewportSpec? = nil,
     divide: (DivideSpec, Int, Int)? = nil,
     space: (SpaceSpec, Int, Int)? = nil,
     gridParent: GridChildDefaults? = nil,
@@ -1811,7 +1852,7 @@ private func buildNode(
 ) throws -> AnyView {
     let classes = node.classes ?? []
     let children = node.children ?? []
-    let ops = try collectModifierOps(node: node, theme: theme, divide: divide, space: space, gridParent: gridParent, parentPerspective: parentPerspective, siblingIndex: siblingIndex, siblingCount: siblingCount)
+    let ops = try collectModifierOps(node: node, theme: theme, viewport: viewport, divide: divide, space: space, gridParent: gridParent, parentPerspective: parentPerspective, siblingIndex: siblingIndex, siblingCount: siblingCount)
     let childDivide = try parseDivideSpec(classes, theme: theme)
     let childSpace = parseSpaceSpec(classes, theme: theme) { raw in
         (try? parseUtilityLength(raw, theme: theme)).map(resolvePoints)
@@ -1867,7 +1908,7 @@ private func buildNode(
 
         let builtChildren = try children.enumerated().map { idx, child in
             try buildNode(
-                child, theme: theme,
+                child, theme: theme, viewport: viewport,
                 divide: childDivide.map { ($0, idx, children.count) },
                 space: childSpace.map { ($0, idx, children.count) },
                 siblingIndex: idx,
@@ -1955,7 +1996,7 @@ private func buildNode(
 
         let builtChildren = try children.enumerated().map { idx, child in
             try buildNode(
-                child, theme: theme,
+                child, theme: theme, viewport: viewport,
                 divide: childDivide.map { ($0, idx, children.count) },
                 space: childSpace.map { ($0, idx, children.count) },
                 gridParent: defaults
@@ -2108,21 +2149,84 @@ private func buildNode(
         }
         let img = try makeTestImage(node.image ?? "quadrant-2x1").objectFit(fit, position: position)
         return applyOps(img, ops[...])
+    } else if node.type == "ol" || node.type == "ul" {
+        let isDecimal = classes.contains("list-decimal") || (node.type == "ol" && !classes.contains("list-disc"))
+        var listView: AnyView = AnyView(
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(children.enumerated()), id: \.offset) { idx, child in
+                    Text(child.text ?? "")
+                        .listOutside {
+                            if isDecimal {
+                                TW.listDecimal(idx + 1)
+                            } else {
+                                TW.listDisc()
+                            }
+                        }
+                }
+            }
+        )
+        for cls in classes {
+            switch cls {
+            case "text-xs": listView = AnyView(listView.text(.xs))
+            case "text-sm": listView = AnyView(listView.text(.sm))
+            case "text-base": listView = AnyView(listView.text(.base))
+            case "text-lg": listView = AnyView(listView.text(.lg))
+            case "font-sans": listView = AnyView(listView.fontSans())
+            case "font-serif": listView = AnyView(listView.fontSerif())
+            case "font-mono": listView = AnyView(listView.fontMono())
+            case "font-medium": listView = AnyView(listView.font(.medium))
+            case "font-semibold": listView = AnyView(listView.font(.semibold))
+            case "font-bold": listView = AnyView(listView.font(.bold))
+            case "leading-none": listView = AnyView(listView.leading(.none))
+            case "leading-tight": listView = AnyView(listView.leading(.tight))
+            case "leading-snug": listView = AnyView(listView.leading(.snug))
+            case "leading-normal": listView = AnyView(listView.leading(.normal))
+            default:
+                if cls.hasPrefix("leading-"), let n = Double(cls.dropFirst(8)) {
+                    listView = AnyView(listView.leading(n))
+                }
+            }
+        }
+        return applyOps(listView, ops[...])
     } else if node.type == "text" || node.text != nil {
         let textStr = node.text ?? ""
+        let hasSpanChildren = children.contains(where: { $0.type == "span" })
         let hasWMin = classes.contains("w-min")
         var overflowWrap: TW.OverflowWrap = .normal
+        var parentFontSize: CGFloat = 16
         for cls in classes {
             switch cls {
             case "wrap-normal": overflowWrap = .normal
             case "wrap-anywhere": overflowWrap = .anywhere
             case "wrap-break-word": overflowWrap = .breakWord
+            case "text-xs": parentFontSize = 12
+            case "text-sm": parentFontSize = 14
+            case "text-base": parentFontSize = 16
+            case "text-lg": parentFontSize = 18
             default: break
             }
         }
-        var textView: AnyView = hasWMin
-            ? AnyView(Text(textStr).wMin(AttributedString(textStr), overflowWrap: overflowWrap))
-            : AnyView(Text(textStr))
+        var textView: AnyView
+        if hasSpanChildren {
+            var combined = AttributedString(textStr)
+            for child in children where child.type == "span" {
+                var piece = AttributedString(child.text ?? "")
+                for scls in child.classes ?? [] {
+                    switch scls {
+                    case "align-sub": piece = piece.alignSub(parentFontSize: parentFontSize)
+                    case "align-super": piece = piece.alignSuper(parentFontSize: parentFontSize)
+                    case "align-baseline": piece = piece.alignBaseline()
+                    default: break
+                    }
+                }
+                combined.append(piece)
+            }
+            textView = AnyView(Text(combined))
+        } else {
+            textView = hasWMin
+                ? AnyView(Text(textStr).wMin(AttributedString(textStr), overflowWrap: overflowWrap))
+                : AnyView(Text(textStr))
+        }
         for cls in classes {
             switch cls {
             case "text-xs": textView = AnyView(textView.text(.xs))
@@ -2179,7 +2283,7 @@ private func buildNode(
     } else if let variantCls = classes.first(where: { $0.hasSuffix(":flex") }) {
         let builtChildren = try children.enumerated().map { idx, child in
             try buildNode(
-                child, theme: theme,
+                child, theme: theme, viewport: viewport,
                 divide: childDivide.map { ($0, idx, children.count) },
                 space: childSpace.map { ($0, idx, children.count) },
                 parentPerspective: ownPerspective,
@@ -2201,7 +2305,7 @@ private func buildNode(
         return applyOps(Color.clear.frame(width: 0, height: 0), ops[...])
     } else if children.count == 1 {
         let child = try buildNode(
-            children[0], theme: theme,
+            children[0], theme: theme, viewport: viewport,
             divide: childDivide.map { ($0, 0, 1) },
             space: childSpace.map { ($0, 0, 1) },
             parentPerspective: ownPerspective
@@ -2210,7 +2314,7 @@ private func buildNode(
     } else {
         let builtChildren = try children.enumerated().map { idx, child in
             try buildNode(
-                child, theme: theme,
+                child, theme: theme, viewport: viewport,
                 divide: childDivide.map { ($0, idx, children.count) },
                 space: childSpace.map { ($0, idx, children.count) },
                 parentPerspective: ownPerspective
