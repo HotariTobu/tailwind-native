@@ -117,13 +117,13 @@ private struct TWTableCellView<Content: View>: View, TWSizingSource {
         native.width = nil; native.minWidth = nil; native.maxWidth = nil
         let source = content as? any TWSizingSource
         let mounted: AnyView
-        if source == nil, (content as? any TWElementDeclarationSource)?.twHasElementScope == true {
+        if source == nil {
             // The cell layout already proposes the allocated width. An empty
-            // sizing carrier would make the inner element report the entire track.
+            // sizing carrier would shadow inner element layout values (such as
+            // alignment/sizing contexts inside AnyView or wrapper views).
             mounted = AnyView(content)
         } else {
-            let sizing = source ?? TWPreferredSize(content: content, options: TWSizeOptions())
-            mounted = sizing.twSizedContent(native, metadata: metadata, context: context, theme: theme)
+            mounted = source!.twSizedContent(native, metadata: metadata, context: context, theme: theme)
         }
         return AnyView(TWTableMeasuredCellContent(content: mounted, cell: resolved, context: context, alignment: alignment))
     }

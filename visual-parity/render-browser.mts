@@ -12,6 +12,8 @@ interface BoxStyle {
 interface ElementNode {
   type: string
   columns?: number
+  rowSpan?: number
+  colSpan?: number
   text?: string
   image?: string
   classes?: string[]
@@ -83,13 +85,48 @@ function renderNode(node: ElementNode, isRoot = false): string {
   }
   if (node.type === 'table') {
     const colCount = node.columns ?? 2
-    const rowsHtml: string[] = []
-    for (let idx = 0; idx < children.length; idx += colCount) {
-      const rowCells: string[] = []
-      for (const cell of children.slice(idx, idx + colCount)) {
+    const occupied = new Set<string>()
+    const rows: ElementNode[][] = []
+    let row = 0
+    let col = 0
+    for (const cell of children) {
+      const rSpan = cell.rowSpan ?? 1
+      const cSpan = cell.colSpan ?? 1
+      while (true) {
+        if (col + cSpan > colCount) {
+          row += 1
+          col = 0
+        }
+        let fits = true
+        for (let dc = 0; dc < cSpan; dc++) {
+          if (occupied.has(`${row},${col + dc}`)) {
+            fits = false
+            break
+          }
+        }
+        if (fits) break
+        col += 1
+      }
+      while (rows.length <= row) rows.push([])
+      rows[row].push(cell)
+      for (let dr = 0; dr < rSpan; dr++) {
+        for (let dc = 0; dc < cSpan; dc++) {
+          occupied.add(`${row + dr},${col + dc}`)
+        }
+      }
+      col += cSpan
+      if (col >= colCount) {
+        row += 1
+        col = 0
+      }
+    }
+    const rowsHtml = rows.map((rowNodes) => {
+      const rowCells = rowNodes.map((cell) => {
         const cClasses = cell.classes ?? []
         const cStyle = cell.style ?? {}
         const tdAttrs: string[] = []
+        if (cell.rowSpan !== undefined && cell.rowSpan > 1) tdAttrs.push(`rowspan="${cell.rowSpan}"`)
+        if (cell.colSpan !== undefined && cell.colSpan > 1) tdAttrs.push(`colspan="${cell.colSpan}"`)
         if (cClasses.length > 0) tdAttrs.push(`class="${escapeHtml(cClasses.join(' '))}"`)
         const tdStyle: string[] = []
         if (cStyle.width !== undefined) tdStyle.push(`width: ${cStyle.width}px`)
@@ -98,10 +135,10 @@ function renderNode(node: ElementNode, isRoot = false): string {
         if (tdStyle.length > 0) tdAttrs.push(`style="${escapeHtml(tdStyle.join('; '))}"`)
         const tdAttr = tdAttrs.length > 0 ? ` ${tdAttrs.join(' ')}` : ''
         const cellHtml = (cell.children ?? []).map((child) => renderNode(child)).join('')
-        rowCells.push(`<td${tdAttr}>${cellHtml}</td>`)
-      }
-      rowsHtml.push(`<tr>${rowCells.join('')}</tr>`)
-    }
+        return `<td${tdAttr}>${cellHtml}</td>`
+      })
+      return `<tr>${rowCells.join('')}</tr>`
+    })
     return `<table${attrStr}><tbody>${rowsHtml.join('')}</tbody></table>`
   }
 
