@@ -115,7 +115,7 @@ private struct TWElementBorderPaint: Equatable {
 
 private func twElementBorderRegions(
     _ paints: [TWElementBorderPaint?], outerBox: CGRect,
-    widths: TWBoxInsets
+    widths: TWBoxInsets, radii: [CGFloat]
 ) -> [(paint: TWElementBorderPaint, path: Path)] {
     let scaleX = widths.horizontal > outerBox.width ? outerBox.width / widths.horizontal : 1
     let scaleY = widths.vertical > outerBox.height ? outerBox.height / widths.vertical : 1
@@ -131,6 +131,19 @@ private func twElementBorderRegions(
     let outside = corners(outerBox)
     let inside = corners(innerBox)
     let center = CGPoint(x: innerBox.midX, y: innerBox.midY)
+    let edgeLengths: [CGFloat] = [outerBox.width, outerBox.height, outerBox.width, outerBox.height]
+    let tangents: [CGVector] = [
+        CGVector(dx: 1, dy: 0), CGVector(dx: 0, dy: 1),
+        CGVector(dx: -1, dy: 0), CGVector(dx: 0, dy: -1),
+    ]
+    let startInsets: [CGFloat] = [
+        widths.left * scaleX, widths.top * scaleY,
+        widths.right * scaleX, widths.bottom * scaleY,
+    ]
+    let endInsets: [CGFloat] = [
+        widths.right * scaleX, widths.bottom * scaleY,
+        widths.left * scaleX, widths.top * scaleY,
+    ]
     var regions: [(paint: TWElementBorderPaint, path: Path)] = []
     func append(_ points: [CGPoint], to index: Int) {
         guard let paint = paints[index] else { return }
@@ -151,17 +164,37 @@ private func twElementBorderRegions(
             // contain paint outside the rounded padding edge.
             append([outside[index], outside[next], inside[next], center, inside[index]], to: index)
         } else {
-            // A zero-width side has no outer band. Its interior sector can
-            // still meet a rounded corner, where the adjoining side owns it.
-            let midpoint = CGPoint(
-                x: (inside[index].x + inside[next].x) / 2,
-                y: (inside[index].y + inside[next].y) / 2)
-            let previous = (1...3).map { (index + 4 - $0) % 4 }
-                .first { paints[$0] != nil }!
-            let following = (1...3).map { (index + $0) % 4 }
-                .first { paints[$0] != nil }!
-            append([inside[index], midpoint, center], to: previous)
-            append([midpoint, inside[next], center], to: following)
+            // A zero-width side has no outer band. Only corners adjoining an
+            // active side own an interior sector; corners where both adjoining
+            // sides have zero width are excluded so coincident outer/inner arcs
+            // cannot produce antialiased hairline bleed.
+            let prev = (index + 3) % 4
+            let hasPrev = paints[prev] != nil
+            let hasNext = paints[next] != nil
+            if hasPrev && hasNext {
+                let midpoint = CGPoint(
+                    x: (inside[index].x + inside[next].x) / 2,
+                    y: (inside[index].y + inside[next].y) / 2)
+                append([inside[index], midpoint, center], to: prev)
+                append([midpoint, inside[next], center], to: next)
+            } else if hasPrev || hasNext {
+                let length = edgeLengths[index]
+                let startD = max(startInsets[index], radii[index])
+                let endD = length - max(endInsets[index], radii[next])
+                let d =
+                    hasPrev
+                    ? min(length, max(startD, (startD + endD) / 2))
+                    : max(0, min(endD, (startD + endD) / 2))
+                let tangent = tangents[index]
+                let split = CGPoint(
+                    x: outside[index].x + tangent.dx * d,
+                    y: outside[index].y + tangent.dy * d)
+                if hasPrev {
+                    append([inside[index], split, center], to: prev)
+                } else {
+                    append([split, inside[next], center], to: next)
+                }
+            }
         }
     }
 
@@ -221,10 +254,18 @@ private func twDrawElementBorder(
         }
     }
 
+    let hasZeroWidthSide = paints.contains(where: { $0 == nil })
     if active.dropFirst().allSatisfy({ $0 == first }) {
-        draw(first, in: nil, context: context)
+        if hasZeroWidthSide {
+            let radii = twElementCornerRadii(decoration.corners, size: borderBox.size)
+            let regions = twElementBorderRegions(paints, outerBox: borderBox, widths: widths, radii: radii)
+            draw(first, in: regions.first?.path, context: context)
+        } else {
+            draw(first, in: nil, context: context)
+        }
     } else {
-        let regions = twElementBorderRegions(paints, outerBox: borderBox, widths: widths)
+        let radii = twElementCornerRadii(decoration.corners, size: borderBox.size)
+        let regions = twElementBorderRegions(paints, outerBox: borderBox, widths: widths, radii: radii)
         // Select a single paint on a side boundary. Copy inside a separate
         // layer so a border side cannot clear the element's other paint.
         context.drawLayer { layer in
