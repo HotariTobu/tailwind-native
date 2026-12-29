@@ -1,0 +1,38 @@
+{
+  "id": "flex-col-divide-y-full-width",
+  "direction": "ltr",
+  "root": {
+    "type": "box",
+    "classes": ["p-4", "bg-slate-100"],
+    "children": [
+      {
+        "type": "flex",
+        "classes": ["flex", "flex-col", "divide-y", "divide-slate-200", "bg-white"],
+        "style": { "width": 200 },
+        "children": [
+          {
+            "type": "box",
+            "classes": ["py-3", "px-4"],
+            "children": [
+              { "type": "box", "classes": ["w-10", "h-4", "bg-blue-500"] }
+            ]
+          },
+          {
+            "type": "box",
+            "classes": ["py-3", "px-4"],
+            "children": [
+              { "type": "box", "classes": ["w-12", "h-4", "bg-emerald-500"] }
+            ]
+          },
+          {
+            "type": "box",
+            "classes": ["py-3", "px-4"],
+            "children": [
+              { "type": "box", "classes": ["w-8", "h-4", "bg-amber-500"] }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

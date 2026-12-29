@@ -277,6 +277,9 @@ internal fun parseShadowClassKt(
     if (!inset && base == "sm") {
         return true to spec.copy(layers = TW.Shadow.Sm.layers.map { it.copy(opacity = alphaOpt ?: it.opacity) })
     }
+    if (!inset && base == "md") {
+        return true to spec.copy(layers = TW.Shadow.Md.layers.map { it.copy(opacity = alphaOpt ?: it.opacity) })
+    }
     if (!inset && base == "xl") {
         return true to spec.copy(layers = TW.Shadow.Xl.layers.map { it.copy(opacity = alphaOpt ?: it.opacity) })
     }

@@ -168,7 +168,10 @@ protocol TWElementDeclarationSource: View {
 }
 
 extension ModifiedContent: TWElementDeclarationSource where Content: View, Modifier: ViewModifier {
-    var twHasElementScope: Bool { (content as? any TWElementDeclarationSource)?.twHasElementScope == true }
+    var twHasElementScope: Bool {
+        !twIsNativeSizeBoundary(modifier)
+            && (content as? any TWElementDeclarationSource)?.twHasElementScope == true
+    }
     func twAppendingElementRecords(_ records: [TWResolvedElementRecord]) -> Self {
         var copy = self
         let boundary = twIsNativeSizeBoundary(modifier)

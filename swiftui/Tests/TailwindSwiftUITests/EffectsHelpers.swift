@@ -319,6 +319,12 @@ func parseShadowClass(
         }
         return true
     }
+    if !inset && base == "md" {
+        spec.layers = TW.Shadow.md.layers.map { l in
+            TW.ShadowLayer(x: l.x, y: l.y, blur: l.blur, spread: l.spread, opacity: alphaOpt ?? l.opacity)
+        }
+        return true
+    }
     if !inset && base == "xl" {
         spec.layers = TW.Shadow.xl.layers.map { l in
             TW.ShadowLayer(x: l.x, y: l.y, blur: l.blur, spread: l.spread, opacity: alphaOpt ?? l.opacity)
