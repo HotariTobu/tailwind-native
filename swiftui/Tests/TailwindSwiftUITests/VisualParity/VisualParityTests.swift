@@ -640,6 +640,10 @@ private enum ElementModifierOp {
     case darkBg(ColorValue)
     case printBg(ColorValue)
     case printHidden
+    case ltrBg(ColorValue)
+    case rtlBg(ColorValue)
+    case ltrHidden
+    case rtlHidden
     case landscapeBg(ColorValue, width: Double, height: Double)
     case portraitBg(ColorValue, width: Double, height: Double)
     case landscapeHidden(width: Double, height: Double)
@@ -1072,6 +1076,7 @@ private func collectModifierOps(
         // Position & Insets
         if cls == "relative" { posSpec.isRelative = true; continue }
         if cls == "absolute" { posSpec.isAbsolute = true; continue }
+        if cls == "fixed" { continue }
         if try applyInsetClass(cls, to: &posSpec, theme: theme) {
             hasInsetProp = true
             continue
@@ -1308,6 +1313,26 @@ private func collectModifierOps(
         }
         if cls == "print:hidden" {
             innerOps.append(.printHidden)
+            continue
+        }
+        if cls.hasPrefix("ltr:bg-") {
+            let token = String(cls.dropFirst(7))
+            let colorVal = try parseColorToken(token, namespace: "background-color", theme: theme)
+            innerOps.append(.ltrBg(colorVal))
+            continue
+        }
+        if cls.hasPrefix("rtl:bg-") {
+            let token = String(cls.dropFirst(7))
+            let colorVal = try parseColorToken(token, namespace: "background-color", theme: theme)
+            innerOps.append(.rtlBg(colorVal))
+            continue
+        }
+        if cls == "ltr:hidden" {
+            innerOps.append(.ltrHidden)
+            continue
+        }
+        if cls == "rtl:hidden" {
+            innerOps.append(.rtlHidden)
             continue
         }
         if cls.hasPrefix("landscape:bg-") {
@@ -1600,7 +1625,7 @@ private func applyInsetClass(_ cls: String, to spec: inout PositionSpec, theme: 
     if body == "inset-ring" || body.hasPrefix("inset-ring-") || body == "inset-shadow" || body.hasPrefix("inset-shadow-") {
         return false
     }
-    let prefixes = ["inset-bs-", "inset-be-", "inset-x-", "inset-y-", "inset-s-", "inset-e-", "inset-", "top-", "right-", "bottom-", "left-"]
+    let prefixes = ["inset-bs-", "inset-be-", "inset-x-", "inset-y-", "inset-s-", "inset-e-", "inset-", "top-", "right-", "bottom-", "left-", "start-", "end-"]
     for prefix in prefixes {
         if body.hasPrefix(prefix) {
             let arg = String(body.dropFirst(prefix.count))
@@ -1611,8 +1636,8 @@ private func applyInsetClass(_ cls: String, to spec: inout PositionSpec, theme: 
             case "inset-": spec.top = units; spec.right = units; spec.bottom = units; spec.left = units
             case "inset-x-": spec.start = units; spec.end = units
             case "inset-y-": spec.top = units; spec.bottom = units
-            case "inset-s-": spec.start = units
-            case "inset-e-": spec.end = units
+            case "inset-s-", "start-": spec.start = units
+            case "inset-e-", "end-": spec.end = units
             case "inset-bs-", "top-": spec.top = units
             case "inset-be-", "bottom-": spec.bottom = units
             case "right-": spec.right = units
@@ -1807,6 +1832,12 @@ private func applyOps<V: View>(_ view: V, _ ops: ArraySlice<ElementModifierOp>) 
     case let .printBg(.direct(color)): return applyOps(view.print { v, active in if active { v.bg(color) } else { v } }, rest)
     case let .printBg(.theme(token)): return applyOps(view.print { v, active in if active { v.bg(token) } else { v } }, rest)
     case .printHidden: return applyOps(view.print { v, active in if active { v.displayNone(true) } else { v } }, rest)
+    case let .ltrBg(.direct(color)): return applyOps(view.ltr { v, active in if active { v.bg(color) } else { v } }, rest)
+    case let .ltrBg(.theme(token)): return applyOps(view.ltr { v, active in if active { v.bg(token) } else { v } }, rest)
+    case let .rtlBg(.direct(color)): return applyOps(view.rtl { v, active in if active { v.bg(color) } else { v } }, rest)
+    case let .rtlBg(.theme(token)): return applyOps(view.rtl { v, active in if active { v.bg(token) } else { v } }, rest)
+    case .ltrHidden: return applyOps(view.ltr { v, active in if active { v.displayNone(true) } else { v } }, rest)
+    case .rtlHidden: return applyOps(view.rtl { v, active in if active { v.displayNone(true) } else { v } }, rest)
     case let .landscapeBg(.direct(color), w, h): return applyOps(view.landscape(width: w, height: h) { v, active in if active { v.bg(color) } else { v } }, rest)
     case let .landscapeBg(.theme(token), w, h): return applyOps(view.landscape(width: w, height: h) { v, active in if active { v.bg(token) } else { v } }, rest)
     case let .portraitBg(.direct(color), w, h): return applyOps(view.portrait(width: w, height: h) { v, active in if active { v.bg(color) } else { v } }, rest)
@@ -2609,29 +2640,47 @@ private func buildNode(
             return applyOps(Color.clear, ops[...])
         }
         return applyOps(Color.clear.frame(width: 0, height: 0), ops[...])
-    } else if children.count == 1 {
-        let child = try buildNode(
-            children[0], theme: theme, viewport: viewport,
-            divide: childDivide.map { ($0, 0, 1) },
-            space: childSpace.map { ($0, 0, 1) },
-            parentPerspective: ownPerspective
-        )
-        return applyOps(child, ops[...])
     } else {
-        let builtChildren = try children.enumerated().map { idx, child in
-            try buildNode(
-                child, theme: theme, viewport: viewport,
-                divide: childDivide.map { ($0, idx, children.count) },
-                space: childSpace.map { ($0, idx, children.count) },
+        let fixedChildren = children.filter { ($0.classes ?? []).contains("fixed") }
+        let flowChildren = children.filter { !($0.classes ?? []).contains("fixed") }
+        var result: AnyView
+        if flowChildren.isEmpty {
+            result = applyOps(Color.clear.frame(width: 0, height: 0), ops[...])
+        } else if flowChildren.count == 1 {
+            let child = try buildNode(
+                flowChildren[0], theme: theme, viewport: viewport,
+                divide: childDivide.map { ($0, 0, 1) },
+                space: childSpace.map { ($0, 0, 1) },
                 parentPerspective: ownPerspective
             )
-        }
-        let stack = VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(builtChildren.enumerated()), id: \.offset) { _, child in
-                child
+            result = applyOps(child, ops[...])
+        } else {
+            let builtChildren = try flowChildren.enumerated().map { idx, child in
+                try buildNode(
+                    child, theme: theme, viewport: viewport,
+                    divide: childDivide.map { ($0, idx, flowChildren.count) },
+                    space: childSpace.map { ($0, idx, flowChildren.count) },
+                    parentPerspective: ownPerspective
+                )
             }
+            let stack = VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(builtChildren.enumerated()), id: \.offset) { _, child in
+                    child
+                }
+            }
+            result = applyOps(stack, ops[...])
         }
-        return applyOps(stack, ops[...])
+        for fixedChild in fixedChildren {
+            var fPos = PositionSpec()
+            for fCls in fixedChild.classes ?? [] {
+                _ = try applyInsetClass(fCls, to: &fPos, theme: theme)
+            }
+            let fixedView = try buildNode(fixedChild, theme: theme, viewport: viewport, parentPerspective: ownPerspective)
+            result = AnyView(result.fixed(top: fPos.top, right: fPos.right, bottom: fPos.bottom, left: fPos.left, start: fPos.start, end: fPos.end) {
+                fixedView
+            })
+        }
+        return result
     }
 }
 

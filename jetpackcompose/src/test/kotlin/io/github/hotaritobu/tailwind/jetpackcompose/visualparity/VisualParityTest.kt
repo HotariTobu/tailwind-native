@@ -1014,7 +1014,7 @@ private fun RenderElement(
         if ((node.type == "text" || node.text != null) && cls == "w-min") continue
         if (cls == "font-sans" || cls == "font-serif" || cls == "font-mono" || cls == "font-medium" || cls == "font-semibold" || cls == "font-bold") continue
         if (cls == "text-xs" || cls == "text-sm" || cls == "text-base" || cls == "text-lg") continue
-        if (cls == "block" || cls == "isolation-auto" || cls == "overflow-visible" || cls == "overflow-x-visible" || cls == "overflow-y-visible" || cls == "static" || cls == "relative" || cls == "absolute") continue
+        if (cls == "block" || cls == "isolation-auto" || cls == "overflow-visible" || cls == "overflow-x-visible" || cls == "overflow-y-visible" || cls == "static" || cls == "relative" || cls == "absolute" || cls == "fixed") continue
         if (cls == "mask-none" || cls.startsWith("perspective-") || cls.startsWith("origin-")) continue
         if (cls == "mask-alpha") { maskMode = TW.MaskMode.Alpha; continue }
         if (cls == "mask-luminance") { maskMode = TW.MaskMode.Luminance; continue }
@@ -1059,6 +1059,34 @@ private fun RenderElement(
         }
         if (cls == "print:hidden") {
             modifier = modifier.print { displayNone(true) }
+            continue
+        }
+        if (cls.startsWith("ltr:bg-")) {
+            val cv = parseColorToken(cls.removePrefix("ltr:bg-"), "background-color", theme)
+            modifier = modifier.ltr {
+                when (cv) {
+                    is ColorValue.Direct -> bg(cv.color)
+                    is ColorValue.Theme -> bg(cv.token)
+                }
+            }
+            continue
+        }
+        if (cls.startsWith("rtl:bg-")) {
+            val cv = parseColorToken(cls.removePrefix("rtl:bg-"), "background-color", theme)
+            modifier = modifier.rtl {
+                when (cv) {
+                    is ColorValue.Direct -> bg(cv.color)
+                    is ColorValue.Theme -> bg(cv.token)
+                }
+            }
+            continue
+        }
+        if (cls == "ltr:hidden") {
+            modifier = modifier.ltr { displayNone(true) }
+            continue
+        }
+        if (cls == "rtl:hidden") {
+            modifier = modifier.rtl { displayNone(true) }
             continue
         }
         if (cls.startsWith("landscape:bg-")) {
@@ -1953,6 +1981,45 @@ private fun RenderElement(
         )
     } else if (node.children.isEmpty()) {
         Box(modifier = modifier)
+    } else if (node.children.any { "fixed" in it.classes }) {
+        val fixedChildren = node.children.filter { "fixed" in it.classes }
+        val flowChildren = node.children.filterNot { "fixed" in it.classes }
+        Box(modifier = modifier, contentAlignment = boxAlignment) {
+            if (flowChildren.size == 1) {
+                RenderElement(
+                    flowChildren[0], theme,
+                    divide = childDivide?.let { Triple(it, 0, 1) },
+                    space = childSpace?.let { Triple(it, 0, 1) },
+                    parentPerspective = ownPerspective,
+                )
+            } else if (flowChildren.size > 1) {
+                Column {
+                    flowChildren.forEachIndexed { idx, child ->
+                        RenderElement(
+                            child, theme,
+                            divide = childDivide?.let { Triple(it, idx, flowChildren.size) },
+                            space = childSpace?.let { Triple(it, idx, flowChildren.size) },
+                            parentPerspective = ownPerspective,
+                        )
+                    }
+                }
+            }
+            fixedChildren.forEach { fixedChild ->
+                var fPos = PositionSpec()
+                for (fCls in fixedChild.classes) {
+                    tryParseInset(fCls, fPos, theme)?.let { fPos = it }
+                }
+                RenderElement(
+                    fixedChild, theme,
+                    extraModifier = Modifier.fixed(
+                        this,
+                        top = fPos.top, right = fPos.right, bottom = fPos.bottom,
+                        left = fPos.left, start = fPos.start, end = fPos.end,
+                    ),
+                    parentPerspective = ownPerspective,
+                )
+            }
+        }
     } else if (node.children.size == 1) {
         Box(modifier = modifier, contentAlignment = boxAlignment) {
             RenderElement(
@@ -2047,7 +2114,7 @@ private fun tryParseInset(cls: String, spec: PositionSpec, theme: Map<String, St
     if (body == "inset-ring" || body.startsWith("inset-ring-") || body == "inset-shadow" || body.startsWith("inset-shadow-")) {
         return null
     }
-    val prefixes = listOf("inset-bs-", "inset-be-", "inset-x-", "inset-y-", "inset-s-", "inset-e-", "inset-", "top-", "right-", "bottom-", "left-")
+    val prefixes = listOf("inset-bs-", "inset-be-", "inset-x-", "inset-y-", "inset-s-", "inset-e-", "inset-", "top-", "right-", "bottom-", "left-", "start-", "end-")
     for (prefix in prefixes) {
         if (body.startsWith(prefix)) {
             val arg = body.removePrefix(prefix)
@@ -2057,8 +2124,8 @@ private fun tryParseInset(cls: String, spec: PositionSpec, theme: Map<String, St
                 "inset-" -> spec.copy(top = units, right = units, bottom = units, left = units)
                 "inset-x-" -> spec.copy(start = units, end = units)
                 "inset-y-" -> spec.copy(top = units, bottom = units)
-                "inset-s-" -> spec.copy(start = units)
-                "inset-e-" -> spec.copy(end = units)
+                "inset-s-", "start-" -> spec.copy(start = units)
+                "inset-e-", "end-" -> spec.copy(end = units)
                 "inset-bs-", "top-" -> spec.copy(top = units)
                 "inset-be-", "bottom-" -> spec.copy(bottom = units)
                 "right-" -> spec.copy(right = units)

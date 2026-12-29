@@ -136,5 +136,105 @@ struct VariantsTests {
         #expect(recorder.flags["contrastLessActive"] == true)
         #expect(recorder.flags["contrastLessDefault"] == false)
     }
+
+    @Test
+    @MainActor
+    func enabledVariantEvaluatesBothStates() {
+        let recorder = VariantRecorder()
+
+        let view = VStack(spacing: 4) {
+            Text("Enabled Default")
+                .enabled { view, active in
+                    let _ = recorder.record("enabledDefault", active)
+                    return view
+                }
+            Text("Enabled When Disabled")
+                .enabled { view, active in
+                    let _ = recorder.record("enabledWhenDisabled", active)
+                    return view
+                }
+                .disabled(true)
+        }
+        .frame(width: 240, height: 80)
+
+        let _ = hostAndMeasure(view, size: CGSize(width: 240, height: 80))
+
+        #expect(recorder.flags["enabledDefault"] == true)
+        #expect(recorder.flags["enabledWhenDisabled"] == false)
+    }
+
+    @Test
+    @MainActor
+    func contrastMoreMotionTransparencyAndHoverVariantsEvaluateCorrectly() {
+        struct EnvironmentProbe: View {
+            @Environment(\.colorSchemeContrast) private var contrast
+            @Environment(\.accessibilityReduceMotion) private var reduceMotion
+            @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+            let recorder: VariantRecorder
+            var body: some View {
+                let _ = recorder.record("envContrastIncreased", contrast == .increased)
+                let _ = recorder.record("envReduceMotion", reduceMotion)
+                let _ = recorder.record("envReduceTransparency", reduceTransparency)
+                return Color.clear.frame(width: 1, height: 1)
+            }
+        }
+
+        let recorder = VariantRecorder()
+
+        let view = VStack(spacing: 4) {
+            EnvironmentProbe(recorder: recorder)
+
+            Text("ContrastMore")
+                .contrastMore { view, active in
+                    let _ = recorder.record("contrastMore", active)
+                    return view
+                }
+
+            Text("Motion")
+                .motionSafe { view, active in
+                    let _ = recorder.record("motionSafe", active)
+                    return view
+                }
+                .motionReduce { view, active in
+                    let _ = recorder.record("motionReduce", active)
+                    return view
+                }
+
+            Text("Transparency")
+                .transparencySafe { view, active in
+                    let _ = recorder.record("transparencySafe", active)
+                    return view
+                }
+                .transparencyReduce { view, active in
+                    let _ = recorder.record("transparencyReduce", active)
+                    return view
+                }
+
+            Text("Hover")
+                .hover { view, active in
+                    let _ = recorder.record("hoverInitial", active)
+                    return view
+                }
+        }
+        .frame(width: 240, height: 140)
+
+        let _ = hostAndMeasure(view, size: CGSize(width: 240, height: 140))
+
+        let envContrastIncreased = recorder.flags["envContrastIncreased"]
+        #expect(envContrastIncreased != nil)
+        #expect(recorder.flags["contrastMore"] == envContrastIncreased)
+
+        let envReduceMotion = recorder.flags["envReduceMotion"]
+        #expect(envReduceMotion != nil)
+        #expect(recorder.flags["motionReduce"] == envReduceMotion)
+        #expect(recorder.flags["motionSafe"] == !(envReduceMotion ?? true))
+
+        let envReduceTransparency = recorder.flags["envReduceTransparency"]
+        #expect(envReduceTransparency != nil)
+        #expect(recorder.flags["transparencyReduce"] == envReduceTransparency)
+        #expect(recorder.flags["transparencySafe"] == !(envReduceTransparency ?? true))
+
+        #expect(recorder.flags["hoverInitial"] == false)
+    }
     #endif
 }
