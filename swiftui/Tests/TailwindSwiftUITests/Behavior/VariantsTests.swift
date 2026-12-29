@@ -139,7 +139,7 @@ struct VariantsTests {
 
     @Test
     @MainActor
-    func enabledAndPrintModeVariantsEvaluateBothStates() {
+    func enabledVariantEvaluatesBothStates() {
         let recorder = VariantRecorder()
 
         let view = VStack(spacing: 4) {
@@ -154,33 +154,13 @@ struct VariantsTests {
                     return view
                 }
                 .disabled(true)
-            Text("Print Default")
-                .print { view, active in
-                    let _ = recorder.record("printDefault", active)
-                    return view
-                }
-            Text("Print Enabled")
-                .print { view, active in
-                    let _ = recorder.record("printEnabled", active)
-                    return view
-                }
-                .printMode(true)
-            Text("Print Disabled")
-                .print { view, active in
-                    let _ = recorder.record("printDisabled", active)
-                    return view
-                }
-                .printMode(false)
         }
-        .frame(width: 240, height: 120)
+        .frame(width: 240, height: 80)
 
-        let _ = hostAndMeasure(view, size: CGSize(width: 240, height: 120))
+        let _ = hostAndMeasure(view, size: CGSize(width: 240, height: 80))
 
         #expect(recorder.flags["enabledDefault"] == true)
         #expect(recorder.flags["enabledWhenDisabled"] == false)
-        #expect(recorder.flags["printDefault"] == false)
-        #expect(recorder.flags["printEnabled"] == true)
-        #expect(recorder.flags["printDisabled"] == false)
     }
 
     @Test

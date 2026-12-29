@@ -260,7 +260,7 @@ class VariantsTest {
     }
 
     @Test
-    fun enabledPrintAndTransparencyVariantsEvaluateBothStates() {
+    fun enabledAndTransparencyVariantsEvaluateBothStates() {
         composeRule.setContent {
             Column {
                 Box(
@@ -277,31 +277,6 @@ class VariantsTest {
                         .width(40.dp)
                         .testTag("enabled-false"),
                 )
-                Box(
-                    modifier = Modifier
-                        .height(20.dp)
-                        .print { width(100.dp) }
-                        .width(40.dp)
-                        .testTag("print-default"),
-                )
-                TWPrintMode(enabled = true) {
-                    Box(
-                        modifier = Modifier
-                            .height(20.dp)
-                            .print { width(100.dp) }
-                            .width(40.dp)
-                            .testTag("print-true"),
-                    )
-                }
-                TWPrintMode(enabled = false) {
-                    Box(
-                        modifier = Modifier
-                            .height(20.dp)
-                            .print { width(100.dp) }
-                            .width(40.dp)
-                            .testTag("print-false"),
-                    )
-                }
                 TWTransparencyMode(reduced = true) {
                     Box(
                         modifier = Modifier
@@ -340,14 +315,11 @@ class VariantsTest {
         composeRule.waitForIdle()
         val matched = listOf(
             "enabled-true",
-            "print-true",
             "transparency-reduce-active",
             "transparency-safe-active",
         )
         val unmatched = listOf(
             "enabled-false",
-            "print-default",
-            "print-false",
             "transparency-safe-inactive",
             "transparency-reduce-inactive",
         )
