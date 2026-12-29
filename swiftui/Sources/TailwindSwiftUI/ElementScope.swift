@@ -304,10 +304,11 @@ struct TWElementScope<Content: View>: View, TWElementDeclarationSource, TWStatic
                 rows: roles.subgridRows == true ? child[_LayoutTrait<TWSubgridRowsKey>.self] : nil,
                 columns: roles.subgridColumns == true ? child[_LayoutTrait<TWSubgridColumnsKey>.self] : nil)
             let tableAllocation = child[_LayoutTrait<TWTableAllocationKey>.self]
+            let flexAllocation = child[_LayoutTrait<TWFlexAllocationKey>.self]
             TWElementNativeBox(content:child,state:state,capturedNativeZ:nativeZ,nativeSpacer:nativeSpacer,
                 parentRoles:parentRoles,acceptsProjectedRow:count == 1,
                 initialPreferredContext:count == 1 ? state.sizingTransport?.context : nil,
-                tableAllocation:tableAllocation)
+                tableAllocation:tableAllocation,flexAllocation:flexAllocation)
                 .twPublishingDisplay(child[_LayoutTrait<TWDisplayLayoutKey>.self])
                 .containerValue(\.twTableCell, child[_LayoutTrait<TWTableCellKey>.self])
         }.transformPreference(TWElementBackgroundScopePreference.self) { scopes in
@@ -324,6 +325,7 @@ private struct TWElementNativeBox<Content: View>: View {
     let parentRoles: TWElementParentLayoutTraits?
     let acceptsProjectedRow: Bool
     let tableAllocation: TWTableAllocationContext?
+    let flexAllocation: TWFlexAllocationContext?
     @State private var context = TWElementGeometryContext()
     @State private var preferredContext: TWPreferredSizeContext
     @State private var nativeBoundaryContext = TWPreferredSizeContext()
@@ -331,11 +333,12 @@ private struct TWElementNativeBox<Content: View>: View {
     @Environment(\.twElementSizingReceiver) private var sizingReceiver
     init(content: Content, state: TWElementState, capturedNativeZ:Double, nativeSpacer:Bool,
          parentRoles:TWElementParentLayoutTraits?,acceptsProjectedRow:Bool,initialPreferredContext:TWPreferredSizeContext?,
-         tableAllocation:TWTableAllocationContext? = nil) {
+         tableAllocation:TWTableAllocationContext? = nil, flexAllocation:TWFlexAllocationContext? = nil) {
         self.content = content; self.state = state; self.capturedNativeZ = capturedNativeZ; self.nativeSpacer = nativeSpacer
         self.parentRoles = parentRoles
         self.acceptsProjectedRow = acceptsProjectedRow
         self.tableAllocation = tableAllocation
+        self.flexAllocation = flexAllocation
         // A declaration's stored view value can be reused at two mounts. Only
         // a mounted native consumer's explicit transport can supply this owner;
         // otherwise create a fresh owner at this original leaf's first mount.
@@ -423,7 +426,7 @@ private struct TWElementNativeBox<Content: View>: View {
             TWElementLayout(state:layoutState,context:context,preferredContext:preferred,
                 parentRoles:parentRoles,layoutDirection:layoutDirection,liveRowReceiver:liveRowReceiver,
                 scopedPaddingEdges:state.scopedPaddingEdges,presentedPadding:layoutState.padding,
-                tableAllocation:tableAllocation) { foreground }
+                tableAllocation:tableAllocation,flexAllocation:flexAllocation) { foreground }
         }
     }
 }
@@ -515,6 +518,7 @@ private struct TWElementLayout: Layout {
     let scopedPaddingEdges: Set<TWPaddingSide>
     var presentedPadding: TWBoxInsets
     let tableAllocation: TWTableAllocationContext?
+    let flexAllocation: TWFlexAllocationContext?
     // Only edges whose latest declaration came from the animation callback
     // contribute to this vector. Other edges and fixed sizes apply immediately.
     var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, AnimatablePair<CGFloat, CGFloat>> {
@@ -613,6 +617,7 @@ private struct TWElementLayout: Layout {
         var childFractionContext: TWPreferredSizeContext?
         var childGridCell: TWGridCell?
         var childTableAllocation: TWTableAllocationContext?
+        var childFlexAllocation: TWFlexAllocationContext?
         var hasSubgridContext = false
         var measurements: [MeasureKey: MeasureValue] = [:]
         var publishedMetadata: [MetadataKey: TWSizingTraits] = [:]
@@ -629,6 +634,7 @@ private struct TWElementLayout: Layout {
             childFractionContext = fc
             childGridCell = child[TWGridCellKey.self]
             childTableAllocation = child[TWTableAllocationKey.self]
+            childFlexAllocation = child[TWFlexAllocationKey.self]
             hasSubgridContext = parentRoles?.subgridColumns != nil || parentRoles?.subgridRows != nil
                 || child[TWSubgridColumnsKey.self] != nil || child[TWSubgridRowsKey.self] != nil
         }
@@ -673,7 +679,10 @@ private struct TWElementLayout: Layout {
         let configuration=config
         let definiteX=(configuration.axes.contains(.horizontal) && width != nil) || options.width != nil || state.runtimeResize.width != nil
             || (options.widthFraction != nil && configuration.fractionReference(horizontal:true,proposal:width) != nil)
+        let definiteY=(configuration.axes.contains(.vertical) && height != nil) || options.height != nil || state.runtimeResize.height != nil
+            || (options.heightFraction != nil && configuration.fractionReference(horizontal:false,proposal:height) != nil)
         (tableAllocation ?? cache.childTableAllocation)?.setExpandsToProposal(definiteX)
+        (flexAllocation ?? cache.childFlexAllocation)?.setExpandsHeightToProposal(definiteY)
         let canCache = !cache.hasSubgridContext
         let measureKey = Cache.MeasureKey(proposal: TWProposalKey(proposal), configuration: config)
         if canCache, let cached = cache.measurements[measureKey] {
@@ -684,8 +693,6 @@ private struct TWElementLayout: Layout {
         }
         let x = axis(width,horizontal:true,intrinsic:0,configuration:config)
         let y = axis(height,horizontal:false,intrinsic:0,configuration:config)
-        let definiteY=(configuration.axes.contains(.vertical) && height != nil) || options.height != nil || state.runtimeResize.height != nil
-            || (options.heightFraction != nil && configuration.fractionReference(horizontal:false,proposal:height) != nil)
         let offered = ProposedViewSize(
             width: definiteX ? x.content : options.widthMaxContent ? state.nativeFieldMaxContentWidth
                 : width.map { max(0, $0 - horizontal) },
@@ -815,10 +822,13 @@ private struct TWElementLayout: Layout {
         // already been measured for its assigned position.
         let config = allocation
         configureOriginal(allocation: config, cache: cache)
-        let width = finite(proposal.width)
+        let width = finite(proposal.width), height = finite(proposal.height)
         let definiteX = (config.axes.contains(.horizontal) && width != nil) || state.sizing.width != nil || state.runtimeResize.width != nil
             || (state.sizing.widthFraction != nil && config.fractionReference(horizontal: true, proposal: width) != nil)
+        let definiteY = (config.axes.contains(.vertical) && height != nil) || state.sizing.height != nil || state.runtimeResize.height != nil
+            || (state.sizing.heightFraction != nil && config.fractionReference(horizontal: false, proposal: height) != nil)
         (tableAllocation ?? cache.childTableAllocation)?.setExpandsToProposal(definiteX)
+        (flexAllocation ?? cache.childFlexAllocation)?.setExpandsHeightToProposal(definiteY || state.sizingFields.contains(.minHeight))
         let actual = state.geometry(size:bounds.size, padding: padding)
         let offer = contentProposal(proposal, resolved: ProposedViewSize(actual.contentBox.size), configuration: config)
         context.update(actual)

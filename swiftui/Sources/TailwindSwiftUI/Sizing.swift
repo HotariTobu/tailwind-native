@@ -912,7 +912,9 @@ private struct TWUnifiedSizeLayout: Layout {
         }
         let combined = options
         let definiteX = config.axes.contains(.horizontal) || combined.width != nil || combined.widthFraction != nil
+        let definiteY = config.axes.contains(.vertical) || combined.height != nil || combined.heightFraction != nil
         child[TWTableAllocationKey.self]?.setExpandsToProposal(definiteX)
+        child[TWFlexAllocationKey.self]?.setExpandsHeightToProposal(definiteY)
         var traits = TWSizingTraits(child)
         let declared = metadata.traits()
         traits.minWidth = declared.minWidth ?? (resetInheritedSizing ? nil : traits.minWidth)

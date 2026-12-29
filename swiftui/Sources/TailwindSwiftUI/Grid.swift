@@ -299,6 +299,7 @@ private func twGridOwnedStretchContext(_ child:LayoutSubview) -> TWPreferredSize
 
 private func twConfigureGridStretch(_ child: LayoutSubview, traits: TWSizingTraits, axes: Axis.Set,
     width: CGFloat? = nil, height: CGFloat? = nil) {
+    child[TWFlexAllocationKey.self]?.setExpandsHeightToProposal(axes.contains(.vertical))
     let direct = twGridOwnedStretchContext(child)
     guard let inline = traits.gridCell?.ownedInlineStretchContext else {
         direct?.configure(TWSizingConfiguration(axes: axes, width: width, height: height,
