@@ -1,0 +1,22 @@
+{
+  "id": "overflow-wrap-w-min",
+  "direction": "ltr",
+  "maxAeRatio": 0.02,
+  "root": {
+    "type": "flex",
+    "classes": ["flex", "flex-col", "items-start", "gap-3", "p-4", "bg-white"],
+    "style": { "width": 240, "height": 480 },
+    "children": [
+      {
+        "type": "text",
+        "text": "Supercalifragilistic",
+        "classes": ["font-sans", "text-sm", "text-slate-900", "bg-sky-100", "w-min", "wrap-normal"]
+      },
+      {
+        "type": "text",
+        "text": "Supercalifragilistic",
+        "classes": ["font-sans", "text-sm", "text-slate-900", "bg-amber-100", "w-min", "wrap-anywhere"]
+      }
+    ]
+  }
+}

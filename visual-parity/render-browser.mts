@@ -13,6 +13,7 @@ interface ElementNode {
   type: string
   columns?: number
   text?: string
+  image?: string
   classes?: string[]
   style?: BoxStyle
   children?: ElementNode[]
@@ -36,6 +37,20 @@ function escapeHtml(value: string): string {
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#x27;')
+}
+
+function getTestImageDataUri(name: string): string {
+  if (name === 'quadrant-2x1') {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="192" height="96" viewBox="0 0 192 96" shape-rendering="crispEdges">' +
+      '<rect x="0" y="0" width="96" height="48" fill="#4f46e5"/>' +
+      '<rect x="96" y="0" width="96" height="48" fill="#f43f5e"/>' +
+      '<rect x="0" y="48" width="96" height="48" fill="#10b981"/>' +
+      '<rect x="96" y="48" width="96" height="48" fill="#f59e0b"/>' +
+      '</svg>'
+    return `data:image/svg+xml;base64,${Buffer.from(svg, 'utf8').toString('base64')}`
+  }
+  throw new Error(`Unsupported test image: ${name}`)
 }
 
 function renderNode(node: ElementNode, isRoot = false): string {
@@ -62,6 +77,10 @@ function renderNode(node: ElementNode, isRoot = false): string {
 
   const children = node.children ?? []
   const attrStr = attrs.length > 0 ? ` ${attrs.join(' ')}` : ''
+  if (node.type === 'img') {
+    const src = getTestImageDataUri(node.image ?? 'quadrant-2x1')
+    return `<img src="${src}" alt=""${attrStr} />`
+  }
   if (node.type === 'table') {
     const colCount = node.columns ?? 2
     const rowsHtml: string[] = []
@@ -102,6 +121,7 @@ function buildDocument(visualCase: VisualCase): string {
 <style>
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; background: transparent; color: #000000; }
+img { display: block; }
 ${css}
 </style>
 </head>

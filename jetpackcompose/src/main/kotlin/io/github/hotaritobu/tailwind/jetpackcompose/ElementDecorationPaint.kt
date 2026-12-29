@@ -37,22 +37,24 @@ internal fun CacheDrawScope.elementDecorationPaint(operations: List<TWElementDec
     val padding = geometry.paddingBox
     val shape = state.shape()
     val outline = shape.createOutline(border.size, layoutDirection, this)
-    val relativePadding = padding.translate(-border.left,-border.top)
-    fun paddingContour(borderContour: Outline): Outline = when (borderContour) {
-        is Outline.Rectangle -> Outline.Rectangle(Rect(Offset.Zero,padding.size))
+    fun insetContour(borderContour: Outline, target: Rect): Outline = when (borderContour) {
+        is Outline.Rectangle -> Outline.Rectangle(Rect(Offset.Zero, target.size))
         is Outline.Rounded -> {
             val r = borderContour.roundRect
-            val left = relativePadding.left; val top = relativePadding.top
-            val right = border.width-relativePadding.right; val bottom = border.height-relativePadding.bottom
+            val relative = target.translate(-border.left, -border.top)
+            val left = relative.left; val top = relative.top
+            val right = border.width - relative.right; val bottom = border.height - relative.bottom
             fun corner(value: CornerRadius, x: Float, y: Float) = CornerRadius(
-                (value.x-x).coerceAtLeast(0f),(value.y-y).coerceAtLeast(0f))
-            Outline.Rounded(RoundRect(0f,0f,padding.width,padding.height,
-                corner(r.topLeftCornerRadius,left,top),corner(r.topRightCornerRadius,right,top),
-                corner(r.bottomRightCornerRadius,right,bottom),corner(r.bottomLeftCornerRadius,left,bottom)))
+                (value.x - x).coerceAtLeast(0f), (value.y - y).coerceAtLeast(0f))
+            Outline.Rounded(RoundRect(0f, 0f, target.width, target.height,
+                corner(r.topLeftCornerRadius, left, top), corner(r.topRightCornerRadius, right, top),
+                corner(r.bottomRightCornerRadius, right, bottom), corner(r.bottomLeftCornerRadius, left, bottom)))
         }
         is Outline.Generic -> error("Owned corner geometry must remain native rounded geometry")
     }
-    val paddingOutline = paddingContour(outline)
+    val paddingOutline = insetContour(outline, padding)
+    val content = geometry.contentBox
+    val contentOutline = insetContour(outline, content)
     val paddingShape = object : Shape {
         override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline = paddingOutline
     }
@@ -70,11 +72,16 @@ internal fun CacheDrawScope.elementDecorationPaint(operations: List<TWElementDec
         elementRingPainter(ring, ring.radius?.let(::ringContour) ?: outline, border.size)
     }
     val insetRingPaint = state.insetRing?.let { ring ->
-        val contour = ring.radius?.let { paddingContour(ringContour(it)) } ?: paddingOutline
+        val contour = ring.radius?.let { insetContour(ringContour(it), padding) } ?: paddingOutline
         elementRingPainter(ring, contour, padding.size)
     }
-    val foregroundClip = if (state.overflowHidden) paddingOutline
-        .elementPath().apply { translate(padding.topLeft) } else null
+    val foregroundClip = when {
+        state.replacedContent && state.cornerRadii.any { it != TW.Radius.None } ->
+            contentOutline.elementPath().apply { translate(content.topLeft) }
+        state.overflowHidden ->
+            paddingOutline.elementPath().apply { translate(padding.topLeft) }
+        else -> null
+    }
     val before: DrawScope.() -> Unit = {
         translate(border.left,border.top) { withElementPaintSize(border.size) {
             outer.paint(this)

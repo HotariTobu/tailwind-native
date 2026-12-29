@@ -1,0 +1,16 @@
+{
+  "id": "object-fit-rounded-rtl",
+  "direction": "rtl",
+  "maxAeRatio": 0.0005,
+  "root": {
+    "type": "box",
+    "classes": ["p-4", "bg-white"],
+    "children": [
+      {
+        "type": "img",
+        "image": "quadrant-2x1",
+        "classes": ["object-cover", "object-top-left", "w-24", "h-24", "rounded-s-lg"]
+      }
+    ]
+  }
+}
