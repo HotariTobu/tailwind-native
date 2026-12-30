@@ -529,6 +529,8 @@ private fun parseFraction(raw: String): Float? {
 }
 
 private fun parseAspect(arg: String, theme: Map<String, String>): Float {
+    if (arg == "square") return 1f
+    if (arg == "video") return 16f / 9f
     val expr =
         when {
             arg.startsWith("[") && arg.endsWith("]") -> arg.substring(1, arg.length - 1)

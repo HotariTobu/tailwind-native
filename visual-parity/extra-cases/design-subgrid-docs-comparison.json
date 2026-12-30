@@ -1,0 +1,156 @@
+{
+  "id": "design-subgrid-docs-comparison",
+  "direction": "ltr",
+  "maxAeRatio": 0.042,
+  "root": {
+    "type": "flex",
+    "classes": ["flex", "flex-col", "gap-3", "p-4", "bg-slate-100"],
+    "style": { "width": 440 },
+    "children": [
+      {
+        "type": "text",
+        "text": "SDK Guide & Comparison",
+        "classes": ["font-sans", "text-base", "font-bold", "text-slate-900"]
+      },
+      {
+        "type": "grid",
+        "classes": ["grid", "grid-cols-2", "gap-3", "w-full"],
+        "children": [
+          {
+            "type": "grid",
+            "classes": [
+              "grid",
+              "row-span-3",
+              "grid-rows-subgrid",
+              "gap-2",
+              "bg-white",
+              "rounded-xl"
+            ],
+            "children": [
+              {
+                "type": "flex",
+                "classes": ["flex", "flex-col", "gap-0.5", "px-3", "pt-3"],
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "SwiftUI SDK",
+                    "classes": ["font-sans", "text-sm", "font-bold", "text-indigo-700"]
+                  },
+                  {
+                    "type": "text",
+                    "text": "Apple platforms",
+                    "classes": ["font-sans", "text-xs", "text-slate-500"]
+                  }
+                ]
+              },
+              {
+                "type": "ul",
+                "classes": [
+                  "list-outside",
+                  "list-disc",
+                  "ps-8",
+                  "pe-3",
+                  "font-sans",
+                  "text-xs",
+                  "text-slate-700"
+                ],
+                "children": [
+                  { "type": "li", "text": "Native Layout protocol" },
+                  { "type": "li", "text": "macOS, iOS, tvOS" },
+                  { "type": "li", "text": "Compile-time tokens" }
+                ]
+              },
+              {
+                "type": "box",
+                "classes": ["px-3", "pb-3"],
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "Read Swift Docs",
+                    "classes": [
+                      "w-full",
+                      "text-center",
+                      "py-1.5",
+                      "rounded-lg",
+                      "bg-indigo-600",
+                      "text-white",
+                      "font-sans",
+                      "text-xs",
+                      "font-semibold"
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "grid",
+            "classes": [
+              "grid",
+              "row-span-3",
+              "grid-rows-subgrid",
+              "gap-2",
+              "bg-white",
+              "rounded-xl"
+            ],
+            "children": [
+              {
+                "type": "flex",
+                "classes": ["flex", "flex-col", "gap-0.5", "px-3", "pt-3"],
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "Compose SDK",
+                    "classes": ["font-sans", "text-sm", "font-bold", "text-emerald-700"]
+                  },
+                  {
+                    "type": "text",
+                    "text": "Android & JVM",
+                    "classes": ["font-sans", "text-xs", "text-slate-500"]
+                  }
+                ]
+              },
+              {
+                "type": "ol",
+                "classes": [
+                  "list-outside",
+                  "list-decimal",
+                  "ps-8",
+                  "pe-3",
+                  "font-sans",
+                  "text-xs",
+                  "text-slate-700"
+                ],
+                "children": [
+                  { "type": "li", "text": "Modifier.Node pipeline" },
+                  { "type": "li", "text": "Roborazzi / Robolectric" }
+                ]
+              },
+              {
+                "type": "box",
+                "classes": ["px-3", "pb-3"],
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "Read Kotlin Docs",
+                    "classes": [
+                      "w-full",
+                      "text-center",
+                      "py-1.5",
+                      "rounded-lg",
+                      "bg-emerald-600",
+                      "text-white",
+                      "font-sans",
+                      "text-xs",
+                      "font-semibold"
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

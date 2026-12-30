@@ -1011,7 +1011,9 @@ public struct TWGridLayout: Layout {
                     minimumContribution: minimumIdeals[index])
             ]
         }
-        intrinsicRowContext?.report(rowValues, gap: gapY)
+        if proposal.width != 0 || intrinsicRowContext?.contributions.isEmpty == true {
+            intrinsicRowContext?.report(rowValues, gap: gapY)
+        }
         let rowGroups = Dictionary(grouping: rowValues.indices, by: { rowValues[$0].range.count }).sorted {
             $0.key < $1.key
         }
