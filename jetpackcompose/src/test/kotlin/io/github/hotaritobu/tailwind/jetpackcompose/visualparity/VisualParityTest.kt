@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
@@ -3469,7 +3470,10 @@ private fun RenderElement(
             }
             val textContent = applyTextCase(extractPlainText(node.children), caseTransform)
             if (hasBgClipText && gradSpec.kind != null) {
-                val stops = buildGradientStopsKt(gradSpec)
+                val stops =
+                    buildGradientStopsKt(gradSpec).map { (pos, c) ->
+                        pos to c.convert(ColorSpaces.ExtendedSrgb)
+                    }
                 style = style.bgClipText(Brush.horizontalGradient(*stops.toTypedArray()))
             }
             val hasSpanChildren = elemChildren.any { it.kind == "span" }
