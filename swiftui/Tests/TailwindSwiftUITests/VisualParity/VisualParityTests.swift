@@ -708,6 +708,7 @@ private enum ElementModifierOp {
     case boxContent
     case bg(ColorValue)
     case darkBg(ColorValue)
+    case darkBorder(ColorValue)
     case printBg(ColorValue)
     case printHidden
     case ltrBg(ColorValue)
@@ -1623,6 +1624,12 @@ private func collectModifierOps(
             innerOps.append(.darkBg(colorVal))
             continue
         }
+        if cls.hasPrefix("dark:border-") {
+            let token = String(cls.dropFirst(12))
+            let colorVal = try parseColorToken(token, namespace: "border-color", theme: theme)
+            innerOps.append(.darkBorder(colorVal))
+            continue
+        }
         if cls.hasPrefix("print:bg-") {
             let token = String(cls.dropFirst(9))
             let colorVal = try parseColorToken(token, namespace: "background-color", theme: theme)
@@ -2298,6 +2305,10 @@ private func applyOps<V: View>(_ view: V, _ ops: ArraySlice<ElementModifierOp>) 
         return applyOps(view.dark { v, active in if active { v.bg(color) } else { v } }, rest)
     case .darkBg(.theme(let token)):
         return applyOps(view.dark { v, active in if active { v.bg(token) } else { v } }, rest)
+    case .darkBorder(.direct(let color)):
+        return applyOps(view.dark { v, active in if active { v.border(color) } else { v } }, rest)
+    case .darkBorder(.theme(let token)):
+        return applyOps(view.dark { v, active in if active { v.border(token) } else { v } }, rest)
     case .printBg(.direct(let color)):
         return applyOps(view.print { v, active in if active { v.bg(color) } else { v } }, rest)
     case .printBg(.theme(let token)):

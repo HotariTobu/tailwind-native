@@ -90,7 +90,8 @@ func twPlaceAbsolute(
     }
     let preferredWidth = traits.widthFraction.map { bounds.width * CGFloat($0) } ?? ideal.width
     let preferredHeight = traits.heightFraction.map { bounds.height * CGFloat($0) } ?? ideal.height
-    let width = clamped(traits.hasWidth ? preferredWidth : availableWidth, traits.minWidth, traits.maxWidth)
+    let intrinsicWidth = stretchWidth ? availableWidth : min(ideal.width, availableWidth)
+    let width = clamped(traits.hasWidth ? preferredWidth : intrinsicWidth, traits.minWidth, traits.maxWidth)
     let height: CGFloat? =
         traits.hasHeight
         ? clamped(preferredHeight, traits.minHeight, traits.maxHeight)

@@ -1464,6 +1464,16 @@ private fun RenderElement(
             }
             continue
         }
+        if (cls.startsWith("dark:border-")) {
+            val cv = parseColorToken(cls.removePrefix("dark:border-"), "border-color", theme)
+            modifier = modifier.dark {
+                when (cv) {
+                    is ColorValue.Direct -> border(cv.color)
+                    is ColorValue.Theme -> border(cv.token)
+                }
+            }
+            continue
+        }
         if (cls.startsWith("print:bg-")) {
             val cv = parseColorToken(cls.removePrefix("print:bg-"), "background-color", theme)
             modifier = modifier.print {

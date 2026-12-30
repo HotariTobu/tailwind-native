@@ -1,0 +1,229 @@
+{
+  "id": "design-chat-timeline",
+  "direction": "ltr",
+  "maxAeRatio": 0.028,
+  "root": {
+    "type": "flex",
+    "classes": ["flex", "flex-col", "gap-3", "p-4", "bg-white"],
+    "style": { "width": 400 },
+    "children": [
+      {
+        "type": "flex",
+        "classes": [
+          "flex",
+          "flex-row",
+          "justify-between",
+          "items-center",
+          "pb-2",
+          "border-b",
+          "border-slate-200"
+        ],
+        "children": [
+          {
+            "type": "text",
+            "text": "Design Review",
+            "classes": ["font-sans", "text-sm", "font-bold", "text-slate-900"]
+          },
+          {
+            "type": "flex",
+            "classes": ["flex", "flex-row", "items-center"],
+            "children": [
+              {
+                "type": "box",
+                "classes": [
+                  "w-6",
+                  "h-6",
+                  "rounded-full",
+                  "bg-indigo-500",
+                  "border-2",
+                  "border-white"
+                ]
+              },
+              {
+                "type": "box",
+                "classes": [
+                  "-ml-2",
+                  "w-6",
+                  "h-6",
+                  "rounded-full",
+                  "bg-emerald-500",
+                  "border-2",
+                  "border-white"
+                ]
+              },
+              {
+                "type": "box",
+                "classes": [
+                  "-ml-2",
+                  "w-6",
+                  "h-6",
+                  "rounded-full",
+                  "bg-amber-500",
+                  "border-2",
+                  "border-white"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "flex",
+        "classes": ["flex", "flex-col", "gap-2", "w-full"],
+        "children": [
+          {
+            "type": "flex",
+            "classes": ["flex", "flex-row", "items-end", "gap-2", "w-full"],
+            "children": [
+              {
+                "type": "box",
+                "classes": ["w-6", "h-6", "rounded-full", "bg-indigo-500", "shrink-0"]
+              },
+              {
+                "type": "box",
+                "classes": [
+                  "max-w-64",
+                  "px-3",
+                  "py-2",
+                  "bg-slate-100",
+                  "rounded-2xl",
+                  "rounded-bl-none"
+                ],
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "Did the iOS parity check pass on all layouts?",
+                    "classes": ["font-sans", "text-xs", "text-slate-800"]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "flex",
+            "classes": ["flex", "flex-row", "justify-end", "w-full"],
+            "children": [
+              {
+                "type": "box",
+                "classes": [
+                  "max-w-64",
+                  "px-3",
+                  "py-2",
+                  "bg-indigo-600",
+                  "rounded-2xl",
+                  "rounded-br-none"
+                ],
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "Yes, all 1,318 cases matched on macOS, iOS, and Compose.",
+                    "classes": ["font-sans", "text-xs", "text-white"]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "flex",
+        "classes": ["flex", "flex-col", "gap-2", "pt-2", "border-t", "border-slate-200"],
+        "children": [
+          {
+            "type": "text",
+            "text": "Activity",
+            "classes": ["font-sans", "text-xs", "font-bold", "text-slate-700"]
+          },
+          {
+            "type": "flex",
+            "classes": ["flex", "flex-col", "relative", "pl-5"],
+            "children": [
+              {
+                "type": "box",
+                "classes": ["absolute", "left-1.5", "top-1", "bottom-1", "w-0.5", "bg-slate-200"]
+              },
+              {
+                "type": "flex",
+                "classes": ["flex", "flex-col", "gap-2"],
+                "children": [
+                  {
+                    "type": "flex",
+                    "classes": ["flex", "flex-col", "relative"],
+                    "children": [
+                      {
+                        "type": "box",
+                        "classes": [
+                          "absolute",
+                          "-left-4.5",
+                          "top-1",
+                          "w-2.5",
+                          "h-2.5",
+                          "rounded-full",
+                          "bg-emerald-500",
+                          "border-2",
+                          "border-white"
+                        ]
+                      },
+                      {
+                        "type": "flex",
+                        "classes": ["flex", "flex-row", "justify-between", "items-center"],
+                        "children": [
+                          {
+                            "type": "text",
+                            "text": "PR #72 merged",
+                            "classes": ["font-sans", "text-xs", "font-semibold", "text-slate-800"]
+                          },
+                          {
+                            "type": "text",
+                            "text": "2m ago",
+                            "classes": ["font-sans", "text-xs", "text-slate-400"]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "flex",
+                    "classes": ["flex", "flex-col", "relative"],
+                    "children": [
+                      {
+                        "type": "box",
+                        "classes": [
+                          "absolute",
+                          "-left-4.5",
+                          "top-1",
+                          "w-2.5",
+                          "h-2.5",
+                          "rounded-full",
+                          "bg-indigo-500",
+                          "border-2",
+                          "border-white"
+                        ]
+                      },
+                      {
+                        "type": "flex",
+                        "classes": ["flex", "flex-row", "justify-between", "items-center"],
+                        "children": [
+                          {
+                            "type": "text",
+                            "text": "CI checks green",
+                            "classes": ["font-sans", "text-xs", "font-semibold", "text-slate-800"]
+                          },
+                          {
+                            "type": "text",
+                            "text": "5m ago",
+                            "classes": ["font-sans", "text-xs", "text-slate-400"]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

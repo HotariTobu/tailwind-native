@@ -133,7 +133,10 @@ internal fun MeasureScope.measureAbsolute(
             maxW,
         )
     val lowW = fixedWidth ?: minW
-    val highW = fixedWidth ?: minOf(availableWidth, maxW).coerceAtLeast(lowW)
+    val shrinkW =
+        if (fixedWidth != null) fixedWidth
+        else measurable.maxIntrinsicWidth(Constraints.Infinity).coerceAtMost(availableWidth)
+    val highW = fixedWidth ?: minOf(shrinkW, maxW).coerceAtLeast(lowW)
     val preferredHeight =
         sizing.heightFraction?.let { (height * it.value).roundToInt() }
             ?: if (sizing.height != null) measurable.maxIntrinsicHeight(highW) else null
