@@ -1,0 +1,213 @@
+{
+  "id": "design-masonry-gallery",
+  "direction": "ltr",
+  "maxAeRatio": 0.025,
+  "root": {
+    "type": "flex",
+    "classes": ["flex", "flex-col", "gap-3", "p-4", "bg-slate-100"],
+    "style": { "width": 440 },
+    "children": [
+      {
+        "type": "columns",
+        "classes": ["columns-3", "gap-3", "w-full"],
+        "children": [
+          {
+            "type": "flex",
+            "classes": [
+              "[column-span:all]",
+              "flex",
+              "flex-row",
+              "items-center",
+              "justify-between",
+              "mb-3",
+              "pb-2",
+              "border-b",
+              "border-slate-200"
+            ],
+            "children": [
+              {
+                "type": "text",
+                "text": "Curated Shots",
+                "classes": ["font-sans", "text-base", "font-bold", "text-slate-900"]
+              },
+              {
+                "type": "text",
+                "text": "3 Columns",
+                "classes": [
+                  "px-2",
+                  "py-0.5",
+                  "rounded-full",
+                  "bg-indigo-100",
+                  "text-indigo-700",
+                  "font-sans",
+                  "text-xs",
+                  "font-semibold"
+                ]
+              }
+            ]
+          },
+          {
+            "type": "flex",
+            "classes": [
+              "break-inside-avoid",
+              "flex",
+              "flex-col",
+              "mb-3",
+              "rounded-xl",
+              "overflow-hidden",
+              "bg-white",
+              "border",
+              "border-slate-200"
+            ],
+            "children": [
+              {
+                "type": "img",
+                "image": "quadrant-2x1",
+                "classes": ["w-full", "h-24", "object-cover"]
+              },
+              {
+                "type": "flex",
+                "classes": ["flex", "flex-col", "gap-0.5", "p-2.5"],
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "Alpine Ridge",
+                    "classes": ["font-sans", "text-xs", "font-bold", "text-slate-900"]
+                  },
+                  {
+                    "type": "text",
+                    "text": "Morning light",
+                    "classes": ["font-sans", "text-xs", "text-slate-500"]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "flex",
+            "classes": [
+              "break-inside-avoid",
+              "flex",
+              "flex-col",
+              "gap-1.5",
+              "p-3",
+              "rounded-xl",
+              "bg-indigo-600"
+            ],
+            "children": [
+              {
+                "type": "text",
+                "text": "FEATURED",
+                "classes": ["font-sans", "text-xs", "font-bold", "text-indigo-200"]
+              },
+              {
+                "type": "text",
+                "text": "Color study in cobalt",
+                "classes": ["font-sans", "text-sm", "font-bold", "text-white"]
+              }
+            ]
+          },
+          {
+            "type": "flex",
+            "classes": [
+              "break-inside-avoid",
+              "flex",
+              "flex-col",
+              "rounded-xl",
+              "overflow-hidden",
+              "bg-white",
+              "border",
+              "border-slate-200"
+            ],
+            "children": [
+              {
+                "type": "img",
+                "image": "quadrant-2x1",
+                "classes": ["w-full", "h-32", "object-cover"]
+              },
+              {
+                "type": "flex",
+                "classes": ["flex", "flex-col", "gap-0.5", "p-2.5"],
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "Studio Glass",
+                    "classes": ["font-sans", "text-xs", "font-bold", "text-slate-900"]
+                  },
+                  {
+                    "type": "text",
+                    "text": "Minimalist",
+                    "classes": ["font-sans", "text-xs", "text-slate-500"]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "flex",
+            "classes": [
+              "break-inside-avoid",
+              "flex",
+              "flex-col",
+              "gap-1",
+              "mb-3",
+              "p-2.5",
+              "rounded-xl",
+              "bg-amber-50",
+              "border",
+              "border-amber-200"
+            ],
+            "children": [
+              {
+                "type": "text",
+                "text": "Note",
+                "classes": ["font-sans", "text-xs", "font-bold", "text-amber-800"]
+              },
+              {
+                "type": "text",
+                "text": "Warm palette reference.",
+                "classes": ["font-sans", "text-xs", "text-amber-700"]
+              }
+            ]
+          },
+          {
+            "type": "flex",
+            "classes": [
+              "break-inside-avoid",
+              "flex",
+              "flex-col",
+              "rounded-xl",
+              "overflow-hidden",
+              "bg-white",
+              "border",
+              "border-slate-200"
+            ],
+            "children": [
+              {
+                "type": "img",
+                "image": "quadrant-2x1",
+                "classes": ["w-full", "h-20", "object-cover"]
+              },
+              {
+                "type": "flex",
+                "classes": ["flex", "flex-col", "gap-0.5", "p-2.5"],
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "Harbor Dusk",
+                    "classes": ["font-sans", "text-xs", "font-bold", "text-slate-900"]
+                  },
+                  {
+                    "type": "text",
+                    "text": "Coastal tones",
+                    "classes": ["font-sans", "text-xs", "text-slate-500"]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
