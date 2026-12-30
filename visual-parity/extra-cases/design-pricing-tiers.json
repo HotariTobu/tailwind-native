@@ -1,0 +1,219 @@
+{
+  "id": "design-pricing-tiers",
+  "direction": "ltr",
+  "maxAeRatio": 0.035,
+  "root": {
+    "type": "flex",
+    "classes": ["flex", "flex-col", "gap-3", "p-4", "bg-slate-50"],
+    "style": { "width": 480 },
+    "children": [
+      {
+        "type": "text",
+        "text": "Simple Pricing",
+        "classes": [
+          "w-full",
+          "text-center",
+          "font-sans",
+          "text-base",
+          "font-bold",
+          "text-slate-900"
+        ]
+      },
+      {
+        "type": "grid",
+        "classes": ["grid", "grid-cols-3", "gap-3", "w-full"],
+        "children": [
+          {
+            "type": "flex",
+            "classes": [
+              "flex",
+              "flex-col",
+              "justify-between",
+              "gap-3",
+              "p-3",
+              "bg-white",
+              "rounded-xl",
+              "border",
+              "border-slate-200"
+            ],
+            "children": [
+              {
+                "type": "flex",
+                "classes": ["flex", "flex-col", "gap-1"],
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "Starter",
+                    "classes": ["font-sans", "text-sm", "font-bold", "text-slate-900"]
+                  },
+                  {
+                    "type": "text",
+                    "text": "$19",
+                    "classes": ["font-sans", "text-xl", "font-bold", "text-slate-900"]
+                  },
+                  {
+                    "type": "text",
+                    "text": "5 projects",
+                    "classes": ["font-sans", "text-xs", "text-slate-600"]
+                  },
+                  {
+                    "type": "text",
+                    "text": "Email support",
+                    "classes": ["font-sans", "text-xs", "text-slate-600"]
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": "Choose",
+                "classes": [
+                  "w-full",
+                  "text-center",
+                  "py-1.5",
+                  "rounded-lg",
+                  "bg-slate-100",
+                  "text-slate-900",
+                  "font-sans",
+                  "text-xs",
+                  "font-semibold"
+                ]
+              }
+            ]
+          },
+          {
+            "type": "flex",
+            "classes": [
+              "flex",
+              "flex-col",
+              "justify-between",
+              "gap-3",
+              "p-3",
+              "bg-white",
+              "rounded-xl",
+              "border-2",
+              "border-indigo-600"
+            ],
+            "children": [
+              {
+                "type": "flex",
+                "classes": ["flex", "flex-col", "gap-1"],
+                "children": [
+                  {
+                    "type": "flex",
+                    "classes": ["flex", "flex-row", "justify-between", "items-center", "w-full"],
+                    "children": [
+                      {
+                        "type": "text",
+                        "text": "Pro",
+                        "classes": ["font-sans", "text-sm", "font-bold", "text-indigo-600"]
+                      },
+                      {
+                        "type": "text",
+                        "text": "Popular",
+                        "classes": [
+                          "px-1.5",
+                          "py-0.5",
+                          "rounded-full",
+                          "bg-indigo-50",
+                          "text-indigo-700",
+                          "font-sans",
+                          "text-xs",
+                          "font-semibold"
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "text",
+                    "text": "$49",
+                    "classes": ["font-sans", "text-xl", "font-bold", "text-slate-900"]
+                  },
+                  {
+                    "type": "text",
+                    "text": "Unlimited apps",
+                    "classes": ["font-sans", "text-xs", "text-slate-600"]
+                  },
+                  {
+                    "type": "text",
+                    "text": "Priority SLA",
+                    "classes": ["font-sans", "text-xs", "text-slate-600"]
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": "Start Trial",
+                "classes": [
+                  "w-full",
+                  "text-center",
+                  "py-1.5",
+                  "rounded-lg",
+                  "bg-indigo-600",
+                  "text-white",
+                  "font-sans",
+                  "text-xs",
+                  "font-semibold"
+                ]
+              }
+            ]
+          },
+          {
+            "type": "flex",
+            "classes": [
+              "flex",
+              "flex-col",
+              "justify-between",
+              "gap-3",
+              "p-3",
+              "bg-slate-900",
+              "rounded-xl"
+            ],
+            "children": [
+              {
+                "type": "flex",
+                "classes": ["flex", "flex-col", "gap-1"],
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "Enterprise",
+                    "classes": ["font-sans", "text-sm", "font-bold", "text-white"]
+                  },
+                  {
+                    "type": "text",
+                    "text": "$199",
+                    "classes": ["font-sans", "text-xl", "font-bold", "text-white"]
+                  },
+                  {
+                    "type": "text",
+                    "text": "Custom SSO",
+                    "classes": ["font-sans", "text-xs", "text-slate-300"]
+                  },
+                  {
+                    "type": "text",
+                    "text": "Dedicated team",
+                    "classes": ["font-sans", "text-xs", "text-slate-300"]
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": "Contact",
+                "classes": [
+                  "w-full",
+                  "text-center",
+                  "py-1.5",
+                  "rounded-lg",
+                  "bg-white",
+                  "text-slate-900",
+                  "font-sans",
+                  "text-xs",
+                  "font-semibold"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

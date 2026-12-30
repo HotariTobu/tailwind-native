@@ -1,0 +1,199 @@
+{
+  "id": "design-bento-grid",
+  "direction": "ltr",
+  "maxAeRatio": 0.03,
+  "root": {
+    "type": "flex",
+    "classes": ["flex", "flex-col", "gap-3", "p-4", "bg-slate-100"],
+    "style": { "width": 480 },
+    "children": [
+      {
+        "type": "text",
+        "text": "Platform Architecture",
+        "classes": [
+          "w-full",
+          "text-center",
+          "font-sans",
+          "text-base",
+          "font-bold",
+          "text-slate-900"
+        ]
+      },
+      {
+        "type": "grid",
+        "classes": ["grid", "grid-cols-3", "gap-3", "w-full"],
+        "children": [
+          {
+            "type": "flex",
+            "classes": [
+              "row-span-2",
+              "flex",
+              "flex-col",
+              "justify-between",
+              "p-3",
+              "bg-white",
+              "rounded-2xl",
+              "border",
+              "border-slate-200"
+            ],
+            "children": [
+              {
+                "type": "flex",
+                "classes": ["flex", "flex-col", "items-start", "gap-1"],
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "Mobile Ready",
+                    "classes": ["font-sans", "text-sm", "font-bold", "text-slate-900"]
+                  },
+                  {
+                    "type": "text",
+                    "text": "Responsive native layouts across screens.",
+                    "classes": ["font-sans", "text-xs", "text-slate-600"]
+                  }
+                ]
+              },
+              {
+                "type": "box",
+                "classes": [
+                  "w-full",
+                  "h-16",
+                  "bg-indigo-100",
+                  "rounded-xl",
+                  "border",
+                  "border-indigo-200"
+                ]
+              }
+            ]
+          },
+          {
+            "type": "flex",
+            "classes": [
+              "flex",
+              "flex-col",
+              "gap-2",
+              "p-3",
+              "bg-white",
+              "rounded-2xl",
+              "border",
+              "border-slate-200"
+            ],
+            "children": [
+              {
+                "type": "text",
+                "text": "Performance",
+                "classes": ["font-sans", "text-sm", "font-bold", "text-slate-900"]
+              },
+              {
+                "type": "flex",
+                "classes": ["flex", "flex-row", "justify-between", "items-center", "w-full"],
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "Edge",
+                    "classes": ["font-sans", "text-xs", "text-slate-600"]
+                  },
+                  {
+                    "type": "text",
+                    "text": "98%",
+                    "classes": ["font-sans", "text-xs", "font-semibold", "text-emerald-700"]
+                  }
+                ]
+              },
+              { "type": "box", "classes": ["w-full", "h-2", "bg-emerald-500", "rounded-full"] }
+            ]
+          },
+          {
+            "type": "flex",
+            "classes": [
+              "row-span-2",
+              "flex",
+              "flex-col",
+              "justify-between",
+              "p-3",
+              "bg-slate-900",
+              "rounded-2xl"
+            ],
+            "children": [
+              {
+                "type": "flex",
+                "classes": ["flex", "flex-col", "items-start", "gap-1"],
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "API Engine",
+                    "classes": ["font-sans", "text-sm", "font-bold", "text-white"]
+                  },
+                  {
+                    "type": "text",
+                    "text": "Zero runtime CSS overhead.",
+                    "classes": ["font-sans", "text-xs", "text-slate-300"]
+                  }
+                ]
+              },
+              {
+                "type": "box",
+                "classes": [
+                  "w-full",
+                  "h-16",
+                  "bg-slate-800",
+                  "rounded-xl",
+                  "border",
+                  "border-slate-700"
+                ]
+              }
+            ]
+          },
+          {
+            "type": "flex",
+            "classes": [
+              "flex",
+              "flex-col",
+              "gap-2",
+              "p-3",
+              "bg-white",
+              "rounded-2xl",
+              "border",
+              "border-slate-200"
+            ],
+            "children": [
+              {
+                "type": "text",
+                "text": "Security",
+                "classes": ["font-sans", "text-sm", "font-bold", "text-slate-900"]
+              },
+              {
+                "type": "flex",
+                "classes": [
+                  "flex",
+                  "flex-row",
+                  "justify-between",
+                  "items-center",
+                  "w-full",
+                  "px-2",
+                  "py-1",
+                  "bg-slate-50",
+                  "rounded-lg",
+                  "border",
+                  "border-slate-200"
+                ],
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "TLS 1.3",
+                    "classes": ["font-sans", "text-xs", "text-slate-700"]
+                  },
+                  {
+                    "type": "text",
+                    "text": "OK",
+                    "classes": ["font-sans", "text-xs", "font-bold", "text-emerald-700"]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

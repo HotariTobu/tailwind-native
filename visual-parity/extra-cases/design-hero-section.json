@@ -1,0 +1,162 @@
+{
+  "id": "design-hero-section",
+  "direction": "ltr",
+  "maxAeRatio": 0.04,
+  "root": {
+    "type": "flex",
+    "classes": ["flex", "flex-col", "items-center", "gap-4", "p-5", "bg-slate-50"],
+    "style": { "width": 440 },
+    "children": [
+      {
+        "type": "text",
+        "text": "New Release v2.0",
+        "classes": [
+          "px-3",
+          "py-1",
+          "rounded-full",
+          "bg-indigo-50",
+          "text-indigo-700",
+          "border",
+          "border-indigo-200",
+          "font-sans",
+          "text-xs",
+          "font-semibold"
+        ]
+      },
+      {
+        "type": "text",
+        "text": "Ship native UI with Tailwind speed",
+        "classes": ["w-full", "text-center", "font-sans", "text-xl", "font-bold", "text-slate-900"]
+      },
+      {
+        "type": "text",
+        "text": "Build consistent interfaces across SwiftUI and Jetpack Compose using familiar utility classes.",
+        "classes": ["w-full", "text-center", "font-sans", "text-sm", "text-slate-600"]
+      },
+      {
+        "type": "flex",
+        "classes": ["flex", "flex-row", "justify-center", "gap-3"],
+        "children": [
+          {
+            "type": "text",
+            "text": "Get Started",
+            "classes": [
+              "px-4",
+              "py-2",
+              "rounded-lg",
+              "bg-indigo-600",
+              "text-white",
+              "font-sans",
+              "text-sm",
+              "font-semibold"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "Learn More",
+            "classes": [
+              "px-4",
+              "py-2",
+              "rounded-lg",
+              "bg-white",
+              "border",
+              "border-slate-300",
+              "text-slate-800",
+              "font-sans",
+              "text-sm",
+              "font-semibold"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "grid",
+        "classes": [
+          "grid",
+          "grid-cols-3",
+          "gap-3",
+          "w-full",
+          "p-3",
+          "bg-white",
+          "rounded-xl",
+          "border",
+          "border-slate-200"
+        ],
+        "children": [
+          {
+            "type": "flex",
+            "classes": [
+              "flex",
+              "flex-col",
+              "items-center",
+              "gap-1",
+              "p-2",
+              "bg-slate-50",
+              "rounded-lg"
+            ],
+            "children": [
+              {
+                "type": "text",
+                "text": "99.9%",
+                "classes": ["font-sans", "text-base", "font-bold", "text-indigo-600"]
+              },
+              {
+                "type": "text",
+                "text": "Uptime",
+                "classes": ["font-sans", "text-xs", "text-slate-600"]
+              }
+            ]
+          },
+          {
+            "type": "flex",
+            "classes": [
+              "flex",
+              "flex-col",
+              "items-center",
+              "gap-1",
+              "p-2",
+              "bg-slate-50",
+              "rounded-lg"
+            ],
+            "children": [
+              {
+                "type": "text",
+                "text": "1,300+",
+                "classes": ["font-sans", "text-base", "font-bold", "text-emerald-600"]
+              },
+              {
+                "type": "text",
+                "text": "Parity Tests",
+                "classes": ["font-sans", "text-xs", "text-slate-600"]
+              }
+            ]
+          },
+          {
+            "type": "flex",
+            "classes": [
+              "flex",
+              "flex-col",
+              "items-center",
+              "gap-1",
+              "p-2",
+              "bg-slate-50",
+              "rounded-lg"
+            ],
+            "children": [
+              {
+                "type": "text",
+                "text": "2x",
+                "classes": ["font-sans", "text-base", "font-bold", "text-amber-600"]
+              },
+              {
+                "type": "text",
+                "text": "Platforms",
+                "classes": ["font-sans", "text-xs", "text-slate-600"]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
