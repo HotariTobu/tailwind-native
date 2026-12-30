@@ -1,26 +1,23 @@
 {
-  "id": "font-stretch-widths",
-  "direction": "ltr",
-  "maxAeRatio": 0.08,
+  "maxAeRatio": 0.055,
   "root": {
-    "type": "flex",
-    "classes": ["flex", "flex-col", "gap-2", "p-4", "bg-white"],
-    "style": { "width": 220 },
+    "kind": "flex",
+    "classes": ["flex-col", "gap-2", "p-4", "bg-white", "w-55"],
     "children": [
       {
-        "type": "text",
-        "text": "Condensed Width",
-        "classes": ["font-sans", "text-base", "text-slate-900", "font-stretch-condensed"]
+        "kind": "text",
+        "classes": ["font-sans", "text-base", "text-slate-900", "font-stretch-condensed"],
+        "children": ["Condensed Width"]
       },
       {
-        "type": "text",
-        "text": "Normal Width",
-        "classes": ["font-sans", "text-base", "text-slate-900", "font-stretch-normal"]
+        "kind": "text",
+        "classes": ["font-sans", "text-base", "text-slate-900", "font-stretch-normal"],
+        "children": ["Normal Width"]
       },
       {
-        "type": "text",
-        "text": "Expanded Width",
-        "classes": ["font-sans", "text-base", "text-slate-900", "font-stretch-expanded"]
+        "kind": "text",
+        "classes": ["font-sans", "text-base", "text-slate-900", "font-stretch-expanded"],
+        "children": ["Expanded Width"]
       }
     ]
   }

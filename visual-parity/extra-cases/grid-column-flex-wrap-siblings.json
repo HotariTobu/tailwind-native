@@ -1,30 +1,48 @@
 {
-  "id": "grid-column-flex-wrap-siblings",
-  "direction": "ltr",
   "root": {
-    "type": "grid",
-    "classes": ["grid", "grid-cols-2", "gap-4", "p-3", "bg-slate-100"],
-    "style": { "width": 240 },
+    "kind": "grid",
+    "classes": ["grid-cols-2", "gap-4", "p-3", "bg-slate-100", "w-60"],
     "children": [
       {
-        "type": "box",
+        "kind": "block",
         "classes": ["col-span-2", "p-2", "bg-white"],
         "children": [
           {
-            "type": "flex",
-            "classes": ["flex", "flex-wrap", "gap-2", "p-2", "bg-slate-200"],
+            "kind": "flex",
+            "classes": ["flex-wrap", "gap-2", "p-2", "bg-slate-200"],
             "children": [
-              { "type": "box", "classes": ["w-16", "h-6", "bg-red-500"] },
-              { "type": "box", "classes": ["w-16", "h-6", "bg-blue-500"] },
-              { "type": "box", "classes": ["w-16", "h-6", "bg-purple-500"] }
+              {
+                "kind": "block",
+                "classes": ["w-16", "h-6", "bg-red-500"]
+              },
+              {
+                "kind": "block",
+                "classes": ["w-16", "h-6", "bg-blue-500"]
+              },
+              {
+                "kind": "block",
+                "classes": ["w-16", "h-6", "bg-purple-500"]
+              }
             ]
           },
-          { "type": "box", "classes": ["w-24", "h-6", "bg-emerald-500"] },
-          { "type": "box", "classes": ["w-16", "h-6", "bg-amber-500"] }
+          {
+            "kind": "block",
+            "classes": ["w-24", "h-6", "bg-emerald-500"]
+          },
+          {
+            "kind": "block",
+            "classes": ["w-16", "h-6", "bg-amber-500"]
+          }
         ]
       },
-      { "type": "box", "classes": ["h-8", "bg-sky-500"] },
-      { "type": "box", "classes": ["h-8", "bg-indigo-500"] }
+      {
+        "kind": "block",
+        "classes": ["h-8", "bg-sky-500"]
+      },
+      {
+        "kind": "block",
+        "classes": ["h-8", "bg-indigo-500"]
+      }
     ]
   }
 }

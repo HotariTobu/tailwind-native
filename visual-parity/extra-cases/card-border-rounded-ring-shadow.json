@@ -1,15 +1,11 @@
 {
-  "id": "card-border-rounded-ring-shadow",
-  "direction": "ltr",
-  "maxAeRatio": 0.04,
   "root": {
-    "type": "box",
+    "kind": "block",
     "classes": ["p-6", "bg-slate-50"],
     "children": [
       {
-        "type": "flex",
+        "kind": "flex",
         "classes": [
-          "flex",
           "flex-col",
           "gap-2",
           "p-3",
@@ -19,18 +15,30 @@
           "border-slate-300",
           "ring-2",
           "ring-blue-500",
-          "shadow-sm"
+          "shadow-sm",
+          "w-30"
         ],
-        "style": { "width": 120 },
         "children": [
-          { "type": "box", "classes": ["h-4", "rounded", "bg-blue-600"] },
           {
-            "type": "flex",
-            "classes": ["flex", "divide-x-2", "divide-slate-300"],
+            "kind": "block",
+            "classes": ["h-4", "rounded", "bg-blue-600"]
+          },
+          {
+            "kind": "flex",
+            "classes": ["divide-x-2", "divide-slate-300"],
             "children": [
-              { "type": "box", "classes": ["flex-1", "h-5", "bg-emerald-400"] },
-              { "type": "box", "classes": ["flex-1", "h-5", "bg-amber-400"] },
-              { "type": "box", "classes": ["flex-1", "h-5", "bg-rose-400"] }
+              {
+                "kind": "block",
+                "classes": ["flex-1", "h-5", "bg-emerald-400"]
+              },
+              {
+                "kind": "block",
+                "classes": ["flex-1", "h-5", "bg-amber-400"]
+              },
+              {
+                "kind": "block",
+                "classes": ["flex-1", "h-5", "bg-rose-400"]
+              }
             ]
           }
         ]

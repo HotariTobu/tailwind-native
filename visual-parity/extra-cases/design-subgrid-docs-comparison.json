@@ -1,25 +1,20 @@
 {
-  "id": "design-subgrid-docs-comparison",
-  "direction": "ltr",
-  "maxAeRatio": 0.042,
   "root": {
-    "type": "flex",
-    "classes": ["flex", "flex-col", "gap-3", "p-4", "bg-slate-100"],
-    "style": { "width": 440 },
+    "kind": "flex",
+    "classes": ["flex-col", "gap-3", "p-4", "bg-slate-100", "w-110"],
     "children": [
       {
-        "type": "text",
-        "text": "SDK Guide & Comparison",
-        "classes": ["font-sans", "text-base", "font-bold", "text-slate-900"]
+        "kind": "text",
+        "classes": ["font-sans", "text-base", "font-bold", "text-slate-900"],
+        "children": ["SDK Guide & Comparison"]
       },
       {
-        "type": "grid",
-        "classes": ["grid", "grid-cols-2", "gap-3", "w-full"],
+        "kind": "grid",
+        "classes": ["grid-cols-2", "gap-3", "w-full"],
         "children": [
           {
-            "type": "grid",
+            "kind": "grid",
             "classes": [
-              "grid",
               "row-span-3",
               "grid-rows-subgrid",
               "gap-2",
@@ -31,23 +26,23 @@
             ],
             "children": [
               {
-                "type": "flex",
-                "classes": ["flex", "flex-col", "gap-0.5"],
+                "kind": "flex",
+                "classes": ["flex-col", "gap-0.5"],
                 "children": [
                   {
-                    "type": "text",
-                    "text": "SwiftUI SDK",
-                    "classes": ["font-sans", "text-sm", "font-bold", "text-indigo-700"]
+                    "kind": "text",
+                    "classes": ["font-sans", "text-sm", "font-bold", "text-indigo-700"],
+                    "children": ["SwiftUI SDK"]
                   },
                   {
-                    "type": "text",
-                    "text": "Apple platforms",
-                    "classes": ["font-sans", "text-xs", "text-slate-500"]
+                    "kind": "text",
+                    "classes": ["font-sans", "text-xs", "text-slate-500"],
+                    "children": ["Apple platforms"]
                   }
                 ]
               },
               {
-                "type": "ul",
+                "kind": "ul",
                 "classes": [
                   "list-outside",
                   "list-disc",
@@ -57,14 +52,22 @@
                   "text-slate-700"
                 ],
                 "children": [
-                  { "type": "li", "text": "Native Layout protocol" },
-                  { "type": "li", "text": "macOS, iOS, tvOS" },
-                  { "type": "li", "text": "Compile-time tokens" }
+                  {
+                    "kind": "li",
+                    "children": ["Native Layout protocol"]
+                  },
+                  {
+                    "kind": "li",
+                    "children": ["macOS, iOS, tvOS"]
+                  },
+                  {
+                    "kind": "li",
+                    "children": ["Compile-time tokens"]
+                  }
                 ]
               },
               {
-                "type": "text",
-                "text": "Read Swift Docs",
+                "kind": "text",
                 "classes": [
                   "w-full",
                   "text-center",
@@ -75,14 +78,14 @@
                   "font-sans",
                   "text-xs",
                   "font-semibold"
-                ]
+                ],
+                "children": ["Read Swift Docs"]
               }
             ]
           },
           {
-            "type": "grid",
+            "kind": "grid",
             "classes": [
-              "grid",
               "row-span-3",
               "grid-rows-subgrid",
               "gap-2",
@@ -94,23 +97,23 @@
             ],
             "children": [
               {
-                "type": "flex",
-                "classes": ["flex", "flex-col", "gap-0.5"],
+                "kind": "flex",
+                "classes": ["flex-col", "gap-0.5"],
                 "children": [
                   {
-                    "type": "text",
-                    "text": "Compose SDK",
-                    "classes": ["font-sans", "text-sm", "font-bold", "text-emerald-700"]
+                    "kind": "text",
+                    "classes": ["font-sans", "text-sm", "font-bold", "text-emerald-700"],
+                    "children": ["Compose SDK"]
                   },
                   {
-                    "type": "text",
-                    "text": "Android & JVM",
-                    "classes": ["font-sans", "text-xs", "text-slate-500"]
+                    "kind": "text",
+                    "classes": ["font-sans", "text-xs", "text-slate-500"],
+                    "children": ["Android & JVM"]
                   }
                 ]
               },
               {
-                "type": "ol",
+                "kind": "ol",
                 "classes": [
                   "list-outside",
                   "list-decimal",
@@ -120,13 +123,18 @@
                   "text-slate-700"
                 ],
                 "children": [
-                  { "type": "li", "text": "Modifier.Node pipeline" },
-                  { "type": "li", "text": "Roborazzi / Robolectric" }
+                  {
+                    "kind": "li",
+                    "children": ["Modifier.Node pipeline"]
+                  },
+                  {
+                    "kind": "li",
+                    "children": ["Roborazzi / Robolectric"]
+                  }
                 ]
               },
               {
-                "type": "text",
-                "text": "Read Kotlin Docs",
+                "kind": "text",
                 "classes": [
                   "w-full",
                   "text-center",
@@ -137,7 +145,8 @@
                   "font-sans",
                   "text-xs",
                   "font-semibold"
-                ]
+                ],
+                "children": ["Read Kotlin Docs"]
               }
             ]
           }

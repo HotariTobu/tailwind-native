@@ -1,25 +1,43 @@
 {
-  "id": "gradient-rounded-clip",
-  "direction": "ltr",
-  "maxAeRatio": 0.03,
   "root": {
-    "type": "flex",
-    "classes": ["flex", "flex-col", "gap-3", "p-4", "bg-white"],
+    "kind": "flex",
+    "classes": ["flex-col", "gap-3", "p-4", "bg-white"],
     "children": [
       {
-        "type": "box",
-        "classes": ["p-5", "bg-linear-to-br", "from-indigo-600", "to-purple-600", "rounded-xl"],
-        "style": { "width": 160, "height": 56 }
+        "kind": "block",
+        "classes": [
+          "p-5",
+          "bg-linear-to-br",
+          "from-indigo-600",
+          "to-purple-600",
+          "rounded-xl",
+          "w-40",
+          "h-14"
+        ]
       },
       {
-        "type": "box",
-        "classes": ["p-5", "bg-radial", "from-emerald-500", "to-teal-700", "rounded-xl"],
-        "style": { "width": 160, "height": 56 }
+        "kind": "block",
+        "classes": [
+          "p-5",
+          "bg-radial",
+          "from-emerald-500",
+          "to-teal-700",
+          "rounded-xl",
+          "w-40",
+          "h-14"
+        ]
       },
       {
-        "type": "box",
-        "classes": ["p-5", "bg-conic", "from-sky-500", "to-indigo-600", "rounded-xl"],
-        "style": { "width": 160, "height": 56 }
+        "kind": "block",
+        "classes": [
+          "p-5",
+          "bg-conic",
+          "from-sky-500",
+          "to-indigo-600",
+          "rounded-xl",
+          "w-40",
+          "h-14"
+        ]
       }
     ]
   }

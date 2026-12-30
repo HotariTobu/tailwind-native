@@ -1,14 +1,20 @@
 {
-  "id": "flex-wrap-gap-cards",
-  "direction": "ltr",
   "root": {
-    "type": "flex",
-    "classes": ["flex", "flex-wrap", "gap-2", "p-2", "bg-slate-200"],
-    "style": { "width": 104 },
+    "kind": "flex",
+    "classes": ["flex-wrap", "gap-2", "p-2", "bg-slate-200", "w-26"],
     "children": [
-      { "type": "box", "classes": ["w-10", "h-5", "bg-red-500"] },
-      { "type": "box", "classes": ["w-10", "h-5", "bg-green-500"] },
-      { "type": "box", "classes": ["w-10", "h-5", "bg-blue-500"] }
+      {
+        "kind": "block",
+        "classes": ["w-10", "h-5", "bg-red-500"]
+      },
+      {
+        "kind": "block",
+        "classes": ["w-10", "h-5", "bg-green-500"]
+      },
+      {
+        "kind": "block",
+        "classes": ["w-10", "h-5", "bg-blue-500"]
+      }
     ]
   }
 }

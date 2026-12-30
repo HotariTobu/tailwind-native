@@ -1,18 +1,30 @@
 {
-  "id": "positioning-fixed-viewport",
-  "direction": "ltr",
-  "viewport": { "width": 200, "height": 120 },
+  "viewportSize": {
+    "width": 200,
+    "height": 120
+  },
   "root": {
-    "type": "box",
+    "kind": "block",
     "classes": ["w-screen", "h-screen", "bg-slate-100"],
     "children": [
       {
-        "type": "box",
+        "kind": "block",
         "classes": ["p-4"],
-        "children": [{ "type": "box", "classes": ["w-24", "h-10", "bg-emerald-500"] }]
+        "children": [
+          {
+            "kind": "block",
+            "classes": ["w-24", "h-10", "bg-emerald-500"]
+          }
+        ]
       },
-      { "type": "box", "classes": ["fixed", "top-2", "left-2", "w-10", "h-6", "bg-rose-500"] },
-      { "type": "box", "classes": ["fixed", "bottom-2", "right-2", "w-12", "h-8", "bg-blue-600"] }
+      {
+        "kind": "block",
+        "classes": ["fixed", "top-2", "left-2", "w-10", "h-6", "bg-rose-500"]
+      },
+      {
+        "kind": "block",
+        "classes": ["fixed", "bottom-2", "right-2", "w-12", "h-8", "bg-blue-600"]
+      }
     ]
   }
 }

@@ -1,21 +1,18 @@
 {
-  "id": "positioning-ltr-logical-absolute",
-  "direction": "ltr",
   "root": {
-    "type": "box",
+    "kind": "block",
     "classes": ["p-4", "bg-white"],
     "children": [
       {
-        "type": "flex",
-        "classes": ["flex", "relative", "bg-slate-200"],
-        "style": { "width": 140, "height": 80 },
+        "kind": "flex",
+        "classes": ["relative", "bg-slate-200", "w-35", "h-20"],
         "children": [
           {
-            "type": "box",
+            "kind": "block",
             "classes": ["absolute", "top-2", "start-3", "w-10", "h-6", "bg-blue-600"]
           },
           {
-            "type": "box",
+            "kind": "block",
             "classes": ["absolute", "bottom-2", "end-3", "w-12", "h-8", "bg-rose-500"]
           }
         ]

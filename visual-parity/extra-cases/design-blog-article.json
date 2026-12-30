@@ -1,15 +1,10 @@
 {
-  "id": "design-blog-article",
-  "direction": "ltr",
-  "maxAeRatio": 0.04,
   "root": {
-    "type": "flex",
-    "classes": ["flex", "flex-col", "items-start", "gap-3", "p-4", "bg-white"],
-    "style": { "width": 420 },
+    "kind": "flex",
+    "classes": ["flex-col", "items-start", "gap-3", "p-4", "bg-white", "w-110"],
     "children": [
       {
-        "type": "text",
-        "text": "Engineering",
+        "kind": "text",
         "classes": [
           "px-2",
           "py-0.5",
@@ -19,64 +14,71 @@
           "font-sans",
           "text-xs",
           "font-semibold"
-        ]
+        ],
+        "children": ["Engineering"]
       },
       {
-        "type": "text",
-        "text": "Designing Cross-Platform Visual Parity Tests",
-        "classes": ["w-full", "font-sans", "text-lg", "font-bold", "text-slate-900"]
+        "kind": "text",
+        "classes": ["w-full", "font-sans", "text-lg", "font-bold", "text-slate-900"],
+        "children": ["Designing Cross-Platform Visual Parity Tests"]
       },
       {
-        "type": "flex",
-        "classes": ["flex", "flex-row", "items-center", "gap-2"],
+        "kind": "flex",
+        "classes": ["flex-row", "items-center", "gap-2"],
         "children": [
-          { "type": "box", "classes": ["w-6", "h-6", "rounded-full", "bg-slate-800"] },
           {
-            "type": "text",
-            "text": "Jane Doe · 5 min read",
-            "classes": ["font-sans", "text-xs", "text-slate-500"]
+            "kind": "block",
+            "classes": ["w-6", "h-6", "rounded-full", "bg-slate-800"]
+          },
+          {
+            "kind": "text",
+            "classes": ["font-sans", "text-xs", "text-slate-500"],
+            "children": ["Jane Doe · 5 min read"]
           }
         ]
       },
       {
-        "type": "img",
+        "kind": "img",
         "image": "quadrant-2x1",
         "classes": ["object-cover", "w-full", "h-24", "rounded-xl"]
       },
       {
-        "type": "text",
-        "text": "Consistent layout engines let mobile teams share design tokens and verify every utility against real browser output.",
-        "classes": ["w-full", "font-sans", "text-sm", "text-slate-700"]
+        "kind": "text",
+        "classes": ["w-full", "font-sans", "text-sm", "text-slate-700"],
+        "children": [
+          "Consistent layout engines let mobile teams share design tokens and verify every utility against real browser output."
+        ]
       },
       {
-        "type": "box",
+        "kind": "block",
         "classes": ["w-full", "p-3", "bg-sky-50", "border-l-4", "border-sky-500", "rounded-r-lg"],
         "children": [
           {
-            "type": "text",
-            "text": "Tip: Measure actual pixel error against browser references before setting thresholds.",
-            "classes": ["font-sans", "text-xs", "font-semibold", "text-sky-900"]
+            "kind": "text",
+            "classes": ["font-sans", "text-xs", "font-semibold", "text-sky-900"],
+            "children": [
+              "Tip: Measure actual pixel error against browser references before setting thresholds."
+            ]
           }
         ]
       },
       {
-        "type": "box",
+        "kind": "block",
         "classes": ["w-full", "p-3", "bg-slate-900", "rounded-lg"],
         "children": [
           {
-            "type": "text",
-            "text": "mise run visual-parity:prepare",
-            "classes": ["font-mono", "text-xs", "text-emerald-400"]
+            "kind": "text",
+            "classes": ["font-mono", "text-xs", "text-emerald-400"],
+            "children": ["mise run visual-parity:prepare"]
           }
         ]
       },
       {
-        "type": "flex",
-        "classes": ["flex", "flex-row", "flex-wrap", "gap-1.5"],
+        "kind": "flex",
+        "classes": ["flex-row", "flex-wrap", "gap-1.5"],
         "children": [
           {
-            "type": "text",
-            "text": "#tailwind",
+            "kind": "text",
             "classes": [
               "px-2",
               "py-0.5",
@@ -85,11 +87,11 @@
               "text-slate-700",
               "font-sans",
               "text-xs"
-            ]
+            ],
+            "children": ["#tailwind"]
           },
           {
-            "type": "text",
-            "text": "#swiftui",
+            "kind": "text",
             "classes": [
               "px-2",
               "py-0.5",
@@ -98,11 +100,11 @@
               "text-slate-700",
               "font-sans",
               "text-xs"
-            ]
+            ],
+            "children": ["#swiftui"]
           },
           {
-            "type": "text",
-            "text": "#compose",
+            "kind": "text",
             "classes": [
               "px-2",
               "py-0.5",
@@ -111,7 +113,8 @@
               "text-slate-700",
               "font-sans",
               "text-xs"
-            ]
+            ],
+            "children": ["#compose"]
           }
         ]
       }

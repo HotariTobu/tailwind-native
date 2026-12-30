@@ -1,34 +1,27 @@
 {
-  "id": "svg-shape-fill-and-stroke",
-  "direction": "ltr",
-  "maxAeRatio": 0.02,
   "root": {
-    "type": "flex",
-    "classes": ["flex", "gap-3", "p-4", "bg-white"],
+    "kind": "flex",
+    "classes": ["gap-3", "p-4", "bg-white"],
     "children": [
       {
-        "type": "svg",
+        "kind": "svg",
         "shape": "circle",
-        "classes": ["fill-indigo-500", "stroke-rose-500", "stroke-2"],
-        "style": { "width": 64, "height": 64 }
+        "classes": ["fill-indigo-500", "stroke-rose-500", "stroke-2", "w-16", "h-16"]
       },
       {
-        "type": "svg",
+        "kind": "svg",
         "shape": "rect",
-        "classes": ["fill-emerald-500", "stroke-amber-500", "stroke-[4px]"],
-        "style": { "width": 64, "height": 64 }
+        "classes": ["fill-emerald-500", "stroke-amber-500", "stroke-4", "w-16", "h-16"]
       },
       {
-        "type": "svg",
+        "kind": "svg",
         "shape": "even-odd-rings",
-        "classes": ["fill-sky-500", "[fill-rule:evenodd]"],
-        "style": { "width": 64, "height": 64 }
+        "classes": ["fill-sky-500", "[fill-rule:evenodd]", "w-16", "h-16"]
       },
       {
-        "type": "svg",
+        "kind": "svg",
         "shape": "even-odd-rings",
-        "classes": ["fill-sky-500", "[fill-rule:nonzero]"],
-        "style": { "width": 64, "height": 64 }
+        "classes": ["fill-sky-500", "[fill-rule:nonzero]", "w-16", "h-16"]
       }
     ]
   }

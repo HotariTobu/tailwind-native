@@ -1,21 +1,16 @@
 {
-  "id": "design-masonry-gallery",
-  "direction": "ltr",
-  "maxAeRatio": 0.025,
   "root": {
-    "type": "flex",
-    "classes": ["flex", "flex-col", "gap-3", "p-4", "bg-slate-100"],
-    "style": { "width": 440 },
+    "kind": "flex",
+    "classes": ["flex-col", "gap-3", "p-4", "bg-slate-100", "w-110"],
     "children": [
       {
-        "type": "columns",
+        "kind": "columns",
         "classes": ["columns-3", "gap-3", "w-full"],
         "children": [
           {
-            "type": "flex",
+            "kind": "flex",
             "classes": [
               "[column-span:all]",
-              "flex",
               "flex-row",
               "items-center",
               "justify-between",
@@ -26,13 +21,12 @@
             ],
             "children": [
               {
-                "type": "text",
-                "text": "Curated Shots",
-                "classes": ["font-sans", "text-base", "font-bold", "text-slate-900"]
+                "kind": "text",
+                "classes": ["font-sans", "text-base", "font-bold", "text-slate-900"],
+                "children": ["Curated Shots"]
               },
               {
-                "type": "text",
-                "text": "3 Columns",
+                "kind": "text",
                 "classes": [
                   "px-2",
                   "py-0.5",
@@ -42,15 +36,15 @@
                   "font-sans",
                   "text-xs",
                   "font-semibold"
-                ]
+                ],
+                "children": ["3 Columns"]
               }
             ]
           },
           {
-            "type": "flex",
+            "kind": "flex",
             "classes": [
               "break-inside-avoid",
-              "flex",
               "flex-col",
               "mb-3",
               "rounded-xl",
@@ -61,33 +55,32 @@
             ],
             "children": [
               {
-                "type": "img",
+                "kind": "img",
                 "image": "quadrant-2x1",
                 "classes": ["w-full", "h-24", "object-cover"]
               },
               {
-                "type": "flex",
-                "classes": ["flex", "flex-col", "gap-0.5", "p-2.5"],
+                "kind": "flex",
+                "classes": ["flex-col", "gap-0.5", "p-2.5"],
                 "children": [
                   {
-                    "type": "text",
-                    "text": "Alpine Ridge",
-                    "classes": ["font-sans", "text-xs", "font-bold", "text-slate-900"]
+                    "kind": "text",
+                    "classes": ["font-sans", "text-xs", "font-bold", "text-slate-900"],
+                    "children": ["Alpine Ridge"]
                   },
                   {
-                    "type": "text",
-                    "text": "Morning light",
-                    "classes": ["font-sans", "text-xs", "text-slate-500"]
+                    "kind": "text",
+                    "classes": ["font-sans", "text-xs", "text-slate-500"],
+                    "children": ["Morning light"]
                   }
                 ]
               }
             ]
           },
           {
-            "type": "flex",
+            "kind": "flex",
             "classes": [
               "break-inside-avoid",
-              "flex",
               "flex-col",
               "gap-1.5",
               "p-3",
@@ -96,22 +89,21 @@
             ],
             "children": [
               {
-                "type": "text",
-                "text": "FEATURED",
-                "classes": ["font-sans", "text-xs", "font-bold", "text-indigo-200"]
+                "kind": "text",
+                "classes": ["font-sans", "text-xs", "font-bold", "text-indigo-200"],
+                "children": ["FEATURED"]
               },
               {
-                "type": "text",
-                "text": "Color study in cobalt",
-                "classes": ["font-sans", "text-sm", "font-bold", "text-white"]
+                "kind": "text",
+                "classes": ["font-sans", "text-sm", "font-bold", "text-white"],
+                "children": ["Color study in cobalt"]
               }
             ]
           },
           {
-            "type": "flex",
+            "kind": "flex",
             "classes": [
               "break-inside-avoid",
-              "flex",
               "flex-col",
               "rounded-xl",
               "overflow-hidden",
@@ -121,33 +113,32 @@
             ],
             "children": [
               {
-                "type": "img",
+                "kind": "img",
                 "image": "quadrant-2x1",
                 "classes": ["w-full", "h-32", "object-cover"]
               },
               {
-                "type": "flex",
-                "classes": ["flex", "flex-col", "gap-0.5", "p-2.5"],
+                "kind": "flex",
+                "classes": ["flex-col", "gap-0.5", "p-2.5"],
                 "children": [
                   {
-                    "type": "text",
-                    "text": "Studio Glass",
-                    "classes": ["font-sans", "text-xs", "font-bold", "text-slate-900"]
+                    "kind": "text",
+                    "classes": ["font-sans", "text-xs", "font-bold", "text-slate-900"],
+                    "children": ["Studio Glass"]
                   },
                   {
-                    "type": "text",
-                    "text": "Minimalist",
-                    "classes": ["font-sans", "text-xs", "text-slate-500"]
+                    "kind": "text",
+                    "classes": ["font-sans", "text-xs", "text-slate-500"],
+                    "children": ["Minimalist"]
                   }
                 ]
               }
             ]
           },
           {
-            "type": "flex",
+            "kind": "flex",
             "classes": [
               "break-inside-avoid",
-              "flex",
               "flex-col",
               "gap-1",
               "mb-3",
@@ -159,22 +150,21 @@
             ],
             "children": [
               {
-                "type": "text",
-                "text": "Note",
-                "classes": ["font-sans", "text-xs", "font-bold", "text-amber-800"]
+                "kind": "text",
+                "classes": ["font-sans", "text-xs", "font-bold", "text-amber-800"],
+                "children": ["Note"]
               },
               {
-                "type": "text",
-                "text": "Warm palette reference.",
-                "classes": ["font-sans", "text-xs", "text-amber-700"]
+                "kind": "text",
+                "classes": ["font-sans", "text-xs", "text-amber-700"],
+                "children": ["Warm palette reference."]
               }
             ]
           },
           {
-            "type": "flex",
+            "kind": "flex",
             "classes": [
               "break-inside-avoid",
-              "flex",
               "flex-col",
               "rounded-xl",
               "overflow-hidden",
@@ -184,23 +174,23 @@
             ],
             "children": [
               {
-                "type": "img",
+                "kind": "img",
                 "image": "quadrant-2x1",
                 "classes": ["w-full", "h-20", "object-cover"]
               },
               {
-                "type": "flex",
-                "classes": ["flex", "flex-col", "gap-0.5", "p-2.5"],
+                "kind": "flex",
+                "classes": ["flex-col", "gap-0.5", "p-2.5"],
                 "children": [
                   {
-                    "type": "text",
-                    "text": "Harbor Dusk",
-                    "classes": ["font-sans", "text-xs", "font-bold", "text-slate-900"]
+                    "kind": "text",
+                    "classes": ["font-sans", "text-xs", "font-bold", "text-slate-900"],
+                    "children": ["Harbor Dusk"]
                   },
                   {
-                    "type": "text",
-                    "text": "Coastal tones",
-                    "classes": ["font-sans", "text-xs", "text-slate-500"]
+                    "kind": "text",
+                    "classes": ["font-sans", "text-xs", "text-slate-500"],
+                    "children": ["Coastal tones"]
                   }
                 ]
               }

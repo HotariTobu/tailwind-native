@@ -1,18 +1,14 @@
 {
-  "id": "design-responsive-container-cards",
-  "direction": "ltr",
-  "maxAeRatio": 0.018,
   "root": {
-    "type": "flex",
-    "classes": ["flex", "flex-col", "gap-4", "p-4", "bg-slate-100"],
+    "kind": "flex",
+    "classes": ["flex-col", "gap-4", "p-4", "bg-slate-100"],
     "children": [
       {
-        "type": "box",
-        "classes": ["@container/card"],
-        "style": { "width": 540 },
+        "kind": "block",
+        "classes": ["@container/card", "w-135"],
         "children": [
           {
-            "type": "box",
+            "kind": "block",
             "classes": [
               "w-full",
               "p-3",
@@ -24,27 +20,27 @@
             ],
             "children": [
               {
-                "type": "box",
+                "kind": "block",
                 "classes": ["@lg/card:flex"],
                 "children": [
                   {
-                    "type": "img",
+                    "kind": "img",
                     "image": "quadrant-2x1",
                     "classes": ["object-cover", "w-32", "h-20", "rounded-lg", "shrink-0"]
                   },
                   {
-                    "type": "flex",
-                    "classes": ["flex", "flex-col", "gap-1", "p-2"],
+                    "kind": "flex",
+                    "classes": ["flex-col", "gap-1", "p-2"],
                     "children": [
                       {
-                        "type": "text",
-                        "text": "Wide Container Card",
-                        "classes": ["font-sans", "text-sm", "font-bold", "text-slate-900"]
+                        "kind": "text",
+                        "classes": ["font-sans", "text-sm", "font-bold", "text-slate-900"],
+                        "children": ["Wide Container Card"]
                       },
                       {
-                        "type": "text",
-                        "text": "Switches to horizontal flex layout above @lg.",
-                        "classes": ["font-sans", "text-xs", "text-slate-600"]
+                        "kind": "text",
+                        "classes": ["font-sans", "text-xs", "text-slate-600"],
+                        "children": ["Switches to horizontal flex layout above @lg."]
                       }
                     ]
                   }
@@ -55,12 +51,11 @@
         ]
       },
       {
-        "type": "box",
-        "classes": ["@container/card"],
-        "style": { "width": 240 },
+        "kind": "block",
+        "classes": ["@container/card", "w-60"],
         "children": [
           {
-            "type": "box",
+            "kind": "block",
             "classes": [
               "w-full",
               "p-3",
@@ -72,27 +67,27 @@
             ],
             "children": [
               {
-                "type": "box",
+                "kind": "block",
                 "classes": ["@lg/card:flex"],
                 "children": [
                   {
-                    "type": "img",
+                    "kind": "img",
                     "image": "quadrant-2x1",
                     "classes": ["object-cover", "w-32", "h-20", "rounded-lg", "shrink-0"]
                   },
                   {
-                    "type": "flex",
-                    "classes": ["flex", "flex-col", "gap-1", "p-2"],
+                    "kind": "flex",
+                    "classes": ["flex-col", "gap-1", "p-2"],
                     "children": [
                       {
-                        "type": "text",
-                        "text": "Narrow Container Card",
-                        "classes": ["font-sans", "text-sm", "font-bold", "text-slate-900"]
+                        "kind": "text",
+                        "classes": ["font-sans", "text-sm", "font-bold", "text-slate-900"],
+                        "children": ["Narrow Container Card"]
                       },
                       {
-                        "type": "text",
-                        "text": "Stacks vertically below @lg.",
-                        "classes": ["font-sans", "text-xs", "text-slate-600"]
+                        "kind": "text",
+                        "classes": ["font-sans", "text-xs", "text-slate-600"],
+                        "children": ["Stacks vertically below @lg."]
                       }
                     ]
                   }

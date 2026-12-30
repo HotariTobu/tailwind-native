@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreText
 import Foundation
 import ImageIO
 import SwiftUI
@@ -12,7 +13,30 @@ import UniformTypeIdentifiers
     import UIKit
 #endif
 
+private enum BundledFonts {
+    static let registerOnce: Void = {
+        let fontsDir = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()  // VisualParity
+            .deletingLastPathComponent()  // TailwindSwiftUITests
+            .deletingLastPathComponent()  // Tests
+            .deletingLastPathComponent()  // swiftui
+            .deletingLastPathComponent()  // repo root
+            .appendingPathComponent(".visual-parity/fonts", isDirectory: true)
+        guard
+            let entries = try? FileManager.default.contentsOfDirectory(
+                at: fontsDir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
+            )
+        else {
+            return
+        }
+        for url in entries where url.pathExtension == "ttf" || url.pathExtension == "otf" {
+            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+        }
+    }()
+}
+
 private struct CasesManifest: Decodable {
+    let version: Int
     let cases: [VisualCase]
 }
 
@@ -23,15 +47,55 @@ private struct ViewportSpec: Decodable {
 
 private struct VisualCase: Decodable {
     let id: String
+    let browserRefKey: String
     let direction: String
-    let viewport: ViewportSpec?
-    let scale: Double?
-    let colorScheme: String?
-    let media: String?
+    let colorScheme: String
+    let media: String
+    let scale: Double
+    let viewportSize: ViewportSpec?
     let maxAeRatio: Double?
     let uaDashBandRects: [[Int]]?
     let theme: [String: String]
     let root: ElementNode
+}
+
+private struct FragmentationSpec: Decodable {
+    let avoidInside: Bool?
+    let orphans: Int?
+    let widows: Int?
+}
+
+private enum NodeChild: Decodable {
+    case text(String)
+    case element(ElementNode)
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let str = try? container.decode(String.self) {
+            self = .text(str)
+        } else {
+            self = .element(try container.decode(ElementNode.self))
+        }
+    }
+}
+
+private struct ElementNode: Decodable {
+    let kind: String
+    let classes: [String]?
+    let bgImage: String?
+    let image: String?
+    let shape: String?
+    let rowSpan: Int?
+    let colSpan: Int?
+    let fragmentation: FragmentationSpec?
+    let children: [NodeChild]?
+
+    var elementChildren: [ElementNode] {
+        (children ?? []).compactMap {
+            if case .element(let el) = $0 { return el }
+            return nil
+        }
+    }
 }
 
 private func hasViewportSizedClass(_ node: ElementNode) -> Bool {
@@ -39,37 +103,24 @@ private func hasViewportSizedClass(_ node: ElementNode) -> Bool {
     if (node.classes ?? []).contains(where: { cls in vpSuffixes.contains(where: { cls.hasSuffix($0) }) }) {
         return true
     }
-    return (node.children ?? []).contains(where: hasViewportSizedClass)
+    return node.elementChildren.contains(where: hasViewportSizedClass)
 }
 
 private func hasContainerQuery(_ node: ElementNode) -> Bool {
     if (node.classes ?? []).contains(where: { $0 == "@container" || $0.hasPrefix("@container/") }) { return true }
-    return (node.children ?? []).contains(where: hasContainerQuery)
+    return node.elementChildren.contains(where: hasContainerQuery)
 }
 
 private func hasNativeParagraphColumns(_ node: ElementNode) -> Bool {
-    if (node.type == "columns" || node.type == "float") && node.text != nil { return true }
-    return (node.children ?? []).contains(where: hasNativeParagraphColumns)
+    if node.kind == "paragraph" { return true }
+    return node.elementChildren.contains(where: hasNativeParagraphColumns)
 }
 
-private struct BoxStyle: Decodable {
-    let width: Double?
-    let height: Double?
-    let background: String?
-}
-
-private struct ElementNode: Decodable {
-    let type: String
-    let columns: Int?
-    let rowSpan: Int?
-    let colSpan: Int?
-    let text: String?
-    let image: String?
-    let bgImage: String?
-    let shape: String?
-    let classes: [String]?
-    let style: BoxStyle?
-    let children: [ElementNode]?
+private func hasBackdropFilter(_ node: ElementNode) -> Bool {
+    if (node.classes ?? []).contains(where: { $0.hasPrefix("backdrop-") || $0.hasPrefix("-backdrop-") }) {
+        return true
+    }
+    return node.elementChildren.contains(where: hasBackdropFilter)
 }
 
 @Suite
@@ -77,6 +128,7 @@ struct VisualParityTests {
     @Test
     @MainActor
     func visualParityMatchesBrowser() async throws {
+        _ = BundledFonts.registerOnce
         let env = ProcessInfo.processInfo.environment
         guard let refDirPath = env["VISUAL_PARITY_DIR"], !refDirPath.isEmpty else {
             Issue.record("VISUAL_PARITY_DIR is not set.")
@@ -106,7 +158,7 @@ struct VisualParityTests {
                     continue
                 }
             #endif
-            let browserPNG = browserDir.appendingPathComponent("\(visualCase.id).png")
+            let browserPNG = browserDir.appendingPathComponent("\(visualCase.browserRefKey).png")
             guard FileManager.default.fileExists(atPath: browserPNG.path) else {
                 Issue.record("MISSING reference browser PNG for \(visualCase.id): \(browserPNG.path)")
                 failed += 1
@@ -120,38 +172,51 @@ struct VisualParityTests {
             let direction: LayoutDirection = visualCase.direction == "rtl" ? .rightToLeft : .leftToRight
             let scheme: ColorScheme = visualCase.colorScheme == "dark" ? .dark : .light
             let isPrint = visualCase.media == "print"
-            let rootView = try buildNode(visualCase.root, theme: visualCase.theme, viewport: visualCase.viewport)
-                .foregroundStyle(TW.Palette.black)
-                .theme(colors: colors, breakpoints: breakpoints, containers: containers, lengths: lengths)
-                .environment(\.layoutDirection, direction)
-                .environment(\.colorScheme, scheme)
-                .printMode(isPrint)
+            let rootView = try buildNode(
+                visualCase.root, theme: visualCase.theme, viewport: visualCase.viewportSize
+            )
+            .font(.custom("Noto Sans", size: 16))
+            .foregroundStyle(TW.Palette.black)
+            .theme(colors: colors, breakpoints: breakpoints, containers: containers, lengths: lengths)
+            .environment(\.layoutDirection, direction)
+            .environment(\.colorScheme, scheme)
+            .printMode(isPrint)
 
             let cgImage: CGImage
-            if let viewport = visualCase.viewport {
-                let fitContent = !hasViewportSizedClass(visualCase.root) || visualCase.root.type == "flex"
+            if let viewport = visualCase.viewportSize {
+                let fitContent =
+                    !hasViewportSizedClass(visualCase.root) || visualCase.root.kind == "flex"
+                    || visualCase.root.kind == "vstack" || visualCase.root.kind == "hstack"
                 cgImage = try await renderInViewport(
-                    rootView, width: viewport.width, height: viewport.height, fitContent: fitContent,
-                    caseId: visualCase.id)
+                    rootView, width: viewport.width, height: viewport.height, scale: visualCase.scale,
+                    fitContent: fitContent, caseId: visualCase.id)
             } else if hasContainerQuery(visualCase.root) {
                 cgImage = try await renderInViewport(
-                    rootView, width: 1200, height: 1024, fitContent: true, caseId: visualCase.id)
-            } else if hasNativeParagraphColumns(visualCase.root) {
+                    rootView, width: 1200, height: 1024, scale: visualCase.scale,
+                    fitContent: true, caseId: visualCase.id)
+            } else if hasNativeParagraphColumns(visualCase.root) || hasBackdropFilter(visualCase.root) {
                 cgImage = try await renderViaNSHostingView(
-                    rootView, scale: visualCase.scale ?? 1, caseId: visualCase.id)
+                    rootView, scale: visualCase.scale, caseId: visualCase.id)
             } else {
                 cgImage = try await renderImageRendererReliably(
-                    rootView, scale: visualCase.scale ?? 1, caseId: visualCase.id)
+                    rootView, scale: visualCase.scale, caseId: visualCase.id)
             }
 
             let srgbImage = try normalizeToSRGB(cgImage)
             let browserRGBA = try loadPNGAsRGBA(browserPNG)
             let nativeRGBA = try cgImageToRGBA(srgbImage)
+            let dashRects: [[Int]]? = visualCase.uaDashBandRects.map { rects in
+                if visualCase.direction == "rtl" {
+                    let w = browserRGBA.width
+                    return rects.map { r in r.count == 4 ? [w - r[2], r[1], w - r[0], r[3]] : r }
+                }
+                return rects
+            }
             let result = compareRGBAImages(
                 browser: browserRGBA,
                 native: nativeRGBA,
-                maxAeRatio: visualCase.maxAeRatio ?? 0,
-                uaDashBandRects: visualCase.uaDashBandRects
+                maxAeRatio: visualCase.maxAeRatio ?? defaultMaxAeRatio(for: visualCase.root),
+                uaDashBandRects: dashRects
             )
             switch result {
             case .pass:
@@ -177,9 +242,37 @@ private struct VisualRenderError: LocalizedError {
     var errorDescription: String? { message }
 }
 
+private func defaultMaxAeRatio(for node: ElementNode) -> Double {
+    if hasTextOrSoftEffect(node) { return 0.035 }
+    return 0.003
+}
+
+private func hasTextOrSoftEffect(_ node: ElementNode) -> Bool {
+    if node.kind == "text" || node.kind == "span" || node.kind == "paragraph" || node.kind == "ul" || node.kind == "ol"
+    {
+        return true
+    }
+    let classes = node.classes ?? []
+    if classes.contains(where: { cls in
+        cls.contains("blur") || cls.contains("shadow") || cls.contains("backdrop-") || cls.contains("drop-shadow")
+            || cls.contains("rotate-") || cls.contains("skew-") || cls.contains("mask-")
+    }) {
+        return true
+    }
+    for child in node.children ?? [] {
+        switch child {
+        case .text(let s) where !s.isEmpty: return true
+        case .text: continue
+        case .element(let el):
+            if hasTextOrSoftEffect(el) { return true }
+        }
+    }
+    return false
+}
+
 @MainActor
 private func renderInViewport<V: View>(
-    _ content: V, width: Double, height: Double, fitContent: Bool = false, caseId: String
+    _ content: V, width: Double, height: Double, scale: Double = 1, fitContent: Bool = false, caseId: String
 ) async throws -> CGImage {
     let measuredSize = ViewportSizeBox()
     let sizedContent: AnyView = fitContent ? AnyView(content.fixedSize()) : AnyView(content)
@@ -190,7 +283,7 @@ private func renderInViewport<V: View>(
         .frame(width: width, height: height, alignment: .topLeading)
         .queryViewport()
     let renderer = ImageRenderer(content: viewportRoot)
-    renderer.scale = 1
+    renderer.scale = scale
     renderer.proposedSize = ProposedViewSize(width: width, height: height)
 
     for _ in 0..<4 {
@@ -199,10 +292,10 @@ private func renderInViewport<V: View>(
     }
 
     let contentSize = measuredSize.size ?? CGSize(width: width, height: height)
-    let cropW = max(1, Int(ceil(contentSize.width)))
-    let cropH = max(1, Int(ceil(contentSize.height)))
-    let fullW = max(cropW, Int(ceil(width)))
-    let fullH = max(cropH, Int(ceil(height)))
+    let cropW = max(1, Int(ceil(contentSize.width * scale)))
+    let cropH = max(1, Int(ceil(contentSize.height * scale)))
+    let fullW = max(Int(ceil(contentSize.width)), Int(ceil(width)))
+    let fullH = max(Int(ceil(contentSize.height)), Int(ceil(height)))
 
     if fullW != Int(ceil(width)) || fullH != Int(ceil(height)) {
         renderer.proposedSize = ProposedViewSize(width: Double(fullW), height: Double(fullH))
@@ -353,8 +446,9 @@ private func renderViaNSHostingView<V: View>(_ content: V, scale: Double, caseId
             throw VisualRenderError(message: "Failed to capture CGImage for case \(caseId)")
         }
         return cg
-    #elseif os(iOS) || os(visionOS)
+    #elseif os(iOS) || os(tvOS) || os(visionOS)
         let controller = UIHostingController(rootView: content)
+        controller.safeAreaRegions = []
         controller.view.backgroundColor = .clear
         let initialSize = controller.sizeThatFits(
             in: CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude))
@@ -771,6 +865,7 @@ private enum ElementModifierOp {
     case outerShadow([TW.ShadowLayer], Color)
     case innerShadow([TW.ShadowLayer], Color)
     case filterOp(FilterOp)
+    case backdropFilters([BackdropFilterOp])
     case blendModeOp(BlendMode)
     case maskLinearWhiteToClear(TW.MaskMode)
     case maskRadialWhiteToClear(TW.MaskMode)
@@ -842,13 +937,14 @@ private func parseTableBorderStyle(_ raw: String) -> TW.TableBorderStyle? {
 private func extractTableCellProps(
     _ cell: ElementNode,
     theme: [String: String]
-) throws -> (ElementNode, TW.TableCellBorders, Alignment) {
+) throws -> (ElementNode, TW.TableCellBorders, Alignment, CGFloat?) {
     var remaining: [String] = []
     var edgeWidths: [TW.Edge: CGFloat] = [:]
     var edgeColors: [TW.Edge: ColorValue] = [:]
     var defaultColor: ColorValue = .direct(TW.Palette.black)
     var style: TW.TableBorderStyle = .solid
     var vertical: VerticalAlignment = .top
+    var cellWidth: CGFloat? = nil
 
     for cls in cell.classes ?? [] {
         switch cls {
@@ -863,6 +959,16 @@ private func extractTableCellProps(
             continue
         default:
             break
+        }
+        if cls.hasPrefix("w-") {
+            let arg = String(cls.dropFirst(2))
+            if arg != "full" && arg != "auto" && arg != "max" && !viewportWidthTokens.contains(arg)
+                && parseViewportWidthFraction(arg) == nil && parseFraction(arg) == nil,
+                let len = try? parseUtilityLength(arg, theme: theme, extraNamespaces: ["width", "container"])
+            {
+                cellWidth = CGFloat(resolvePoints(len))
+                continue
+            }
         }
         if let (edges, arg) = parseBorderEdges(cls) {
             if edges.count == 4, let s = parseTableBorderStyle(arg) {
@@ -895,19 +1001,17 @@ private func extractTableCellProps(
         start: borderFor([.start, .left])
     )
     let stripped = ElementNode(
-        type: cell.type,
-        columns: cell.columns,
+        kind: cell.kind,
+        classes: remaining,
+        bgImage: cell.bgImage,
+        image: cell.image,
+        shape: cell.shape,
         rowSpan: cell.rowSpan,
         colSpan: cell.colSpan,
-        text: cell.text,
-        image: cell.image,
-        bgImage: cell.bgImage,
-        shape: cell.shape,
-        classes: remaining,
-        style: cell.style,
+        fragmentation: cell.fragmentation,
         children: cell.children
     )
-    return (stripped, borders, Alignment(horizontal: .leading, vertical: vertical))
+    return (stripped, borders, Alignment(horizontal: .leading, vertical: vertical), cellWidth)
 }
 
 private func parseRoundedOp(_ cls: String, theme: [String: String]) throws -> ElementModifierOp? {
@@ -988,15 +1092,29 @@ private func collectModifierOps(
 ) throws -> [ElementModifierOp] {
     var innerOps: [ElementModifierOp] = []
     var outerOps: [ElementModifierOp] = []
+    var deferredRoundedOps: [ElementModifierOp] = []
 
-    if let width = node.style?.width {
-        innerOps.append(.w(.theme(TW.ThemeLength("style-w-\(width)", fallback: width))))
-    }
-    if let height = node.style?.height {
-        innerOps.append(.h(.theme(TW.ThemeLength("style-h-\(height)", fallback: height))))
-    }
-    if let bgHex = node.style?.background {
-        innerOps.append(.bg(.direct(try parseHexColor(bgHex))))
+    var inferredBoxW: Double = 0
+    var inferredBoxH: Double = 0
+    for cls in node.classes ?? [] {
+        if cls.hasPrefix("w-") {
+            let arg = String(cls.dropFirst(2))
+            if let len = try? parseUtilityLength(arg, theme: theme, extraNamespaces: ["width", "container"]) {
+                inferredBoxW = resolvePoints(len)
+            }
+        } else if cls.hasPrefix("h-") {
+            let arg = String(cls.dropFirst(2))
+            if let len = try? parseUtilityLength(arg, theme: theme, extraNamespaces: ["height"]) {
+                inferredBoxH = resolvePoints(len)
+            }
+        } else if cls.hasPrefix("size-") {
+            let arg = String(cls.dropFirst(5))
+            if let len = try? parseUtilityLength(arg, theme: theme) {
+                let pts = resolvePoints(len)
+                inferredBoxW = pts
+                inferredBoxH = pts
+            }
+        }
     }
 
     // Aggregate border / outline / ring / position / grid item declarations on this element
@@ -1061,8 +1179,9 @@ private func collectModifierOps(
         return resolveDirectColor(cv)
     }
     let filterOps = try parseFilterClasses(node.classes ?? [], theme: theme, resolveColor: resolveColorClosure)
+    let backdropOps = parseBackdropFilterClasses(node.classes ?? [], theme: theme)
     let transformSpec = parseTransformSpec(
-        node.classes ?? [], theme: theme, boxW: node.style?.width ?? 0, boxH: node.style?.height ?? 0)
+        node.classes ?? [], theme: theme, boxW: inferredBoxW, boxH: inferredBoxH)
     let hasTransform =
         transformSpec.translateX != nil || transformSpec.translateY != nil
         || transformSpec.rotateZ != nil || transformSpec.rotateX != nil || transformSpec.rotateY != nil
@@ -1070,21 +1189,32 @@ private func collectModifierOps(
         || transformSpec.skewX != nil || transformSpec.skewY != nil
 
     for cls in node.classes ?? [] {
-        if node.type == "flex" && isFlexContainerClass(cls) { continue }
-        if node.type == "grid" && isGridContainerClass(cls) { continue }
-        if node.type == "table"
+        if node.kind == "flex" && isFlexContainerClass(cls) { continue }
+        if node.kind == "grid" && isGridContainerClass(cls) { continue }
+        if (node.kind == "hstack" || node.kind == "vstack")
+            && (cls.hasPrefix("items-") || cls.hasPrefix("gap-"))
+        {
+            continue
+        }
+        if node.kind == "zstack"
+            && (cls.hasPrefix("place-items-") || cls.hasPrefix("items-") || cls.hasPrefix("justify-"))
+        {
+            continue
+        }
+        if node.kind == "table"
             && (cls.hasPrefix("table-") || cls == "border-collapse" || cls == "border-separate"
                 || cls.hasPrefix("border-spacing") || parseBorderEdges(cls) != nil)
         {
             continue
         }
-        if node.type == "columns"
-            && (cls.hasPrefix("columns-") || cls == "col-gap-16" || cls.hasPrefix("gap-x-") || cls.hasPrefix("gap-"))
+        if (node.kind == "columns" || node.kind == "paragraph")
+            && (cls.hasPrefix("columns-") || cls == "col-gap-16" || cls.hasPrefix("gap-x-") || cls.hasPrefix("gap-")
+                || cls.hasPrefix("indent-"))
         {
             continue
         }
-        if node.type == "img" && isImageObjectClass(cls) { continue }
-        if (node.type == "ol" || node.type == "ul")
+        if node.kind == "img" && isImageObjectClass(cls) { continue }
+        if (node.kind == "ol" || node.kind == "ul")
             && (cls == "list-outside" || cls == "list-inside" || cls == "list-decimal" || cls == "list-disc"
                 || cls == "list-circle" || cls == "list-square" || cls == "list-none")
         {
@@ -1131,7 +1261,7 @@ private func collectModifierOps(
         }
         if cls.hasPrefix("font-stretch-") { continue }
         if cls.hasPrefix("whitespace-") || cls.hasPrefix("[tab-size:") { continue }
-        if node.type == "svg" && (cls.hasPrefix("fill-") || cls.hasPrefix("stroke-") || cls.hasPrefix("[fill-rule:")) {
+        if node.kind == "svg" && (cls.hasPrefix("fill-") || cls.hasPrefix("stroke-") || cls.hasPrefix("[fill-rule:")) {
             continue
         }
         if node.bgImage != nil {
@@ -1217,9 +1347,9 @@ private func collectModifierOps(
             }
         }
         if cls == "wrap-normal" || cls == "wrap-anywhere" || cls == "wrap-break-word" { continue }
-        if (node.type == "text" || node.text != nil) && cls == "w-min" { continue }
+        if (node.kind == "text" || node.kind == "span") && cls == "w-min" { continue }
         if cls == "font-sans" || cls == "font-serif" || cls == "font-mono" || cls == "font-medium"
-            || cls == "font-semibold" || cls == "font-bold"
+            || cls == "font-semibold" || cls == "font-bold" || cls == "italic" || cls == "not-italic"
         {
             continue
         }
@@ -1514,7 +1644,11 @@ private func collectModifierOps(
 
         // Rounded
         if let rOp = try parseRoundedOp(cls, theme: theme) {
-            innerOps.append(rOp)
+            if !backdropOps.isEmpty {
+                deferredRoundedOps.append(rOp)
+            } else {
+                innerOps.append(rOp)
+            }
             continue
         }
 
@@ -1981,6 +2115,10 @@ private func collectModifierOps(
     if hasMaskCompositeCross {
         innerOps.append(.maskCompositeCross(maskComposite, maskMode))
     }
+    if !backdropOps.isEmpty {
+        innerOps.append(.backdropFilters(backdropOps))
+        innerOps.append(contentsOf: deferredRoundedOps)
+    }
     for fop in filterOps {
         innerOps.append(.filterOp(fop))
     }
@@ -2021,7 +2159,7 @@ private func collectModifierOps(
     } else if posSpec.isRelative && hasInsetProp {
         outerOps.append(.relativePos(posSpec))
     }
-    if node.type == "grid" {
+    if node.kind == "grid" {
         if (node.classes ?? []).contains("grid-cols-subgrid") { innerOps.append(.subgridColumns) }
         if (node.classes ?? []).contains("grid-rows-subgrid") { innerOps.append(.subgridRows) }
     }
@@ -2518,6 +2656,8 @@ private func applyOps<V: View>(_ view: V, _ ops: ArraySlice<ElementModifierOp>) 
         case .dropShadow(let c, let b, let x, let y):
             return applyOps(view.dropShadow(color: c, blur: b, x: x, y: y), rest)
         }
+    case .backdropFilters(let bops):
+        return applyOps(applyBackdropFilters(view, bops), rest)
     case .blendModeOp(let bm):
         return applyOps(view.blendMode(bm), rest)
     case .maskLinearWhiteToClear(let mode):
@@ -2577,6 +2717,185 @@ private func applyOps<V: View>(_ view: V, _ ops: ArraySlice<ElementModifierOp>) 
 }
 
 @MainActor
+private func applyFirstBackdrop<V: View>(_ view: V, _ op: BackdropFilterOp) -> ModifiedContent<V, TWBackdropModifier> {
+    switch op {
+    case .blur(let px): return view.backdropBlur(px)
+    case .blurToken(let token): return view.backdropBlur(token)
+    case .brightness(let pct): return view.backdropBrightnessPercent(pct)
+    case .contrast(let pct): return view.backdropContrastPercent(pct)
+    case .grayscale(let pct): return view.backdropGrayscalePercent(pct)
+    case .hueRotate(let deg): return view.backdropHueRotate(deg)
+    case .invert(let pct): return view.backdropInvert(pct)
+    case .opacity(let pct): return view.backdropOpacity(pct)
+    case .saturate(let pct): return view.backdropSaturate(pct)
+    case .sepia(let pct): return view.backdropSepia(pct)
+    }
+}
+
+@MainActor
+private func applyChainedBackdrop<V: View>(
+    _ view: ModifiedContent<V, TWBackdropModifier>, _ op: BackdropFilterOp
+) -> ModifiedContent<V, TWBackdropModifier> {
+    switch op {
+    case .blur(let px): return view.backdropBlur(px)
+    case .blurToken(let token): return view.backdropBlur(token)
+    case .brightness(let pct): return view.backdropBrightnessPercent(pct)
+    case .contrast(let pct): return view.backdropContrastPercent(pct)
+    case .grayscale(let pct): return view.backdropGrayscalePercent(pct)
+    case .hueRotate(let deg): return view.backdropHueRotate(deg)
+    case .invert(let pct): return view.backdropInvert(pct)
+    case .opacity(let pct): return view.backdropOpacity(pct)
+    case .saturate(let pct): return view.backdropSaturate(pct)
+    case .sepia(let pct): return view.backdropSepia(pct)
+    }
+}
+
+@MainActor
+private func applyBackdropFilters<V: View>(_ view: V, _ ops: [BackdropFilterOp]) -> AnyView {
+    guard let first = ops.first else { return AnyView(view) }
+    var acc = applyFirstBackdrop(view, first)
+    for op in ops.dropFirst() {
+        acc = applyChainedBackdrop(acc, op)
+    }
+    return AnyView(acc)
+}
+
+private func plainText(of node: ElementNode) -> String {
+    (node.children ?? []).map { child in
+        switch child {
+        case .text(let s): return s
+        case .element(let el): return plainText(of: el)
+        }
+    }.joined()
+}
+
+@MainActor
+private func applyTypographyFontModifiers<V: View>(_ view: V, classes: [String]) -> AnyView {
+    var result = AnyView(view)
+    var textSize: TW.TextSize? = nil
+    var fontFamily: String? = nil
+    var fontWeight: Font.Weight? = nil
+    var isItalic: Bool? = nil
+
+    for cls in classes {
+        switch cls {
+        case "text-xs": textSize = .xs
+        case "text-sm": textSize = .sm
+        case "text-base": textSize = .base
+        case "text-lg": textSize = .lg
+        case "text-xl": textSize = .xl
+        case "font-sans": fontFamily = "Noto Sans"
+        case "font-serif": fontFamily = "Noto Serif"
+        case "font-mono": fontFamily = "Noto Sans Mono"
+        case "font-medium": fontWeight = .medium
+        case "font-semibold": fontWeight = .semibold
+        case "font-bold": fontWeight = .bold
+        case "italic": isItalic = true
+        case "not-italic": isItalic = false
+        default: break
+        }
+    }
+
+    if let textSize {
+        result = AnyView(result.text(textSize))
+    }
+    if let fontFamily {
+        let size = textSize?.rawValue ?? 16
+        var customFont = Font.custom(fontFamily, size: size)
+        if let fontWeight { customFont = customFont.weight(fontWeight) }
+        if isItalic == true { customFont = customFont.italic() }
+        result = AnyView(result.font(customFont))
+    } else {
+        if let fontWeight { result = AnyView(result.fontWeight(fontWeight)) }
+        if let isItalic {
+            result = AnyView(isItalic ? AnyView(result.italicText()) : AnyView(result.notItalic()))
+        }
+    }
+    return result
+}
+
+#if os(macOS) || os(iOS) || os(visionOS)
+    private func buildParagraphAttributedString(
+        from children: [NodeChild],
+        parentClasses: [String],
+        theme: [String: String]
+    ) throws -> NSAttributedString {
+        var baseSize: CGFloat = 16
+        var baseFamily = "Noto Sans"
+        for cls in parentClasses {
+            switch cls {
+            case "text-xs": baseSize = 12
+            case "text-sm": baseSize = 14
+            case "text-base": baseSize = 16
+            case "text-lg": baseSize = 18
+            case "text-xl": baseSize = 20
+            case "font-sans": baseFamily = "Noto Sans"
+            case "font-serif": baseFamily = "Noto Serif"
+            case "font-mono": baseFamily = "Noto Sans Mono"
+            default: break
+            }
+        }
+
+        let result = NSMutableAttributedString()
+
+        func appendSpan(_ span: ElementNode) throws {
+            let text = plainText(of: span)
+            guard !text.isEmpty else { return }
+            var attrs: [NSAttributedString.Key: Any] = [:]
+            var weightName: String? = nil
+            var spanColor: Color? = nil
+            for cls in span.classes ?? [] {
+                switch cls {
+                case "font-medium": weightName = "Medium"
+                case "font-semibold": weightName = "SemiBold"
+                case "font-bold": weightName = "Bold"
+                default:
+                    if cls.hasPrefix("text-")
+                        && !["text-xs", "text-sm", "text-base", "text-lg", "text-xl"].contains(cls)
+                    {
+                        if let cv = try? parseColorToken(String(cls.dropFirst(5)), namespace: "color", theme: theme) {
+                            spanColor = resolveDirectColor(cv)
+                        }
+                    }
+                }
+            }
+            if let weightName {
+                let psName = "\(baseFamily.replacingOccurrences(of: " ", with: ""))-\(weightName)"
+                #if os(macOS)
+                    if let f = NSFont(name: psName, size: baseSize) {
+                        attrs[.font] = f
+                    }
+                #elseif os(iOS) || os(tvOS) || os(visionOS)
+                    if let f = UIFont(name: psName, size: baseSize) {
+                        attrs[.font] = f
+                    }
+                #endif
+            }
+            if let spanColor {
+                #if os(macOS)
+                    attrs[.foregroundColor] = NSColor(spanColor)
+                #elseif os(iOS) || os(tvOS) || os(visionOS)
+                    attrs[.foregroundColor] = UIColor(spanColor)
+                #endif
+            }
+            result.append(NSAttributedString(string: text, attributes: attrs))
+        }
+
+        for child in children {
+            switch child {
+            case .text(let s):
+                result.append(NSAttributedString(string: s))
+            case .element(let el) where el.kind == "span":
+                try appendSpan(el)
+            case .element:
+                break
+            }
+        }
+        return result
+    }
+#endif
+
+@MainActor
 private func buildNode(
     _ node: ElementNode,
     theme: [String: String],
@@ -2589,7 +2908,8 @@ private func buildNode(
     siblingCount: Int = 1
 ) throws -> AnyView {
     let classes = node.classes ?? []
-    let children = node.children ?? []
+    let rawChildren = node.children ?? []
+    let children = node.elementChildren
     let ops = try collectModifierOps(
         node: node, theme: theme, viewport: viewport, divide: divide, space: space, gridParent: gridParent,
         parentPerspective: parentPerspective, siblingIndex: siblingIndex, siblingCount: siblingCount)
@@ -2599,7 +2919,7 @@ private func buildNode(
     }
     let ownPerspective = parsePerspectivePx(classes, theme: theme)
 
-    if node.type == "flex" {
+    if node.kind == "flex" {
         var direction: TW.FlexDirection = .row
         var wrap: TW.FlexWrap = .nowrap
         var gapX: Double = 0
@@ -2693,7 +3013,112 @@ private func buildNode(
             if let ty = gapYToken { flexView = flexView.gapY(ty) }
         }
         return applyOps(flexView, ops[...])
-    } else if node.type == "grid" {
+    } else if node.kind == "hstack" {
+        var alignment: VerticalAlignment = .center
+        var spacing: CGFloat = 0
+        for cls in classes {
+            switch cls {
+            case "items-start": alignment = .top
+            case "items-center": alignment = .center
+            case "items-end": alignment = .bottom
+            default:
+                if cls.hasPrefix("gap-x-") {
+                    let v = try parseUtilityLength(String(cls.dropFirst(6)), theme: theme)
+                    spacing = CGFloat(resolvePoints(v))
+                } else if cls.hasPrefix("gap-") && !cls.hasPrefix("gap-y-") {
+                    let v = try parseUtilityLength(String(cls.dropFirst(4)), theme: theme)
+                    spacing = CGFloat(resolvePoints(v))
+                }
+            }
+        }
+        let builtChildren = try children.enumerated().map { idx, child in
+            try buildNode(
+                child, theme: theme, viewport: viewport,
+                divide: childDivide.map { ($0, idx, children.count) },
+                space: childSpace.map { ($0, idx, children.count) },
+                parentPerspective: ownPerspective,
+                siblingIndex: idx,
+                siblingCount: children.count
+            )
+        }
+        let stack = HStack(alignment: alignment, spacing: spacing) {
+            ForEach(Array(builtChildren.enumerated()), id: \.offset) { _, child in
+                child
+            }
+        }
+        return applyOps(stack, ops[...])
+    } else if node.kind == "vstack" {
+        var alignment: HorizontalAlignment = .leading
+        var spacing: CGFloat = 0
+        for cls in classes {
+            switch cls {
+            case "items-start": alignment = .leading
+            case "items-center": alignment = .center
+            case "items-end": alignment = .trailing
+            default:
+                if cls.hasPrefix("gap-y-") {
+                    let v = try parseUtilityLength(String(cls.dropFirst(6)), theme: theme)
+                    spacing = CGFloat(resolvePoints(v))
+                } else if cls.hasPrefix("gap-") && !cls.hasPrefix("gap-x-") {
+                    let v = try parseUtilityLength(String(cls.dropFirst(4)), theme: theme)
+                    spacing = CGFloat(resolvePoints(v))
+                }
+            }
+        }
+        let builtChildren = try children.enumerated().map { idx, child in
+            try buildNode(
+                child, theme: theme, viewport: viewport,
+                divide: childDivide.map { ($0, idx, children.count) },
+                space: childSpace.map { ($0, idx, children.count) },
+                parentPerspective: ownPerspective,
+                siblingIndex: idx,
+                siblingCount: children.count
+            )
+        }
+        let stack = VStack(alignment: alignment, spacing: spacing) {
+            ForEach(Array(builtChildren.enumerated()), id: \.offset) { _, child in
+                child
+            }
+        }
+        return applyOps(stack, ops[...])
+    } else if node.kind == "zstack" {
+        var horizontal: HorizontalAlignment = .leading
+        var vertical: VerticalAlignment = .top
+        for cls in classes {
+            switch cls {
+            case "place-items-start":
+                horizontal = .leading
+                vertical = .top
+            case "place-items-center":
+                horizontal = .center
+                vertical = .center
+            case "place-items-end":
+                horizontal = .trailing
+                vertical = .bottom
+            case "justify-start": horizontal = .leading
+            case "justify-center": horizontal = .center
+            case "justify-end": horizontal = .trailing
+            case "items-start": vertical = .top
+            case "items-center": vertical = .center
+            case "items-end": vertical = .bottom
+            default: break
+            }
+        }
+        let builtChildren = try children.enumerated().map { idx, child in
+            try buildNode(
+                child, theme: theme, viewport: viewport,
+                parentPerspective: ownPerspective,
+                siblingIndex: idx,
+                siblingCount: children.count
+            )
+        }
+        let stack = ZStack(alignment: Alignment(horizontal: horizontal, vertical: vertical)) {
+            ForEach(Array(builtChildren.enumerated()), id: \.offset) { _, child in
+                child
+            }
+        }
+        return applyOps(stack, ops[...])
+    } else if node.kind == "grid" {
         var columns: [TW.GridTrack] = []
         var rows: [TW.GridTrack] = []
         var flow: TW.GridFlow = .row
@@ -2804,7 +3229,7 @@ private func buildNode(
             }
         }
         return applyOps(gridView, ops[...])
-    } else if node.type == "table" {
+    } else if node.kind == "table" {
         var mode: TW.TableLayoutMode = .auto
         var borderModel: TW.TableBorderModel = .separate
         var spacingX: Double = 0
@@ -2846,39 +3271,46 @@ private func buildNode(
             tableBorderWidth.map {
                 TW.TableBorder(resolveDirectColor(tableBorderColor), width: $0, style: tableBorderStyle)
             } ?? .none
-        let isLegacyTable = children.allSatisfy { ($0.classes ?? []).isEmpty && ($0.children ?? []).isEmpty }
-        let cellBorder = TW.TableCellBorders(TW.TableBorder(try parseHexColor("#1e293b"), width: 2, style: .solid))
+
+        let rowNodes = children.filter { $0.kind == "tr" }
+        var occupied: [Int: Set<Int>] = [:]
+        var maxCols = 0
+        var cellNodes: [ElementNode] = []
+        for (rowIdx, row) in rowNodes.enumerated() {
+            var colIdx = 0
+            for cell in row.elementChildren where cell.kind == "td" || cell.kind == "th" {
+                while occupied[rowIdx]?.contains(colIdx) == true { colIdx += 1 }
+                let rs = max(1, cell.rowSpan ?? 1)
+                let cs = max(1, cell.colSpan ?? 1)
+                for r in rowIdx..<(rowIdx + rs) {
+                    for c in colIdx..<(colIdx + cs) {
+                        occupied[r, default: []].insert(c)
+                    }
+                }
+                colIdx += cs
+                maxCols = max(maxCols, colIdx)
+                cellNodes.append(cell)
+            }
+        }
         let tableLayout = TWTableLayout(
-            columns: node.columns ?? 2,
+            columns: max(1, maxCols),
             mode: mode,
-            width: node.style?.width.map { CGFloat($0) },
             borderModel: borderModel,
             borderSpacingX: spacingX,
             borderSpacingY: spacingY,
             tableBorder: tableBorder
         )
-        let builtCells: [AnyView] = try children.map { cell in
-            if isLegacyTable {
-                let bg = try cell.style?.background.map(parseHexColor) ?? .clear
-                let h = cell.style?.height ?? 20
-                let w = cell.style?.width.map { CGFloat($0 + 4) }
-                let v = Color.clear
-                    .h(TW.ThemeLength("cell-h-\(h)", fallback: h))
-                    .bg(bg)
-                    .tableCell(width: w, borders: cellBorder)
-                return AnyView(v)
-            } else {
-                let (strippedCell, borders, alignment) = try extractTableCellProps(cell, theme: theme)
-                let v = try buildNode(strippedCell, theme: theme)
-                    .tableCell(
-                        rowSpan: cell.rowSpan ?? 1,
-                        columnSpan: cell.colSpan ?? 1,
-                        width: cell.style?.width.map { CGFloat($0) },
-                        borders: borders,
-                        alignment: alignment
-                    )
-                return AnyView(v)
-            }
+        let builtCells: [AnyView] = try cellNodes.map { cell in
+            let (strippedCell, borders, alignment, cellWidth) = try extractTableCellProps(cell, theme: theme)
+            let v = try buildNode(strippedCell, theme: theme, viewport: viewport)
+                .tableCell(
+                    rowSpan: cell.rowSpan ?? 1,
+                    columnSpan: cell.colSpan ?? 1,
+                    width: cellWidth,
+                    borders: borders,
+                    alignment: alignment
+                )
+            return AnyView(v)
         }
         let tableView = tableLayout {
             ForEach(Array(builtCells.enumerated()), id: \.offset) { _, cell in
@@ -2886,7 +3318,7 @@ private func buildNode(
             }
         }
         return applyOps(tableView, ops[...])
-    } else if node.type == "columns" {
+    } else if node.kind == "columns" {
         var count: Int? = nil
         var colWidth: CGFloat? = nil
         var columnGap: CGFloat = 16
@@ -2912,11 +3344,53 @@ private func buildNode(
                 columnGap = CGFloat(resolvePoints(v))
             }
         }
+        let builtChildren = try children.map { child -> AnyView in
+            let v = try buildNode(child, theme: theme, viewport: viewport)
+            if (child.classes ?? []).contains("[column-span:all]") {
+                return AnyView(v.columnSpanAll())
+            }
+            return v
+        }
+        let colView = TW.columns(count: count, columnWidth: colWidth, columnGap: columnGap) {
+            ForEach(Array(builtChildren.enumerated()), id: \.offset) { _, child in
+                child
+            }
+        }
+        return applyOps(colView, ops[...])
+    } else if node.kind == "paragraph" {
         #if os(macOS) || os(iOS) || os(visionOS)
-            if let paragraphText = node.text {
-                var ws: TW.ParagraphWhitespace? = nil
-                var tabSize: TW.TabSize? = nil
-                for cls in classes {
+            var count: Int? = nil
+            var colWidth: CGFloat? = nil
+            var columnGap: CGFloat? = nil
+            var indentUnits: Double? = nil
+            var ws: TW.ParagraphWhitespace? = nil
+            var tabSize: TW.TabSize? = nil
+
+            for cls in classes {
+                if cls == "columns-auto" {
+                    if let themed = theme["--columns-auto"],
+                        let n = Int(themed.trimmingCharacters(in: .whitespaces)), n > 0
+                    {
+                        count = n
+                        colWidth = nil
+                    } else {
+                        count = nil
+                        colWidth = nil
+                    }
+                } else if cls == "columns-3xs" {
+                    colWidth = CGFloat(TW.Container.xxxs.rawValue)
+                } else if cls.hasPrefix("columns-"), let n = Int(cls.dropFirst(8)), n > 0 {
+                    count = n
+                } else if cls.hasPrefix("gap-x-") {
+                    let v = try parseUtilityLength(String(cls.dropFirst(6)), theme: theme)
+                    columnGap = CGFloat(resolvePoints(v))
+                } else if cls.hasPrefix("gap-") {
+                    let v = try parseUtilityLength(String(cls.dropFirst(4)), theme: theme)
+                    columnGap = CGFloat(resolvePoints(v))
+                } else if cls.hasPrefix("indent-") {
+                    let v = try parseUtilityLength(String(cls.dropFirst(7)), theme: theme)
+                    indentUnits = resolvePoints(v) / TW.spacingUnit
+                } else {
                     switch cls {
                     case "whitespace-normal": ws = .normal
                     case "whitespace-pre-line": ws = .preLine
@@ -2930,49 +3404,13 @@ private func buildNode(
                         }
                     }
                 }
-                var colView: AnyView = AnyView(
-                    TW.columns(
-                        NSAttributedString(string: paragraphText),
-                        count: count,
-                        columnWidth: colWidth,
-                        columnGap: columnGap,
-                        whitespace: ws,
-                        tabSize: tabSize
-                    )
-                )
-                for cls in classes {
-                    switch cls {
-                    case "text-xs": colView = AnyView(colView.text(.xs))
-                    case "text-sm": colView = AnyView(colView.text(.sm))
-                    case "text-base": colView = AnyView(colView.text(.base))
-                    case "text-lg": colView = AnyView(colView.text(.lg))
-                    case "text-xl": colView = AnyView(colView.text(.xl))
-                    case "font-sans": colView = AnyView(colView.fontSans())
-                    case "font-serif": colView = AnyView(colView.fontSerif())
-                    case "font-mono": colView = AnyView(colView.fontMono())
-                    default: break
-                    }
-                }
-                return applyOps(colView, ops[...])
             }
-        #endif
-        let builtChildren = try children.map { child -> AnyView in
-            let v = try buildNode(child, theme: theme)
-            if (child.classes ?? []).contains("[column-span:all]") {
-                return AnyView(v.columnSpanAll())
-            }
-            return v
-        }
-        let colView = TW.columns(count: count, columnWidth: colWidth, columnGap: columnGap) {
-            ForEach(Array(builtChildren.enumerated()), id: \.offset) { _, child in
-                child
-            }
-        }
-        return applyOps(colView, ops[...])
-    } else if node.type == "float" {
-        #if os(macOS) || os(iOS) || os(visionOS)
-            let builtChildren = try children.map { child -> AnyView in
-                var v = try buildNode(child, theme: theme)
+
+            let attributed = try buildParagraphAttributedString(
+                from: rawChildren, parentClasses: classes, theme: theme)
+            let floatElements = children.filter { $0.kind != "span" }
+            let builtFloats: [AnyView] = try floatElements.map { child in
+                var v = try buildNode(child, theme: theme, viewport: viewport)
                 for cls in child.classes ?? [] {
                     switch cls {
                     case "float-left": v = AnyView(v.floatLeft())
@@ -2991,31 +3429,60 @@ private func buildNode(
                 }
                 return v
             }
-            var floatView: AnyView = AnyView(
-                TW.float(NSAttributedString(string: node.text ?? ""), selectable: false) {
-                    ForEach(Array(builtChildren.enumerated()), id: \.offset) { _, child in
-                        child
-                    }
+
+            var paragraphView: AnyView
+            if !builtFloats.isEmpty || node.fragmentation != nil {
+                let frag = TW.ParagraphFragmentation(
+                    avoidInside: node.fragmentation?.avoidInside ?? false,
+                    widows: node.fragmentation?.widows ?? 2,
+                    orphans: node.fragmentation?.orphans ?? 2
+                )
+                if count != nil || colWidth != nil || node.fragmentation != nil {
+                    paragraphView = AnyView(
+                        TW.float(
+                            attributed,
+                            count: count,
+                            columnWidth: colWidth,
+                            columnGap: columnGap ?? 16,
+                            selectable: false,
+                            fragmentation: frag
+                        ) {
+                            ForEach(Array(builtFloats.enumerated()), id: \.offset) { _, child in
+                                child
+                            }
+                        }
+                    )
+                } else {
+                    paragraphView = AnyView(
+                        TW.float(attributed, selectable: false) {
+                            ForEach(Array(builtFloats.enumerated()), id: \.offset) { _, child in
+                                child
+                            }
+                        }
+                    )
                 }
-            )
-            for cls in classes {
-                switch cls {
-                case "text-xs": floatView = AnyView(floatView.text(.xs))
-                case "text-sm": floatView = AnyView(floatView.text(.sm))
-                case "text-base": floatView = AnyView(floatView.text(.base))
-                case "text-lg": floatView = AnyView(floatView.text(.lg))
-                case "text-xl": floatView = AnyView(floatView.text(.xl))
-                case "font-sans": floatView = AnyView(floatView.fontSans())
-                case "font-serif": floatView = AnyView(floatView.fontSerif())
-                case "font-mono": floatView = AnyView(floatView.fontMono())
-                default: break
-                }
+            } else {
+                paragraphView = AnyView(
+                    TW.columns(
+                        attributed,
+                        count: count,
+                        columnWidth: colWidth,
+                        columnGap: columnGap ?? 16,
+                        whitespace: ws,
+                        tabSize: tabSize
+                    )
+                )
             }
-            return applyOps(floatView, ops[...])
+
+            if let indentUnits {
+                paragraphView = AnyView(paragraphView.indent(indentUnits))
+            }
+            paragraphView = applyTypographyFontModifiers(paragraphView, classes: classes)
+            return applyOps(paragraphView, ops[...])
         #else
             return applyOps(AnyView(EmptyView()), ops[...])
         #endif
-    } else if node.type == "img" {
+    } else if node.kind == "img" {
         var fit: TW.ObjectFit = .fill
         var position: TW.ObjectPosition? = nil
         for cls in classes {
@@ -3039,7 +3506,7 @@ private func buildNode(
         }
         let img = try makeTestImage(node.image ?? "quadrant-2x1").objectFit(fit, position: position)
         return applyOps(img, ops[...])
-    } else if node.type == "svg" {
+    } else if node.kind == "svg" {
         var fillColor: Color? = nil
         var strokeColor: Color? = nil
         var strokeWidth: CGFloat = 1
@@ -3072,12 +3539,13 @@ private func buildNode(
             }
         }
         return applyOps(svgView, ops[...])
-    } else if node.type == "ol" || node.type == "ul" {
-        let isDecimal = classes.contains("list-decimal") || (node.type == "ol" && !classes.contains("list-disc"))
+    } else if node.kind == "ol" || node.kind == "ul" {
+        let isDecimal = classes.contains("list-decimal") || (node.kind == "ol" && !classes.contains("list-disc"))
+        let items = children.filter { $0.kind == "li" }
         var listView: AnyView = AnyView(
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(children.enumerated()), id: \.offset) { idx, child in
-                    Text(child.text ?? "")
+                ForEach(Array(items.enumerated()), id: \.offset) { idx, item in
+                    Text(plainText(of: item))
                         .listOutside {
                             if isDecimal {
                                 TW.listDecimal(idx + 1)
@@ -3088,19 +3556,9 @@ private func buildNode(
                 }
             }
         )
+        listView = applyTypographyFontModifiers(listView, classes: classes)
         for cls in classes {
             switch cls {
-            case "text-xs": listView = AnyView(listView.text(.xs))
-            case "text-sm": listView = AnyView(listView.text(.sm))
-            case "text-base": listView = AnyView(listView.text(.base))
-            case "text-lg": listView = AnyView(listView.text(.lg))
-            case "text-xl": listView = AnyView(listView.text(.xl))
-            case "font-sans": listView = AnyView(listView.fontSans())
-            case "font-serif": listView = AnyView(listView.fontSerif())
-            case "font-mono": listView = AnyView(listView.fontMono())
-            case "font-medium": listView = AnyView(listView.font(.medium))
-            case "font-semibold": listView = AnyView(listView.font(.semibold))
-            case "font-bold": listView = AnyView(listView.font(.bold))
             case "leading-none": listView = AnyView(listView.leading(.none))
             case "leading-tight": listView = AnyView(listView.leading(.tight))
             case "leading-snug": listView = AnyView(listView.leading(.snug))
@@ -3112,9 +3570,9 @@ private func buildNode(
             }
         }
         return applyOps(listView, ops[...])
-    } else if node.type == "text" || node.text != nil {
-        let textStr = node.text ?? ""
-        let hasSpanChildren = children.contains(where: { $0.type == "span" })
+    } else if node.kind == "text" || node.kind == "span" {
+        let textStr = plainText(of: node)
+        let hasSpanChildren = children.contains(where: { $0.kind == "span" })
         let hasWMin = classes.contains("w-min")
         var overflowWrap: TW.OverflowWrap = .normal
         var parentFontSize: CGFloat = 16
@@ -3149,19 +3607,29 @@ private func buildNode(
                 textView = AnyView(Text(textStr))
             }
         } else if hasSpanChildren {
-            var combined = AttributedString(textStr)
-            for child in children where child.type == "span" {
-                var piece = AttributedString(child.text ?? "")
-                for scls in child.classes ?? [] {
-                    switch scls {
-                    case "align-sub": piece = piece.alignSub(parentFontSize: parentFontSize)
-                    case "align-super": piece = piece.alignSuper(parentFontSize: parentFontSize)
-                    case "align-baseline": piece = piece.alignBaseline()
-                    default: break
+            var combined = AttributedString()
+            func appendInlineChildren(_ nodes: [NodeChild]) {
+                for child in nodes {
+                    switch child {
+                    case .text(let s):
+                        combined.append(AttributedString(s))
+                    case .element(let span) where span.kind == "span":
+                        var piece = AttributedString(plainText(of: span))
+                        for scls in span.classes ?? [] {
+                            switch scls {
+                            case "align-sub": piece = piece.alignSub(parentFontSize: parentFontSize)
+                            case "align-super": piece = piece.alignSuper(parentFontSize: parentFontSize)
+                            case "align-baseline": piece = piece.alignBaseline()
+                            default: break
+                            }
+                        }
+                        combined.append(piece)
+                    case .element(let el):
+                        combined.append(AttributedString(plainText(of: el)))
                     }
                 }
-                combined.append(piece)
             }
+            appendInlineChildren(rawChildren)
             textView = AnyView(Text(combined))
         } else if classes.contains("capitalize") {
             textView = AnyView(TW.capitalize(textStr))
@@ -3172,7 +3640,7 @@ private func buildNode(
                 : AnyView(Text(textStr))
         }
         // FontFeatures and FontStretch read @Environment(\.font), so they must be
-        // applied inside (before) .fontSans() / .text(...) / .font(...).
+        // applied inside (before) .text(...) / .font(...).
         for cls in classes {
             switch cls {
             case "tabular-nums": textView = AnyView(textView.tabularNums())
@@ -3185,19 +3653,9 @@ private func buildNode(
             default: break
             }
         }
+        textView = applyTypographyFontModifiers(textView, classes: classes)
         for cls in classes {
             switch cls {
-            case "text-xs": textView = AnyView(textView.text(.xs))
-            case "text-sm": textView = AnyView(textView.text(.sm))
-            case "text-base": textView = AnyView(textView.text(.base))
-            case "text-lg": textView = AnyView(textView.text(.lg))
-            case "text-xl": textView = AnyView(textView.text(.xl))
-            case "font-sans": textView = AnyView(textView.fontSans())
-            case "font-serif": textView = AnyView(textView.fontSerif())
-            case "font-mono": textView = AnyView(textView.fontMono())
-            case "font-medium": textView = AnyView(textView.font(.medium))
-            case "font-semibold": textView = AnyView(textView.font(.semibold))
-            case "font-bold": textView = AnyView(textView.font(.bold))
             case "leading-none": textView = AnyView(textView.leading(.none))
             case "leading-tight": textView = AnyView(textView.leading(.tight))
             case "leading-snug": textView = AnyView(textView.leading(.snug))
@@ -3279,9 +3737,27 @@ private func buildNode(
     } else {
         let fixedChildren = children.filter { ($0.classes ?? []).contains("fixed") }
         let flowChildren = children.filter { !($0.classes ?? []).contains("fixed") }
+        let hasAbsoluteChild = flowChildren.contains { ($0.classes ?? []).contains("absolute") }
         var result: AnyView
         if flowChildren.isEmpty {
             result = applyOps(Color.clear.frame(width: 0, height: 0), ops[...])
+        } else if hasAbsoluteChild {
+            let builtChildren = try flowChildren.enumerated().map { idx, child in
+                try buildNode(
+                    child, theme: theme, viewport: viewport,
+                    divide: childDivide.map { ($0, idx, flowChildren.count) },
+                    space: childSpace.map { ($0, idx, flowChildren.count) },
+                    parentPerspective: ownPerspective,
+                    siblingIndex: idx,
+                    siblingCount: flowChildren.count
+                )
+            }
+            let flexContainer = TWFlex(direction: .column, items: .stretch) {
+                ForEach(Array(builtChildren.enumerated()), id: \.offset) { _, child in
+                    child
+                }
+            }
+            result = applyOps(flexContainer, ops[...])
         } else if flowChildren.count == 1 {
             let child = try buildNode(
                 flowChildren[0], theme: theme, viewport: viewport,

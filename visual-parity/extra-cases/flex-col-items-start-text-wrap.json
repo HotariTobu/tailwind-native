@@ -1,19 +1,15 @@
 {
-  "id": "flex-col-items-start-text-wrap",
-  "direction": "ltr",
   "maxAeRatio": 0.055,
   "root": {
-    "type": "flex",
-    "classes": ["flex", "flex-col", "gap-3", "p-3", "bg-slate-100"],
-    "style": { "width": 240 },
+    "kind": "flex",
+    "classes": ["flex-col", "gap-3", "p-3", "bg-slate-100", "w-76"],
     "children": [
       {
-        "type": "flex",
-        "classes": ["flex", "flex-col", "items-start", "gap-1", "p-2", "bg-white"],
+        "kind": "flex",
+        "classes": ["flex-col", "items-start", "gap-1", "p-2", "bg-white"],
         "children": [
           {
-            "type": "text",
-            "text": "Start",
+            "kind": "text",
             "classes": [
               "font-sans",
               "text-xs",
@@ -22,22 +18,22 @@
               "bg-sky-100",
               "px-2",
               "py-0.5"
-            ]
+            ],
+            "children": ["Start"]
           },
           {
-            "type": "text",
-            "text": "Multi-line text in flex-col items-start wraps inside this container.",
-            "classes": ["font-sans", "text-sm", "text-slate-900"]
+            "kind": "text",
+            "classes": ["font-sans", "text-sm", "text-slate-900"],
+            "children": ["Multi-line text in flex-col items-start wraps inside this container."]
           }
         ]
       },
       {
-        "type": "flex",
-        "classes": ["flex", "flex-col", "items-center", "gap-1", "p-2", "bg-white"],
+        "kind": "flex",
+        "classes": ["flex-col", "items-center", "gap-1", "p-2", "bg-white"],
         "children": [
           {
-            "type": "text",
-            "text": "Center",
+            "kind": "text",
             "classes": [
               "font-sans",
               "text-xs",
@@ -46,22 +42,22 @@
               "bg-emerald-100",
               "px-2",
               "py-0.5"
-            ]
+            ],
+            "children": ["Center"]
           },
           {
-            "type": "text",
-            "text": "Multi-line text in flex-col items-center wraps inside this container.",
-            "classes": ["font-sans", "text-sm", "text-slate-900"]
+            "kind": "text",
+            "classes": ["font-sans", "text-sm", "text-slate-900"],
+            "children": ["Multi-line text in flex-col items-center wraps inside this container."]
           }
         ]
       },
       {
-        "type": "flex",
-        "classes": ["flex", "flex-col", "items-end", "gap-1", "p-2", "bg-white"],
+        "kind": "flex",
+        "classes": ["flex-col", "items-end", "gap-1", "p-2", "bg-white"],
         "children": [
           {
-            "type": "text",
-            "text": "End",
+            "kind": "text",
             "classes": [
               "font-sans",
               "text-xs",
@@ -70,12 +66,13 @@
               "bg-amber-100",
               "px-2",
               "py-0.5"
-            ]
+            ],
+            "children": ["End"]
           },
           {
-            "type": "text",
-            "text": "Multi-line text in flex-col items-end wraps inside this container.",
-            "classes": ["font-sans", "text-sm", "text-slate-900"]
+            "kind": "text",
+            "classes": ["font-sans", "text-sm", "text-slate-900"],
+            "children": ["Multi-line text in flex-col items-end wraps inside this container."]
           }
         ]
       }

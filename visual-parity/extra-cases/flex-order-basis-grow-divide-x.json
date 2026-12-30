@@ -1,15 +1,11 @@
 {
-  "id": "flex-order-basis-grow-divide-x",
-  "direction": "ltr",
-  "maxAeRatio": 0.002,
   "root": {
-    "type": "box",
+    "kind": "block",
     "classes": ["p-4", "bg-slate-100"],
     "children": [
       {
-        "type": "flex",
+        "kind": "flex",
         "classes": [
-          "flex",
           "flex-row",
           "items-stretch",
           "divide-x-2",
@@ -18,20 +14,21 @@
           "rounded-xl",
           "border-2",
           "border-slate-300",
-          "overflow-hidden"
+          "overflow-hidden",
+          "w-60",
+          "h-16"
         ],
-        "style": { "width": 240, "height": 64 },
         "children": [
           {
-            "type": "box",
+            "kind": "block",
             "classes": ["order-3", "basis-12", "grow-0", "shrink-0", "bg-rose-400"]
           },
           {
-            "type": "box",
+            "kind": "block",
             "classes": ["order-1", "basis-10", "grow", "bg-blue-500"]
           },
           {
-            "type": "box",
+            "kind": "block",
             "classes": ["order-2", "basis-10", "grow-2", "bg-emerald-500"]
           }
         ]

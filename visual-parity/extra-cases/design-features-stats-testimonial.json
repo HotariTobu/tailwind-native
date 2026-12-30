@@ -1,20 +1,15 @@
 {
-  "id": "design-features-stats-testimonial",
-  "direction": "ltr",
-  "maxAeRatio": 0.035,
   "root": {
-    "type": "flex",
-    "classes": ["flex", "flex-col", "gap-3", "p-4", "bg-white"],
-    "style": { "width": 440 },
+    "kind": "flex",
+    "classes": ["flex-col", "gap-3", "p-4", "bg-white", "w-110"],
     "children": [
       {
-        "type": "grid",
-        "classes": ["grid", "grid-cols-2", "gap-3", "w-full"],
+        "kind": "grid",
+        "classes": ["grid-cols-2", "gap-3", "w-full"],
         "children": [
           {
-            "type": "flex",
+            "kind": "flex",
             "classes": [
-              "flex",
               "flex-row",
               "items-start",
               "gap-2",
@@ -26,31 +21,30 @@
             ],
             "children": [
               {
-                "type": "box",
+                "kind": "block",
                 "classes": ["w-7", "h-7", "rounded-lg", "bg-indigo-600", "shrink-0"]
               },
               {
-                "type": "flex",
-                "classes": ["flex", "flex-col", "gap-0.5"],
+                "kind": "flex",
+                "classes": ["flex-col", "gap-0.5"],
                 "children": [
                   {
-                    "type": "text",
-                    "text": "Fast Builds",
-                    "classes": ["font-sans", "text-sm", "font-bold", "text-slate-900"]
+                    "kind": "text",
+                    "classes": ["font-sans", "text-sm", "font-bold", "text-slate-900"],
+                    "children": ["Fast Builds"]
                   },
                   {
-                    "type": "text",
-                    "text": "Zero CSS parsing at runtime.",
-                    "classes": ["font-sans", "text-xs", "text-slate-600"]
+                    "kind": "text",
+                    "classes": ["font-sans", "text-xs", "text-slate-600"],
+                    "children": ["Zero CSS parsing at runtime."]
                   }
                 ]
               }
             ]
           },
           {
-            "type": "flex",
+            "kind": "flex",
             "classes": [
-              "flex",
               "flex-row",
               "items-start",
               "gap-2",
@@ -62,22 +56,22 @@
             ],
             "children": [
               {
-                "type": "box",
+                "kind": "block",
                 "classes": ["w-7", "h-7", "rounded-lg", "bg-emerald-600", "shrink-0"]
               },
               {
-                "type": "flex",
-                "classes": ["flex", "flex-col", "gap-0.5"],
+                "kind": "flex",
+                "classes": ["flex-col", "gap-0.5"],
                 "children": [
                   {
-                    "type": "text",
-                    "text": "Type Safe",
-                    "classes": ["font-sans", "text-sm", "font-bold", "text-slate-900"]
+                    "kind": "text",
+                    "classes": ["font-sans", "text-sm", "font-bold", "text-slate-900"],
+                    "children": ["Type Safe"]
                   },
                   {
-                    "type": "text",
-                    "text": "Compile-time tokens and scales.",
-                    "classes": ["font-sans", "text-xs", "text-slate-600"]
+                    "kind": "text",
+                    "classes": ["font-sans", "text-xs", "text-slate-600"],
+                    "children": ["Compile-time tokens and scales."]
                   }
                 ]
               }
@@ -86,79 +80,78 @@
         ]
       },
       {
-        "type": "grid",
-        "classes": ["grid", "grid-cols-4", "gap-2", "w-full", "p-3", "bg-slate-900", "rounded-xl"],
+        "kind": "grid",
+        "classes": ["grid-cols-4", "gap-2", "w-full", "p-3", "bg-slate-900", "rounded-xl"],
         "children": [
           {
-            "type": "flex",
-            "classes": ["flex", "flex-col", "items-center"],
+            "kind": "flex",
+            "classes": ["flex-col", "items-center"],
             "children": [
               {
-                "type": "text",
-                "text": "12k",
-                "classes": ["font-sans", "text-base", "font-bold", "text-white"]
+                "kind": "text",
+                "classes": ["font-sans", "text-base", "font-bold", "text-white"],
+                "children": ["12k"]
               },
               {
-                "type": "text",
-                "text": "Teams",
-                "classes": ["font-sans", "text-xs", "text-slate-400"]
+                "kind": "text",
+                "classes": ["font-sans", "text-xs", "text-slate-400"],
+                "children": ["Teams"]
               }
             ]
           },
           {
-            "type": "flex",
-            "classes": ["flex", "flex-col", "items-center"],
+            "kind": "flex",
+            "classes": ["flex-col", "items-center"],
             "children": [
               {
-                "type": "text",
-                "text": "99%",
-                "classes": ["font-sans", "text-base", "font-bold", "text-emerald-400"]
+                "kind": "text",
+                "classes": ["font-sans", "text-base", "font-bold", "text-emerald-400"],
+                "children": ["99%"]
               },
               {
-                "type": "text",
-                "text": "Match",
-                "classes": ["font-sans", "text-xs", "text-slate-400"]
+                "kind": "text",
+                "classes": ["font-sans", "text-xs", "text-slate-400"],
+                "children": ["Match"]
               }
             ]
           },
           {
-            "type": "flex",
-            "classes": ["flex", "flex-col", "items-center"],
+            "kind": "flex",
+            "classes": ["flex-col", "items-center"],
             "children": [
               {
-                "type": "text",
-                "text": "4ms",
-                "classes": ["font-sans", "text-base", "font-bold", "text-sky-400"]
+                "kind": "text",
+                "classes": ["font-sans", "text-base", "font-bold", "text-sky-400"],
+                "children": ["4ms"]
               },
               {
-                "type": "text",
-                "text": "Layout",
-                "classes": ["font-sans", "text-xs", "text-slate-400"]
+                "kind": "text",
+                "classes": ["font-sans", "text-xs", "text-slate-400"],
+                "children": ["Layout"]
               }
             ]
           },
           {
-            "type": "flex",
-            "classes": ["flex", "flex-col", "items-center"],
+            "kind": "flex",
+            "classes": ["flex-col", "items-center"],
             "children": [
               {
-                "type": "text",
-                "text": "24/7",
-                "classes": ["font-sans", "text-base", "font-bold", "text-amber-400"]
+                "kind": "text",
+                "classes": ["font-sans", "text-base", "font-bold", "text-amber-400"],
+                "children": ["24/7"]
               },
               {
-                "type": "text",
-                "text": "CI",
-                "classes": ["font-sans", "text-xs", "text-slate-400"]
+                "kind": "text",
+                "classes": ["font-sans", "text-xs", "text-slate-400"],
+                "children": ["CI"]
               }
             ]
           }
         ]
       },
       {
-        "type": "flex",
+        "kind": "flex",
         "classes": [
-          "flex",
           "flex-col",
           "gap-1.5",
           "p-3",
@@ -169,14 +162,16 @@
         ],
         "children": [
           {
-            "type": "text",
-            "text": "Our SwiftUI and Android screens now share the exact same spacing and visual rhythm.",
-            "classes": ["font-sans", "text-sm", "text-slate-800"]
+            "kind": "text",
+            "classes": ["font-sans", "text-sm", "text-slate-800"],
+            "children": [
+              "Our SwiftUI and Android screens now share the exact same spacing and visual rhythm."
+            ]
           },
           {
-            "type": "text",
-            "text": "Alex Rivera, Principal Engineer",
-            "classes": ["font-sans", "text-xs", "font-semibold", "text-indigo-700"]
+            "kind": "text",
+            "classes": ["font-sans", "text-xs", "font-semibold", "text-indigo-700"],
+            "children": ["Alex Rivera, Principal Engineer"]
           }
         ]
       }

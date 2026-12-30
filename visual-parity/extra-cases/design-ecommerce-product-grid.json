@@ -1,36 +1,31 @@
 {
-  "id": "design-ecommerce-product-grid",
-  "direction": "ltr",
-  "maxAeRatio": 0.035,
   "root": {
-    "type": "flex",
-    "classes": ["flex", "flex-col", "gap-3", "p-4", "bg-slate-100"],
-    "style": { "width": 460 },
+    "kind": "flex",
+    "classes": ["flex-col", "gap-3", "p-4", "bg-slate-100", "w-115"],
     "children": [
       {
-        "type": "flex",
-        "classes": ["flex", "flex-row", "justify-between", "items-center", "w-full"],
+        "kind": "flex",
+        "classes": ["flex-row", "justify-between", "items-center", "w-full"],
         "children": [
           {
-            "type": "text",
-            "text": "Featured Gear",
-            "classes": ["font-sans", "text-base", "font-bold", "text-slate-900"]
+            "kind": "text",
+            "classes": ["font-sans", "text-base", "font-bold", "text-slate-900"],
+            "children": ["Featured Gear"]
           },
           {
-            "type": "text",
-            "text": "3 items",
-            "classes": ["font-sans", "text-xs", "text-slate-600"]
+            "kind": "text",
+            "classes": ["font-sans", "text-xs", "text-slate-600"],
+            "children": ["3 items"]
           }
         ]
       },
       {
-        "type": "grid",
-        "classes": ["grid", "grid-cols-3", "gap-3", "w-full"],
+        "kind": "grid",
+        "classes": ["grid-cols-3", "gap-3", "w-full"],
         "children": [
           {
-            "type": "flex",
+            "kind": "flex",
             "classes": [
-              "flex",
               "flex-col",
               "bg-white",
               "rounded-xl",
@@ -40,17 +35,16 @@
             ],
             "children": [
               {
-                "type": "box",
+                "kind": "block",
                 "classes": ["relative", "w-full", "h-20"],
                 "children": [
                   {
-                    "type": "img",
+                    "kind": "img",
                     "image": "quadrant-2x1",
                     "classes": ["object-cover", "w-full", "h-20"]
                   },
                   {
-                    "type": "text",
-                    "text": "SALE",
+                    "kind": "text",
                     "classes": [
                       "absolute",
                       "top-1.5",
@@ -63,22 +57,22 @@
                       "font-sans",
                       "text-xs",
                       "font-bold"
-                    ]
+                    ],
+                    "children": ["SALE"]
                   }
                 ]
               },
               {
-                "type": "flex",
-                "classes": ["flex", "flex-col", "items-start", "gap-1", "p-2.5"],
+                "kind": "flex",
+                "classes": ["flex-col", "items-start", "gap-1", "p-2.5"],
                 "children": [
                   {
-                    "type": "text",
-                    "text": "Audio",
-                    "classes": ["font-sans", "text-xs", "font-semibold", "text-indigo-600"]
+                    "kind": "text",
+                    "classes": ["font-sans", "text-xs", "font-semibold", "text-indigo-600"],
+                    "children": ["Audio"]
                   },
                   {
-                    "type": "text",
-                    "text": "Wireless Studio Headphones Pro",
+                    "kind": "text",
                     "classes": [
                       "w-full",
                       "font-sans",
@@ -86,21 +80,22 @@
                       "font-bold",
                       "text-slate-900",
                       "line-clamp-2"
-                    ]
+                    ],
+                    "children": ["Wireless Studio Headphones Pro"]
                   },
                   {
-                    "type": "flex",
-                    "classes": ["flex", "flex-row", "justify-between", "items-center", "w-full"],
+                    "kind": "flex",
+                    "classes": ["flex-row", "justify-between", "items-center", "w-full"],
                     "children": [
                       {
-                        "type": "text",
-                        "text": "$199",
-                        "classes": ["font-sans", "text-sm", "font-bold", "text-slate-900"]
+                        "kind": "text",
+                        "classes": ["font-sans", "text-sm", "font-bold", "text-slate-900"],
+                        "children": ["$199"]
                       },
                       {
-                        "type": "text",
-                        "text": "4.9",
-                        "classes": ["font-sans", "text-xs", "text-amber-600"]
+                        "kind": "text",
+                        "classes": ["font-sans", "text-xs", "text-amber-600"],
+                        "children": ["4.9"]
                       }
                     ]
                   }
@@ -109,9 +104,8 @@
             ]
           },
           {
-            "type": "flex",
+            "kind": "flex",
             "classes": [
-              "flex",
               "flex-col",
               "bg-white",
               "rounded-xl",
@@ -121,22 +115,21 @@
             ],
             "children": [
               {
-                "type": "img",
+                "kind": "img",
                 "image": "quadrant-2x1",
                 "classes": ["object-cover", "object-top-left", "w-full", "h-20"]
               },
               {
-                "type": "flex",
-                "classes": ["flex", "flex-col", "items-start", "gap-1", "p-2.5"],
+                "kind": "flex",
+                "classes": ["flex-col", "items-start", "gap-1", "p-2.5"],
                 "children": [
                   {
-                    "type": "text",
-                    "text": "Desk",
-                    "classes": ["font-sans", "text-xs", "font-semibold", "text-emerald-600"]
+                    "kind": "text",
+                    "classes": ["font-sans", "text-xs", "font-semibold", "text-emerald-600"],
+                    "children": ["Desk"]
                   },
                   {
-                    "type": "text",
-                    "text": "Mechanical Compact Keyboard",
+                    "kind": "text",
                     "classes": [
                       "w-full",
                       "font-sans",
@@ -144,21 +137,22 @@
                       "font-bold",
                       "text-slate-900",
                       "line-clamp-2"
-                    ]
+                    ],
+                    "children": ["Mechanical Compact Keyboard"]
                   },
                   {
-                    "type": "flex",
-                    "classes": ["flex", "flex-row", "justify-between", "items-center", "w-full"],
+                    "kind": "flex",
+                    "classes": ["flex-row", "justify-between", "items-center", "w-full"],
                     "children": [
                       {
-                        "type": "text",
-                        "text": "$129",
-                        "classes": ["font-sans", "text-sm", "font-bold", "text-slate-900"]
+                        "kind": "text",
+                        "classes": ["font-sans", "text-sm", "font-bold", "text-slate-900"],
+                        "children": ["$129"]
                       },
                       {
-                        "type": "text",
-                        "text": "4.8",
-                        "classes": ["font-sans", "text-xs", "text-amber-600"]
+                        "kind": "text",
+                        "classes": ["font-sans", "text-xs", "text-amber-600"],
+                        "children": ["4.8"]
                       }
                     ]
                   }
@@ -167,9 +161,8 @@
             ]
           },
           {
-            "type": "flex",
+            "kind": "flex",
             "classes": [
-              "flex",
               "flex-col",
               "bg-white",
               "rounded-xl",
@@ -179,22 +172,21 @@
             ],
             "children": [
               {
-                "type": "img",
+                "kind": "img",
                 "image": "quadrant-2x1",
                 "classes": ["object-cover", "object-bottom-right", "w-full", "h-20"]
               },
               {
-                "type": "flex",
-                "classes": ["flex", "flex-col", "items-start", "gap-1", "p-2.5"],
+                "kind": "flex",
+                "classes": ["flex-col", "items-start", "gap-1", "p-2.5"],
                 "children": [
                   {
-                    "type": "text",
-                    "text": "Power",
-                    "classes": ["font-sans", "text-xs", "font-semibold", "text-sky-600"]
+                    "kind": "text",
+                    "classes": ["font-sans", "text-xs", "font-semibold", "text-sky-600"],
+                    "children": ["Power"]
                   },
                   {
-                    "type": "text",
-                    "text": "USB-C GaN Fast Charger Dock",
+                    "kind": "text",
                     "classes": [
                       "w-full",
                       "font-sans",
@@ -202,21 +194,22 @@
                       "font-bold",
                       "text-slate-900",
                       "line-clamp-2"
-                    ]
+                    ],
+                    "children": ["USB-C GaN Fast Charger Dock"]
                   },
                   {
-                    "type": "flex",
-                    "classes": ["flex", "flex-row", "justify-between", "items-center", "w-full"],
+                    "kind": "flex",
+                    "classes": ["flex-row", "justify-between", "items-center", "w-full"],
                     "children": [
                       {
-                        "type": "text",
-                        "text": "$69",
-                        "classes": ["font-sans", "text-sm", "font-bold", "text-slate-900"]
+                        "kind": "text",
+                        "classes": ["font-sans", "text-sm", "font-bold", "text-slate-900"],
+                        "children": ["$69"]
                       },
                       {
-                        "type": "text",
-                        "text": "4.7",
-                        "classes": ["font-sans", "text-xs", "text-amber-600"]
+                        "kind": "text",
+                        "classes": ["font-sans", "text-xs", "text-amber-600"],
+                        "children": ["4.7"]
                       }
                     ]
                   }

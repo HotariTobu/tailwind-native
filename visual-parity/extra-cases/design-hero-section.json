@@ -1,15 +1,10 @@
 {
-  "id": "design-hero-section",
-  "direction": "ltr",
-  "maxAeRatio": 0.04,
   "root": {
-    "type": "flex",
-    "classes": ["flex", "flex-col", "items-center", "gap-4", "p-5", "bg-slate-50"],
-    "style": { "width": 440 },
+    "kind": "flex",
+    "classes": ["flex-col", "items-center", "gap-4", "p-5", "bg-slate-50", "w-110"],
     "children": [
       {
-        "type": "text",
-        "text": "New Release v2.0",
+        "kind": "text",
         "classes": [
           "px-3",
           "py-1",
@@ -21,25 +16,27 @@
           "font-sans",
           "text-xs",
           "font-semibold"
+        ],
+        "children": ["New Release v2.0"]
+      },
+      {
+        "kind": "text",
+        "classes": ["w-full", "text-center", "font-sans", "text-xl", "font-bold", "text-slate-900"],
+        "children": ["Ship native UI with Tailwind speed"]
+      },
+      {
+        "kind": "text",
+        "classes": ["w-full", "text-center", "font-sans", "text-sm", "text-slate-600"],
+        "children": [
+          "Build consistent interfaces across SwiftUI and Jetpack Compose using familiar utility classes."
         ]
       },
       {
-        "type": "text",
-        "text": "Ship native UI with Tailwind speed",
-        "classes": ["w-full", "text-center", "font-sans", "text-xl", "font-bold", "text-slate-900"]
-      },
-      {
-        "type": "text",
-        "text": "Build consistent interfaces across SwiftUI and Jetpack Compose using familiar utility classes.",
-        "classes": ["w-full", "text-center", "font-sans", "text-sm", "text-slate-600"]
-      },
-      {
-        "type": "flex",
-        "classes": ["flex", "flex-row", "justify-center", "gap-3"],
+        "kind": "flex",
+        "classes": ["flex-row", "justify-center", "gap-3"],
         "children": [
           {
-            "type": "text",
-            "text": "Get Started",
+            "kind": "text",
             "classes": [
               "px-4",
               "py-2",
@@ -49,11 +46,11 @@
               "font-sans",
               "text-sm",
               "font-semibold"
-            ]
+            ],
+            "children": ["Get Started"]
           },
           {
-            "type": "text",
-            "text": "Learn More",
+            "kind": "text",
             "classes": [
               "px-4",
               "py-2",
@@ -65,14 +62,14 @@
               "font-sans",
               "text-sm",
               "font-semibold"
-            ]
+            ],
+            "children": ["Learn More"]
           }
         ]
       },
       {
-        "type": "grid",
+        "kind": "grid",
         "classes": [
-          "grid",
           "grid-cols-3",
           "gap-3",
           "w-full",
@@ -84,74 +81,50 @@
         ],
         "children": [
           {
-            "type": "flex",
-            "classes": [
-              "flex",
-              "flex-col",
-              "items-center",
-              "gap-1",
-              "p-2",
-              "bg-slate-50",
-              "rounded-lg"
-            ],
+            "kind": "flex",
+            "classes": ["flex-col", "items-center", "gap-1", "p-2", "bg-slate-50", "rounded-lg"],
             "children": [
               {
-                "type": "text",
-                "text": "99.9%",
-                "classes": ["font-sans", "text-base", "font-bold", "text-indigo-600"]
+                "kind": "text",
+                "classes": ["font-sans", "text-base", "font-bold", "text-indigo-600"],
+                "children": ["99.9%"]
               },
               {
-                "type": "text",
-                "text": "Uptime",
-                "classes": ["font-sans", "text-xs", "text-slate-600"]
+                "kind": "text",
+                "classes": ["font-sans", "text-xs", "text-slate-600"],
+                "children": ["Uptime"]
               }
             ]
           },
           {
-            "type": "flex",
-            "classes": [
-              "flex",
-              "flex-col",
-              "items-center",
-              "gap-1",
-              "p-2",
-              "bg-slate-50",
-              "rounded-lg"
-            ],
+            "kind": "flex",
+            "classes": ["flex-col", "items-center", "gap-1", "p-2", "bg-slate-50", "rounded-lg"],
             "children": [
               {
-                "type": "text",
-                "text": "1,300+",
-                "classes": ["font-sans", "text-base", "font-bold", "text-emerald-600"]
+                "kind": "text",
+                "classes": ["font-sans", "text-base", "font-bold", "text-emerald-600"],
+                "children": ["1,300+"]
               },
               {
-                "type": "text",
-                "text": "Parity Tests",
-                "classes": ["font-sans", "text-xs", "text-slate-600"]
+                "kind": "text",
+                "classes": ["font-sans", "text-xs", "text-slate-600"],
+                "children": ["Parity Tests"]
               }
             ]
           },
           {
-            "type": "flex",
-            "classes": [
-              "flex",
-              "flex-col",
-              "items-center",
-              "gap-1",
-              "p-2",
-              "bg-slate-50",
-              "rounded-lg"
-            ],
+            "kind": "flex",
+            "classes": ["flex-col", "items-center", "gap-1", "p-2", "bg-slate-50", "rounded-lg"],
             "children": [
               {
-                "type": "text",
-                "text": "2x",
-                "classes": ["font-sans", "text-base", "font-bold", "text-amber-600"]
+                "kind": "text",
+                "classes": ["font-sans", "text-base", "font-bold", "text-amber-600"],
+                "children": ["2x"]
               },
               {
-                "type": "text",
-                "text": "Platforms",
-                "classes": ["font-sans", "text-xs", "text-slate-600"]
+                "kind": "text",
+                "classes": ["font-sans", "text-xs", "text-slate-600"],
+                "children": ["Platforms"]
               }
             ]
           }

@@ -1,4 +1,5 @@
-import type { CollectedRecord, ElementNode, VisualCase } from './generate-cases.effects.mts'
+import type { ElementNode } from './case-schema.mts'
+import { type CollectedRecord, pxClass, type VisualCase } from './generate-cases.effects.mts'
 
 export interface VariantsBuildHelpers {
   nextId: (raw: string) => string
@@ -12,12 +13,11 @@ export interface ExtendedVisualCase extends VisualCase {
 
 function twoBoxItem(classes: string[] = []): ElementNode {
   return {
-    type: 'box',
-    classes,
-    style: { background: '#e2e8f0' },
+    kind: 'block',
+    classes: ['bg-slate-200', ...classes],
     children: [
-      { type: 'box', style: { width: 16, height: 16, background: '#ef4444' } },
-      { type: 'box', style: { width: 16, height: 16, background: '#3b82f6' } },
+      { kind: 'block', classes: ['w-4', 'h-4', 'bg-red-500'] },
+      { kind: 'block', classes: ['w-4', 'h-4', 'bg-blue-500'] },
     ],
   }
 }
@@ -45,10 +45,9 @@ export function buildVariantsCases(
         theme,
         css: `.gap-2 { gap: 8px; } .flex-col-root { display: flex; flex-direction: column; gap: 8px; }\n${rec.css}`,
         root: {
-          type: 'flex',
-          classes: ['flex-col-root', 'flex', 'flex-col', 'gap-2'],
-          style: { background: '#f8fafc' },
-          children,
+          kind: 'flex',
+          classes: ['bg-slate-50', 'flex-col-root', 'flex-col', 'gap-2'],
+          children: children,
         },
       })
     }
@@ -67,9 +66,8 @@ export function buildVariantsCases(
         theme,
         css: `.flex-col-root { display: flex; flex-direction: column; gap: 4px; }\n${rec.css}`,
         root: {
-          type: 'flex',
-          classes: ['flex-col-root', 'flex', 'flex-col', 'gap-1'],
-          style: { background: '#f8fafc' },
+          kind: 'flex',
+          classes: ['bg-slate-50', 'flex-col-root', 'flex-col', 'gap-1'],
           children: [0, 1, 2, 3].map(() => twoBoxItem([candidate])),
         },
       })
@@ -84,9 +82,8 @@ export function buildVariantsCases(
         theme,
         css: `.flex-col-root { display: flex; flex-direction: column; gap: 4px; }\n${rec.css}`,
         root: {
-          type: 'flex',
-          classes: ['flex-col-root', 'flex', 'flex-col', 'gap-1'],
-          style: { background: '#f8fafc' },
+          kind: 'flex',
+          classes: ['bg-slate-50', 'flex-col-root', 'flex-col', 'gap-1'],
           children: [0, 1, 2].map(() => twoBoxItem([candidate])),
         },
       })
@@ -234,9 +231,8 @@ export function buildVariantsCases(
           theme,
           css: `.w-fit { width: fit-content; } ${spec.containerCss}\n${rec.css}`,
           root: {
-            type: 'box',
-            classes: [spec.containerClass],
-            style: { width: w, background: '#f8fafc' },
+            kind: 'block',
+            classes: [pxClass('w', w), 'bg-slate-50', spec.containerClass],
             children: [twoBoxItem(['w-fit', spec.candidate])],
           },
         })

@@ -1,0 +1,69 @@
+{
+  "maxAeRatio": 0.05,
+  "root": {
+    "kind": "flex",
+    "classes": ["flex-col", "gap-4", "p-4", "bg-slate-100", "w-105"],
+    "children": [
+      {
+        "kind": "paragraph",
+        "classes": [
+          "w-full",
+          "h-40",
+          "p-3",
+          "bg-white",
+          "rounded-xl",
+          "border",
+          "border-slate-200",
+          "font-sans",
+          "text-sm",
+          "text-slate-800"
+        ],
+        "children": [
+          {
+            "kind": "block",
+            "classes": ["float-left", "w-20", "h-16", "mr-3", "mb-2", "rounded-lg", "bg-indigo-600"]
+          },
+          {
+            "kind": "block",
+            "classes": [
+              "float-right",
+              "w-16",
+              "h-20",
+              "ml-3",
+              "mb-2",
+              "rounded-lg",
+              "bg-emerald-500"
+            ]
+          },
+          {
+            "kind": "block",
+            "classes": ["clear-both", "w-36", "h-8", "mb-2", "rounded-md", "bg-amber-400"]
+          },
+          "Body text flowing alongside floated left and right boxes with a cleared block below both floats."
+        ]
+      },
+      {
+        "kind": "paragraph",
+        "classes": [
+          "w-full",
+          "h-40",
+          "p-3",
+          "bg-white",
+          "rounded-xl",
+          "border",
+          "border-slate-200",
+          "columns-2",
+          "gap-6",
+          "indent-6",
+          "font-sans",
+          "text-xs",
+          "text-slate-800"
+        ],
+        "fragmentation": { "avoidInside": true, "orphans": 2, "widows": 2 },
+        "children": [
+          "First paragraph demonstrates first-line indentation together with fragmentation rules so short paragraphs stay intact across column breaks.\nSecond paragraph verifies widows and orphans enforcement when balancing two columns with an explicit paragraph break between blocks."
+        ]
+      }
+    ]
+  }
+}

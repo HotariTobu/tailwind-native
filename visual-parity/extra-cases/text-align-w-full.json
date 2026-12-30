@@ -1,19 +1,16 @@
 {
-  "id": "text-align-w-full",
-  "direction": "ltr",
-  "maxAeRatio": 0.072,
+  "maxAeRatio": 0.068,
   "root": {
-    "type": "flex",
-    "classes": ["flex", "flex-col", "gap-1", "p-2", "bg-white"],
-    "style": { "width": 220 },
+    "kind": "flex",
+    "classes": ["flex-col", "gap-1", "p-2", "bg-white", "w-55"],
     "children": [
       {
-        "type": "text",
+        "kind": "text",
         "classes": ["text-left", "w-full", "text-base", "font-bold", "font-sans", "text-slate-900"],
-        "text": "Left aligned"
+        "children": ["Left aligned"]
       },
       {
-        "type": "text",
+        "kind": "text",
         "classes": [
           "w-full",
           "text-base",
@@ -22,10 +19,10 @@
           "text-slate-900",
           "text-center"
         ],
-        "text": "Centered text"
+        "children": ["Centered text"]
       },
       {
-        "type": "text",
+        "kind": "text",
         "classes": [
           "text-right",
           "w-full",
@@ -34,15 +31,15 @@
           "font-sans",
           "text-slate-900"
         ],
-        "text": "Right aligned"
+        "children": ["Right aligned"]
       },
       {
-        "type": "text",
+        "kind": "text",
         "classes": ["w-full", "text-base", "font-bold", "font-sans", "text-slate-900", "text-end"],
-        "text": "End aligned"
+        "children": ["End aligned"]
       },
       {
-        "type": "text",
+        "kind": "text",
         "classes": [
           "w-full",
           "text-base",
@@ -53,7 +50,7 @@
           "p-1",
           "text-center"
         ],
-        "text": "Centered box"
+        "children": ["Centered box"]
       }
     ]
   }

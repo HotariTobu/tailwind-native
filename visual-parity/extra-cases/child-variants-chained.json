@@ -1,59 +1,55 @@
 {
-  "id": "child-variants-chained",
-  "direction": "ltr",
-  "maxAeRatio": 0.002,
   "root": {
-    "type": "flex",
-    "classes": ["flex", "flex-col", "p-4", "bg-slate-700"],
-    "style": { "width": 240 },
+    "kind": "flex",
+    "classes": ["flex-col", "p-4", "bg-slate-700", "w-60"],
     "children": [
       {
-        "type": "box",
+        "kind": "block",
         "classes": [
           "w-full",
           "p-3",
           "odd:bg-slate-100",
           "even:bg-white",
           "first:rounded-t-2xl",
-          "last:rounded-b-2xl"
-        ],
-        "style": { "height": 36 }
+          "last:rounded-b-2xl",
+          "h-9"
+        ]
       },
       {
-        "type": "box",
+        "kind": "block",
         "classes": [
           "w-full",
           "p-3",
           "odd:bg-slate-100",
           "even:bg-white",
           "first:rounded-t-2xl",
-          "last:rounded-b-2xl"
-        ],
-        "style": { "height": 36 }
+          "last:rounded-b-2xl",
+          "h-9"
+        ]
       },
       {
-        "type": "box",
+        "kind": "block",
         "classes": [
           "w-full",
           "p-3",
           "odd:bg-slate-100",
           "even:bg-white",
           "first:rounded-t-2xl",
-          "last:rounded-b-2xl"
-        ],
-        "style": { "height": 36 }
+          "last:rounded-b-2xl",
+          "h-9"
+        ]
       },
       {
-        "type": "box",
+        "kind": "block",
         "classes": [
           "w-full",
           "p-3",
           "odd:bg-slate-100",
           "even:bg-white",
           "first:rounded-t-2xl",
-          "last:rounded-b-2xl"
-        ],
-        "style": { "height": 36 }
+          "last:rounded-b-2xl",
+          "h-9"
+        ]
       }
     ]
   }

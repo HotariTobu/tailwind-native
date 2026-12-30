@@ -1,0 +1,27 @@
+{
+  "root": {
+    "kind": "flex",
+    "classes": ["flex-col", "gap-4", "p-3", "bg-slate-100", "w-80"],
+    "children": [
+      {
+        "kind": "flex",
+        "classes": ["flex-row", "flex-wrap", "w-full", "bg-white"],
+        "children": [
+          { "kind": "block", "classes": ["w-1/2", "h-6", "bg-blue-500"] },
+          { "kind": "block", "classes": ["w-1/2", "h-6", "bg-sky-500"] },
+          { "kind": "block", "classes": ["w-1/2", "h-6", "bg-indigo-500"] },
+          { "kind": "block", "classes": ["w-1/2", "h-6", "bg-violet-500"] }
+        ]
+      },
+      {
+        "kind": "grid",
+        "classes": ["grid-cols-3", "w-full", "bg-white"],
+        "children": [
+          { "kind": "block", "classes": ["w-1/2", "h-6", "bg-emerald-500"] },
+          { "kind": "block", "classes": ["w-1/2", "h-6", "bg-teal-500"] },
+          { "kind": "block", "classes": ["w-1/2", "h-6", "bg-lime-500"] }
+        ]
+      }
+    ]
+  }
+}

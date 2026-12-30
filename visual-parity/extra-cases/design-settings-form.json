@@ -1,33 +1,28 @@
 {
-  "id": "design-settings-form",
-  "direction": "ltr",
-  "maxAeRatio": 0.022,
   "root": {
-    "type": "grid",
-    "classes": ["grid", "grid-cols-3", "gap-4", "p-4", "bg-slate-50"],
-    "style": { "width": 460 },
+    "kind": "grid",
+    "classes": ["grid-cols-3", "gap-4", "p-4", "bg-slate-50", "w-115"],
     "children": [
       {
-        "type": "flex",
-        "classes": ["flex", "flex-col", "gap-1"],
+        "kind": "flex",
+        "classes": ["flex-col", "gap-1"],
         "children": [
           {
-            "type": "text",
-            "text": "Profile",
-            "classes": ["font-sans", "text-sm", "font-bold", "text-slate-900"]
+            "kind": "text",
+            "classes": ["font-sans", "text-sm", "font-bold", "text-slate-900"],
+            "children": ["Profile"]
           },
           {
-            "type": "text",
-            "text": "Update your account details and notification preferences.",
-            "classes": ["font-sans", "text-xs", "text-slate-600"]
+            "kind": "text",
+            "classes": ["font-sans", "text-xs", "text-slate-600"],
+            "children": ["Update your account details and notification preferences."]
           }
         ]
       },
       {
-        "type": "flex",
+        "kind": "flex",
         "classes": [
           "col-span-2",
-          "flex",
           "flex-col",
           "gap-3",
           "p-3",
@@ -38,47 +33,46 @@
         ],
         "children": [
           {
-            "type": "flex",
-            "classes": ["flex", "flex-row", "items-center", "gap-3"],
+            "kind": "flex",
+            "classes": ["flex-row", "items-center", "gap-3"],
             "children": [
               {
-                "type": "box",
+                "kind": "block",
                 "classes": ["w-10", "h-10", "rounded-full", "bg-indigo-600", "shrink-0"]
               },
               {
-                "type": "flex",
-                "classes": ["flex", "flex-col"],
+                "kind": "flex",
+                "classes": ["flex-col"],
                 "children": [
                   {
-                    "type": "text",
-                    "text": "Takato Dev",
-                    "classes": ["font-sans", "text-sm", "font-bold", "text-slate-900"]
+                    "kind": "text",
+                    "classes": ["font-sans", "text-sm", "font-bold", "text-slate-900"],
+                    "children": ["Takato Dev"]
                   },
                   {
-                    "type": "text",
-                    "text": "Admin account",
-                    "classes": ["font-sans", "text-xs", "text-slate-500"]
+                    "kind": "text",
+                    "classes": ["font-sans", "text-xs", "text-slate-500"],
+                    "children": ["Admin account"]
                   }
                 ]
               }
             ]
           },
           {
-            "type": "grid",
-            "classes": ["grid", "grid-cols-2", "gap-2", "w-full"],
+            "kind": "grid",
+            "classes": ["grid-cols-2", "gap-2", "w-full"],
             "children": [
               {
-                "type": "flex",
-                "classes": ["flex", "flex-col", "gap-1"],
+                "kind": "flex",
+                "classes": ["flex-col", "gap-1"],
                 "children": [
                   {
-                    "type": "text",
-                    "text": "First Name",
-                    "classes": ["font-sans", "text-xs", "font-semibold", "text-slate-700"]
+                    "kind": "text",
+                    "classes": ["font-sans", "text-xs", "font-semibold", "text-slate-700"],
+                    "children": ["First Name"]
                   },
                   {
-                    "type": "text",
-                    "text": "Takato",
+                    "kind": "text",
                     "classes": [
                       "w-full",
                       "px-2",
@@ -90,22 +84,22 @@
                       "font-sans",
                       "text-xs",
                       "text-slate-900"
-                    ]
+                    ],
+                    "children": ["Takato"]
                   }
                 ]
               },
               {
-                "type": "flex",
-                "classes": ["flex", "flex-col", "gap-1"],
+                "kind": "flex",
+                "classes": ["flex-col", "gap-1"],
                 "children": [
                   {
-                    "type": "text",
-                    "text": "Role",
-                    "classes": ["font-sans", "text-xs", "font-semibold", "text-slate-700"]
+                    "kind": "text",
+                    "classes": ["font-sans", "text-xs", "font-semibold", "text-slate-700"],
+                    "children": ["Role"]
                   },
                   {
-                    "type": "text",
-                    "text": "Maintainer",
+                    "kind": "text",
                     "classes": [
                       "w-full",
                       "px-2",
@@ -117,16 +111,16 @@
                       "font-sans",
                       "text-xs",
                       "text-slate-900"
-                    ]
+                    ],
+                    "children": ["Maintainer"]
                   }
                 ]
               }
             ]
           },
           {
-            "type": "flex",
+            "kind": "flex",
             "classes": [
-              "flex",
               "flex-row",
               "justify-between",
               "items-center",
@@ -136,14 +130,13 @@
             ],
             "children": [
               {
-                "type": "text",
-                "text": "Email Alerts",
-                "classes": ["font-sans", "text-xs", "font-semibold", "text-slate-800"]
+                "kind": "text",
+                "classes": ["font-sans", "text-xs", "font-semibold", "text-slate-800"],
+                "children": ["Email Alerts"]
               },
               {
-                "type": "flex",
+                "kind": "flex",
                 "classes": [
-                  "flex",
                   "flex-row",
                   "justify-end",
                   "items-center",
@@ -154,26 +147,20 @@
                   "bg-indigo-600"
                 ],
                 "children": [
-                  { "type": "box", "classes": ["w-4", "h-4", "rounded-full", "bg-white"] }
+                  {
+                    "kind": "block",
+                    "classes": ["w-4", "h-4", "rounded-full", "bg-white"]
+                  }
                 ]
               }
             ]
           },
           {
-            "type": "flex",
-            "classes": [
-              "flex",
-              "flex-row",
-              "justify-end",
-              "gap-2",
-              "pt-2",
-              "border-t",
-              "border-slate-200"
-            ],
+            "kind": "flex",
+            "classes": ["flex-row", "justify-end", "gap-2", "pt-2", "border-t", "border-slate-200"],
             "children": [
               {
-                "type": "text",
-                "text": "Cancel",
+                "kind": "text",
                 "classes": [
                   "px-3",
                   "py-1",
@@ -184,11 +171,11 @@
                   "font-sans",
                   "text-xs",
                   "font-semibold"
-                ]
+                ],
+                "children": ["Cancel"]
               },
               {
-                "type": "text",
-                "text": "Save",
+                "kind": "text",
                 "classes": [
                   "px-3",
                   "py-1",
@@ -198,7 +185,8 @@
                   "font-sans",
                   "text-xs",
                   "font-semibold"
-                ]
+                ],
+                "children": ["Save"]
               }
             ]
           }
