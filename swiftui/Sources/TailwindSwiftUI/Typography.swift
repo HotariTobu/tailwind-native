@@ -14,17 +14,28 @@ extension TW {
     }
 }
 
+enum TWLineHeightSpec: Equatable, Sendable {
+    case exact(CGFloat)
+    case multiple(CGFloat)
+}
+
 private struct TWLeadingKey: EnvironmentKey { static let defaultValue: AttributedString.LineHeight? = nil }
+private struct TWLineHeightSpecKey: EnvironmentKey { static let defaultValue: TWLineHeightSpec? = nil }
 extension EnvironmentValues {
     fileprivate var twLeading: AttributedString.LineHeight? {
         get { self[TWLeadingKey.self] }
         set { self[TWLeadingKey.self] = newValue }
+    }
+    var twLineHeightSpec: TWLineHeightSpec? {
+        get { self[TWLineHeightSpecKey.self] }
+        set { self[TWLineHeightSpecKey.self] = newValue }
     }
 }
 
 struct TWTextSizeModifier: ViewModifier {
     @Environment(\.font) private var inheritedFont
     @Environment(\.twLeading) private var leading
+    @Environment(\.twLineHeightSpec) private var leadingSpec
     @Environment(\.twFontFeatures) private var features
     @Environment(\.fontResolutionContext) private var context
     @ScaledMetric private var points: Double
@@ -39,7 +50,10 @@ struct TWTextSizeModifier: ViewModifier {
                 CTFontCreateCopyWithAttributes($0.resolve(in: context).ctFont, points, nil, nil)
             } ?? Font.system(size: points).resolve(in: context).ctFont
         let font = Font(features.isEmpty ? base : twFontWithFeatures(base, features))
-        content.font(font).lineHeight(leading ?? .exact(points: lineHeight))
+        content
+            .font(font)
+            .lineHeight(leading ?? .exact(points: lineHeight))
+            .environment(\.twLineHeightSpec, leading != nil ? leadingSpec : .exact(CGFloat(lineHeight)))
     }
 }
 
@@ -48,7 +62,10 @@ private struct TWLineHeightModifier: ViewModifier {
     init(_ units: Double) { self._points = ScaledMetric(wrappedValue: TW.spacing(units), relativeTo: .body) }
     func body(content: Content) -> some View {
         let height = AttributedString.LineHeight.exact(points: points)
-        content.lineHeight(height).environment(\.twLeading, height)
+        content
+            .lineHeight(height)
+            .environment(\.twLeading, height)
+            .environment(\.twLineHeightSpec, .exact(CGFloat(points)))
     }
 }
 
@@ -79,7 +96,9 @@ extension View {
     public func leadingEm(_ multiplier: Double) -> some View {
         precondition(multiplier.isFinite && multiplier >= 0, "Line height must be finite and nonnegative")
         let height = AttributedString.LineHeight.multiple(factor: multiplier)
-        return lineHeight(height).environment(\.twLeading, height)
+        return lineHeight(height)
+            .environment(\.twLeading, height)
+            .environment(\.twLineHeightSpec, .multiple(CGFloat(multiplier)))
     }
     public func leading(_ token: TW.Leading) -> some View { leadingEm(token.rawValue) }
     public func textCenter() -> some View { modifier(TWTextAlignmentModifier(mode: .center)) }

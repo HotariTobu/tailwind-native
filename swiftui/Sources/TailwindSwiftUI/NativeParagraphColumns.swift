@@ -814,6 +814,7 @@
     public struct TWParagraphColumns: View {
         @Environment(\.multilineTextAlignment) private var alignment
         @Environment(\.lineHeight) private var lineHeight
+        @Environment(\.twLineHeightSpec) private var lineHeightSpec
         @StateObject private var defaults = TWNativeParagraphDefaults()
         @Environment(\.font) private var font
         @Environment(\.twParagraphFormatting) private var formatting
@@ -847,7 +848,8 @@
             let nativeFont = resolved.ctFont as NSFont
             let foreground = NSColor(cgColor: (textColor ?? Color.primary).resolve(in: environment).cgColor)!
             let paragraph = defaults.resolve(
-                font: nativeFont, height: lineHeight, alignment: alignment, direction: direction)
+                font: nativeFont, height: lineHeight, alignment: alignment, direction: direction,
+                fallbackHeight: lineHeightSpec)
             let declarations = twNativeParagraphLinkDeclarations(source)
             let styled = twNativeParagraphStyledLinks(
                 source, declarations: declarations,

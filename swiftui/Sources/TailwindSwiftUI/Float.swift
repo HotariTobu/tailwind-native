@@ -456,6 +456,7 @@ extension View {
         @Environment(\.openURL) private var openURL
         @Environment(\.twTextColor) private var textColor
         @Environment(\.lineHeight) private var lineHeight
+        @Environment(\.twLineHeightSpec) private var lineHeightSpec
         @Environment(\.multilineTextAlignment) private var alignment
         @StateObject private var owner = TWNativeFloatOwner()
 
@@ -468,7 +469,8 @@ extension View {
                 let foreground = UIColor(cgColor: (textColor ?? Color.primary).resolve(in: environment).cgColor)
             #endif
             let paragraph = owner.defaults.resolve(
-                font: nativeFont, height: lineHeight, alignment: alignment, direction: direction)
+                font: nativeFont, height: lineHeight, alignment: alignment, direction: direction,
+                fallbackHeight: lineHeightSpec)
             let attributed = twFormatParagraphs(
                 twNativeParagraphSource(
                     source, font: nativeFont, foreground: foreground,

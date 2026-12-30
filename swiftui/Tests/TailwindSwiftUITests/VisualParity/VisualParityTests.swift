@@ -2991,36 +2991,8 @@ private func buildNode(
                 }
                 return v
             }
-            var floatLineHeight: CGFloat? = nil
-            for cls in classes {
-                switch cls {
-                case "text-xs": floatLineHeight = CGFloat(TW.TextSize.xs.lineHeight)
-                case "text-sm": floatLineHeight = CGFloat(TW.TextSize.sm.lineHeight)
-                case "text-base": floatLineHeight = CGFloat(TW.TextSize.base.lineHeight)
-                case "text-lg": floatLineHeight = CGFloat(TW.TextSize.lg.lineHeight)
-                case "text-xl": floatLineHeight = CGFloat(TW.TextSize.xl.lineHeight)
-                default: break
-                }
-            }
-            let floatSource: NSAttributedString
-            #if os(iOS) || os(visionOS)
-                if let lh = floatLineHeight {
-                    let style = NSMutableParagraphStyle()
-                    style.minimumLineHeight = lh
-                    style.maximumLineHeight = lh
-                    floatSource = NSAttributedString(
-                        string: node.text ?? "",
-                        attributes: [.paragraphStyle: style]
-                    )
-                } else {
-                    floatSource = NSAttributedString(string: node.text ?? "")
-                }
-            #else
-                _ = floatLineHeight
-                floatSource = NSAttributedString(string: node.text ?? "")
-            #endif
             var floatView: AnyView = AnyView(
-                TW.float(floatSource, selectable: false) {
+                TW.float(NSAttributedString(string: node.text ?? ""), selectable: false) {
                     ForEach(Array(builtChildren.enumerated()), id: \.offset) { _, child in
                         child
                     }
