@@ -549,6 +549,8 @@ private func parseFraction(_ raw: String) -> Double? {
 }
 
 private func parseAspect(_ arg: String, theme: [String: String]) throws -> CGFloat {
+    if arg == "square" { return 1 }
+    if arg == "video" { return 16.0 / 9.0 }
     let expr: String
     if arg.hasPrefix("[") && arg.hasSuffix("]") {
         expr = String(arg.dropFirst().dropLast())

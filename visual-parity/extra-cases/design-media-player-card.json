@@ -1,0 +1,172 @@
+{
+  "id": "design-media-player-card",
+  "direction": "ltr",
+  "maxAeRatio": 0.025,
+  "root": {
+    "type": "flex",
+    "classes": ["flex", "flex-col", "bg-slate-950", "rounded-2xl", "overflow-hidden"],
+    "style": { "width": 360 },
+    "children": [
+      {
+        "type": "flex",
+        "classes": ["flex", "flex-col", "relative", "bg-cover", "bg-center", "bg-no-repeat"],
+        "bgImage": "quadrant-2x1",
+        "style": { "height": 140 },
+        "children": [
+          {
+            "type": "box",
+            "classes": [
+              "absolute",
+              "inset-0",
+              "bg-linear-to-t",
+              "from-slate-950",
+              "to-slate-950/20"
+            ]
+          },
+          {
+            "type": "flex",
+            "classes": [
+              "absolute",
+              "bottom-3",
+              "left-4",
+              "right-4",
+              "z-10",
+              "flex",
+              "flex-row",
+              "items-end",
+              "gap-3"
+            ],
+            "children": [
+              {
+                "type": "img",
+                "image": "quadrant-2x1",
+                "classes": [
+                  "object-cover",
+                  "w-16",
+                  "aspect-square",
+                  "rounded-xl",
+                  "border-2",
+                  "border-white/30",
+                  "shrink-0"
+                ]
+              },
+              {
+                "type": "flex",
+                "classes": ["flex", "flex-col", "gap-0.5", "flex-1"],
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "NOW PLAYING",
+                    "classes": ["font-sans", "text-xs", "font-bold", "text-emerald-400"]
+                  },
+                  {
+                    "type": "text",
+                    "text": "Midnight Synthwave",
+                    "classes": ["font-sans", "text-base", "font-bold", "text-white"]
+                  },
+                  {
+                    "type": "text",
+                    "text": "Neon Horizon · EP",
+                    "classes": ["font-sans", "text-xs", "text-slate-300"]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "flex",
+        "classes": ["flex", "flex-col", "gap-3", "p-4"],
+        "children": [
+          {
+            "type": "flex",
+            "classes": ["flex", "flex-col", "gap-1"],
+            "children": [
+              {
+                "type": "flex",
+                "classes": [
+                  "flex",
+                  "flex-row",
+                  "items-center",
+                  "w-full",
+                  "h-1.5",
+                  "bg-slate-800",
+                  "rounded-full",
+                  "overflow-hidden"
+                ],
+                "children": [
+                  { "type": "box", "classes": ["w-2/3", "h-1.5", "bg-indigo-500", "rounded-full"] }
+                ]
+              },
+              {
+                "type": "flex",
+                "classes": ["flex", "flex-row", "justify-between", "w-full"],
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "2:14",
+                    "classes": ["font-mono", "text-xs", "text-slate-400", "tabular-nums"]
+                  },
+                  {
+                    "type": "text",
+                    "text": "3:28",
+                    "classes": ["font-mono", "text-xs", "text-slate-400", "tabular-nums"]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "flex",
+            "classes": ["flex", "flex-row", "justify-center", "items-center", "gap-4"],
+            "children": [
+              {
+                "type": "text",
+                "text": "Prev",
+                "classes": [
+                  "px-3",
+                  "py-1.5",
+                  "rounded-full",
+                  "bg-slate-800",
+                  "text-slate-200",
+                  "font-sans",
+                  "text-xs",
+                  "font-semibold"
+                ]
+              },
+              {
+                "type": "text",
+                "text": "Pause",
+                "classes": [
+                  "px-5",
+                  "py-2",
+                  "rounded-full",
+                  "bg-white",
+                  "text-slate-950",
+                  "font-sans",
+                  "text-xs",
+                  "font-bold"
+                ]
+              },
+              {
+                "type": "text",
+                "text": "Next",
+                "classes": [
+                  "px-3",
+                  "py-1.5",
+                  "rounded-full",
+                  "bg-slate-800",
+                  "text-slate-200",
+                  "font-sans",
+                  "text-xs",
+                  "font-semibold"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

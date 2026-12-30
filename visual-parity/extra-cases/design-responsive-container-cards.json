@@ -1,0 +1,107 @@
+{
+  "id": "design-responsive-container-cards",
+  "direction": "ltr",
+  "maxAeRatio": 0.018,
+  "root": {
+    "type": "flex",
+    "classes": ["flex", "flex-col", "gap-4", "p-4", "bg-slate-100"],
+    "children": [
+      {
+        "type": "box",
+        "classes": ["@container/card"],
+        "style": { "width": 540 },
+        "children": [
+          {
+            "type": "box",
+            "classes": [
+              "w-full",
+              "p-3",
+              "bg-white",
+              "@lg/card:bg-indigo-50",
+              "rounded-xl",
+              "border",
+              "border-slate-200"
+            ],
+            "children": [
+              {
+                "type": "box",
+                "classes": ["@lg/card:flex"],
+                "children": [
+                  {
+                    "type": "img",
+                    "image": "quadrant-2x1",
+                    "classes": ["object-cover", "w-32", "h-20", "rounded-lg", "shrink-0"]
+                  },
+                  {
+                    "type": "flex",
+                    "classes": ["flex", "flex-col", "gap-1", "p-2"],
+                    "children": [
+                      {
+                        "type": "text",
+                        "text": "Wide Container Card",
+                        "classes": ["font-sans", "text-sm", "font-bold", "text-slate-900"]
+                      },
+                      {
+                        "type": "text",
+                        "text": "Switches to horizontal flex layout above @lg.",
+                        "classes": ["font-sans", "text-xs", "text-slate-600"]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "box",
+        "classes": ["@container/card"],
+        "style": { "width": 240 },
+        "children": [
+          {
+            "type": "box",
+            "classes": [
+              "w-full",
+              "p-3",
+              "bg-white",
+              "@lg/card:bg-indigo-50",
+              "rounded-xl",
+              "border",
+              "border-slate-200"
+            ],
+            "children": [
+              {
+                "type": "box",
+                "classes": ["@lg/card:flex"],
+                "children": [
+                  {
+                    "type": "img",
+                    "image": "quadrant-2x1",
+                    "classes": ["object-cover", "w-32", "h-20", "rounded-lg", "shrink-0"]
+                  },
+                  {
+                    "type": "flex",
+                    "classes": ["flex", "flex-col", "gap-1", "p-2"],
+                    "children": [
+                      {
+                        "type": "text",
+                        "text": "Narrow Container Card",
+                        "classes": ["font-sans", "text-sm", "font-bold", "text-slate-900"]
+                      },
+                      {
+                        "type": "text",
+                        "text": "Stacks vertically below @lg.",
+                        "classes": ["font-sans", "text-xs", "text-slate-600"]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
