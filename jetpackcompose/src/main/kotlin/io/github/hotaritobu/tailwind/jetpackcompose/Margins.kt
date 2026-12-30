@@ -157,6 +157,7 @@ internal data class TWLayoutData(
     val absolute: TWAbsolutePosition? = null,
     val subgridRows: TWSubgridState? = null,
     val subgridColumns: TWSubgridState? = null,
+    val subgridEdgeInsets: TWSubgridEdgeInsets? = null,
     val sizing: TWSizing? = null,
     val columnFragment: TWColumnFragment? = null,
     val floatChild: TWFloatChildData? = null,

@@ -722,7 +722,10 @@ public struct TWGridLayout: Layout {
             var resolved = self
             resolved.transientSubgridMeasurement = resolved.transientSubgridMeasurement || subgridRows?.isQuery == true
             let usedGap = explicitGapY ? numericGapY : inherited.gap
-            let adjusted = twSubgridTrackSizes(sizes, parentGap: inherited.gap, gap: usedGap)
+            let rowInsets = subgridRows?.trackInsets ?? (start: 0, end: 0)
+            let adjusted = twSubgridTrackSizes(
+                sizes, parentGap: inherited.gap, gap: usedGap,
+                startInset: rowInsets.start, endInset: rowInsets.end)
             resolved.rowTracks = inherited.intrinsic ? sizes.map { _ in .auto } : adjusted.map { .points(Double($0)) }
             if inherited.intrinsic { resolved.intrinsicRowContext = subgridRows }
             resolved.numericGapY = usedGap
@@ -737,7 +740,10 @@ public struct TWGridLayout: Layout {
             resolved.transientSubgridMeasurement =
                 resolved.transientSubgridMeasurement || subgridColumns?.isQuery == true
             let usedGap = explicitGapX ? numericGapX : inherited.gap
-            let adjusted = twSubgridTrackSizes(ordered, parentGap: inherited.gap, gap: usedGap)
+            let colInsets = subgridColumns?.trackInsets ?? (start: 0, end: 0)
+            let adjusted = twSubgridTrackSizes(
+                ordered, parentGap: inherited.gap, gap: usedGap,
+                startInset: colInsets.start, endInset: colInsets.end)
             resolved.columnTracks =
                 inherited.intrinsic ? ordered.map { _ in .auto } : adjusted.map { .points(Double($0)) }
             if inherited.intrinsic { resolved.intrinsicColumnContext = subgridColumns }

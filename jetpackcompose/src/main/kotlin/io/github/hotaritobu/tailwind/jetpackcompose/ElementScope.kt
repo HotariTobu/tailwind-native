@@ -364,15 +364,30 @@ private class TWElementNode(initial: TWResolvedElementRecord) :
     override fun Density.modifyParentData(parentData: Any?): Any? {
         if (parentData != null && parentData !is TWLayoutData) return parentData
         val source = owner()
+        val direction = requireLayoutDirection()
+        val elementState = TWElementState(source.records(), direction)
         val values =
-            TWElementState(source.records(), requireLayoutDirection())
+            elementState
                 .borderSizing()
                 .copy(
                     widthAllocation = source.allocation(true),
                     heightAllocation = source.allocation(false),
                 )
+        val topInset = (elementState.padding.top + elementState.border.top).toPx()
+        val bottomInset = (elementState.padding.bottom + elementState.border.bottom).toPx()
+        val leftInset = (elementState.padding.left + elementState.border.left).toPx()
+        val rightInset = (elementState.padding.right + elementState.border.right).toPx()
+        val startInset = if (direction == LayoutDirection.Rtl) rightInset else leftInset
+        val endInset = if (direction == LayoutDirection.Rtl) leftInset else rightInset
+        val edgeInsets = TWSubgridEdgeInsets(topInset, bottomInset, startInset, endInset)
         val data = parentData ?: TWLayoutData()
-        return data.copy(flex = (data.flex ?: TWFlexCell()).withSizing(values), sizing = values)
+        data.subgridRows?.setRowInsets(topInset, bottomInset)
+        data.subgridColumns?.setColumnInsets(startInset, endInset)
+        return data.copy(
+            flex = (data.flex ?: TWFlexCell()).withSizing(values),
+            sizing = values,
+            subgridEdgeInsets = edgeInsets,
+        )
     }
 
     private fun refreshOwner() {

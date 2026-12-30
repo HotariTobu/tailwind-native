@@ -553,9 +553,17 @@ private fun gridMeasurePolicy(
             if (explicitGapY) verticalGap.toPx() else inheritedRows?.gap ?: verticalGap.toPx()
         val rows =
             inheritedRows?.let { config ->
-                subgridTrackSizes(config.sizes, config.gap, usedGapY).map {
-                    if (config.intrinsic) TW.GridTrack.Auto else TW.GridTrack.Points(it / density)
-                }
+                subgridTrackSizes(
+                        config.sizes,
+                        config.gap,
+                        usedGapY,
+                        subgridRows?.rowStartInset ?: 0f,
+                        subgridRows?.rowEndInset ?: 0f,
+                    )
+                    .map {
+                        if (config.intrinsic) TW.GridTrack.Auto
+                        else TW.GridTrack.Points(it / density)
+                    }
             } ?: definedRows.map { resolve(it, false) }
         val inherited = subgridColumns?.columnQuery ?: subgridColumns?.columnsConfiguration
         val inheritedWidths =
@@ -566,10 +574,17 @@ private fun gridMeasurePolicy(
             if (explicitGapX) horizontalGap.toPx() else inherited?.gap ?: horizontalGap.toPx()
         val columns =
             inheritedWidths?.let { sizes ->
-                subgridTrackSizes(sizes, inherited.gap, usedGapX).map {
-                    if (inherited.intrinsic) TW.GridTrack.Auto
-                    else TW.GridTrack.Points(it / density)
-                }
+                subgridTrackSizes(
+                        sizes,
+                        inherited.gap,
+                        usedGapX,
+                        subgridColumns?.columnStartInset ?: 0f,
+                        subgridColumns?.columnEndInset ?: 0f,
+                    )
+                    .map {
+                        if (inherited.intrinsic) TW.GridTrack.Auto
+                        else TW.GridTrack.Points(it / density)
+                    }
             } ?: definedColumns.map { resolve(it, true) }
         val measurables = gridOrderedFlowChildren(allMeasurables)
         val positioned = allMeasurables.filter {

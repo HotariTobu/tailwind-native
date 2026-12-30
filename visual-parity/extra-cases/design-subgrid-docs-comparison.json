@@ -23,13 +23,16 @@
               "row-span-3",
               "grid-rows-subgrid",
               "gap-2",
+              "p-3",
               "bg-white",
-              "rounded-xl"
+              "rounded-xl",
+              "border",
+              "border-slate-200"
             ],
             "children": [
               {
                 "type": "flex",
-                "classes": ["flex", "flex-col", "gap-0.5", "px-3", "pt-3"],
+                "classes": ["flex", "flex-col", "gap-0.5"],
                 "children": [
                   {
                     "type": "text",
@@ -48,8 +51,7 @@
                 "classes": [
                   "list-outside",
                   "list-disc",
-                  "ps-8",
-                  "pe-3",
+                  "ps-5",
                   "font-sans",
                   "text-xs",
                   "text-slate-700"
@@ -61,24 +63,18 @@
                 ]
               },
               {
-                "type": "box",
-                "classes": ["px-3", "pb-3"],
-                "children": [
-                  {
-                    "type": "text",
-                    "text": "Read Swift Docs",
-                    "classes": [
-                      "w-full",
-                      "text-center",
-                      "py-1.5",
-                      "rounded-lg",
-                      "bg-indigo-600",
-                      "text-white",
-                      "font-sans",
-                      "text-xs",
-                      "font-semibold"
-                    ]
-                  }
+                "type": "text",
+                "text": "Read Swift Docs",
+                "classes": [
+                  "w-full",
+                  "text-center",
+                  "py-1.5",
+                  "rounded-lg",
+                  "bg-indigo-600",
+                  "text-white",
+                  "font-sans",
+                  "text-xs",
+                  "font-semibold"
                 ]
               }
             ]
@@ -90,13 +86,16 @@
               "row-span-3",
               "grid-rows-subgrid",
               "gap-2",
+              "p-3",
               "bg-white",
-              "rounded-xl"
+              "rounded-xl",
+              "border",
+              "border-slate-200"
             ],
             "children": [
               {
                 "type": "flex",
-                "classes": ["flex", "flex-col", "gap-0.5", "px-3", "pt-3"],
+                "classes": ["flex", "flex-col", "gap-0.5"],
                 "children": [
                   {
                     "type": "text",
@@ -115,8 +114,7 @@
                 "classes": [
                   "list-outside",
                   "list-decimal",
-                  "ps-8",
-                  "pe-3",
+                  "ps-5",
                   "font-sans",
                   "text-xs",
                   "text-slate-700"
@@ -127,24 +125,18 @@
                 ]
               },
               {
-                "type": "box",
-                "classes": ["px-3", "pb-3"],
-                "children": [
-                  {
-                    "type": "text",
-                    "text": "Read Kotlin Docs",
-                    "classes": [
-                      "w-full",
-                      "text-center",
-                      "py-1.5",
-                      "rounded-lg",
-                      "bg-emerald-600",
-                      "text-white",
-                      "font-sans",
-                      "text-xs",
-                      "font-semibold"
-                    ]
-                  }
+                "type": "text",
+                "text": "Read Kotlin Docs",
+                "classes": [
+                  "w-full",
+                  "text-center",
+                  "py-1.5",
+                  "rounded-lg",
+                  "bg-emerald-600",
+                  "text-white",
+                  "font-sans",
+                  "text-xs",
+                  "font-semibold"
                 ]
               }
             ]
