@@ -23,15 +23,25 @@ final class TWSubgridTracksContext: Observable, Sendable, Equatable {
     var isQuery: Bool { query.withLock { $0 != nil } }
     private let observation = ObservationRegistrar()
     private let reported = Mutex<[TWSubgridContribution]>([])
+    private let insets = Mutex<(start: CGFloat, end: CGFloat)>((0, 0))
     var contributions: [TWSubgridContribution] { reported.withLock { $0 } }
+    var trackInsets: (start: CGFloat, end: CGFloat) { insets.withLock { $0 } }
+    func setInsets(start: CGFloat, end: CGFloat) {
+        insets.withLock { $0 = (max(0, start), max(0, end)) }
+    }
     func report(_ values: [TWSubgridContribution], gap: CGFloat, rtl: Bool = false) {
         let config = query.withLock { $0 } ?? storage.withLock { $0 }
         let count = config.sizes?.count ?? 0
+        let edgeInsets = insets.withLock { $0 }
         let mapped = values.map { value -> TWSubgridContribution in
             var value = value
-            let adjustment =
+            let gapAdjustment =
                 (gap - config.gap) / 2
                 * CGFloat((value.range.lowerBound > 0 ? 1 : 0) + (value.range.upperBound < count ? 1 : 0))
+            let edgeAdjustment =
+                (value.range.lowerBound == 0 ? edgeInsets.start : 0)
+                + (value.range.upperBound == count ? edgeInsets.end : 0)
+            let adjustment = gapAdjustment + edgeAdjustment
             value.minimum += adjustment
             value.maximum += adjustment
             if let minimum = value.minimumContribution { value.minimumContribution = minimum + adjustment }
@@ -125,10 +135,15 @@ func twSubgridTrackRange(start: Int, span: Int, count: Int) -> (start: Int, span
     return (first, min(count, end) - first)
 }
 
-func twSubgridTrackSizes(_ sizes: [CGFloat], parentGap: CGFloat, gap: CGFloat) -> [CGFloat] {
-    guard sizes.count > 1 else { return sizes }
-    let half = (parentGap - gap) / 2
+func twSubgridTrackSizes(
+    _ sizes: [CGFloat], parentGap: CGFloat, gap: CGFloat,
+    startInset: CGFloat = 0, endInset: CGFloat = 0
+) -> [CGFloat] {
+    guard !sizes.isEmpty else { return sizes }
+    let half = sizes.count > 1 ? (parentGap - gap) / 2 : 0
     return sizes.indices.map { index in
-        max(0, sizes[index] + half * CGFloat((index > 0 ? 1 : 0) + (index + 1 < sizes.count ? 1 : 0)))
+        let gapAdjust = half * CGFloat((index > 0 ? 1 : 0) + (index + 1 < sizes.count ? 1 : 0))
+        let edgeAdjust = (index == 0 ? startInset : 0) + (index + 1 == sizes.count ? endInset : 0)
+        return max(0, sizes[index] + gapAdjust - edgeAdjust)
     }
 }

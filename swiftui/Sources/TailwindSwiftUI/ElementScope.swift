@@ -803,6 +803,14 @@ private struct TWElementLayout: Layout {
             }
             return (cached.size, cached.contentProposal)
         }
+        (child[TWSubgridRowsKey.self] ?? parentRoles?.mountedSubgridRows)?.setInsets(
+            start: padding.top + state.border.top,
+            end: padding.bottom + state.border.bottom)
+        (child[TWSubgridColumnsKey.self] ?? parentRoles?.mountedSubgridColumns)?.setInsets(
+            start: layoutDirection == .rightToLeft
+                ? padding.right + state.border.right : padding.left + state.border.left,
+            end: layoutDirection == .rightToLeft
+                ? padding.left + state.border.left : padding.right + state.border.right)
         let x = axis(width, horizontal: true, intrinsic: 0, configuration: config)
         let y = axis(height, horizontal: false, intrinsic: 0, configuration: config)
         let offered = ProposedViewSize(

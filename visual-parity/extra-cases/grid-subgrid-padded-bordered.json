@@ -1,0 +1,84 @@
+{
+  "id": "grid-subgrid-padded-bordered",
+  "direction": "ltr",
+  "maxAeRatio": 0.001,
+  "root": {
+    "type": "flex",
+    "classes": ["flex", "flex-col", "gap-4", "p-3", "bg-slate-100"],
+    "style": { "width": 260 },
+    "children": [
+      {
+        "type": "grid",
+        "classes": ["grid", "grid-cols-2", "gap-2", "w-full"],
+        "children": [
+          {
+            "type": "grid",
+            "classes": [
+              "grid",
+              "row-span-3",
+              "grid-rows-subgrid",
+              "gap-2",
+              "p-3",
+              "bg-white",
+              "border-2",
+              "border-indigo-500",
+              "rounded-lg"
+            ],
+            "children": [
+              { "type": "box", "classes": ["h-5", "bg-indigo-600"] },
+              { "type": "box", "classes": ["h-12", "bg-sky-500"] },
+              { "type": "box", "classes": ["h-6", "bg-violet-600"] }
+            ]
+          },
+          {
+            "type": "grid",
+            "classes": [
+              "grid",
+              "row-span-3",
+              "grid-rows-subgrid",
+              "gap-2",
+              "p-3",
+              "bg-white",
+              "border-2",
+              "border-emerald-500",
+              "rounded-lg"
+            ],
+            "children": [
+              { "type": "box", "classes": ["h-8", "bg-emerald-600"] },
+              { "type": "box", "classes": ["h-6", "bg-teal-500"] },
+              { "type": "box", "classes": ["h-6", "bg-lime-600"] }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "grid",
+        "classes": ["grid", "grid-cols-3", "gap-2", "w-full"],
+        "children": [
+          {
+            "type": "grid",
+            "classes": [
+              "grid",
+              "col-span-2",
+              "grid-cols-subgrid",
+              "ps-6",
+              "pe-1",
+              "py-2",
+              "bg-white",
+              "border-s-4",
+              "border-e-2",
+              "border-t-2",
+              "border-b-2",
+              "border-amber-500"
+            ],
+            "children": [
+              { "type": "box", "classes": ["h-6", "bg-amber-500"] },
+              { "type": "box", "classes": ["h-6", "bg-orange-500"] }
+            ]
+          },
+          { "type": "box", "classes": ["h-11", "bg-rose-500"] }
+        ]
+      }
+    ]
+  }
+}

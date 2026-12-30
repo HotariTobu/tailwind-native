@@ -30,8 +30,8 @@ struct TWElementParentLayoutTraits: Sendable {
     private var alignmentSafe: Bool?
     private(set) var subgridRows: Bool?
     private(set) var subgridColumns: Bool?
-    private var mountedSubgridRows: TWSubgridTracksContext?
-    private var mountedSubgridColumns: TWSubgridTracksContext?
+    private(set) var mountedSubgridRows: TWSubgridTracksContext?
+    private(set) var mountedSubgridColumns: TWSubgridTracksContext?
     private var columnBreakBefore: Bool?
     private var columnBreakAfter: Bool?
     private var columnSpanAll: Bool?

@@ -15,6 +15,13 @@ internal data class SubgridTracksConfiguration(
     val intrinsic: Boolean = false,
 )
 
+internal data class TWSubgridEdgeInsets(
+    val top: Float = 0f,
+    val bottom: Float = 0f,
+    val start: Float = 0f,
+    val end: Float = 0f,
+)
+
 internal data class SubgridContribution(
     val range: IntRange,
     val minimum: Float,
@@ -39,19 +46,38 @@ class TWSubgridState internal constructor(internal val enabled: Boolean) {
     internal var columnContributions: List<SubgridContribution> = emptyList()
         private set
 
+    internal var columnStartInset: Float = 0f
+        private set
+
+    internal var columnEndInset: Float = 0f
+        private set
+
+    internal fun setColumnInsets(start: Float, end: Float) {
+        columnStartInset = start.coerceAtLeast(0f)
+        columnEndInset = end.coerceAtLeast(0f)
+    }
+
     internal fun reportColumns(values: List<SubgridContribution>, gap: Float, rtl: Boolean) {
         val config = columnQuery ?: columnsConfiguration ?: return
         columnContributions =
-            subgridContributions(values, config.sizes.size, config.gap, gap).map {
-                if (config.rtl == rtl) it
-                else
-                    it.copy(
-                        range =
-                            (config.sizes.size - 1 - it.range.last)..(config.sizes.size -
-                                    1 -
-                                    it.range.first),
-                    )
-            }
+            subgridContributions(
+                    values,
+                    config.sizes.size,
+                    config.gap,
+                    gap,
+                    columnStartInset,
+                    columnEndInset,
+                )
+                .map {
+                    if (config.rtl == rtl) it
+                    else
+                        it.copy(
+                            range =
+                                (config.sizes.size - 1 - it.range.last)..(config.sizes.size -
+                                        1 -
+                                        it.range.first),
+                        )
+                }
     }
 
     internal fun configureColumns(
@@ -77,9 +103,28 @@ class TWSubgridState internal constructor(internal val enabled: Boolean) {
     internal var rowContributions: List<SubgridContribution> = emptyList()
         private set
 
+    internal var rowStartInset: Float = 0f
+        private set
+
+    internal var rowEndInset: Float = 0f
+        private set
+
+    internal fun setRowInsets(start: Float, end: Float) {
+        rowStartInset = start.coerceAtLeast(0f)
+        rowEndInset = end.coerceAtLeast(0f)
+    }
+
     internal fun reportRows(values: List<SubgridContribution>, gap: Float) {
         val config = rowQuery ?: rowsConfiguration ?: return
-        rowContributions = subgridContributions(values, config.sizes.size, config.gap, gap)
+        rowContributions =
+            subgridContributions(
+                values,
+                config.sizes.size,
+                config.gap,
+                gap,
+                rowStartInset,
+                rowEndInset,
+            )
     }
 
     internal fun configureRows(
@@ -111,14 +156,18 @@ fun Modifier.subgridRows(state: TWSubgridState): Modifier = then(SubgridRowsData
 private data class SubgridRowsData(val state: TWSubgridState) : ParentDataModifier {
     override fun Density.modifyParentData(parentData: Any?): Any {
         if (parentData != null && parentData !is TWLayoutData) return parentData
-        return (parentData ?: TWLayoutData()).copy(subgridRows = state)
+        val data = parentData ?: TWLayoutData()
+        data.subgridEdgeInsets?.let { state.setRowInsets(it.top, it.bottom) }
+        return data.copy(subgridRows = state)
     }
 }
 
 private data class SubgridColumnsData(val state: TWSubgridState) : ParentDataModifier {
     override fun Density.modifyParentData(parentData: Any?): Any {
         if (parentData != null && parentData !is TWLayoutData) return parentData
-        return (parentData ?: TWLayoutData()).copy(subgridColumns = state)
+        val data = parentData ?: TWLayoutData()
+        data.subgridEdgeInsets?.let { state.setColumnInsets(it.start, it.end) }
+        return data.copy(subgridColumns = state)
     }
 }
 
@@ -131,12 +180,24 @@ internal fun subgridTrackRange(start: Int, span: Int, count: Int): Pair<Int, Int
     return first to (minOf(count.toLong(), end).toInt() - first)
 }
 
-internal fun subgridTrackSizes(sizes: List<Int>, parentGap: Float, gap: Float): List<Float> =
+internal fun subgridTrackSizes(
+    sizes: List<Int>,
+    parentGap: Float,
+    gap: Float,
+    startInset: Float = 0f,
+    endInset: Float = 0f,
+): List<Float> =
     sizes.indices
         .map { index ->
-            sizes[index] +
-                (parentGap - gap) / 2 *
-                    ((if (index > 0) 1 else 0) + (if (index + 1 < sizes.size) 1 else 0))
+            val gapAdjust =
+                if (sizes.size > 1) {
+                    (parentGap - gap) / 2 *
+                        ((if (index > 0) 1 else 0) + (if (index + 1 < sizes.size) 1 else 0))
+                } else 0f
+            val edgeAdjust =
+                (if (index == 0) startInset else 0f) +
+                    (if (index + 1 == sizes.size) endInset else 0f)
+            sizes[index] + gapAdjust - edgeAdjust
         }
         .map { it.coerceAtLeast(0f) }
 
@@ -145,10 +206,16 @@ private fun subgridContributions(
     count: Int,
     parentGap: Float,
     gap: Float,
+    startInset: Float = 0f,
+    endInset: Float = 0f,
 ): List<SubgridContribution> = values.map {
-    val adjustment =
+    val gapAdjustment =
         (gap - parentGap) / 2 *
             ((if (it.range.first > 0) 1 else 0) + (if (it.range.last + 1 < count) 1 else 0))
+    val edgeAdjustment =
+        (if (it.range.first == 0) startInset else 0f) +
+            (if (it.range.last + 1 == count) endInset else 0f)
+    val adjustment = gapAdjustment + edgeAdjustment
     it.copy(
         minimum = it.minimum + adjustment,
         maximum = it.maximum + adjustment,
