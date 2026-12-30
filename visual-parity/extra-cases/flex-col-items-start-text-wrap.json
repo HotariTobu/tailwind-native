@@ -1,0 +1,84 @@
+{
+  "id": "flex-col-items-start-text-wrap",
+  "direction": "ltr",
+  "maxAeRatio": 0.08,
+  "root": {
+    "type": "flex",
+    "classes": ["flex", "flex-col", "gap-3", "p-3", "bg-slate-100"],
+    "style": { "width": 240 },
+    "children": [
+      {
+        "type": "flex",
+        "classes": ["flex", "flex-col", "items-start", "gap-1", "p-2", "bg-white"],
+        "children": [
+          {
+            "type": "text",
+            "text": "Start",
+            "classes": [
+              "font-sans",
+              "text-xs",
+              "font-bold",
+              "text-sky-900",
+              "bg-sky-100",
+              "px-2",
+              "py-0.5"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "Multi-line text in flex-col items-start wraps inside this container.",
+            "classes": ["font-sans", "text-sm", "text-slate-900"]
+          }
+        ]
+      },
+      {
+        "type": "flex",
+        "classes": ["flex", "flex-col", "items-center", "gap-1", "p-2", "bg-white"],
+        "children": [
+          {
+            "type": "text",
+            "text": "Center",
+            "classes": [
+              "font-sans",
+              "text-xs",
+              "font-bold",
+              "text-emerald-900",
+              "bg-emerald-100",
+              "px-2",
+              "py-0.5"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "Multi-line text in flex-col items-center wraps inside this container.",
+            "classes": ["font-sans", "text-sm", "text-slate-900"]
+          }
+        ]
+      },
+      {
+        "type": "flex",
+        "classes": ["flex", "flex-col", "items-end", "gap-1", "p-2", "bg-white"],
+        "children": [
+          {
+            "type": "text",
+            "text": "End",
+            "classes": [
+              "font-sans",
+              "text-xs",
+              "font-bold",
+              "text-amber-900",
+              "bg-amber-100",
+              "px-2",
+              "py-0.5"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "Multi-line text in flex-col items-end wraps inside this container.",
+            "classes": ["font-sans", "text-sm", "text-slate-900"]
+          }
+        ]
+      }
+    ]
+  }
+}
