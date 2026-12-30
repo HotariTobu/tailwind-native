@@ -489,6 +489,22 @@ func parseFilterClasses(
             ops.append(.dropShadow(.black.opacity(a / 100.0), 1, 0, 1))
             continue
         }
+        if cls == "drop-shadow-xs" {
+            ops.append(.dropShadow(.black.opacity(0.05), 1, 0, 1))
+            continue
+        }
+        if cls == "drop-shadow-sm" {
+            ops.append(.dropShadow(.black.opacity(0.15), 2, 0, 1))
+            continue
+        }
+        if cls == "drop-shadow-md" {
+            ops.append(.dropShadow(.black.opacity(0.12), 3, 0, 3))
+            continue
+        }
+        if cls == "drop-shadow-lg" {
+            ops.append(.dropShadow(.black.opacity(0.15), 4, 0, 4))
+            continue
+        }
         if cls == "drop-shadow-xl" {
             ops.append(.dropShadow(.black.opacity(0.1), 7, 0, 9))
             continue

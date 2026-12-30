@@ -505,6 +505,22 @@ internal fun parseFilterClassesKt(
             }
             continue
         }
+        if (cls == "drop-shadow-xs") {
+            ops.add(FilterOp.DropShadow(Color.Black.copy(alpha = 0.05f), 1.0, 0.0, 1.0))
+            continue
+        }
+        if (cls == "drop-shadow-sm") {
+            ops.add(FilterOp.DropShadow(Color.Black.copy(alpha = 0.15f), 2.0, 0.0, 1.0))
+            continue
+        }
+        if (cls == "drop-shadow-md") {
+            ops.add(FilterOp.DropShadow(Color.Black.copy(alpha = 0.12f), 3.0, 0.0, 3.0))
+            continue
+        }
+        if (cls == "drop-shadow-lg") {
+            ops.add(FilterOp.DropShadow(Color.Black.copy(alpha = 0.15f), 4.0, 0.0, 4.0))
+            continue
+        }
         if (cls == "drop-shadow-xl") {
             ops.add(FilterOp.DropShadow(Color.Black.copy(alpha = 0.1f), 7.0, 0.0, 9.0))
             continue
