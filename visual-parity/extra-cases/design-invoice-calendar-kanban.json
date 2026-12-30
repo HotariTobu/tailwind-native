@@ -1,0 +1,445 @@
+{
+  "id": "design-invoice-calendar-kanban",
+  "direction": "ltr",
+  "maxAeRatio": 0.018,
+  "root": {
+    "type": "flex",
+    "classes": ["flex", "flex-col", "gap-3", "p-4", "bg-slate-50"],
+    "style": { "width": 460 },
+    "children": [
+      {
+        "type": "table",
+        "columns": 3,
+        "classes": [
+          "table-fixed",
+          "w-full",
+          "border-collapse",
+          "bg-white",
+          "border",
+          "border-slate-200"
+        ],
+        "children": [
+          {
+            "type": "box",
+            "classes": ["p-2", "bg-slate-100", "border", "border-slate-200"],
+            "children": [
+              {
+                "type": "text",
+                "text": "Item",
+                "classes": ["font-sans", "text-xs", "font-bold", "text-slate-700"]
+              }
+            ]
+          },
+          {
+            "type": "box",
+            "classes": ["p-2", "bg-slate-100", "border", "border-slate-200"],
+            "children": [
+              {
+                "type": "text",
+                "text": "Qty",
+                "classes": [
+                  "w-full",
+                  "text-right",
+                  "font-sans",
+                  "text-xs",
+                  "font-bold",
+                  "text-slate-700"
+                ]
+              }
+            ]
+          },
+          {
+            "type": "box",
+            "classes": ["p-2", "bg-slate-100", "border", "border-slate-200"],
+            "children": [
+              {
+                "type": "text",
+                "text": "Amount",
+                "classes": [
+                  "w-full",
+                  "text-right",
+                  "font-sans",
+                  "text-xs",
+                  "font-bold",
+                  "text-slate-700"
+                ]
+              }
+            ]
+          },
+          {
+            "type": "box",
+            "classes": ["p-2", "border", "border-slate-200"],
+            "children": [
+              {
+                "type": "text",
+                "text": "Pro Seats",
+                "classes": ["font-sans", "text-xs", "text-slate-800"]
+              }
+            ]
+          },
+          {
+            "type": "box",
+            "classes": ["p-2", "border", "border-slate-200"],
+            "children": [
+              {
+                "type": "text",
+                "text": "10",
+                "classes": [
+                  "w-full",
+                  "text-right",
+                  "font-sans",
+                  "text-xs",
+                  "text-slate-700",
+                  "tabular-nums"
+                ]
+              }
+            ]
+          },
+          {
+            "type": "box",
+            "classes": ["p-2", "border", "border-slate-200"],
+            "children": [
+              {
+                "type": "text",
+                "text": "$490.00",
+                "classes": [
+                  "w-full",
+                  "text-right",
+                  "font-sans",
+                  "text-xs",
+                  "text-slate-900",
+                  "tabular-nums"
+                ]
+              }
+            ]
+          },
+          {
+            "type": "box",
+            "classes": ["p-2", "bg-slate-50", "border", "border-slate-200"],
+            "children": [
+              {
+                "type": "text",
+                "text": "Total",
+                "classes": ["font-sans", "text-xs", "font-bold", "text-slate-900"]
+              }
+            ]
+          },
+          {
+            "type": "box",
+            "classes": ["p-2", "bg-slate-50", "border", "border-slate-200"],
+            "children": [
+              {
+                "type": "text",
+                "text": "—",
+                "classes": ["w-full", "text-right", "font-sans", "text-xs", "text-slate-400"]
+              }
+            ]
+          },
+          {
+            "type": "box",
+            "classes": ["p-2", "bg-slate-50", "border", "border-slate-200"],
+            "children": [
+              {
+                "type": "text",
+                "text": "$490.00",
+                "classes": [
+                  "w-full",
+                  "text-right",
+                  "font-sans",
+                  "text-xs",
+                  "font-bold",
+                  "text-indigo-600",
+                  "tabular-nums"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "grid",
+        "classes": [
+          "grid",
+          "grid-cols-7",
+          "gap-1",
+          "p-2",
+          "bg-white",
+          "rounded-xl",
+          "border",
+          "border-slate-200"
+        ],
+        "children": [
+          {
+            "type": "text",
+            "text": "M",
+            "classes": [
+              "w-full",
+              "text-center",
+              "py-1",
+              "font-sans",
+              "text-xs",
+              "font-bold",
+              "text-slate-400"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "T",
+            "classes": [
+              "w-full",
+              "text-center",
+              "py-1",
+              "font-sans",
+              "text-xs",
+              "font-bold",
+              "text-slate-400"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "W",
+            "classes": [
+              "w-full",
+              "text-center",
+              "py-1",
+              "font-sans",
+              "text-xs",
+              "font-bold",
+              "text-slate-400"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "T",
+            "classes": [
+              "w-full",
+              "text-center",
+              "py-1",
+              "font-sans",
+              "text-xs",
+              "font-bold",
+              "text-slate-400"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "F",
+            "classes": [
+              "w-full",
+              "text-center",
+              "py-1",
+              "font-sans",
+              "text-xs",
+              "font-bold",
+              "text-slate-400"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "S",
+            "classes": [
+              "w-full",
+              "text-center",
+              "py-1",
+              "font-sans",
+              "text-xs",
+              "font-bold",
+              "text-slate-400"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "S",
+            "classes": [
+              "w-full",
+              "text-center",
+              "py-1",
+              "font-sans",
+              "text-xs",
+              "font-bold",
+              "text-slate-400"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "12",
+            "classes": [
+              "w-full",
+              "text-center",
+              "py-1",
+              "font-sans",
+              "text-xs",
+              "text-slate-700",
+              "tabular-nums"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "13",
+            "classes": [
+              "w-full",
+              "text-center",
+              "py-1",
+              "font-sans",
+              "text-xs",
+              "text-slate-700",
+              "tabular-nums"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "14",
+            "classes": [
+              "w-full",
+              "text-center",
+              "py-1",
+              "rounded-full",
+              "bg-indigo-600",
+              "font-sans",
+              "text-xs",
+              "font-bold",
+              "text-white",
+              "tabular-nums"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "15",
+            "classes": [
+              "w-full",
+              "text-center",
+              "py-1",
+              "font-sans",
+              "text-xs",
+              "text-slate-700",
+              "tabular-nums"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "16",
+            "classes": [
+              "w-full",
+              "text-center",
+              "py-1",
+              "font-sans",
+              "text-xs",
+              "text-slate-700",
+              "tabular-nums"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "17",
+            "classes": [
+              "w-full",
+              "text-center",
+              "py-1",
+              "font-sans",
+              "text-xs",
+              "text-slate-500",
+              "tabular-nums"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "18",
+            "classes": [
+              "w-full",
+              "text-center",
+              "py-1",
+              "font-sans",
+              "text-xs",
+              "text-slate-500",
+              "tabular-nums"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "grid",
+        "classes": ["grid", "grid-cols-3", "gap-2", "w-full"],
+        "children": [
+          {
+            "type": "flex",
+            "classes": ["flex", "flex-col", "gap-1.5", "p-2", "bg-slate-100", "rounded-lg"],
+            "children": [
+              {
+                "type": "text",
+                "text": "To Do",
+                "classes": ["font-sans", "text-xs", "font-bold", "text-slate-700"]
+              },
+              {
+                "type": "text",
+                "text": "Audit RTL",
+                "classes": [
+                  "w-full",
+                  "p-2",
+                  "bg-white",
+                  "rounded-md",
+                  "border",
+                  "border-slate-200",
+                  "font-sans",
+                  "text-xs",
+                  "text-slate-800"
+                ]
+              }
+            ]
+          },
+          {
+            "type": "flex",
+            "classes": ["flex", "flex-col", "gap-1.5", "p-2", "bg-slate-100", "rounded-lg"],
+            "children": [
+              {
+                "type": "text",
+                "text": "Doing",
+                "classes": ["font-sans", "text-xs", "font-bold", "text-indigo-700"]
+              },
+              {
+                "type": "text",
+                "text": "Design 9-14",
+                "classes": [
+                  "w-full",
+                  "p-2",
+                  "bg-white",
+                  "rounded-md",
+                  "border",
+                  "border-indigo-200",
+                  "font-sans",
+                  "text-xs",
+                  "text-slate-800"
+                ]
+              }
+            ]
+          },
+          {
+            "type": "flex",
+            "classes": ["flex", "flex-col", "gap-1.5", "p-2", "bg-slate-100", "rounded-lg"],
+            "children": [
+              {
+                "type": "text",
+                "text": "Done",
+                "classes": ["font-sans", "text-xs", "font-bold", "text-emerald-700"]
+              },
+              {
+                "type": "text",
+                "text": "iOS Fix",
+                "classes": [
+                  "w-full",
+                  "p-2",
+                  "bg-white",
+                  "rounded-md",
+                  "border",
+                  "border-emerald-200",
+                  "font-sans",
+                  "text-xs",
+                  "text-slate-800"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

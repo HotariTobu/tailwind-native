@@ -1,0 +1,147 @@
+{
+  "id": "design-modal-toast-overlay",
+  "direction": "ltr",
+  "maxAeRatio": 0.022,
+  "root": {
+    "type": "flex",
+    "classes": ["flex", "flex-col", "relative", "bg-slate-100"],
+    "style": { "width": 440, "height": 260 },
+    "children": [
+      {
+        "type": "grid",
+        "classes": ["grid", "grid-cols-2", "gap-3", "w-full", "p-4"],
+        "children": [
+          {
+            "type": "box",
+            "classes": ["h-24", "bg-white", "rounded-xl", "border", "border-slate-200"]
+          },
+          {
+            "type": "box",
+            "classes": ["h-24", "bg-white", "rounded-xl", "border", "border-slate-200"]
+          },
+          {
+            "type": "box",
+            "classes": ["h-24", "bg-white", "rounded-xl", "border", "border-slate-200"]
+          },
+          {
+            "type": "box",
+            "classes": ["h-24", "bg-white", "rounded-xl", "border", "border-slate-200"]
+          }
+        ]
+      },
+      {
+        "type": "flex",
+        "classes": [
+          "absolute",
+          "inset-0",
+          "z-10",
+          "flex",
+          "flex-col",
+          "items-center",
+          "justify-center",
+          "bg-slate-900/50",
+          "p-6"
+        ],
+        "children": [
+          {
+            "type": "flex",
+            "classes": [
+              "flex",
+              "flex-col",
+              "gap-3",
+              "w-72",
+              "p-4",
+              "bg-white",
+              "rounded-2xl",
+              "border",
+              "border-slate-200"
+            ],
+            "children": [
+              {
+                "type": "flex",
+                "classes": ["flex", "flex-row", "items-center", "gap-2"],
+                "children": [
+                  {
+                    "type": "box",
+                    "classes": ["w-8", "h-8", "rounded-full", "bg-rose-100", "shrink-0"]
+                  },
+                  {
+                    "type": "text",
+                    "text": "Archive Project?",
+                    "classes": ["font-sans", "text-sm", "font-bold", "text-slate-900"]
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": "Archived projects become read-only for all team members.",
+                "classes": ["w-full", "font-sans", "text-xs", "text-slate-600"]
+              },
+              {
+                "type": "flex",
+                "classes": ["flex", "flex-row", "justify-end", "gap-2", "pt-1"],
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "Cancel",
+                    "classes": [
+                      "px-3",
+                      "py-1.5",
+                      "rounded-lg",
+                      "bg-slate-100",
+                      "text-slate-700",
+                      "font-sans",
+                      "text-xs",
+                      "font-semibold"
+                    ]
+                  },
+                  {
+                    "type": "text",
+                    "text": "Archive",
+                    "classes": [
+                      "px-3",
+                      "py-1.5",
+                      "rounded-lg",
+                      "bg-rose-600",
+                      "text-white",
+                      "font-sans",
+                      "text-xs",
+                      "font-semibold"
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "flex",
+        "classes": [
+          "absolute",
+          "top-3",
+          "right-3",
+          "z-20",
+          "flex",
+          "flex-row",
+          "items-center",
+          "gap-2",
+          "px-3",
+          "py-2",
+          "bg-slate-900",
+          "rounded-lg",
+          "border",
+          "border-slate-700"
+        ],
+        "children": [
+          { "type": "box", "classes": ["w-2", "h-2", "rounded-full", "bg-emerald-400"] },
+          {
+            "type": "text",
+            "text": "Saved draft",
+            "classes": ["font-sans", "text-xs", "font-semibold", "text-white"]
+          }
+        ]
+      }
+    ]
+  }
+}
