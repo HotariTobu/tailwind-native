@@ -534,6 +534,7 @@ func twGridPlacement(_ items: [TWGridCell], columns: Int, rows: Int, flow: TW.Gr
 /// A SwiftUI Layout: children keep their native state while only their placement changes.
 public struct TWGridLayout: Layout {
     private var transientSubgridMeasurement = false
+    private var allocation: TWFlexAllocationContext? = nil
     private var intrinsicRowContext: TWSubgridTracksContext? = nil
     private var intrinsicColumnContext: TWSubgridTracksContext? = nil
     private var inheritedRowBounds = false
@@ -671,10 +672,12 @@ public struct TWGridLayout: Layout {
         @Environment(\.twTheme) private var theme
         @Environment(\.twSubgridRows) private var inheritedRows
         @Environment(\.twSubgridColumns) private var inheritedColumns
+        @State private var allocation = TWFlexAllocationContext()
         let layout: TWGridLayout
         let content: Content
         var body: some View {
             var resolved = layout
+            resolved.allocation = allocation
             resolved.subgridRows = inheritedRows
             resolved.subgridRowSnapshot = inheritedRows?.configuration
             resolved.subgridColumns = inheritedColumns
@@ -693,6 +696,7 @@ public struct TWGridLayout: Layout {
                 #endif
             }
             .environment(\.twSubgridColumns, nil).environment(\.twSubgridRows, nil)
+            .layoutValue(key: TWFlexAllocationKey.self, value: allocation)
         }
     }
 
@@ -784,6 +788,7 @@ public struct TWGridLayout: Layout {
             ] {
                 context?.configure([], width: nil, height: nil)
             }
+            child[TWFlexAllocationKey.self]?.setExpandsHeightToProposal(false)
             cold.gridCell?.ownedInlineStretchContext?.configure([], width: nil, height: nil)
             // A mounted subgrid's cold role already identifies its query
             // context. Its first intrinsic measurement must come after the
@@ -1093,6 +1098,7 @@ public struct TWGridLayout: Layout {
         fileprivate struct SizeKey: Hashable {
             let proposal: TWProposalKey
             let rtl: Bool
+            let expandsHeight: Bool
         }
         fileprivate var sizes: [SizeKey: CGSize] = [:]
     }
@@ -1103,12 +1109,16 @@ public struct TWGridLayout: Layout {
 
     public func sizeThatFits(proposal: ProposedViewSize, subviews allSubviews: Subviews, cache: inout Cache) -> CGSize {
         let canCache = subgridRows == nil && subgridColumns == nil
-        let key = Cache.SizeKey(proposal: TWProposalKey(proposal), rtl: allSubviews.layoutDirection == .rightToLeft)
+        let expandsHeight = allocation?.expandsHeightToProposal ?? false
+        let key = Cache.SizeKey(
+            proposal: TWProposalKey(proposal), rtl: allSubviews.layoutDirection == .rightToLeft,
+            expandsHeight: expandsHeight)
         if canCache, let cached = cache.sizes[key] { return cached }
         let subviews = twDisplayedSubviews(allSubviews)
         var transient = self
         transient.transientSubgridMeasurement = true
-        let result = transient.geometry(proposal, subviews).size
+        let effectiveProposal = ProposedViewSize(width: proposal.width, height: expandsHeight ? proposal.height : nil)
+        let result = transient.geometry(effectiveProposal, subviews).size
         for child in subviews {
             let traits = TWSizingTraits(child)
             traits.subgridColumns?.clearQuery()

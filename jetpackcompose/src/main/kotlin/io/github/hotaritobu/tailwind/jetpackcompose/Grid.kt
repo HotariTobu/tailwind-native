@@ -879,10 +879,11 @@ private fun gridMeasurePolicy(
                 autoRows.isNotEmpty() ||
                 data.any { it?.subgridRows?.enabled == true }
         val factorsY = rowDefinitions.map { it?.fraction ?: 0f }
+        val definiteHeight = constraints.hasFixedHeight
         val needsIntrinsic =
             explicitRows &&
                 (rowDefinitions.any { it?.isIntrinsic != false } ||
-                    (!constraints.hasBoundedHeight && factorsY.any { it > 0 }))
+                    (!definiteHeight && factorsY.any { it > 0 }))
         val ideals =
             if (needsIntrinsic)
                 measurables.indices.map { index ->
@@ -893,7 +894,7 @@ private fun gridMeasurePolicy(
                             rowDefinitions[it]?.isIntrinsic != false
                         }
                     val intrinsicFlex =
-                        !constraints.hasBoundedHeight &&
+                        !definiteHeight &&
                             (start until start + cell.rowSpan).any { factorsY[it] > 0 }
                     if (implicit || intrinsicFlex) intrinsicHeight(index) else 0
                 }
@@ -944,11 +945,10 @@ private fun gridMeasurePolicy(
             gridMaximize(
                 fixedY,
                 limitsY,
-                if (constraints.hasBoundedHeight) (constraints.maxHeight - verticalGaps).toFloat()
-                else null,
+                if (definiteHeight) (constraints.maxHeight - verticalGaps).toFloat() else null,
             )
             val unitY =
-                if (constraints.hasBoundedHeight) {
+                if (definiteHeight) {
                     gridFraction(fixedY, factorsY, (constraints.maxHeight - verticalGaps).toFloat())
                 } else
                     cells.indices.maxOfOrNull { index ->
@@ -966,7 +966,7 @@ private fun gridMeasurePolicy(
                         }
                     } ?: 0f
             val intrinsicUnitY =
-                if (constraints.hasBoundedHeight) 0f
+                if (definiteHeight) 0f
                 else
                     fixedY.indices.maxOfOrNull {
                         if (factorsY[it] > 0) fixedY[it] / factorsY[it].coerceAtLeast(1f) else 0f
@@ -979,9 +979,10 @@ private fun gridMeasurePolicy(
             }
         }
         // A loose native height constraint is a limit, not a definite grid height.
-        // Auto rows keep their natural height unless the native parent imposes a minimum.
+        // Auto rows and explicit fr rows keep their natural height unless the native
+        // parent imposes a fixed height or minimum.
         val fillsHeight =
-            constraints.hasBoundedHeight &&
+            definiteHeight &&
                 ((explicitRows && factorsY.any { it > 0 }) ||
                     (alignContent != TW.Justify.Start && alignContent != TW.Justify.Stretch))
         val beforeHeight =
