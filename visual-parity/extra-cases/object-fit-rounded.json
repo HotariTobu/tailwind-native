@@ -1,12 +1,10 @@
 {
-  "id": "object-fit-rounded",
-  "maxAeRatio": 0.0005,
   "root": {
-    "type": "flex",
-    "classes": ["flex", "gap-4", "p-4", "bg-white"],
+    "kind": "flex",
+    "classes": ["gap-4", "p-4", "bg-white"],
     "children": [
       {
-        "type": "img",
+        "kind": "img",
         "image": "quadrant-2x1",
         "classes": [
           "object-contain",
@@ -20,12 +18,12 @@
         ]
       },
       {
-        "type": "img",
+        "kind": "img",
         "image": "quadrant-2x1",
         "classes": ["object-cover", "object-top-left", "w-24", "h-24", "rounded-lg"]
       },
       {
-        "type": "img",
+        "kind": "img",
         "image": "quadrant-2x1",
         "classes": ["object-cover", "object-bottom-right", "w-24", "h-24", "rounded-lg"]
       }

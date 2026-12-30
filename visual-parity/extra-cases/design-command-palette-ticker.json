@@ -1,16 +1,11 @@
 {
-  "id": "design-command-palette-ticker",
-  "direction": "ltr",
-  "maxAeRatio": 0.032,
   "root": {
-    "type": "flex",
-    "classes": ["flex", "flex-col", "gap-4", "p-4", "bg-slate-100"],
-    "style": { "width": 440 },
+    "kind": "flex",
+    "classes": ["flex-col", "gap-4", "p-4", "bg-slate-100", "w-110"],
     "children": [
       {
-        "type": "flex",
+        "kind": "flex",
         "classes": [
-          "flex",
           "flex-col",
           "rounded-xl",
           "overflow-hidden",
@@ -23,17 +18,16 @@
         ],
         "children": [
           {
-            "type": "flex",
-            "classes": ["flex", "flex-row", "items-center", "justify-between", "px-3.5", "py-2.5"],
+            "kind": "flex",
+            "classes": ["flex-row", "items-center", "justify-between", "px-3.5", "py-2.5"],
             "children": [
               {
-                "type": "text",
-                "text": "Search commands or symbols...",
-                "classes": ["font-sans", "text-sm", "text-slate-400"]
+                "kind": "text",
+                "classes": ["font-sans", "text-sm", "text-slate-400"],
+                "children": ["Search commands or symbols..."]
               },
               {
-                "type": "text",
-                "text": "ESC",
+                "kind": "text",
                 "classes": [
                   "px-1.5",
                   "py-0.5",
@@ -44,18 +38,18 @@
                   "font-mono",
                   "text-xs",
                   "text-slate-500"
-                ]
+                ],
+                "children": ["ESC"]
               }
             ]
           },
           {
-            "type": "flex",
-            "classes": ["flex", "flex-col", "divide-y", "divide-slate-100"],
+            "kind": "flex",
+            "classes": ["flex-col", "divide-y", "divide-slate-100"],
             "children": [
               {
-                "type": "flex",
+                "kind": "flex",
                 "classes": [
-                  "flex",
                   "flex-row",
                   "items-center",
                   "justify-between",
@@ -66,8 +60,7 @@
                 ],
                 "children": [
                   {
-                    "type": "text",
-                    "text": "Deploy production release with full visual parity checks",
+                    "kind": "text",
                     "classes": [
                       "w-64",
                       "truncate",
@@ -75,11 +68,11 @@
                       "text-sm",
                       "font-semibold",
                       "text-indigo-900"
-                    ]
+                    ],
+                    "children": ["Deploy production release with full visual parity checks"]
                   },
                   {
-                    "type": "text",
-                    "text": "CMD+D",
+                    "kind": "text",
                     "classes": [
                       "px-1.5",
                       "py-0.5",
@@ -90,14 +83,14 @@
                       "font-mono",
                       "text-xs",
                       "text-indigo-700"
-                    ]
+                    ],
+                    "children": ["CMD+D"]
                   }
                 ]
               },
               {
-                "type": "flex",
+                "kind": "flex",
                 "classes": [
-                  "flex",
                   "flex-row",
                   "items-center",
                   "justify-between",
@@ -107,13 +100,12 @@
                 ],
                 "children": [
                   {
-                    "type": "text",
-                    "text": "Open SwiftUI & Jetpack Compose benchmark workspace",
-                    "classes": ["w-64", "truncate", "font-sans", "text-sm", "text-slate-700"]
+                    "kind": "text",
+                    "classes": ["w-64", "truncate", "font-sans", "text-sm", "text-slate-700"],
+                    "children": ["Open SwiftUI & Jetpack Compose benchmark workspace"]
                   },
                   {
-                    "type": "text",
-                    "text": "CMD+B",
+                    "kind": "text",
                     "classes": [
                       "px-1.5",
                       "py-0.5",
@@ -122,61 +114,54 @@
                       "font-mono",
                       "text-xs",
                       "text-slate-600"
-                    ]
+                    ],
+                    "children": ["CMD+B"]
                   }
                 ]
               }
             ]
           },
           {
-            "type": "flex",
-            "classes": ["flex", "flex-col", "divide-y", "divide-slate-100"],
+            "kind": "flex",
+            "classes": ["flex-col", "divide-y", "divide-slate-100"],
             "children": [
               {
-                "type": "flex",
-                "classes": [
-                  "flex",
-                  "flex-row",
-                  "items-center",
-                  "justify-between",
-                  "px-3.5",
-                  "py-2"
-                ],
+                "kind": "flex",
+                "classes": ["flex-row", "items-center", "justify-between", "px-3.5", "py-2"],
                 "children": [
                   {
-                    "type": "flex",
-                    "classes": ["flex", "flex-row", "items-center", "gap-2"],
+                    "kind": "flex",
+                    "classes": ["flex-row", "items-center", "gap-2"],
                     "children": [
                       {
-                        "type": "text",
-                        "text": "NVDA",
-                        "classes": ["font-mono", "text-xs", "font-bold", "text-slate-900"]
+                        "kind": "text",
+                        "classes": ["font-mono", "text-xs", "font-bold", "text-slate-900"],
+                        "children": ["NVDA"]
                       },
                       {
-                        "type": "text",
-                        "text": "NVIDIA Corp.",
-                        "classes": ["font-sans", "text-xs", "text-slate-500"]
+                        "kind": "text",
+                        "classes": ["font-sans", "text-xs", "text-slate-500"],
+                        "children": ["NVIDIA Corp."]
                       }
                     ]
                   },
                   {
-                    "type": "flex",
-                    "classes": ["flex", "flex-row", "items-center", "gap-3"],
+                    "kind": "flex",
+                    "classes": ["flex-row", "items-center", "gap-3"],
                     "children": [
                       {
-                        "type": "text",
-                        "text": "$142.85",
+                        "kind": "text",
                         "classes": [
                           "font-mono",
                           "text-xs",
                           "font-semibold",
                           "text-slate-900",
                           "tabular-nums"
-                        ]
+                        ],
+                        "children": ["$142.85"]
                       },
                       {
-                        "type": "text",
-                        "text": "+2.41%",
+                        "kind": "text",
                         "classes": [
                           "px-1.5",
                           "py-0.5",
@@ -186,58 +171,52 @@
                           "text-xs",
                           "font-semibold",
                           "text-emerald-700",
-                          "tabular-nums"
-                        ]
+                          "tabular-nums",
+                          "whitespace-nowrap"
+                        ],
+                        "children": ["+2.41%"]
                       }
                     ]
                   }
                 ]
               },
               {
-                "type": "flex",
-                "classes": [
-                  "flex",
-                  "flex-row",
-                  "items-center",
-                  "justify-between",
-                  "px-3.5",
-                  "py-2"
-                ],
+                "kind": "flex",
+                "classes": ["flex-row", "items-center", "justify-between", "px-3.5", "py-2"],
                 "children": [
                   {
-                    "type": "flex",
-                    "classes": ["flex", "flex-row", "items-center", "gap-2"],
+                    "kind": "flex",
+                    "classes": ["flex-row", "items-center", "gap-2"],
                     "children": [
                       {
-                        "type": "text",
-                        "text": "AAPL",
-                        "classes": ["font-mono", "text-xs", "font-bold", "text-slate-900"]
+                        "kind": "text",
+                        "classes": ["font-mono", "text-xs", "font-bold", "text-slate-900"],
+                        "children": ["AAPL"]
                       },
                       {
-                        "type": "text",
-                        "text": "Apple Inc.",
-                        "classes": ["font-sans", "text-xs", "text-slate-500"]
+                        "kind": "text",
+                        "classes": ["font-sans", "text-xs", "text-slate-500"],
+                        "children": ["Apple Inc."]
                       }
                     ]
                   },
                   {
-                    "type": "flex",
-                    "classes": ["flex", "flex-row", "items-center", "gap-3"],
+                    "kind": "flex",
+                    "classes": ["flex-row", "items-center", "gap-3"],
                     "children": [
                       {
-                        "type": "text",
-                        "text": "$234.10",
+                        "kind": "text",
                         "classes": [
                           "font-mono",
                           "text-xs",
                           "font-semibold",
                           "text-slate-900",
                           "tabular-nums"
-                        ]
+                        ],
+                        "children": ["$234.10"]
                       },
                       {
-                        "type": "text",
-                        "text": "-0.64%",
+                        "kind": "text",
                         "classes": [
                           "px-1.5",
                           "py-0.5",
@@ -247,8 +226,10 @@
                           "text-xs",
                           "font-semibold",
                           "text-rose-700",
-                          "tabular-nums"
-                        ]
+                          "tabular-nums",
+                          "whitespace-nowrap"
+                        ],
+                        "children": ["-0.64%"]
                       }
                     ]
                   }

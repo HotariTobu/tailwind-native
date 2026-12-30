@@ -1,15 +1,11 @@
 {
-  "id": "paragraph-whitespace-modes",
-  "direction": "ltr",
-  "maxAeRatio": 0.08,
+  "maxAeRatio": 0.05,
   "root": {
-    "type": "box",
-    "classes": ["p-4", "bg-white"],
-    "style": { "width": 260, "height": 208 },
+    "kind": "block",
+    "classes": ["p-4", "bg-white", "w-65", "h-52"],
     "children": [
       {
-        "type": "columns",
-        "text": "Alpha   beta\ngamma   delta epsilon zeta eta theta.",
+        "kind": "paragraph",
         "classes": [
           "columns-2",
           "gap-4",
@@ -18,11 +14,11 @@
           "text-sm",
           "text-slate-900",
           "whitespace-normal"
-        ]
+        ],
+        "children": ["Alpha   beta\ngamma   delta epsilon zeta eta theta."]
       },
       {
-        "type": "columns",
-        "text": "Line   one\nLine   two\nLine   three\nLine   four",
+        "kind": "paragraph",
         "classes": [
           "columns-2",
           "gap-4",
@@ -31,11 +27,11 @@
           "text-sm",
           "text-slate-900",
           "whitespace-pre-line"
-        ]
+        ],
+        "children": ["Line   one\nLine   two\nLine   three\nLine   four"]
       },
       {
-        "type": "columns",
-        "text": "A\tB\nC   D",
+        "kind": "paragraph",
         "classes": [
           "columns-1",
           "mb-3",
@@ -44,12 +40,13 @@
           "text-slate-900",
           "whitespace-pre",
           "[tab-size:4]"
-        ]
+        ],
+        "children": ["A\tB\nC   D"]
       },
       {
-        "type": "columns",
-        "text": "Single   line\ncollapsed   nowrap",
-        "classes": ["columns-1", "font-sans", "text-sm", "text-slate-900", "whitespace-nowrap"]
+        "kind": "paragraph",
+        "classes": ["columns-1", "font-sans", "text-sm", "text-slate-900", "whitespace-nowrap"],
+        "children": ["Single   line\ncollapsed   nowrap"]
       }
     ]
   }

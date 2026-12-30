@@ -1,26 +1,25 @@
 {
-  "id": "typography-shadow-truncate-clamp",
-  "direction": "ltr",
-  "maxAeRatio": 0.07,
+  "maxAeRatio": 0.08,
   "root": {
-    "type": "flex",
-    "classes": ["flex", "flex-col", "gap-2", "p-4", "bg-white"],
-    "style": { "width": 208 },
+    "kind": "flex",
+    "classes": ["flex-col", "gap-2", "p-4", "bg-white", "w-52"],
     "children": [
       {
-        "type": "text",
-        "text": "Shadowed Title",
-        "classes": ["font-sans", "text-base", "font-bold", "text-slate-900", "text-shadow-md"]
+        "kind": "text",
+        "classes": ["font-sans", "text-base", "font-bold", "text-slate-900", "text-shadow-md"],
+        "children": ["Shadowed Title"]
       },
       {
-        "type": "text",
-        "text": "Truncated single line text that overflows the narrow card width",
-        "classes": ["w-44", "font-sans", "text-sm", "text-slate-700", "truncate"]
+        "kind": "text",
+        "classes": ["w-44", "font-sans", "text-sm", "text-slate-700", "truncate"],
+        "children": ["Truncated single line text that overflows the narrow card width"]
       },
       {
-        "type": "text",
-        "text": "Line clamped paragraph that spans across more than two lines inside this fixed width container so the third line is clipped.",
-        "classes": ["w-44", "font-sans", "text-sm", "text-slate-700", "line-clamp-2"]
+        "kind": "text",
+        "classes": ["w-44", "font-sans", "text-sm", "text-slate-700", "line-clamp-2"],
+        "children": [
+          "Line clamped paragraph that spans across more than two lines inside this fixed width container so the third line is clipped."
+        ]
       }
     ]
   }

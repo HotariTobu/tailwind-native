@@ -1,32 +1,39 @@
 {
-  "id": "container-query-rounded-bg",
-  "direction": "ltr",
-  "maxAeRatio": 0.002,
   "root": {
-    "type": "flex",
-    "classes": ["flex", "flex-col", "gap-3", "p-4", "bg-slate-100"],
+    "kind": "flex",
+    "classes": ["flex-col", "gap-3", "p-4", "bg-slate-100"],
     "children": [
       {
-        "type": "box",
-        "classes": ["@container/panel"],
-        "style": { "width": 440 },
+        "kind": "block",
+        "classes": ["@container/panel", "w-110"],
         "children": [
           {
-            "type": "box",
-            "classes": ["w-full", "p-3", "bg-slate-600", "@sm/panel:bg-emerald-600", "rounded-lg"],
-            "style": { "height": 40 }
+            "kind": "block",
+            "classes": [
+              "w-full",
+              "p-3",
+              "bg-slate-600",
+              "@sm/panel:bg-emerald-600",
+              "rounded-lg",
+              "h-10"
+            ]
           }
         ]
       },
       {
-        "type": "box",
-        "classes": ["@container/panel"],
-        "style": { "width": 240 },
+        "kind": "block",
+        "classes": ["@container/panel", "w-60"],
         "children": [
           {
-            "type": "box",
-            "classes": ["w-full", "p-3", "bg-slate-600", "@sm/panel:bg-emerald-600", "rounded-lg"],
-            "style": { "height": 40 }
+            "kind": "block",
+            "classes": [
+              "w-full",
+              "p-3",
+              "bg-slate-600",
+              "@sm/panel:bg-emerald-600",
+              "rounded-lg",
+              "h-10"
+            ]
           }
         ]
       }

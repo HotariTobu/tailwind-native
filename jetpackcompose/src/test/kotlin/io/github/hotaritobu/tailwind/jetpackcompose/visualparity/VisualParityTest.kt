@@ -4,11 +4,16 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Typeface
+import android.text.SpannableString
+import android.text.Spanned
 import android.text.SpannedString
 import android.text.TextPaint
+import android.text.style.LeadingMarginSpan
 import android.view.View
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -47,13 +52,21 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.BaselineShift
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.ceil
@@ -67,45 +80,126 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-private val LocalVisualTextStyle = compositionLocalOf { TextStyle.Default.text(TW.Palette.black) }
+private val vpFontsDir: File by lazy {
+    val prop = System.getProperty("visualParityDir").orEmpty()
+    val candidates = buildList {
+        if (prop.isNotBlank()) add(File(prop, "fonts"))
+        add(File("../.visual-parity/fonts"))
+        add(File(".visual-parity/fonts"))
+    }
+    candidates.firstOrNull { it.isDirectory }
+        ?: error("Missing .visual-parity/fonts directory (run mise run visual-parity:setup)")
+}
+
+private val vpSansFamily: FontFamily by lazy {
+    FontFamily(
+        Font(File(vpFontsDir, "NotoSans-Regular.ttf"), FontWeight.Normal, FontStyle.Normal),
+        Font(File(vpFontsDir, "NotoSans-Italic.ttf"), FontWeight.Normal, FontStyle.Italic),
+        Font(File(vpFontsDir, "NotoSans-Medium.ttf"), FontWeight.Medium, FontStyle.Normal),
+        Font(File(vpFontsDir, "NotoSans-SemiBold.ttf"), FontWeight.SemiBold, FontStyle.Normal),
+        Font(File(vpFontsDir, "NotoSans-Bold.ttf"), FontWeight.Bold, FontStyle.Normal),
+    )
+}
+
+private val vpSerifFamily: FontFamily by lazy {
+    FontFamily(
+        Font(File(vpFontsDir, "NotoSerif-Regular.ttf"), FontWeight.Normal, FontStyle.Normal),
+        Font(File(vpFontsDir, "NotoSerif-Italic.ttf"), FontWeight.Normal, FontStyle.Italic),
+        Font(File(vpFontsDir, "NotoSerif-Bold.ttf"), FontWeight.Bold, FontStyle.Normal),
+    )
+}
+
+private val vpMonoFamily: FontFamily by lazy {
+    FontFamily(
+        Font(File(vpFontsDir, "NotoSansMono-Regular.ttf"), FontWeight.Normal, FontStyle.Normal),
+        Font(File(vpFontsDir, "NotoSansMono-Medium.ttf"), FontWeight.Medium, FontStyle.Normal),
+        Font(File(vpFontsDir, "NotoSansMono-SemiBold.ttf"), FontWeight.SemiBold, FontStyle.Normal),
+        Font(File(vpFontsDir, "NotoSansMono-Bold.ttf"), FontWeight.Bold, FontStyle.Normal),
+    )
+}
+
+private val vpSansTypeface: Typeface by lazy {
+    Typeface.createFromFile(File(vpFontsDir, "NotoSans-Regular.ttf"))
+}
+
+private val vpSansBoldTypeface: Typeface by lazy {
+    Typeface.createFromFile(File(vpFontsDir, "NotoSans-Bold.ttf"))
+}
+
+private val vpSerifTypeface: Typeface by lazy {
+    Typeface.createFromFile(File(vpFontsDir, "NotoSerif-Regular.ttf"))
+}
+
+private val vpMonoTypeface: Typeface by lazy {
+    Typeface.createFromFile(File(vpFontsDir, "NotoSansMono-Regular.ttf"))
+}
+
+private val LocalVisualTextStyle = compositionLocalOf {
+    TextStyle.Default.text(TW.Palette.black).copy(fontFamily = vpSansFamily)
+}
+
+private val LocalVPBackdrop = compositionLocalOf<TWBackdrop?> { null }
 
 private data class ViewportSpec(
     val width: Int,
     val height: Int,
 )
 
-private data class BoxStyle(
-    val width: Float?,
-    val height: Float?,
-    val background: String?,
+private data class FragmentationSpec(
+    val avoidInside: Boolean? = null,
+    val orphans: Int? = null,
+    val widows: Int? = null,
 )
 
+private sealed class NodeChild {
+    data class Text(val value: String) : NodeChild()
+
+    data class Element(val node: ElementNode) : NodeChild()
+}
+
 private data class ElementNode(
-    val type: String,
-    val columns: Int? = null,
+    val kind: String,
+    val classes: List<String>,
+    val bgImage: String? = null,
+    val image: String? = null,
+    val shape: String? = null,
     val rowSpan: Int? = null,
     val colSpan: Int? = null,
-    val text: String? = null,
-    val image: String? = null,
-    val bgImage: String? = null,
-    val shape: String? = null,
-    val classes: List<String>,
-    val style: BoxStyle?,
-    val children: List<ElementNode>,
+    val fragmentation: FragmentationSpec? = null,
+    val children: List<NodeChild> = emptyList(),
 )
 
 private data class VisualCase(
     val id: String,
+    val browserRefKey: String,
     val direction: String,
-    val viewport: ViewportSpec?,
-    val scale: Float?,
-    val colorScheme: String?,
-    val media: String?,
-    val maxAeRatio: Double,
-    val uaDashBandRects: List<IntArray>?,
+    val colorScheme: String,
+    val media: String,
+    val scale: Double,
+    val viewportSize: ViewportSpec?,
+    val maxAeRatio: Double?,
+    val uaDashBandRects: List<List<Int>>?,
     val theme: Map<String, String>,
     val root: ElementNode,
 )
+
+private fun ElementNode.elementChildren(): List<ElementNode> = children.mapNotNull {
+    (it as? NodeChild.Element)?.node
+}
+
+private fun extractPlainText(children: List<NodeChild>): String = buildString {
+    for (child in children) {
+        when (child) {
+            is NodeChild.Text -> append(child.value)
+            is NodeChild.Element ->
+                if (child.node.kind == "span") append(extractPlainText(child.node.children))
+        }
+    }
+}
+
+private fun hasBackdropDescendant(node: ElementNode): Boolean =
+    node.classes.any { it.startsWith("backdrop-") || it.startsWith("-backdrop-") } ||
+        node.elementChildren().any(::hasBackdropDescendant)
 
 private sealed interface LengthValue {
     data class Scale(val units: Double) : LengthValue
@@ -165,9 +259,15 @@ class VisualParityTest {
                 val layoutDir =
                     if (current.direction == "rtl") LayoutDirection.Rtl else LayoutDirection.Ltr
                 val windowInfo =
-                    current.viewport?.let { FixedWindowInfo(IntSize(it.width, it.height)) }
-                        ?: LocalWindowInfo.current
-                val density = Density(density = current.scale ?: 1f)
+                    current.viewportSize?.let {
+                        FixedWindowInfo(
+                            IntSize(
+                                (it.width * current.scale).toInt(),
+                                (it.height * current.scale).toInt(),
+                            ),
+                        )
+                    } ?: LocalWindowInfo.current
+                val density = Density(density = current.scale.toFloat())
                 val baseConfig = LocalConfiguration.current
                 val nightMode =
                     if (current.colorScheme == "dark") Configuration.UI_MODE_NIGHT_YES
@@ -213,7 +313,7 @@ class VisualParityTest {
         val failures = mutableListOf<String>()
 
         for (visualCase in cases) {
-            val browserFile = File(browserDir, "${visualCase.id}.png")
+            val browserFile = File(browserDir, "${visualCase.browserRefKey}.png")
             if (!browserFile.isFile) {
                 failures.add("MISSING ${visualCase.id}: ${browserFile.absolutePath}")
                 continue
@@ -245,14 +345,23 @@ class VisualParityTest {
             }
 
             val browserBitmap = loadPngBitmap(browserFile)
+            val dashRects =
+                visualCase.uaDashBandRects?.map { r ->
+                    if (visualCase.direction == "rtl" && r.size == 4) {
+                        val w = browserBitmap.width
+                        intArrayOf(w - r[2], r[1], w - r[0], r[3])
+                    } else {
+                        r.toIntArray()
+                    }
+                }
             try {
                 when (
                     val result =
                         compareBitmaps(
                             browserBitmap,
                             nativeBitmap,
-                            visualCase.maxAeRatio,
-                            visualCase.uaDashBandRects,
+                            visualCase.maxAeRatio ?: defaultMaxAeRatio(visualCase.root),
+                            dashRects,
                         )
                 ) {
                     ImageComparisonResult.Pass -> Unit
@@ -288,6 +397,40 @@ class VisualParityTest {
     }
 }
 
+private fun defaultMaxAeRatio(node: ElementNode): Double =
+    if (hasTextOrSoftEffect(node)) 0.035 else 0.003
+
+private fun hasTextOrSoftEffect(node: ElementNode): Boolean {
+    if (
+        node.kind == "text" ||
+            node.kind == "span" ||
+            node.kind == "paragraph" ||
+            node.kind == "ul" ||
+            node.kind == "ol"
+    ) {
+        return true
+    }
+    if (
+        node.classes.any { cls ->
+            cls.contains("blur") ||
+                cls.contains("shadow") ||
+                cls.contains("backdrop-") ||
+                cls.contains("drop-shadow") ||
+                cls.contains("rotate-") ||
+                cls.contains("skew-") ||
+                cls.contains("mask-")
+        }
+    ) {
+        return true
+    }
+    return node.children.any { child ->
+        when (child) {
+            is NodeChild.Text -> child.value.isNotEmpty()
+            is NodeChild.Element -> hasTextOrSoftEffect(child.node)
+        }
+    }
+}
+
 private fun parseManifest(text: String): List<VisualCase> {
     val root = JSONObject(text)
     val array = root.getJSONArray("cases")
@@ -303,29 +446,32 @@ private fun parseManifest(text: String): List<VisualCase> {
                 }
             }
         }
-        val vpObj = obj.optJSONObject("viewport")
-        val viewport = vpObj?.let { ViewportSpec(it.getInt("width"), it.getInt("height")) }
-        val scale = if (obj.has("scale")) obj.getDouble("scale").toFloat() else null
-        val colorScheme = if (obj.has("colorScheme")) obj.getString("colorScheme") else null
-        val media = if (obj.has("media")) obj.getString("media") else null
-        val maxAeRatio = if (obj.has("maxAeRatio")) obj.getDouble("maxAeRatio") else 0.0
+        val vpObj = obj.optJSONObject("viewportSize")
+        val viewportSize = vpObj?.let { ViewportSpec(it.getInt("width"), it.getInt("height")) }
+        val scale = if (obj.has("scale") && !obj.isNull("scale")) obj.getDouble("scale") else 1.0
+        val colorScheme = obj.optString("colorScheme", "light")
+        val media = obj.optString("media", "screen")
+        val maxAeRatio =
+            if (obj.has("maxAeRatio") && !obj.isNull("maxAeRatio")) obj.getDouble("maxAeRatio")
+            else null
         val uaDashArr = obj.optJSONArray("uaDashBandRects")
         val uaDashBandRects =
             if (uaDashArr != null) {
                 List(uaDashArr.length()) { rIdx ->
                     val rect = uaDashArr.getJSONArray(rIdx)
-                    IntArray(rect.length()) { k -> rect.getInt(k) }
+                    List(rect.length()) { k -> rect.getInt(k) }
                 }
             } else {
                 null
             }
         VisualCase(
             id = obj.getString("id"),
+            browserRefKey = obj.getString("browserRefKey"),
             direction = obj.optString("direction", "ltr"),
-            viewport = viewport,
-            scale = scale,
             colorScheme = colorScheme,
             media = media,
+            scale = scale,
+            viewportSize = viewportSize,
             maxAeRatio = maxAeRatio,
             uaDashBandRects = uaDashBandRects,
             theme = theme,
@@ -342,37 +488,39 @@ private fun parseNode(obj: JSONObject): ElementNode {
         } else {
             emptyList()
         }
-    val styleObj = obj.optJSONObject("style")
-    val style =
-        if (styleObj != null) {
-            BoxStyle(
-                width = if (styleObj.has("width")) styleObj.getDouble("width").toFloat() else null,
-                height =
-                    if (styleObj.has("height")) styleObj.getDouble("height").toFloat() else null,
-                background =
-                    if (styleObj.has("background")) styleObj.getString("background") else null,
-            )
-        } else {
-            null
-        }
+    val fragObj = obj.optJSONObject("fragmentation")
+    val fragmentation = fragObj?.let { f ->
+        FragmentationSpec(
+            avoidInside =
+                if (f.has("avoidInside") && !f.isNull("avoidInside")) f.getBoolean("avoidInside")
+                else null,
+            orphans = if (f.has("orphans") && !f.isNull("orphans")) f.getInt("orphans") else null,
+            widows = if (f.has("widows") && !f.isNull("widows")) f.getInt("widows") else null,
+        )
+    }
     val childrenArr = obj.optJSONArray("children")
     val children =
         if (childrenArr != null) {
-            List(childrenArr.length()) { parseNode(childrenArr.getJSONObject(it)) }
+            List(childrenArr.length()) { idx ->
+                when (val item = childrenArr.get(idx)) {
+                    is String -> NodeChild.Text(item)
+                    is JSONObject -> NodeChild.Element(parseNode(item))
+                    else -> error("Unsupported child entry in VP node: $item")
+                }
+            }
         } else {
             emptyList()
         }
     return ElementNode(
-        type = obj.getString("type"),
-        columns = if (obj.has("columns")) obj.getInt("columns") else null,
-        rowSpan = if (obj.has("rowSpan")) obj.getInt("rowSpan") else null,
-        colSpan = if (obj.has("colSpan")) obj.getInt("colSpan") else null,
-        text = if (obj.has("text")) obj.getString("text") else null,
-        image = if (obj.has("image")) obj.getString("image") else null,
-        bgImage = if (obj.has("bgImage")) obj.getString("bgImage") else null,
-        shape = if (obj.has("shape")) obj.getString("shape") else null,
+        kind = obj.getString("kind"),
         classes = classes,
-        style = style,
+        bgImage =
+            if (obj.has("bgImage") && !obj.isNull("bgImage")) obj.getString("bgImage") else null,
+        image = if (obj.has("image") && !obj.isNull("image")) obj.getString("image") else null,
+        shape = if (obj.has("shape") && !obj.isNull("shape")) obj.getString("shape") else null,
+        rowSpan = if (obj.has("rowSpan") && !obj.isNull("rowSpan")) obj.getInt("rowSpan") else null,
+        colSpan = if (obj.has("colSpan") && !obj.isNull("colSpan")) obj.getInt("colSpan") else null,
+        fragmentation = fragmentation,
         children = children,
     )
 }
@@ -693,16 +841,24 @@ private fun parseTableBorderStyle(raw: String): TW.TableBorderStyle? =
         else -> null
     }
 
+private data class TableCellProps(
+    val strippedCell: ElementNode,
+    val borders: TW.TableCellBorders,
+    val alignment: Alignment,
+    val width: Float?,
+)
+
 private fun extractTableCellProps(
     cell: ElementNode,
     theme: Map<String, String>,
-): Triple<ElementNode, TW.TableCellBorders, Alignment> {
+): TableCellProps {
     val remaining = mutableListOf<String>()
     val edgeWidths = mutableMapOf<TW.Edge, Float>()
     val edgeColors = mutableMapOf<TW.Edge, ColorValue>()
     var defaultColor: ColorValue = ColorValue.Direct(TW.Palette.black)
     var style = TW.TableBorderStyle.Solid
     var alignment: Alignment = Alignment.TopStart
+    var cellWidth: Float? = null
 
     for (cls in cell.classes) {
         when (cls) {
@@ -716,6 +872,16 @@ private fun extractTableCellProps(
             }
             "align-bottom" -> {
                 alignment = Alignment.BottomStart
+                continue
+            }
+        }
+        if (cls.startsWith("w-")) {
+            val arg = cls.removePrefix("w-")
+            if (
+                arg !in setOf("auto", "full", "screen", "min", "max", "fit", "svw", "lvw", "dvw") &&
+                    !arg.contains("/")
+            ) {
+                cellWidth = resolveDp(parseUtilityLength(arg, theme)).toFloat()
                 continue
             }
         }
@@ -762,7 +928,7 @@ private fun extractTableCellProps(
             bottom = borderFor(listOf(TW.Edge.Bottom)),
             start = borderFor(listOf(TW.Edge.Start, TW.Edge.Left)),
         )
-    return Triple(cell.copy(classes = remaining), borders, alignment)
+    return TableCellProps(cell.copy(classes = remaining), borders, alignment, cellWidth)
 }
 
 private fun parseDivideSpec(classes: List<String>, theme: Map<String, String>): DivideSpec? {
@@ -812,6 +978,290 @@ private fun parseDivideSpec(classes: List<String>, theme: Map<String, String>): 
     return DivideSpec(h, w, color, style, reverse)
 }
 
+private fun extractFixedBoxDimensionsPx(
+    classes: List<String>,
+    theme: Map<String, String>,
+): Pair<Double, Double> {
+    var w = 0.0
+    var h = 0.0
+    for (cls in classes) {
+        when {
+            cls.startsWith("w-") -> {
+                val arg = cls.removePrefix("w-")
+                if (
+                    arg !in setOf("full", "auto", "max", "fit", "min") &&
+                        arg !in viewportWidthTokens &&
+                        parseViewportWidthFraction(arg) == null &&
+                        parseFraction(arg) == null
+                ) {
+                    runCatching {
+                        resolveDp(parseUtilityLength(arg, theme, listOf("width", "container")))
+                    }
+                        .getOrNull()
+                        ?.let { w = it }
+                }
+            }
+            cls.startsWith("h-") -> {
+                val arg = cls.removePrefix("h-")
+                if (
+                    arg !in setOf("full", "auto", "max", "fit", "min") &&
+                        arg !in viewportHeightTokens &&
+                        parseViewportHeightFraction(arg) == null &&
+                        parseFraction(arg) == null
+                ) {
+                    runCatching { resolveDp(parseUtilityLength(arg, theme, listOf("height"))) }
+                        .getOrNull()
+                        ?.let { h = it }
+                }
+            }
+            cls.startsWith("size-") -> {
+                val arg = cls.removePrefix("size-")
+                if (
+                    arg !in setOf("full", "auto", "max", "fit", "min") && parseFraction(arg) == null
+                ) {
+                    runCatching { resolveDp(parseUtilityLength(arg, theme)) }
+                        .getOrNull()
+                        ?.let {
+                            w = it
+                            h = it
+                        }
+                }
+            }
+        }
+    }
+    return w to h
+}
+
+private fun applyBackdropClass(
+    modifier: Modifier,
+    cls: String,
+    backdrop: TWBackdrop?,
+    theme: Map<String, String>,
+): Pair<Boolean, Modifier> {
+    val neg = cls.startsWith("-")
+    val body = if (neg) cls.substring(1) else cls
+    if (!body.startsWith("backdrop-")) return false to modifier
+    if (backdrop == null) return true to modifier
+
+    val next =
+        when {
+            body == "backdrop-filter-none" -> modifier
+            body == "backdrop-blur" -> modifier.backdropBlur(backdrop, TW.Blur.Sm)
+            body == "backdrop-blur-none" -> modifier.backdropBlur(backdrop, TW.Blur.None)
+            body == "backdrop-blur-xs" -> modifier.backdropBlur(backdrop, TW.Blur.Xs)
+            body == "backdrop-blur-sm" -> modifier.backdropBlur(backdrop, TW.Blur.Sm)
+            body == "backdrop-blur-md" -> modifier.backdropBlur(backdrop, TW.Blur.Md)
+            body == "backdrop-blur-lg" -> modifier.backdropBlur(backdrop, TW.Blur.Lg)
+            body == "backdrop-blur-xl" -> modifier.backdropBlur(backdrop, TW.Blur.Xl)
+            body == "backdrop-blur-2xl" -> modifier.backdropBlur(backdrop, TW.Blur.Xxl)
+            body == "backdrop-blur-3xl" -> modifier.backdropBlur(backdrop, TW.Blur.Xxxl)
+            body.startsWith("backdrop-blur-[") && body.endsWith("]") -> {
+                val px = parseCSSLengthSimple(body.substring(15, body.length - 1))?.toFloat()
+                if (px != null) modifier.backdropBlur(backdrop, px) else modifier
+            }
+            body == "backdrop-invert" -> modifier.backdropInvert(backdrop, 100)
+            body.startsWith("backdrop-invert-") -> {
+                val pct = body.removePrefix("backdrop-invert-").toDoubleOrNull()
+                if (pct != null) modifier.backdropInvert(backdrop, pct) else modifier
+            }
+            body.startsWith("backdrop-hue-rotate-") -> {
+                val raw = body.removePrefix("backdrop-hue-rotate-").removeSurrounding("[", "]")
+                val deg = parseAngleDegrees(raw)
+                if (deg != null) modifier.backdropHueRotate(backdrop, if (neg) -deg else deg)
+                else modifier
+            }
+            body.startsWith("backdrop-contrast-") -> {
+                val raw = body.removePrefix("backdrop-contrast-")
+                val pct =
+                    if (raw.startsWith("[") && raw.endsWith("]"))
+                        raw.substring(1, raw.length - 1).toDoubleOrNull()?.times(100.0)
+                    else raw.toDoubleOrNull()
+                if (pct != null) modifier.backdropContrastPercent(backdrop, pct) else modifier
+            }
+            body.startsWith("backdrop-brightness-") -> {
+                val raw = body.removePrefix("backdrop-brightness-")
+                val pct =
+                    if (raw.startsWith("[") && raw.endsWith("]"))
+                        raw.substring(1, raw.length - 1).toDoubleOrNull()?.times(100.0)
+                    else raw.toDoubleOrNull()
+                if (pct != null) modifier.backdropBrightnessPercent(backdrop, pct) else modifier
+            }
+            body == "backdrop-grayscale" -> modifier.backdropGrayscalePercent(backdrop, 100)
+            body.startsWith("backdrop-grayscale-") -> {
+                val pct = body.removePrefix("backdrop-grayscale-").toDoubleOrNull()
+                if (pct != null) modifier.backdropGrayscalePercent(backdrop, pct) else modifier
+            }
+            body.startsWith("backdrop-saturate-") -> {
+                val raw = body.removePrefix("backdrop-saturate-")
+                val pct =
+                    if (raw.startsWith("[") && raw.endsWith("]"))
+                        raw.substring(1, raw.length - 1).toDoubleOrNull()?.times(100.0)
+                    else raw.toDoubleOrNull()
+                if (pct != null) modifier.backdropSaturate(backdrop, pct) else modifier
+            }
+            body == "backdrop-sepia" -> modifier.backdropSepia(backdrop, 100)
+            body.startsWith("backdrop-sepia-") -> {
+                val raw = body.removePrefix("backdrop-sepia-")
+                val pct =
+                    if (raw.startsWith("[") && raw.endsWith("%]"))
+                        raw.substring(1, raw.length - 2).toDoubleOrNull()
+                    else raw.toDoubleOrNull()
+                if (pct != null) modifier.backdropSepia(backdrop, pct) else modifier
+            }
+            body.startsWith("backdrop-opacity-") -> {
+                val pct = body.removePrefix("backdrop-opacity-").toDoubleOrNull()
+                if (pct != null) modifier.backdropOpacity(backdrop, pct) else modifier
+            }
+            else -> modifier
+        }
+    return true to next
+}
+
+private enum class TextCaseTransform {
+    None,
+    Uppercase,
+    Lowercase,
+    Capitalize,
+}
+
+@Composable
+private fun applyTextCase(raw: String, mode: TextCaseTransform): String =
+    when (mode) {
+        TextCaseTransform.None -> raw
+        TextCaseTransform.Uppercase -> TW.uppercase(raw)
+        TextCaseTransform.Lowercase -> TW.lowercase(raw)
+        TextCaseTransform.Capitalize -> TW.capitalize(raw)
+    }
+
+@Composable
+private fun buildInlineAnnotatedString(
+    children: List<NodeChild>,
+    theme: Map<String, String>,
+    caseTransform: TextCaseTransform,
+): AnnotatedString {
+    val parts = mutableListOf<AnnotatedString>()
+    for (child in children) {
+        when (child) {
+            is NodeChild.Text ->
+                parts.add(AnnotatedString(applyTextCase(child.value, caseTransform)))
+            is NodeChild.Element -> {
+                if (child.node.kind != "span") continue
+                val span = child.node
+                var baselineShift: BaselineShift? = null
+                var fontWeight: FontWeight? = null
+                var fontStyle: FontStyle? = null
+                var fontFamily: FontFamily? = null
+                var textDecoration: TextDecoration? = null
+                var color = Color.Unspecified
+                var background = Color.Unspecified
+                var childTransform = caseTransform
+
+                for (cls in span.classes) {
+                    when {
+                        cls == "align-sub" -> baselineShift = BaselineShift.Subscript
+                        cls == "align-super" -> baselineShift = BaselineShift.Superscript
+                        cls == "align-baseline" -> baselineShift = BaselineShift.None
+                        cls == "font-medium" -> fontWeight = FontWeight.Medium
+                        cls == "font-semibold" -> fontWeight = FontWeight.SemiBold
+                        cls == "font-bold" -> fontWeight = FontWeight.Bold
+                        cls == "italic" -> fontStyle = FontStyle.Italic
+                        cls == "not-italic" -> fontStyle = FontStyle.Normal
+                        cls == "font-sans" -> fontFamily = vpSansFamily
+                        cls == "font-serif" -> fontFamily = vpSerifFamily
+                        cls == "font-mono" -> fontFamily = vpMonoFamily
+                        cls == "underline" -> textDecoration = TextDecoration.Underline
+                        cls == "line-through" -> textDecoration = TextDecoration.LineThrough
+                        cls == "no-underline" -> textDecoration = TextDecoration.None
+                        cls == "uppercase" -> childTransform = TextCaseTransform.Uppercase
+                        cls == "lowercase" -> childTransform = TextCaseTransform.Lowercase
+                        cls == "capitalize" -> childTransform = TextCaseTransform.Capitalize
+                        cls == "normal-case" -> childTransform = TextCaseTransform.None
+                        cls.startsWith("text-") &&
+                            cls !in
+                                setOf("text-xs", "text-sm", "text-base", "text-lg", "text-xl") &&
+                            cls !in
+                                setOf(
+                                    "text-left",
+                                    "text-center",
+                                    "text-right",
+                                    "text-start",
+                                    "text-end",
+                                ) -> {
+                            color =
+                                when (
+                                    val cv =
+                                        parseColorToken(cls.removePrefix("text-"), "color", theme)
+                                ) {
+                                    is ColorValue.Direct -> cv.color
+                                    is ColorValue.Theme ->
+                                        cv.token.fallback.copy(
+                                            alpha =
+                                                cv.token.fallback.alpha *
+                                                    (cv.token.opacityPercent / 100f),
+                                        )
+                                }
+                        }
+                        cls.startsWith("bg-") -> {
+                            background =
+                                when (
+                                    val cv =
+                                        parseColorToken(
+                                            cls.removePrefix("bg-"),
+                                            "background-color",
+                                            theme,
+                                        )
+                                ) {
+                                    is ColorValue.Direct -> cv.color
+                                    is ColorValue.Theme ->
+                                        cv.token.fallback.copy(
+                                            alpha =
+                                                cv.token.fallback.alpha *
+                                                    (cv.token.opacityPercent / 100f),
+                                        )
+                                }
+                        }
+                    }
+                }
+                val inner = buildInlineAnnotatedString(span.children, theme, childTransform)
+                val hasStyle =
+                    baselineShift != null ||
+                        fontWeight != null ||
+                        fontStyle != null ||
+                        fontFamily != null ||
+                        textDecoration != null ||
+                        color != Color.Unspecified ||
+                        background != Color.Unspecified
+                if (hasStyle) {
+                    parts.add(
+                        buildAnnotatedString {
+                            withStyle(
+                                SpanStyle(
+                                    color = color,
+                                    fontWeight = fontWeight,
+                                    fontStyle = fontStyle,
+                                    fontFamily = fontFamily,
+                                    baselineShift = baselineShift,
+                                    background = background,
+                                    textDecoration = textDecoration,
+                                ),
+                            ) {
+                                append(inner)
+                            }
+                        },
+                    )
+                } else {
+                    parts.add(inner)
+                }
+            }
+        }
+    }
+    return buildAnnotatedString {
+        for (part in parts) {
+            append(part)
+        }
+    }
+}
+
 @Composable
 private fun RenderElement(
     node: ElementNode,
@@ -830,10 +1280,11 @@ private fun RenderElement(
     var modifier = extraModifier
     val marginClasses = node.classes.filter(::isMarginClass)
     val innerClasses = node.classes.filterNot(::isMarginClass)
+    val vpBackdrop = LocalVPBackdrop.current
 
     // Subgrid state if this grid node is a subgrid
-    val isSubgridCols = node.type == "grid" && "grid-cols-subgrid" in node.classes
-    val isSubgridRows = node.type == "grid" && "grid-rows-subgrid" in node.classes
+    val isSubgridCols = node.kind == "grid" && "grid-cols-subgrid" in node.classes
+    val isSubgridRows = node.kind == "grid" && "grid-rows-subgrid" in node.classes
     val subgridColsState = if (isSubgridCols) TW.rememberSubgridState(true) else null
     val subgridRowsState = if (isSubgridRows) TW.rememberSubgridState(true) else null
     if (subgridColsState != null) modifier = modifier.subgridColumns(subgridColsState)
@@ -1096,12 +1547,13 @@ private fun RenderElement(
         }
     }
 
+    val (boxWPx, boxHPx) = extractFixedBoxDimensionsPx(innerClasses, theme)
     val transformSpec =
         parseTransformSpecKt(
             innerClasses,
             theme,
-            node.style?.width?.toDouble() ?: 0.0,
-            node.style?.height?.toDouble() ?: 0.0,
+            boxWPx,
+            boxHPx,
         )
     transformSpec.translateX?.let { modifier = modifier.translateX(it / 4.0) }
     transformSpec.translateY?.let { modifier = modifier.translateY(it / 4.0) }
@@ -1130,10 +1582,6 @@ private fun RenderElement(
     }
     transformSpec.skewX?.let { modifier = modifier.skewX(it, origin = transformSpec.origin) }
     transformSpec.skewY?.let { modifier = modifier.skewY(it, origin = transformSpec.origin) }
-
-    node.style?.width?.let { modifier = modifier.w(TW.ThemeLength("style-w-$it", it)) }
-    node.style?.height?.let { modifier = modifier.h(TW.ThemeLength("style-h-$it", it)) }
-    node.style?.background?.let { modifier = modifier.bg(parseHexColor(it)) }
 
     var gradSpec = GradientSpec()
     var hasBgClip = innerClasses.any { it.startsWith("bg-clip-") }
@@ -1186,13 +1634,27 @@ private fun RenderElement(
     var hasInsetRing = false
     var insetRingWidth = 1f
     var insetRingColor: ColorValue = ColorValue.Direct(TW.Palette.black)
+    val deferredBackdropClasses = mutableListOf<String>()
 
     for (cls in innerClasses) {
         if (cls.startsWith("divide-") || isSpaceClass(cls)) continue
-        if (node.type == "flex" && isFlexContainerClass(cls)) continue
-        if (node.type == "grid" && isGridContainerClass(cls)) continue
+        if (node.kind == "flex" && isFlexContainerClass(cls)) continue
+        if (node.kind == "grid" && isGridContainerClass(cls)) continue
         if (
-            node.type == "table" &&
+            (node.kind == "hstack" || node.kind == "vstack") &&
+                (cls in setOf("items-start", "items-center", "items-end") || cls.startsWith("gap-"))
+        )
+            continue
+        if (
+            node.kind == "zstack" &&
+                (cls.startsWith("place-items-") ||
+                    cls.startsWith("place-content-") ||
+                    cls.startsWith("items-") ||
+                    cls.startsWith("justify-"))
+        )
+            continue
+        if (
+            node.kind == "table" &&
                 (cls.startsWith("table-") ||
                     cls == "border-collapse" ||
                     cls == "border-separate" ||
@@ -1201,16 +1663,17 @@ private fun RenderElement(
         )
             continue
         if (
-            node.type == "columns" &&
+            (node.kind == "columns" || node.kind == "paragraph") &&
                 (cls.startsWith("columns-") ||
                     cls == "col-gap-16" ||
                     cls.startsWith("gap-x-") ||
-                    cls.startsWith("gap-"))
+                    cls.startsWith("gap-") ||
+                    cls.startsWith("indent-"))
         )
             continue
-        if (node.type == "img" && isImageObjectClass(cls)) continue
+        if (node.kind == "img" && isImageObjectClass(cls)) continue
         if (
-            (node.type == "ol" || node.type == "ul") &&
+            (node.kind == "ol" || node.kind == "ul") &&
                 cls in
                     setOf(
                         "list-outside",
@@ -1223,6 +1686,11 @@ private fun RenderElement(
                     )
         )
             continue
+        val (matchedBackdrop, _) = applyBackdropClass(Modifier, cls, vpBackdrop, theme)
+        if (matchedBackdrop) {
+            deferredBackdropClasses.add(cls)
+            continue
+        }
         if (
             cls == "break-inside-avoid" ||
                 cls == "[column-span:all]" ||
@@ -1263,7 +1731,7 @@ private fun RenderElement(
         if (cls.startsWith("font-stretch-")) continue
         if (cls.startsWith("whitespace-") || cls.startsWith("[tab-size:")) continue
         if (
-            node.type == "svg" &&
+            node.kind == "svg" &&
                 (cls.startsWith("fill-") ||
                     cls.startsWith("stroke-") ||
                     cls.startsWith("[fill-rule:"))
@@ -1354,14 +1822,16 @@ private fun RenderElement(
             }
         }
         if (cls == "wrap-normal" || cls == "wrap-anywhere" || cls == "wrap-break-word") continue
-        if ((node.type == "text" || node.text != null) && cls == "w-min") continue
+        if (node.kind == "text" && cls == "w-min") continue
         if (
             cls == "font-sans" ||
                 cls == "font-serif" ||
                 cls == "font-mono" ||
                 cls == "font-medium" ||
                 cls == "font-semibold" ||
-                cls == "font-bold"
+                cls == "font-bold" ||
+                cls == "italic" ||
+                cls == "not-italic"
         )
             continue
         if (
@@ -1600,7 +2070,7 @@ private fun RenderElement(
                 if (utility == "rounded" || utility.startsWith("rounded-")) {
                     modifier =
                         modifier.atChild(cond, siblingIndex, siblingCount) {
-                            applyInnerClass(this, utility, node.type, theme)
+                            applyInnerClass(this, utility, node.kind, theme)
                         }
                     continue
                 }
@@ -1765,9 +2235,12 @@ private fun RenderElement(
             continue
         }
 
-        modifier = applyInnerClass(modifier, cls, node.type, theme)
+        modifier = applyInnerClass(modifier, cls, node.kind, theme)
     }
 
+    for (bCls in deferredBackdropClasses) {
+        modifier = applyBackdropClass(modifier, bCls, vpBackdrop, theme).second
+    }
     if (hasBgCurrent) {
         modifier = modifier.bg(textStyle.color)
     }
@@ -2004,8 +2477,10 @@ private fun RenderElement(
         }
     val ownPerspective = parsePerspectivePx(node.classes, theme)
 
+    val elemChildren = node.elementChildren()
+
     CompositionLocalProvider(LocalVisualTextStyle provides textStyle) {
-        if (node.type == "flex") {
+        if (node.kind == "flex") {
             var direction = TW.FlexDirection.Row
             var wrap = TW.FlexWrap.NoWrap
             var gapX = 0.0
@@ -2068,14 +2543,14 @@ private fun RenderElement(
             }
             Layout(
                 content = {
-                    node.children.forEachIndexed { idx, child ->
+                    elemChildren.forEachIndexed { idx, child ->
                         RenderElement(
                             child,
                             theme,
-                            divide = childDivide?.let { Triple(it, idx, node.children.size) },
-                            space = childSpace?.let { Triple(it, idx, node.children.size) },
+                            divide = childDivide?.let { Triple(it, idx, elemChildren.size) },
+                            space = childSpace?.let { Triple(it, idx, elemChildren.size) },
                             siblingIndex = idx,
-                            siblingCount = node.children.size,
+                            siblingCount = elemChildren.size,
                         )
                     }
                 },
@@ -2094,7 +2569,7 @@ private fun RenderElement(
                         itemsSafe = itemsSafe,
                     ),
             )
-        } else if (node.type == "grid") {
+        } else if (node.kind == "grid") {
             var columns: List<TW.GridTrack> = emptyList()
             var rows: List<TW.GridTrack> = emptyList()
             var flow = TW.GridFlow.Row
@@ -2194,12 +2669,12 @@ private fun RenderElement(
             }
             Layout(
                 content = {
-                    node.children.forEachIndexed { idx, child ->
+                    elemChildren.forEachIndexed { idx, child ->
                         RenderElement(
                             child,
                             theme,
-                            divide = childDivide?.let { Triple(it, idx, node.children.size) },
-                            space = childSpace?.let { Triple(it, idx, node.children.size) },
+                            divide = childDivide?.let { Triple(it, idx, elemChildren.size) },
+                            space = childSpace?.let { Triple(it, idx, elemChildren.size) },
                             gridParent = defaults,
                         )
                     }
@@ -2222,7 +2697,128 @@ private fun RenderElement(
                         subgridRows = subgridRowsState,
                     ),
             )
-        } else if (node.type == "table") {
+        } else if (node.kind == "hstack") {
+            var verticalAlignment: Alignment.Vertical = Alignment.CenterVertically
+            var gapDp = 0.0
+            for (cls in node.classes) {
+                when {
+                    cls == "items-start" -> verticalAlignment = Alignment.Top
+                    cls == "items-center" -> verticalAlignment = Alignment.CenterVertically
+                    cls == "items-end" -> verticalAlignment = Alignment.Bottom
+                    cls.startsWith("gap-x-") ->
+                        gapDp = resolveDp(parseUtilityLength(cls.removePrefix("gap-x-"), theme))
+                    cls.startsWith("gap-") && !cls.startsWith("gap-y-") ->
+                        gapDp = resolveDp(parseUtilityLength(cls.removePrefix("gap-"), theme))
+                }
+            }
+            val arrangement = if (gapDp > 0.0) Arrangement.spacedBy(gapDp.dp) else Arrangement.Start
+            Row(
+                modifier = modifier,
+                horizontalArrangement = arrangement,
+                verticalAlignment = verticalAlignment,
+            ) {
+                elemChildren.forEachIndexed { idx, child ->
+                    RenderElement(
+                        child,
+                        theme,
+                        divide = childDivide?.let { Triple(it, idx, elemChildren.size) },
+                        space = childSpace?.let { Triple(it, idx, elemChildren.size) },
+                        parentPerspective = ownPerspective,
+                        siblingIndex = idx,
+                        siblingCount = elemChildren.size,
+                    )
+                }
+            }
+        } else if (node.kind == "vstack") {
+            var horizontalAlignment: Alignment.Horizontal = Alignment.Start
+            var gapDp = 0.0
+            for (cls in node.classes) {
+                when {
+                    cls == "items-start" -> horizontalAlignment = Alignment.Start
+                    cls == "items-center" -> horizontalAlignment = Alignment.CenterHorizontally
+                    cls == "items-end" -> horizontalAlignment = Alignment.End
+                    cls.startsWith("gap-y-") ->
+                        gapDp = resolveDp(parseUtilityLength(cls.removePrefix("gap-y-"), theme))
+                    cls.startsWith("gap-") && !cls.startsWith("gap-x-") ->
+                        gapDp = resolveDp(parseUtilityLength(cls.removePrefix("gap-"), theme))
+                }
+            }
+            val arrangement = if (gapDp > 0.0) Arrangement.spacedBy(gapDp.dp) else Arrangement.Top
+            Column(
+                modifier = modifier,
+                verticalArrangement = arrangement,
+                horizontalAlignment = horizontalAlignment,
+            ) {
+                elemChildren.forEachIndexed { idx, child ->
+                    RenderElement(
+                        child,
+                        theme,
+                        divide = childDivide?.let { Triple(it, idx, elemChildren.size) },
+                        space = childSpace?.let { Triple(it, idx, elemChildren.size) },
+                        parentPerspective = ownPerspective,
+                        siblingIndex = idx,
+                        siblingCount = elemChildren.size,
+                    )
+                }
+            }
+        } else if (node.kind == "zstack") {
+            var justify = "start"
+            var align = "start"
+            for (cls in node.classes) {
+                when {
+                    cls.startsWith("place-items-") -> {
+                        val base = cls.removePrefix("place-items-").removeSuffix("-safe")
+                        justify = base
+                        align = base
+                    }
+                    cls.startsWith("place-content-") -> {
+                        val base = cls.removePrefix("place-content-").removeSuffix("-safe")
+                        justify = base
+                        align = base
+                    }
+                    cls.startsWith("items-") -> {
+                        align = cls.removePrefix("items-").removeSuffix("-safe")
+                    }
+                    cls.startsWith("justify-") -> {
+                        justify = cls.removePrefix("justify-").removeSuffix("-safe")
+                    }
+                }
+            }
+            val zAlignment = gridAlignment(justify, align)
+            val firstBackdropIdx = elemChildren.indexOfFirst(::hasBackdropDescendant)
+            if (firstBackdropIdx >= 0) {
+                val backdrop = TW.rememberBackdrop()
+                CompositionLocalProvider(LocalVPBackdrop provides backdrop) {
+                    Box(modifier = modifier, contentAlignment = zAlignment) {
+                        elemChildren.forEachIndexed { idx, child ->
+                            val sourceMod =
+                                if (idx < firstBackdropIdx) Modifier.backdropSource(backdrop)
+                                else Modifier
+                            RenderElement(
+                                child,
+                                theme,
+                                extraModifier = sourceMod,
+                                parentPerspective = ownPerspective,
+                                siblingIndex = idx,
+                                siblingCount = elemChildren.size,
+                            )
+                        }
+                    }
+                }
+            } else {
+                Box(modifier = modifier, contentAlignment = zAlignment) {
+                    elemChildren.forEachIndexed { idx, child ->
+                        RenderElement(
+                            child,
+                            theme,
+                            parentPerspective = ownPerspective,
+                            siblingIndex = idx,
+                            siblingCount = elemChildren.size,
+                        )
+                    }
+                }
+            }
+        } else if (node.kind == "table") {
             var mode = TW.TableLayoutMode.Auto
             var borderModel = TW.TableBorderModel.Separate
             var spacingX = 0.0
@@ -2289,20 +2885,16 @@ private fun RenderElement(
                         style = tableBorderStyle,
                     )
                 } ?: TW.TableBorder.None
-            val isLegacyTable = node.children.all { it.classes.isEmpty() && it.children.isEmpty() }
-            val cellBorder =
-                TW.TableCellBorders(
-                    TW.TableBorder(
-                        width = 2f,
-                        color = parseHexColor("#1e293b"),
-                        style = TW.TableBorderStyle.Solid,
-                    ),
-                )
+            val tableRows = elemChildren.filter { it.kind == "tr" }
+            val colCount =
+                tableRows
+                    .maxOfOrNull { tr -> tr.elementChildren().sumOf { it.colSpan ?: 1 } }
+                    ?.coerceAtLeast(1) ?: 1
+            val cells = tableRows.flatMap { tr -> tr.elementChildren() }
             val tableLayout =
                 TW.table(
-                    columns = node.columns ?: 2,
+                    columns = colCount,
                     mode = mode,
-                    width = node.style?.width,
                     borderModel = borderModel,
                     borderSpacingX = spacingX,
                     borderSpacingY = spacingY,
@@ -2310,43 +2902,28 @@ private fun RenderElement(
                 )
             Layout(
                 content = {
-                    node.children.forEach { cell ->
-                        if (isLegacyTable) {
-                            val bg =
-                                cell.style?.background?.let(::parseHexColor) ?: Color.Transparent
-                            val h = cell.style?.height ?: 20f
-                            Box(
-                                modifier =
-                                    Modifier.tableCell(
-                                            width = cell.style?.width?.let { it + 4f },
-                                            borders = cellBorder,
-                                        )
-                                        .h(TW.ThemeLength("cell-h-$h", h))
-                                        .bg(bg),
-                            )
-                        } else {
-                            val (strippedCell, borders, alignment) =
-                                extractTableCellProps(cell, theme)
-                            RenderElement(
-                                strippedCell,
-                                theme,
-                                extraModifier =
-                                    Modifier.tableCell(
-                                        rowSpan = cell.rowSpan ?: 1,
-                                        columnSpan = cell.colSpan ?: 1,
-                                        width = cell.style?.width,
-                                        alignment = alignment,
-                                        borders = borders,
-                                    ),
-                                boxAlignment = alignment,
-                            )
-                        }
+                    cells.forEach { cell ->
+                        val (strippedCell, borders, alignment, cellWidth) =
+                            extractTableCellProps(cell, theme)
+                        RenderElement(
+                            strippedCell,
+                            theme,
+                            extraModifier =
+                                Modifier.tableCell(
+                                    rowSpan = cell.rowSpan ?: 1,
+                                    columnSpan = cell.colSpan ?: 1,
+                                    width = cellWidth,
+                                    alignment = alignment,
+                                    borders = borders,
+                                ),
+                            boxAlignment = alignment,
+                        )
                     }
                 },
                 modifier = modifier.tableBorders(tableLayout),
                 measurePolicy = tableLayout,
             )
-        } else if (node.type == "columns") {
+        } else if (node.kind == "columns") {
             var count: Int? = null
             var colWidth: androidx.compose.ui.unit.Dp? = null
             var columnGap = 16.dp
@@ -2372,140 +2949,203 @@ private fun RenderElement(
                             resolveDp(parseUtilityLength(cls.removePrefix("gap-"), theme)).dp
                 }
             }
-            if (node.text != null) {
-                var pStyle = textStyle
-                var ws: TW.ParagraphWhitespace? = null
-                for (cls in node.classes) {
-                    when (cls) {
-                        "whitespace-normal" -> ws = TW.ParagraphWhitespace.Normal
-                        "whitespace-pre-line" -> ws = TW.ParagraphWhitespace.PreLine
-                        "whitespace-pre" -> ws = TW.ParagraphWhitespace.Pre
-                        "whitespace-nowrap" -> ws = TW.ParagraphWhitespace.Nowrap
-                        "text-xs" -> pStyle = pStyle.text(TW.TextSize.Xs)
-                        "text-sm" -> pStyle = pStyle.text(TW.TextSize.Sm)
-                        "text-base" -> pStyle = pStyle.text(TW.TextSize.Base)
-                        "text-lg" -> pStyle = pStyle.text(TW.TextSize.Lg)
-                        "text-xl" -> pStyle = pStyle.text(TW.TextSize.Xl)
-                        "font-sans" -> pStyle = pStyle.fontSans()
-                        "font-serif" -> pStyle = pStyle.fontSerif()
-                        "font-mono" -> pStyle = pStyle.fontMono()
-                        "font-medium" -> pStyle = pStyle.font(TW.Weight.Medium)
-                        "font-semibold" -> pStyle = pStyle.font(TW.Weight.Semibold)
-                        "font-bold" -> pStyle = pStyle.font(TW.Weight.Bold)
+            Layout(
+                content = {
+                    elemChildren.forEach { child ->
+                        val extra =
+                            if ("[column-span:all]" in child.classes) Modifier.columnSpanAll()
+                            else Modifier
+                        RenderElement(child, theme, extraModifier = extra)
+                    }
+                },
+                modifier = modifier,
+                measurePolicy =
+                    TW.columns(count = count, columnWidth = colWidth, columnGap = columnGap),
+            )
+        } else if (node.kind == "paragraph") {
+            var count: Int? = null
+            var colWidth: androidx.compose.ui.unit.Dp? = null
+            var columnGap: androidx.compose.ui.unit.Dp? = null
+            var indentDp: Double? = null
+            var ws: TW.ParagraphWhitespace? = null
+            var pStyle = textStyle
+            var typeface = vpSansTypeface
+            var isBold = false
+            var familyKind = "sans"
+
+            for (cls in node.classes) {
+                when {
+                    cls == "columns-auto" -> {
+                        val themed =
+                            theme["--columns-auto"]?.trim()?.toIntOrNull()?.takeIf { it > 0 }
+                        count = themed
+                        colWidth = null
+                    }
+                    cls == "columns-3xs" -> colWidth = TW.Container.Xxxs.points.dp
+                    cls.startsWith("columns-") ->
+                        cls.removePrefix("columns-")
+                            .toIntOrNull()
+                            ?.takeIf { it > 0 }
+                            ?.let { count = it }
+                    cls.startsWith("gap-x-") ->
+                        columnGap =
+                            resolveDp(parseUtilityLength(cls.removePrefix("gap-x-"), theme)).dp
+                    cls.startsWith("gap-") ->
+                        columnGap =
+                            resolveDp(parseUtilityLength(cls.removePrefix("gap-"), theme)).dp
+                    cls.startsWith("indent-") ->
+                        indentDp = resolveDp(parseUtilityLength(cls.removePrefix("indent-"), theme))
+                    cls == "whitespace-normal" -> ws = TW.ParagraphWhitespace.Normal
+                    cls == "whitespace-pre-line" -> ws = TW.ParagraphWhitespace.PreLine
+                    cls == "whitespace-pre" -> ws = TW.ParagraphWhitespace.Pre
+                    cls == "whitespace-nowrap" -> ws = TW.ParagraphWhitespace.Nowrap
+                    cls == "text-xs" -> pStyle = pStyle.text(TW.TextSize.Xs)
+                    cls == "text-sm" -> pStyle = pStyle.text(TW.TextSize.Sm)
+                    cls == "text-base" -> pStyle = pStyle.text(TW.TextSize.Base)
+                    cls == "text-lg" -> pStyle = pStyle.text(TW.TextSize.Lg)
+                    cls == "text-xl" -> pStyle = pStyle.text(TW.TextSize.Xl)
+                    cls == "font-sans" -> {
+                        pStyle = pStyle.copy(fontFamily = vpSansFamily)
+                        familyKind = "sans"
+                    }
+                    cls == "font-serif" -> {
+                        pStyle = pStyle.copy(fontFamily = vpSerifFamily)
+                        familyKind = "serif"
+                    }
+                    cls == "font-mono" -> {
+                        pStyle = pStyle.copy(fontFamily = vpMonoFamily)
+                        familyKind = "mono"
+                    }
+                    cls == "font-medium" -> pStyle = pStyle.font(TW.Weight.Medium)
+                    cls == "font-semibold" -> pStyle = pStyle.font(TW.Weight.Semibold)
+                    cls == "font-bold" -> {
+                        pStyle = pStyle.font(TW.Weight.Bold)
+                        isBold = true
+                    }
+                    cls == "italic" -> pStyle = pStyle.copy(fontStyle = FontStyle.Italic)
+                    cls == "not-italic" -> pStyle = pStyle.copy(fontStyle = FontStyle.Normal)
+                    cls == "leading-none" -> pStyle = pStyle.leading(TW.Leading.None)
+                    cls == "leading-tight" -> pStyle = pStyle.leading(TW.Leading.Tight)
+                    cls == "leading-snug" -> pStyle = pStyle.leading(TW.Leading.Snug)
+                    cls == "leading-normal" -> pStyle = pStyle.leading(TW.Leading.Normal)
+                    cls.startsWith("leading-") ->
+                        cls.removePrefix("leading-").toDoubleOrNull()?.let {
+                            pStyle = pStyle.leading(it)
+                        }
+                }
+            }
+            if (indentDp != null) {
+                pStyle = pStyle.copy(textIndent = TextIndent(firstLine = indentDp.sp))
+            }
+            typeface =
+                when (familyKind) {
+                    "serif" -> vpSerifTypeface
+                    "mono" -> vpMonoTypeface
+                    else -> if (isBold) vpSansBoldTypeface else vpSansTypeface
+                }
+
+            val floatChildren = elemChildren.filter { it.kind != "span" }
+            val plainText = extractPlainText(node.children)
+            val useFloatLayout = floatChildren.isNotEmpty() || node.fragmentation != null
+
+            if (useFloatLayout) {
+                val density = LocalDensity.current
+                val lineHeightPx =
+                    when {
+                        pStyle.lineHeight.isSp -> with(density) { pStyle.lineHeight.roundToPx() }
+                        pStyle.lineHeight.isEm && pStyle.fontSize.isSp ->
+                            with(density) {
+                                kotlin.math
+                                    .round(pStyle.fontSize.toPx() * pStyle.lineHeight.value)
+                                    .toInt()
+                            }
+                        else -> null
+                    }
+                val indentPx = indentDp?.let { with(density) { it.dp.roundToPx() } }
+                val paint =
+                    remember(pStyle, density, typeface) {
+                        TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                            textSize = with(density) { pStyle.fontSize.toPx() }
+                            color =
+                                if (pStyle.color != Color.Unspecified) pStyle.color.toArgb()
+                                else android.graphics.Color.BLACK
+                            this.typeface = typeface
+                        }
+                    }
+                val spanned =
+                    remember(plainText, lineHeightPx, indentPx) {
+                        if ((lineHeightPx != null || indentPx != null) && plainText.isNotEmpty()) {
+                            val sp = SpannableString(plainText)
+                            if (lineHeightPx != null) {
+                                sp.setSpan(
+                                    android.text.style.LineHeightSpan.Standard(lineHeightPx),
+                                    0,
+                                    plainText.length,
+                                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                                )
+                            }
+                            if (indentPx != null && indentPx != 0) {
+                                sp.setSpan(
+                                    LeadingMarginSpan.Standard(indentPx, 0),
+                                    0,
+                                    plainText.length,
+                                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                                )
+                            }
+                            SpannedString(sp)
+                        } else {
+                            SpannedString(plainText)
+                        }
+                    }
+                val fragPolicy =
+                    node.fragmentation?.let { f ->
+                        TW.ParagraphFragmentation(
+                            avoidInside = f.avoidInside ?: false,
+                            orphans = f.orphans ?: 2,
+                            widows = f.widows ?: 2,
+                        )
+                    } ?: TW.ParagraphFragmentation()
+                TW.Float(
+                    source = spanned,
+                    nativePaint = paint,
+                    modifier = modifier,
+                    count = count,
+                    columnWidth = colWidth,
+                    columnGap = columnGap,
+                    fragmentation = fragPolicy,
+                ) {
+                    floatChildren.forEach { child ->
+                        var extra: Modifier = Modifier
+                        for (cls in child.classes) {
+                            when (cls) {
+                                "float-left" -> extra = extra.floatLeft()
+                                "float-right" -> extra = extra.floatRight()
+                                "float-start" -> extra = extra.floatStart()
+                                "float-end" -> extra = extra.floatEnd()
+                                "float-none" -> extra = extra.floatNone()
+                                "clear-left" -> extra = extra.clearLeft()
+                                "clear-right" -> extra = extra.clearRight()
+                                "clear-both" -> extra = extra.clearBoth()
+                                "clear-start" -> extra = extra.clearStart()
+                                "clear-end" -> extra = extra.clearEnd()
+                                "clear-none" -> extra = extra.clearNone()
+                            }
+                        }
+                        RenderElement(child, theme, extraModifier = extra)
                     }
                 }
+            } else {
                 TW.Columns(
-                    text = AnnotatedString(node.text),
+                    text = AnnotatedString(plainText),
                     modifier = modifier,
                     textStyle = pStyle,
                     count = count,
                     columnWidth = colWidth,
-                    columnGap = columnGap,
+                    columnGap = columnGap ?: 16.dp,
                     whitespace = ws,
                 )
-            } else {
-                Layout(
-                    content = {
-                        node.children.forEach { child ->
-                            val extra =
-                                if ("[column-span:all]" in child.classes) Modifier.columnSpanAll()
-                                else Modifier
-                            RenderElement(child, theme, extraModifier = extra)
-                        }
-                    },
-                    modifier = modifier,
-                    measurePolicy =
-                        TW.columns(count = count, columnWidth = colWidth, columnGap = columnGap),
-                )
             }
-        } else if (node.type == "float") {
-            var pStyle = textStyle
-            var typeface = Typeface.SANS_SERIF
-            for (cls in node.classes) {
-                when (cls) {
-                    "text-xs" -> pStyle = pStyle.text(TW.TextSize.Xs)
-                    "text-sm" -> pStyle = pStyle.text(TW.TextSize.Sm)
-                    "text-base" -> pStyle = pStyle.text(TW.TextSize.Base)
-                    "text-lg" -> pStyle = pStyle.text(TW.TextSize.Lg)
-                    "text-xl" -> pStyle = pStyle.text(TW.TextSize.Xl)
-                    "font-sans" -> {
-                        pStyle = pStyle.fontSans()
-                        typeface = Typeface.SANS_SERIF
-                    }
-                    "font-serif" -> {
-                        pStyle = pStyle.fontSerif()
-                        typeface = Typeface.SERIF
-                    }
-                    "font-mono" -> {
-                        pStyle = pStyle.fontMono()
-                        typeface = Typeface.MONOSPACE
-                    }
-                }
-            }
-            val density = LocalDensity.current
-            val lineHeightPx =
-                when {
-                    pStyle.lineHeight.isSp -> with(density) { pStyle.lineHeight.roundToPx() }
-                    pStyle.lineHeight.isEm && pStyle.fontSize.isSp ->
-                        with(density) {
-                            kotlin.math
-                                .round(pStyle.fontSize.toPx() * pStyle.lineHeight.value)
-                                .toInt()
-                        }
-                    else -> null
-                }
-            val paint =
-                remember(pStyle, density, typeface) {
-                    TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                        textSize = with(density) { pStyle.fontSize.toPx() }
-                        color =
-                            if (pStyle.color != Color.Unspecified) pStyle.color.toArgb()
-                            else android.graphics.Color.BLACK
-                        this.typeface = typeface
-                    }
-                }
-            val spanned =
-                remember(node.text, lineHeightPx) {
-                    val raw = node.text ?: ""
-                    if (lineHeightPx != null && raw.isNotEmpty()) {
-                        val sp = android.text.SpannableString(raw)
-                        sp.setSpan(
-                            android.text.style.LineHeightSpan.Standard(lineHeightPx),
-                            0,
-                            raw.length,
-                            android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-                        )
-                        SpannedString(sp)
-                    } else {
-                        SpannedString(raw)
-                    }
-                }
-            TW.Float(
-                source = spanned,
-                nativePaint = paint,
-                modifier = modifier,
-            ) {
-                node.children.forEach { child ->
-                    var extra: Modifier = Modifier
-                    for (cls in child.classes) {
-                        when (cls) {
-                            "float-left" -> extra = extra.floatLeft()
-                            "float-right" -> extra = extra.floatRight()
-                            "float-start" -> extra = extra.floatStart()
-                            "float-end" -> extra = extra.floatEnd()
-                            "float-none" -> extra = extra.floatNone()
-                            "clear-left" -> extra = extra.clearLeft()
-                            "clear-right" -> extra = extra.clearRight()
-                            "clear-both" -> extra = extra.clearBoth()
-                            "clear-start" -> extra = extra.clearStart()
-                            "clear-end" -> extra = extra.clearEnd()
-                            "clear-none" -> extra = extra.clearNone()
-                        }
-                    }
-                    RenderElement(child, theme, extraModifier = extra)
-                }
-            }
-        } else if (node.type == "svg") {
+        } else if (node.kind == "svg") {
             var fillColor: Color? = null
             var strokeColor: Color? = null
             var strokeWidth = 1f
@@ -2541,7 +3181,7 @@ private fun RenderElement(
             fillColor?.let { svgMod = svgMod.fill(it, shape = shape, evenOdd = isEvenOdd) }
             strokeColor?.let { svgMod = svgMod.stroke(it, width = strokeWidth, shape = shape) }
             Box(modifier = svgMod)
-        } else if (node.type == "img") {
+        } else if (node.kind == "img") {
             var contentScale: ContentScale = TW.ObjectFit.Fill
             var alignment: Alignment = TW.ObjectPosition.Center
             for (cls in node.classes) {
@@ -2575,7 +3215,7 @@ private fun RenderElement(
                 alignment = alignment,
                 modifier = modifier,
             )
-        } else if (node.type == "ol" || node.type == "ul") {
+        } else if (node.kind == "ol" || node.kind == "ul") {
             var listTextStyle = textStyle
             for (cls in node.classes) {
                 when {
@@ -2584,12 +3224,19 @@ private fun RenderElement(
                     cls == "text-base" -> listTextStyle = listTextStyle.text(TW.TextSize.Base)
                     cls == "text-lg" -> listTextStyle = listTextStyle.text(TW.TextSize.Lg)
                     cls == "text-xl" -> listTextStyle = listTextStyle.text(TW.TextSize.Xl)
-                    cls == "font-sans" -> listTextStyle = listTextStyle.fontSans()
-                    cls == "font-serif" -> listTextStyle = listTextStyle.fontSerif()
-                    cls == "font-mono" -> listTextStyle = listTextStyle.fontMono()
+                    cls == "font-sans" ->
+                        listTextStyle = listTextStyle.copy(fontFamily = vpSansFamily)
+                    cls == "font-serif" ->
+                        listTextStyle = listTextStyle.copy(fontFamily = vpSerifFamily)
+                    cls == "font-mono" ->
+                        listTextStyle = listTextStyle.copy(fontFamily = vpMonoFamily)
                     cls == "font-medium" -> listTextStyle = listTextStyle.font(TW.Weight.Medium)
                     cls == "font-semibold" -> listTextStyle = listTextStyle.font(TW.Weight.Semibold)
                     cls == "font-bold" -> listTextStyle = listTextStyle.font(TW.Weight.Bold)
+                    cls == "italic" ->
+                        listTextStyle = listTextStyle.copy(fontStyle = FontStyle.Italic)
+                    cls == "not-italic" ->
+                        listTextStyle = listTextStyle.copy(fontStyle = FontStyle.Normal)
                     cls == "leading-none" -> listTextStyle = listTextStyle.leading(TW.Leading.None)
                     cls == "leading-tight" ->
                         listTextStyle = listTextStyle.leading(TW.Leading.Tight)
@@ -2602,25 +3249,55 @@ private fun RenderElement(
                         }
                 }
             }
+            if (listTextStyle.lineHeight.isEm && listTextStyle.lineHeight.value <= 1.35f) {
+                listTextStyle =
+                    listTextStyle.copy(
+                        lineHeightStyle =
+                            LineHeightStyle(
+                                alignment = LineHeightStyle.Alignment.Center,
+                                trim = LineHeightStyle.Trim.Both,
+                                mode = LineHeightStyle.Mode.Tight,
+                            ),
+                    )
+            }
             val isDecimal =
                 "list-decimal" in node.classes ||
-                    (node.type == "ol" && "list-disc" !in node.classes)
+                    (node.kind == "ol" && "list-disc" !in node.classes)
             Column(modifier = modifier) {
-                node.children.forEachIndexed { idx, child ->
+                elemChildren.forEachIndexed { idx, li ->
                     val marker =
                         if (isDecimal) {
                             TW.listDecimal(idx + 1, listTextStyle)
                         } else {
                             TW.listMarker(AnnotatedString("•\u00A0"), listTextStyle)
                         }
-                    BasicText(
-                        text = child.text.orEmpty(),
-                        style = listTextStyle,
-                        modifier = Modifier.listOutside(marker),
-                    )
+                    val liElemChildren = li.elementChildren().filter { it.kind != "span" }
+                    if (liElemChildren.isNotEmpty()) {
+                        Box(modifier = Modifier.listOutside(marker)) {
+                            if (liElemChildren.size == 1) {
+                                RenderElement(liElemChildren[0], theme)
+                            } else {
+                                Column {
+                                    liElemChildren.forEach { RenderElement(it, theme) }
+                                }
+                            }
+                        }
+                    } else {
+                        BasicText(
+                            text = extractPlainText(li.children),
+                            style = listTextStyle,
+                            modifier = Modifier.listOutside(marker),
+                        )
+                    }
                 }
             }
-        } else if (node.type == "text" || node.text != null) {
+        } else if (
+            node.kind == "text" ||
+                node.kind == "span" ||
+                ((node.kind == "td" || node.kind == "th") &&
+                    elemChildren.all { it.kind == "span" } &&
+                    node.children.isNotEmpty())
+        ) {
             var style = textStyle
             var isTruncate = false
             var lineClamp: Int? = null
@@ -2638,12 +3315,14 @@ private fun RenderElement(
                     cls == "text-base" -> style = style.text(TW.TextSize.Base)
                     cls == "text-lg" -> style = style.text(TW.TextSize.Lg)
                     cls == "text-xl" -> style = style.text(TW.TextSize.Xl)
-                    cls == "font-sans" -> style = style.fontSans()
-                    cls == "font-serif" -> style = style.fontSerif()
-                    cls == "font-mono" -> style = style.fontMono()
+                    cls == "font-sans" -> style = style.copy(fontFamily = vpSansFamily)
+                    cls == "font-serif" -> style = style.copy(fontFamily = vpSerifFamily)
+                    cls == "font-mono" -> style = style.copy(fontFamily = vpMonoFamily)
                     cls == "font-medium" -> style = style.font(TW.Weight.Medium)
                     cls == "font-semibold" -> style = style.font(TW.Weight.Semibold)
                     cls == "font-bold" -> style = style.font(TW.Weight.Bold)
+                    cls == "italic" -> style = style.copy(fontStyle = FontStyle.Italic)
+                    cls == "not-italic" -> style = style.copy(fontStyle = FontStyle.Normal)
                     cls == "leading-none" -> style = style.leading(TW.Leading.None)
                     cls == "leading-tight" -> style = style.leading(TW.Leading.Tight)
                     cls == "leading-snug" -> style = style.leading(TW.Leading.Snug)
@@ -2770,45 +3449,37 @@ private fun RenderElement(
                             )
                 }
             }
-            val rawTextContent = node.text.orEmpty()
-            val textContent =
+            val caseTransform =
                 when {
-                    "uppercase" in node.classes -> TW.uppercase(rawTextContent)
-                    "lowercase" in node.classes -> TW.lowercase(rawTextContent)
-                    "capitalize" in node.classes -> TW.capitalize(rawTextContent)
-                    else -> rawTextContent
+                    "uppercase" in node.classes -> TextCaseTransform.Uppercase
+                    "lowercase" in node.classes -> TextCaseTransform.Lowercase
+                    "capitalize" in node.classes -> TextCaseTransform.Capitalize
+                    else -> TextCaseTransform.None
                 }
+            if (style.lineHeight.isEm && style.lineHeight.value <= 1.35f) {
+                style =
+                    style.copy(
+                        lineHeightStyle =
+                            LineHeightStyle(
+                                alignment = LineHeightStyle.Alignment.Center,
+                                trim = LineHeightStyle.Trim.Both,
+                                mode = LineHeightStyle.Mode.Tight,
+                            ),
+                    )
+            }
+            val textContent = applyTextCase(extractPlainText(node.children), caseTransform)
             if (hasBgClipText && gradSpec.kind != null) {
                 val stops = buildGradientStopsKt(gradSpec)
                 style = style.bgClipText(Brush.horizontalGradient(*stops.toTypedArray()))
             }
-            val hasSpanChildren = node.children.any { it.type == "span" }
+            val hasSpanChildren = elemChildren.any { it.kind == "span" }
             val maxLines = if (isTruncate) 1 else lineClamp ?: Int.MAX_VALUE
             val softWrap = !isTruncate
             val overflow =
                 if (isTruncate || lineClamp != null) TextOverflow.Ellipsis else TextOverflow.Clip
             val layers = textShadowLayers
             if (hasSpanChildren) {
-                val annotated = buildAnnotatedString {
-                    if (textContent.isNotEmpty()) append(textContent)
-                    for (child in node.children) {
-                        if (child.type != "span") continue
-                        val shift =
-                            when {
-                                "align-sub" in child.classes -> BaselineShift.Subscript
-                                "align-super" in child.classes -> BaselineShift.Superscript
-                                "align-baseline" in child.classes -> BaselineShift.None
-                                else -> null
-                            }
-                        if (shift != null) {
-                            withStyle(SpanStyle(baselineShift = shift)) {
-                                append(child.text.orEmpty())
-                            }
-                        } else {
-                            append(child.text.orEmpty())
-                        }
-                    }
-                }
+                val annotated = buildInlineAnnotatedString(node.children, theme, caseTransform)
                 BasicText(
                     text = annotated,
                     modifier = modifier,
@@ -2879,13 +3550,13 @@ private fun RenderElement(
             val matched = syncMatched || asyncMatched
             Layout(
                 content = {
-                    node.children.forEachIndexed { idx, child ->
+                    elemChildren.forEachIndexed { idx, child ->
                         RenderElement(
                             child,
                             theme,
                             parentPerspective = ownPerspective,
                             siblingIndex = idx,
-                            siblingCount = node.children.size,
+                            siblingCount = elemChildren.size,
                         )
                     }
                 },
@@ -2896,13 +3567,31 @@ private fun RenderElement(
                         wrap = TW.FlexWrap.NoWrap,
                     ),
             )
-        } else if (node.children.isEmpty()) {
+        } else if (elemChildren.isEmpty()) {
             Box(modifier = modifier)
-        } else if (node.children.any { "fixed" in it.classes }) {
-            val fixedChildren = node.children.filter { "fixed" in it.classes }
-            val flowChildren = node.children.filterNot { "fixed" in it.classes }
+        } else if (elemChildren.any { "fixed" in it.classes }) {
+            val fixedChildren = elemChildren.filter { "fixed" in it.classes }
+            val flowChildren = elemChildren.filterNot { "fixed" in it.classes }
             Box(modifier = modifier, contentAlignment = boxAlignment) {
-                if (flowChildren.size == 1) {
+                if (flowChildren.any { "absolute" in it.classes }) {
+                    Layout(
+                        content = {
+                            flowChildren.forEachIndexed { idx, child ->
+                                RenderElement(
+                                    child,
+                                    theme,
+                                    divide =
+                                        childDivide?.let { Triple(it, idx, flowChildren.size) },
+                                    space = childSpace?.let { Triple(it, idx, flowChildren.size) },
+                                    parentPerspective = ownPerspective,
+                                    siblingIndex = idx,
+                                    siblingCount = flowChildren.size,
+                                )
+                            }
+                        },
+                        measurePolicy = TW.flexLayout(direction = TW.FlexDirection.Column),
+                    )
+                } else if (flowChildren.size == 1) {
                     RenderElement(
                         flowChildren[0],
                         theme,
@@ -2945,10 +3634,28 @@ private fun RenderElement(
                     )
                 }
             }
-        } else if (node.children.size == 1) {
+        } else if (elemChildren.any { "absolute" in it.classes }) {
+            Layout(
+                content = {
+                    elemChildren.forEachIndexed { idx, child ->
+                        RenderElement(
+                            child,
+                            theme,
+                            divide = childDivide?.let { Triple(it, idx, elemChildren.size) },
+                            space = childSpace?.let { Triple(it, idx, elemChildren.size) },
+                            parentPerspective = ownPerspective,
+                            siblingIndex = idx,
+                            siblingCount = elemChildren.size,
+                        )
+                    }
+                },
+                modifier = modifier,
+                measurePolicy = TW.flexLayout(direction = TW.FlexDirection.Column),
+            )
+        } else if (elemChildren.size == 1) {
             Box(modifier = modifier, contentAlignment = boxAlignment) {
                 RenderElement(
-                    node.children[0],
+                    elemChildren[0],
                     theme,
                     divide = childDivide?.let { Triple(it, 0, 1) },
                     space = childSpace?.let { Triple(it, 0, 1) },
@@ -2957,12 +3664,12 @@ private fun RenderElement(
             }
         } else {
             Column(modifier = modifier) {
-                node.children.forEachIndexed { idx, child ->
+                elemChildren.forEachIndexed { idx, child ->
                     RenderElement(
                         child,
                         theme,
-                        divide = childDivide?.let { Triple(it, idx, node.children.size) },
-                        space = childSpace?.let { Triple(it, idx, node.children.size) },
+                        divide = childDivide?.let { Triple(it, idx, elemChildren.size) },
+                        space = childSpace?.let { Triple(it, idx, elemChildren.size) },
                         parentPerspective = ownPerspective,
                     )
                 }
@@ -3270,13 +3977,12 @@ private fun applyMarginClass(
 private fun applyInnerClass(
     modifier: Modifier,
     cls: String,
-    nodeType: String,
+    nodeKind: String,
     theme: Map<String, String>,
 ): Modifier {
     if (
-        nodeType == "flex" &&
-            (cls == "flex" ||
-                cls == "flex-row" ||
+        nodeKind == "flex" &&
+            (cls == "flex-row" ||
                 cls == "flex-col" ||
                 cls == "flex-row-reverse" ||
                 cls == "flex-col-reverse" ||

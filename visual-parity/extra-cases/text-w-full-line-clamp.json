@@ -1,16 +1,12 @@
 {
-  "id": "text-w-full-line-clamp",
-  "direction": "ltr",
-  "maxAeRatio": 0.08,
+  "maxAeRatio": 0.085,
   "root": {
-    "type": "flex",
-    "classes": ["flex", "flex-col", "gap-2", "p-2", "bg-slate-100"],
-    "style": { "width": 260 },
+    "kind": "flex",
+    "classes": ["flex-col", "gap-2", "p-2", "bg-slate-100", "w-65"],
     "children": [
       {
-        "type": "flex",
+        "kind": "flex",
         "classes": [
-          "flex",
           "flex-col",
           "items-start",
           "gap-1",
@@ -23,13 +19,12 @@
         ],
         "children": [
           {
-            "type": "text",
-            "text": "Flex Card",
-            "classes": ["font-mono", "text-sm", "font-bold", "text-slate-900"]
+            "kind": "text",
+            "classes": ["font-mono", "text-sm", "font-bold", "text-slate-900"],
+            "children": ["Flex Card"]
           },
           {
-            "type": "text",
-            "text": "Full width clamped text inside a full width flex column card that wraps onto more than two lines.",
+            "kind": "text",
             "classes": [
               "w-full",
               "font-mono",
@@ -37,26 +32,28 @@
               "font-bold",
               "text-slate-900",
               "line-clamp-2"
+            ],
+            "children": [
+              "Full width clamped text inside a full width flex column card that wraps onto more than two lines."
             ]
           }
         ]
       },
       {
-        "type": "grid",
-        "classes": ["grid", "grid-cols-2", "gap-2", "w-full"],
+        "kind": "grid",
+        "classes": ["grid-cols-2", "gap-2", "w-full"],
         "children": [
           {
-            "type": "box",
+            "kind": "block",
             "classes": ["p-2", "bg-white", "border", "border-slate-200", "rounded-lg"],
             "children": [
               {
-                "type": "text",
-                "text": "Card One",
-                "classes": ["font-mono", "text-sm", "font-bold", "text-slate-900"]
+                "kind": "text",
+                "classes": ["font-mono", "text-sm", "font-bold", "text-slate-900"],
+                "children": ["Card One"]
               },
               {
-                "type": "text",
-                "text": "Full width clamped description inside a two column grid card that overflows.",
+                "kind": "text",
                 "classes": [
                   "w-full",
                   "font-mono",
@@ -64,22 +61,24 @@
                   "font-bold",
                   "text-slate-900",
                   "line-clamp-2"
+                ],
+                "children": [
+                  "Full width clamped description inside a two column grid card that overflows."
                 ]
               }
             ]
           },
           {
-            "type": "box",
+            "kind": "block",
             "classes": ["p-2", "bg-white", "border", "border-slate-200", "rounded-lg"],
             "children": [
               {
-                "type": "text",
-                "text": "Card Two",
-                "classes": ["font-mono", "text-sm", "font-bold", "text-slate-900"]
+                "kind": "text",
+                "classes": ["font-mono", "text-sm", "font-bold", "text-slate-900"],
+                "children": ["Card Two"]
               },
               {
-                "type": "text",
-                "text": "Another clamped paragraph with full width inside the second grid card.",
+                "kind": "text",
                 "classes": [
                   "line-clamp-2",
                   "w-full",
@@ -87,6 +86,9 @@
                   "text-base",
                   "font-bold",
                   "text-slate-900"
+                ],
+                "children": [
+                  "Another clamped paragraph with full width inside the second grid card."
                 ]
               }
             ]

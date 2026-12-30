@@ -1,16 +1,11 @@
 {
-  "id": "design-promo-ribbon-card-stack",
-  "direction": "ltr",
-  "maxAeRatio": 0.044,
   "root": {
-    "type": "flex",
-    "classes": ["flex", "flex-col", "gap-5", "p-5", "bg-slate-100"],
-    "style": { "width": 440 },
+    "kind": "flex",
+    "classes": ["flex-col", "gap-5", "p-5", "bg-slate-100", "w-110"],
     "children": [
       {
-        "type": "flex",
+        "kind": "flex",
         "classes": [
-          "flex",
           "flex-col",
           "relative",
           "overflow-hidden",
@@ -23,8 +18,7 @@
         ],
         "children": [
           {
-            "type": "text",
-            "text": "POPULAR",
+            "kind": "text",
             "classes": [
               "absolute",
               "top-4",
@@ -38,37 +32,38 @@
               "font-sans",
               "text-xs",
               "font-bold"
-            ]
+            ],
+            "children": ["POPULAR"]
           },
           {
-            "type": "flex",
-            "classes": ["flex", "flex-col", "gap-1.5"],
+            "kind": "flex",
+            "classes": ["flex-col", "gap-1.5"],
             "children": [
               {
-                "type": "text",
-                "text": "Pro Annual Bundle",
-                "classes": ["font-sans", "text-base", "font-bold", "text-slate-900"]
+                "kind": "text",
+                "classes": ["font-sans", "text-base", "font-bold", "text-slate-900"],
+                "children": ["Pro Annual Bundle"]
               },
               {
-                "type": "text",
-                "text": "Unlimited native components & CI parity checks.",
-                "classes": ["w-64", "font-sans", "text-xs", "text-slate-500"]
+                "kind": "text",
+                "classes": ["w-64", "font-sans", "text-xs", "text-slate-500"],
+                "children": ["Unlimited native components & CI parity checks."]
               },
               {
-                "type": "text",
-                "text": "$19 / mo",
-                "classes": ["mt-1", "font-sans", "text-lg", "font-bold", "text-indigo-600"]
+                "kind": "text",
+                "classes": ["mt-1", "font-sans", "text-lg", "font-bold", "text-indigo-600"],
+                "children": ["$19 / mo"]
               }
             ]
           }
         ]
       },
       {
-        "type": "flex",
-        "classes": ["flex", "flex-col", "relative", "w-full", "h-32"],
+        "kind": "flex",
+        "classes": ["flex-col", "relative", "w-full", "h-32"],
         "children": [
           {
-            "type": "box",
+            "kind": "block",
             "classes": [
               "absolute",
               "inset-x-6",
@@ -81,7 +76,7 @@
             ]
           },
           {
-            "type": "box",
+            "kind": "block",
             "classes": [
               "absolute",
               "inset-x-6",
@@ -94,7 +89,7 @@
             ]
           },
           {
-            "type": "flex",
+            "kind": "flex",
             "classes": [
               "relative",
               "z-10",
@@ -107,21 +102,20 @@
               "ring-2",
               "ring-white",
               "shadow-lg",
-              "flex",
               "flex-col",
               "justify-center",
               "gap-1"
             ],
             "children": [
               {
-                "type": "text",
-                "text": "Stacked Deck Preview",
-                "classes": ["font-sans", "text-sm", "font-bold", "text-white"]
+                "kind": "text",
+                "classes": ["font-sans", "text-sm", "font-bold", "text-white"],
+                "children": ["Stacked Deck Preview"]
               },
               {
-                "type": "text",
-                "text": "Rotated layers with z-index & ring separation",
-                "classes": ["font-sans", "text-xs", "text-slate-300"]
+                "kind": "text",
+                "classes": ["font-sans", "text-xs", "text-slate-300"],
+                "children": ["Rotated layers with z-index & ring separation"]
               }
             ]
           }

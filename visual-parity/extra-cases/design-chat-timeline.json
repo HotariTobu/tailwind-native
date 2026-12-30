@@ -1,16 +1,11 @@
 {
-  "id": "design-chat-timeline",
-  "direction": "ltr",
-  "maxAeRatio": 0.028,
   "root": {
-    "type": "flex",
-    "classes": ["flex", "flex-col", "gap-3", "p-4", "bg-white"],
-    "style": { "width": 400 },
+    "kind": "flex",
+    "classes": ["flex-col", "gap-3", "p-4", "bg-white", "w-100"],
     "children": [
       {
-        "type": "flex",
+        "kind": "flex",
         "classes": [
-          "flex",
           "flex-row",
           "justify-between",
           "items-center",
@@ -20,16 +15,16 @@
         ],
         "children": [
           {
-            "type": "text",
-            "text": "Design Review",
-            "classes": ["font-sans", "text-sm", "font-bold", "text-slate-900"]
+            "kind": "text",
+            "classes": ["font-sans", "text-sm", "font-bold", "text-slate-900"],
+            "children": ["Design Review"]
           },
           {
-            "type": "flex",
-            "classes": ["flex", "flex-row", "items-center"],
+            "kind": "flex",
+            "classes": ["flex-row", "items-center"],
             "children": [
               {
-                "type": "box",
+                "kind": "block",
                 "classes": [
                   "w-6",
                   "h-6",
@@ -40,7 +35,7 @@
                 ]
               },
               {
-                "type": "box",
+                "kind": "block",
                 "classes": [
                   "-ml-2",
                   "w-6",
@@ -52,7 +47,7 @@
                 ]
               },
               {
-                "type": "box",
+                "kind": "block",
                 "classes": [
                   "-ml-2",
                   "w-6",
@@ -68,19 +63,19 @@
         ]
       },
       {
-        "type": "flex",
-        "classes": ["flex", "flex-col", "gap-2", "w-full"],
+        "kind": "flex",
+        "classes": ["flex-col", "gap-2", "w-full"],
         "children": [
           {
-            "type": "flex",
-            "classes": ["flex", "flex-row", "items-end", "gap-2", "w-full"],
+            "kind": "flex",
+            "classes": ["flex-row", "items-end", "gap-2", "w-full"],
             "children": [
               {
-                "type": "box",
+                "kind": "block",
                 "classes": ["w-6", "h-6", "rounded-full", "bg-indigo-500", "shrink-0"]
               },
               {
-                "type": "box",
+                "kind": "block",
                 "classes": [
                   "max-w-64",
                   "px-3",
@@ -91,20 +86,20 @@
                 ],
                 "children": [
                   {
-                    "type": "text",
-                    "text": "Did the iOS parity check pass on all layouts?",
-                    "classes": ["font-sans", "text-xs", "text-slate-800"]
+                    "kind": "text",
+                    "classes": ["font-sans", "text-xs", "text-slate-800"],
+                    "children": ["Did the iOS parity check pass on all layouts?"]
                   }
                 ]
               }
             ]
           },
           {
-            "type": "flex",
-            "classes": ["flex", "flex-row", "justify-end", "w-full"],
+            "kind": "flex",
+            "classes": ["flex-row", "justify-end", "w-full"],
             "children": [
               {
-                "type": "box",
+                "kind": "block",
                 "classes": [
                   "max-w-64",
                   "px-3",
@@ -115,9 +110,9 @@
                 ],
                 "children": [
                   {
-                    "type": "text",
-                    "text": "Yes, all 1,318 cases matched on macOS, iOS, and Compose.",
-                    "classes": ["font-sans", "text-xs", "text-white"]
+                    "kind": "text",
+                    "classes": ["font-sans", "text-xs", "text-white"],
+                    "children": ["Yes, all 1,318 cases matched on macOS, iOS, and Compose."]
                   }
                 ]
               }
@@ -126,32 +121,32 @@
         ]
       },
       {
-        "type": "flex",
-        "classes": ["flex", "flex-col", "gap-2", "pt-2", "border-t", "border-slate-200"],
+        "kind": "flex",
+        "classes": ["flex-col", "gap-2", "pt-2", "border-t", "border-slate-200"],
         "children": [
           {
-            "type": "text",
-            "text": "Activity",
-            "classes": ["font-sans", "text-xs", "font-bold", "text-slate-700"]
+            "kind": "text",
+            "classes": ["font-sans", "text-xs", "font-bold", "text-slate-700"],
+            "children": ["Activity"]
           },
           {
-            "type": "flex",
-            "classes": ["flex", "flex-col", "relative", "pl-5"],
+            "kind": "flex",
+            "classes": ["flex-col", "relative", "pl-5"],
             "children": [
               {
-                "type": "box",
+                "kind": "block",
                 "classes": ["absolute", "left-1.5", "top-1", "bottom-1", "w-0.5", "bg-slate-200"]
               },
               {
-                "type": "flex",
-                "classes": ["flex", "flex-col", "gap-2"],
+                "kind": "flex",
+                "classes": ["flex-col", "gap-2"],
                 "children": [
                   {
-                    "type": "flex",
-                    "classes": ["flex", "flex-col", "relative"],
+                    "kind": "flex",
+                    "classes": ["flex-col", "relative"],
                     "children": [
                       {
-                        "type": "box",
+                        "kind": "block",
                         "classes": [
                           "absolute",
                           "-left-4.5",
@@ -165,29 +160,29 @@
                         ]
                       },
                       {
-                        "type": "flex",
-                        "classes": ["flex", "flex-row", "justify-between", "items-center"],
+                        "kind": "flex",
+                        "classes": ["flex-row", "justify-between", "items-center"],
                         "children": [
                           {
-                            "type": "text",
-                            "text": "PR #72 merged",
-                            "classes": ["font-sans", "text-xs", "font-semibold", "text-slate-800"]
+                            "kind": "text",
+                            "classes": ["font-sans", "text-xs", "font-semibold", "text-slate-800"],
+                            "children": ["PR #72 merged"]
                           },
                           {
-                            "type": "text",
-                            "text": "2m ago",
-                            "classes": ["font-sans", "text-xs", "text-slate-400"]
+                            "kind": "text",
+                            "classes": ["font-sans", "text-xs", "text-slate-400"],
+                            "children": ["2m ago"]
                           }
                         ]
                       }
                     ]
                   },
                   {
-                    "type": "flex",
-                    "classes": ["flex", "flex-col", "relative"],
+                    "kind": "flex",
+                    "classes": ["flex-col", "relative"],
                     "children": [
                       {
-                        "type": "box",
+                        "kind": "block",
                         "classes": [
                           "absolute",
                           "-left-4.5",
@@ -201,18 +196,18 @@
                         ]
                       },
                       {
-                        "type": "flex",
-                        "classes": ["flex", "flex-row", "justify-between", "items-center"],
+                        "kind": "flex",
+                        "classes": ["flex-row", "justify-between", "items-center"],
                         "children": [
                           {
-                            "type": "text",
-                            "text": "CI checks green",
-                            "classes": ["font-sans", "text-xs", "font-semibold", "text-slate-800"]
+                            "kind": "text",
+                            "classes": ["font-sans", "text-xs", "font-semibold", "text-slate-800"],
+                            "children": ["CI checks green"]
                           },
                           {
-                            "type": "text",
-                            "text": "5m ago",
-                            "classes": ["font-sans", "text-xs", "text-slate-400"]
+                            "kind": "text",
+                            "classes": ["font-sans", "text-xs", "text-slate-400"],
+                            "children": ["5m ago"]
                           }
                         ]
                       }

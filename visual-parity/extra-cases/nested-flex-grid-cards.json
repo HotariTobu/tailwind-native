@@ -1,19 +1,15 @@
 {
-  "id": "nested-flex-grid-cards",
-  "direction": "ltr",
-  "maxAeRatio": 0.04,
   "root": {
-    "type": "box",
-    "style": { "width": 320 },
+    "kind": "block",
+    "classes": ["w-80"],
     "children": [
       {
-        "type": "flex",
-        "classes": ["flex", "flex-col", "gap-3", "w-full", "p-4", "bg-slate-100"],
+        "kind": "flex",
+        "classes": ["flex-col", "gap-3", "w-full", "p-4", "bg-slate-100"],
         "children": [
           {
-            "type": "grid",
+            "kind": "grid",
             "classes": [
-              "grid",
               "grid-cols-2",
               "gap-3",
               "w-full",
@@ -25,9 +21,8 @@
             ],
             "children": [
               {
-                "type": "flex",
+                "kind": "flex",
                 "classes": [
-                  "flex",
                   "flex-col",
                   "gap-2",
                   "w-full",
@@ -39,9 +34,8 @@
                 ],
                 "children": [
                   {
-                    "type": "flex",
+                    "kind": "flex",
                     "classes": [
-                      "flex",
                       "flex-row",
                       "justify-between",
                       "items-center",
@@ -53,32 +47,35 @@
                       "rounded"
                     ],
                     "children": [
-                      { "type": "box", "classes": ["w-8", "h-4", "bg-indigo-500", "rounded"] },
-                      { "type": "box", "classes": ["w-6", "h-4", "bg-emerald-500", "rounded"] }
+                      {
+                        "kind": "block",
+                        "classes": ["w-8", "h-4", "bg-indigo-500", "rounded"]
+                      },
+                      {
+                        "kind": "block",
+                        "classes": ["w-6", "h-4", "bg-emerald-500", "rounded"]
+                      }
                     ]
                   },
                   {
-                    "type": "flex",
-                    "classes": [
-                      "flex",
-                      "flex-col",
-                      "gap-1",
-                      "w-full",
-                      "p-2",
-                      "bg-indigo-50",
-                      "rounded"
-                    ],
+                    "kind": "flex",
+                    "classes": ["flex-col", "gap-1", "w-full", "p-2", "bg-indigo-50", "rounded"],
                     "children": [
-                      { "type": "box", "classes": ["w-full", "h-3", "bg-indigo-400", "rounded"] },
-                      { "type": "box", "classes": ["w-12", "h-3", "bg-indigo-300", "rounded"] }
+                      {
+                        "kind": "block",
+                        "classes": ["w-full", "h-3", "bg-indigo-400", "rounded"]
+                      },
+                      {
+                        "kind": "block",
+                        "classes": ["w-12", "h-3", "bg-indigo-300", "rounded"]
+                      }
                     ]
                   }
                 ]
               },
               {
-                "type": "flex",
+                "kind": "flex",
                 "classes": [
-                  "flex",
                   "flex-col",
                   "gap-2",
                   "w-full",
@@ -90,9 +87,8 @@
                 ],
                 "children": [
                   {
-                    "type": "flex",
+                    "kind": "flex",
                     "classes": [
-                      "flex",
                       "flex-row",
                       "justify-between",
                       "items-center",
@@ -104,24 +100,28 @@
                       "rounded"
                     ],
                     "children": [
-                      { "type": "box", "classes": ["w-8", "h-4", "bg-amber-500", "rounded"] },
-                      { "type": "box", "classes": ["w-6", "h-4", "bg-rose-500", "rounded"] }
+                      {
+                        "kind": "block",
+                        "classes": ["w-8", "h-4", "bg-amber-500", "rounded"]
+                      },
+                      {
+                        "kind": "block",
+                        "classes": ["w-6", "h-4", "bg-rose-500", "rounded"]
+                      }
                     ]
                   },
                   {
-                    "type": "flex",
-                    "classes": [
-                      "flex",
-                      "flex-col",
-                      "gap-1",
-                      "w-full",
-                      "p-2",
-                      "bg-amber-50",
-                      "rounded"
-                    ],
+                    "kind": "flex",
+                    "classes": ["flex-col", "gap-1", "w-full", "p-2", "bg-amber-50", "rounded"],
                     "children": [
-                      { "type": "box", "classes": ["w-full", "h-3", "bg-amber-400", "rounded"] },
-                      { "type": "box", "classes": ["w-12", "h-3", "bg-amber-300", "rounded"] }
+                      {
+                        "kind": "block",
+                        "classes": ["w-full", "h-3", "bg-amber-400", "rounded"]
+                      },
+                      {
+                        "kind": "block",
+                        "classes": ["w-12", "h-3", "bg-amber-300", "rounded"]
+                      }
                     ]
                   }
                 ]

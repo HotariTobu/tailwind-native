@@ -1,25 +1,19 @@
 {
-  "id": "design-dark-auth-card",
-  "direction": "ltr",
-  "colorScheme": "dark",
-  "maxAeRatio": 0.035,
   "root": {
-    "type": "flex",
+    "kind": "flex",
     "classes": [
-      "flex",
       "flex-col",
       "items-center",
       "justify-center",
       "p-5",
       "bg-slate-100",
-      "dark:bg-slate-950"
+      "dark:bg-slate-950",
+      "w-95"
     ],
-    "style": { "width": 380 },
     "children": [
       {
-        "type": "flex",
+        "kind": "flex",
         "classes": [
-          "flex",
           "flex-col",
           "gap-3",
           "w-full",
@@ -33,11 +27,11 @@
         ],
         "children": [
           {
-            "type": "flex",
-            "classes": ["flex", "flex-col", "items-center", "gap-1.5"],
+            "kind": "flex",
+            "classes": ["flex-col", "items-center", "gap-1.5"],
             "children": [
               {
-                "type": "box",
+                "kind": "block",
                 "classes": [
                   "w-9",
                   "h-9",
@@ -48,8 +42,7 @@
                 ]
               },
               {
-                "type": "text",
-                "text": "Sign in to Workspace",
+                "kind": "text",
                 "classes": [
                   "w-full",
                   "text-center",
@@ -58,11 +51,11 @@
                   "font-bold",
                   "text-slate-900",
                   "dark:text-white"
-                ]
+                ],
+                "children": ["Sign in to Workspace"]
               },
               {
-                "type": "text",
-                "text": "Enter your credentials to continue",
+                "kind": "text",
                 "classes": [
                   "w-full",
                   "text-center",
@@ -70,28 +63,28 @@
                   "text-xs",
                   "text-slate-500",
                   "dark:text-slate-400"
-                ]
+                ],
+                "children": ["Enter your credentials to continue"]
               }
             ]
           },
           {
-            "type": "flex",
-            "classes": ["flex", "flex-col", "gap-1"],
+            "kind": "flex",
+            "classes": ["flex-col", "gap-1"],
             "children": [
               {
-                "type": "text",
-                "text": "Email",
+                "kind": "text",
                 "classes": [
                   "font-sans",
                   "text-xs",
                   "font-semibold",
                   "text-slate-700",
                   "dark:text-slate-300"
-                ]
+                ],
+                "children": ["Email"]
               },
               {
-                "type": "text",
-                "text": "alex@acme.dev",
+                "kind": "text",
                 "classes": [
                   "w-full",
                   "px-3",
@@ -106,13 +99,13 @@
                   "text-xs",
                   "text-slate-900",
                   "dark:text-white"
-                ]
+                ],
+                "children": ["alex@acme.dev"]
               }
             ]
           },
           {
-            "type": "text",
-            "text": "Continue",
+            "kind": "text",
             "classes": [
               "w-full",
               "text-center",
@@ -123,15 +116,15 @@
               "font-sans",
               "text-xs",
               "font-semibold"
-            ]
+            ],
+            "children": ["Continue"]
           },
           {
-            "type": "grid",
-            "classes": ["grid", "grid-cols-2", "gap-2", "w-full"],
+            "kind": "grid",
+            "classes": ["grid-cols-2", "gap-2", "w-full"],
             "children": [
               {
-                "type": "text",
-                "text": "GitHub",
+                "kind": "text",
                 "classes": [
                   "w-full",
                   "text-center",
@@ -147,11 +140,11 @@
                   "font-semibold",
                   "text-slate-800",
                   "dark:text-slate-200"
-                ]
+                ],
+                "children": ["GitHub"]
               },
               {
-                "type": "text",
-                "text": "Google",
+                "kind": "text",
                 "classes": [
                   "w-full",
                   "text-center",
@@ -167,7 +160,8 @@
                   "font-semibold",
                   "text-slate-800",
                   "dark:text-slate-200"
-                ]
+                ],
+                "children": ["Google"]
               }
             ]
           }

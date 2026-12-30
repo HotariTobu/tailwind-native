@@ -1,37 +1,52 @@
 {
-  "id": "responsive-dark-and-child-variants",
-  "direction": "ltr",
-  "colorScheme": "dark",
-  "viewport": { "width": 800, "height": 200 },
+  "viewportSize": {
+    "width": 800,
+    "height": 200
+  },
   "root": {
-    "type": "flex",
-    "classes": ["flex", "flex-col", "gap-2", "p-3", "bg-slate-900"],
+    "kind": "flex",
+    "classes": ["flex-col", "gap-2", "p-3", "bg-slate-900"],
     "children": [
       {
-        "type": "box",
-        "classes": ["dark:flex"],
-        "style": { "background": "#334155" },
+        "kind": "block",
+        "classes": ["dark:flex", "bg-[#334155]"],
         "children": [
-          { "type": "box", "style": { "width": 20, "height": 16, "background": "#38bdf8" } },
-          { "type": "box", "style": { "width": 20, "height": 16, "background": "#818cf8" } }
+          {
+            "kind": "block",
+            "classes": ["w-5", "h-4", "bg-[#38bdf8]"]
+          },
+          {
+            "kind": "block",
+            "classes": ["w-5", "h-4", "bg-[#818cf8]"]
+          }
         ]
       },
       {
-        "type": "box",
-        "classes": ["md:flex"],
-        "style": { "background": "#334155" },
+        "kind": "block",
+        "classes": ["md:flex", "bg-[#334155]"],
         "children": [
-          { "type": "box", "style": { "width": 20, "height": 16, "background": "#34d399" } },
-          { "type": "box", "style": { "width": 20, "height": 16, "background": "#fbbf24" } }
+          {
+            "kind": "block",
+            "classes": ["w-5", "h-4", "bg-[#34d399]"]
+          },
+          {
+            "kind": "block",
+            "classes": ["w-5", "h-4", "bg-[#fbbf24]"]
+          }
         ]
       },
       {
-        "type": "box",
-        "classes": ["last:flex"],
-        "style": { "background": "#334155" },
+        "kind": "block",
+        "classes": ["last:flex", "bg-[#334155]"],
         "children": [
-          { "type": "box", "style": { "width": 20, "height": 16, "background": "#f472b6" } },
-          { "type": "box", "style": { "width": 20, "height": 16, "background": "#fb7185" } }
+          {
+            "kind": "block",
+            "classes": ["w-5", "h-4", "bg-[#f472b6]"]
+          },
+          {
+            "kind": "block",
+            "classes": ["w-5", "h-4", "bg-[#fb7185]"]
+          }
         ]
       }
     ]

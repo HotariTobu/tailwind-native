@@ -1,31 +1,28 @@
 {
-  "id": "font-features-numeric",
-  "direction": "ltr",
-  "maxAeRatio": 0.08,
+  "maxAeRatio": 0.065,
   "root": {
-    "type": "flex",
-    "classes": ["flex", "flex-col", "gap-1", "p-4", "bg-white"],
-    "style": { "width": 200 },
+    "kind": "flex",
+    "classes": ["flex-col", "gap-1", "p-4", "bg-white", "w-50"],
     "children": [
       {
-        "type": "text",
-        "text": "111111 888888",
-        "classes": ["font-sans", "text-base", "text-slate-900", "tabular-nums"]
+        "kind": "text",
+        "classes": ["font-sans", "text-base", "text-slate-900", "tabular-nums"],
+        "children": ["111111 888888"]
       },
       {
-        "type": "text",
-        "text": "0123456789",
-        "classes": ["font-sans", "text-base", "text-slate-900", "slashed-zero"]
+        "kind": "text",
+        "classes": ["font-sans", "text-base", "text-slate-900", "slashed-zero"],
+        "children": ["0123456789"]
       },
       {
-        "type": "text",
-        "text": "0123456789",
-        "classes": ["font-sans", "text-base", "text-slate-900", "oldstyle-nums"]
+        "kind": "text",
+        "classes": ["font-sans", "text-base", "text-slate-900", "oldstyle-nums"],
+        "children": ["0123456789"]
       },
       {
-        "type": "text",
-        "text": "1/2 3/4 5/8",
-        "classes": ["font-sans", "text-base", "text-slate-900", "diagonal-fractions"]
+        "kind": "text",
+        "classes": ["font-sans", "text-base", "text-slate-900", "diagonal-fractions"],
+        "children": ["1/2 3/4 5/8"]
       }
     ]
   }

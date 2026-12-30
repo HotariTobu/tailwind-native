@@ -1,0 +1,57 @@
+{
+  "root": {
+    "kind": "vstack",
+    "classes": ["gap-3", "p-4", "bg-slate-100", "w-90"],
+    "children": [
+      {
+        "kind": "hstack",
+        "classes": ["space-x-4", "p-2", "bg-white", "border", "border-slate-300"],
+        "children": [
+          {
+            "kind": "text",
+            "classes": ["px-2", "py-1", "bg-blue-500/15", "font-sans", "text-sm", "text-slate-900"],
+            "children": ["Alpha"]
+          },
+          {
+            "kind": "text",
+            "classes": ["px-2", "py-1", "bg-blue-500/15", "font-sans", "text-sm", "text-slate-900"],
+            "children": ["Bravo"]
+          },
+          {
+            "kind": "text",
+            "classes": ["px-2", "py-1", "bg-blue-500/15", "font-sans", "text-sm", "text-slate-900"],
+            "children": ["Charlie"]
+          }
+        ]
+      },
+      {
+        "kind": "hstack",
+        "classes": [
+          "divide-x-2",
+          "divide-slate-300",
+          "p-2",
+          "bg-white",
+          "border",
+          "border-slate-300"
+        ],
+        "children": [
+          {
+            "kind": "text",
+            "classes": ["px-2", "py-1", "font-sans", "text-sm", "text-slate-900"],
+            "children": ["Item One"]
+          },
+          {
+            "kind": "text",
+            "classes": ["px-2", "py-1", "font-sans", "text-sm", "text-slate-900"],
+            "children": ["Item Two"]
+          },
+          {
+            "kind": "text",
+            "classes": ["px-2", "py-1", "font-sans", "text-sm", "text-slate-900"],
+            "children": ["Item Three"]
+          }
+        ]
+      }
+    ]
+  }
+}

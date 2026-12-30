@@ -1,24 +1,19 @@
 {
-  "id": "design-analytics-dashboard",
-  "direction": "ltr",
-  "maxAeRatio": 0.02,
   "root": {
-    "type": "flex",
-    "classes": ["flex", "flex-row", "bg-slate-100"],
-    "style": { "width": 480 },
+    "kind": "flex",
+    "classes": ["flex-row", "bg-slate-100", "w-120"],
     "children": [
       {
-        "type": "flex",
-        "classes": ["flex", "flex-col", "gap-2", "w-28", "shrink-0", "p-3", "bg-slate-900"],
+        "kind": "flex",
+        "classes": ["flex-col", "gap-2", "w-28", "shrink-0", "p-3", "bg-slate-900"],
         "children": [
           {
-            "type": "text",
-            "text": "Acme BI",
-            "classes": ["font-sans", "text-sm", "font-bold", "text-white"]
+            "kind": "text",
+            "classes": ["font-sans", "text-sm", "font-bold", "text-white"],
+            "children": ["Acme BI"]
           },
           {
-            "type": "text",
-            "text": "Overview",
+            "kind": "text",
             "classes": [
               "px-2",
               "py-1",
@@ -28,32 +23,32 @@
               "font-sans",
               "text-xs",
               "font-semibold"
-            ]
+            ],
+            "children": ["Overview"]
           },
           {
-            "type": "text",
-            "text": "Revenue",
-            "classes": ["px-2", "py-1", "text-slate-300", "font-sans", "text-xs"]
+            "kind": "text",
+            "classes": ["px-2", "py-1", "text-slate-300", "font-sans", "text-xs"],
+            "children": ["Revenue"]
           },
           {
-            "type": "text",
-            "text": "Orders",
-            "classes": ["px-2", "py-1", "text-slate-300", "font-sans", "text-xs"]
+            "kind": "text",
+            "classes": ["px-2", "py-1", "text-slate-300", "font-sans", "text-xs"],
+            "children": ["Orders"]
           }
         ]
       },
       {
-        "type": "flex",
-        "classes": ["flex", "flex-col", "gap-3", "flex-1", "p-3"],
+        "kind": "flex",
+        "classes": ["flex-col", "gap-3", "flex-1", "p-3"],
         "children": [
           {
-            "type": "grid",
-            "classes": ["grid", "grid-cols-3", "gap-2", "w-full"],
+            "kind": "grid",
+            "classes": ["grid-cols-3", "gap-2", "w-full"],
             "children": [
               {
-                "type": "flex",
+                "kind": "flex",
                 "classes": [
-                  "flex",
                   "flex-col",
                   "p-2",
                   "bg-white",
@@ -63,21 +58,20 @@
                 ],
                 "children": [
                   {
-                    "type": "text",
-                    "text": "MRR",
-                    "classes": ["font-sans", "text-xs", "text-slate-500"]
+                    "kind": "text",
+                    "classes": ["font-sans", "text-xs", "text-slate-500"],
+                    "children": ["MRR"]
                   },
                   {
-                    "type": "text",
-                    "text": "$84k",
-                    "classes": ["font-sans", "text-base", "font-bold", "text-slate-900"]
+                    "kind": "text",
+                    "classes": ["font-sans", "text-base", "font-bold", "text-slate-900"],
+                    "children": ["$84k"]
                   }
                 ]
               },
               {
-                "type": "flex",
+                "kind": "flex",
                 "classes": [
-                  "flex",
                   "flex-col",
                   "p-2",
                   "bg-white",
@@ -87,21 +81,20 @@
                 ],
                 "children": [
                   {
-                    "type": "text",
-                    "text": "Active",
-                    "classes": ["font-sans", "text-xs", "text-slate-500"]
+                    "kind": "text",
+                    "classes": ["font-sans", "text-xs", "text-slate-500"],
+                    "children": ["Active"]
                   },
                   {
-                    "type": "text",
-                    "text": "2,410",
-                    "classes": ["font-sans", "text-base", "font-bold", "text-emerald-600"]
+                    "kind": "text",
+                    "classes": ["font-sans", "text-base", "font-bold", "text-emerald-600"],
+                    "children": ["2,410"]
                   }
                 ]
               },
               {
-                "type": "flex",
+                "kind": "flex",
                 "classes": [
-                  "flex",
                   "flex-col",
                   "p-2",
                   "bg-white",
@@ -111,23 +104,22 @@
                 ],
                 "children": [
                   {
-                    "type": "text",
-                    "text": "Churn",
-                    "classes": ["font-sans", "text-xs", "text-slate-500"]
+                    "kind": "text",
+                    "classes": ["font-sans", "text-xs", "text-slate-500"],
+                    "children": ["Churn"]
                   },
                   {
-                    "type": "text",
-                    "text": "1.2%",
-                    "classes": ["font-sans", "text-base", "font-bold", "text-rose-600"]
+                    "kind": "text",
+                    "classes": ["font-sans", "text-base", "font-bold", "text-rose-600"],
+                    "children": ["1.2%"]
                   }
                 ]
               }
             ]
           },
           {
-            "type": "flex",
+            "kind": "flex",
             "classes": [
-              "flex",
               "flex-row",
               "items-end",
               "gap-2",
@@ -139,16 +131,30 @@
               "border-slate-200"
             ],
             "children": [
-              { "type": "box", "classes": ["flex-1", "h-8", "bg-indigo-300", "rounded-t-md"] },
-              { "type": "box", "classes": ["flex-1", "h-12", "bg-indigo-400", "rounded-t-md"] },
-              { "type": "box", "classes": ["flex-1", "h-10", "bg-indigo-500", "rounded-t-md"] },
-              { "type": "box", "classes": ["flex-1", "h-14", "bg-indigo-600", "rounded-t-md"] },
-              { "type": "box", "classes": ["flex-1", "h-11", "bg-indigo-500", "rounded-t-md"] }
+              {
+                "kind": "block",
+                "classes": ["flex-1", "h-8", "bg-indigo-300", "rounded-t-md"]
+              },
+              {
+                "kind": "block",
+                "classes": ["flex-1", "h-12", "bg-indigo-400", "rounded-t-md"]
+              },
+              {
+                "kind": "block",
+                "classes": ["flex-1", "h-10", "bg-indigo-500", "rounded-t-md"]
+              },
+              {
+                "kind": "block",
+                "classes": ["flex-1", "h-14", "bg-indigo-600", "rounded-t-md"]
+              },
+              {
+                "kind": "block",
+                "classes": ["flex-1", "h-11", "bg-indigo-500", "rounded-t-md"]
+              }
             ]
           },
           {
-            "type": "table",
-            "columns": 3,
+            "kind": "table",
             "classes": [
               "table-fixed",
               "w-full",
@@ -159,68 +165,78 @@
             ],
             "children": [
               {
-                "type": "box",
-                "classes": ["p-1.5", "bg-slate-50", "border", "border-slate-200"],
+                "kind": "tr",
                 "children": [
                   {
-                    "type": "text",
-                    "text": "Order",
-                    "classes": ["font-sans", "text-xs", "font-bold", "text-slate-700"]
+                    "kind": "td",
+                    "classes": ["p-1.5", "bg-slate-50", "border", "border-slate-200"],
+                    "children": [
+                      {
+                        "kind": "text",
+                        "classes": ["font-sans", "text-xs", "font-bold", "text-slate-700"],
+                        "children": ["Order"]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "td",
+                    "classes": ["p-1.5", "bg-slate-50", "border", "border-slate-200"],
+                    "children": [
+                      {
+                        "kind": "text",
+                        "classes": ["font-sans", "text-xs", "font-bold", "text-slate-700"],
+                        "children": ["Plan"]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "td",
+                    "classes": ["p-1.5", "bg-slate-50", "border", "border-slate-200"],
+                    "children": [
+                      {
+                        "kind": "text",
+                        "classes": ["font-sans", "text-xs", "font-bold", "text-slate-700"],
+                        "children": ["Total"]
+                      }
+                    ]
                   }
                 ]
               },
               {
-                "type": "box",
-                "classes": ["p-1.5", "bg-slate-50", "border", "border-slate-200"],
+                "kind": "tr",
                 "children": [
                   {
-                    "type": "text",
-                    "text": "Plan",
-                    "classes": ["font-sans", "text-xs", "font-bold", "text-slate-700"]
-                  }
-                ]
-              },
-              {
-                "type": "box",
-                "classes": ["p-1.5", "bg-slate-50", "border", "border-slate-200"],
-                "children": [
+                    "kind": "td",
+                    "classes": ["p-1.5", "border", "border-slate-200"],
+                    "children": [
+                      {
+                        "kind": "text",
+                        "classes": ["font-sans", "text-xs", "text-slate-800"],
+                        "children": ["#1042"]
+                      }
+                    ]
+                  },
                   {
-                    "type": "text",
-                    "text": "Total",
-                    "classes": ["font-sans", "text-xs", "font-bold", "text-slate-700"]
-                  }
-                ]
-              },
-              {
-                "type": "box",
-                "classes": ["p-1.5", "border", "border-slate-200"],
-                "children": [
+                    "kind": "td",
+                    "classes": ["p-1.5", "border", "border-slate-200"],
+                    "children": [
+                      {
+                        "kind": "text",
+                        "classes": ["font-sans", "text-xs", "text-indigo-700"],
+                        "children": ["Pro"]
+                      }
+                    ]
+                  },
                   {
-                    "type": "text",
-                    "text": "#1042",
-                    "classes": ["font-sans", "text-xs", "text-slate-800"]
-                  }
-                ]
-              },
-              {
-                "type": "box",
-                "classes": ["p-1.5", "border", "border-slate-200"],
-                "children": [
-                  {
-                    "type": "text",
-                    "text": "Pro",
-                    "classes": ["font-sans", "text-xs", "text-indigo-700"]
-                  }
-                ]
-              },
-              {
-                "type": "box",
-                "classes": ["p-1.5", "border", "border-slate-200"],
-                "children": [
-                  {
-                    "type": "text",
-                    "text": "$49",
-                    "classes": ["font-sans", "text-xs", "font-semibold", "text-slate-900"]
+                    "kind": "td",
+                    "classes": ["p-1.5", "border", "border-slate-200"],
+                    "children": [
+                      {
+                        "kind": "text",
+                        "classes": ["font-sans", "text-xs", "font-semibold", "text-slate-900"],
+                        "children": ["$49"]
+                      }
+                    ]
                   }
                 ]
               }

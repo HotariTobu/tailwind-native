@@ -1,15 +1,11 @@
 {
-  "id": "bg-clip-text-gradient",
-  "direction": "ltr",
-  "maxAeRatio": 0.08,
+  "maxAeRatio": 0.045,
   "root": {
-    "type": "flex",
-    "classes": ["flex", "flex-col", "items-start", "gap-2", "p-4", "bg-white"],
-    "style": { "width": 220 },
+    "kind": "flex",
+    "classes": ["flex-col", "items-start", "gap-2", "p-4", "bg-white", "w-55"],
     "children": [
       {
-        "type": "text",
-        "text": "Gradient Headline",
+        "kind": "text",
         "classes": [
           "font-sans",
           "text-lg",
@@ -20,7 +16,8 @@
           "to-pink-500",
           "bg-clip-text",
           "text-transparent"
-        ]
+        ],
+        "children": ["Gradient Headline"]
       }
     ]
   }

@@ -1,26 +1,23 @@
 {
-  "id": "text-decoration-underline-line-through",
-  "direction": "ltr",
-  "maxAeRatio": 0.08,
+  "maxAeRatio": 0.07,
   "root": {
-    "type": "flex",
-    "classes": ["flex", "flex-col", "gap-2", "p-4", "bg-white"],
-    "style": { "width": 200 },
+    "kind": "flex",
+    "classes": ["flex-col", "gap-2", "p-4", "bg-white", "w-50"],
     "children": [
       {
-        "type": "text",
-        "text": "Underlined label",
-        "classes": ["font-sans", "text-base", "text-slate-900", "underline"]
+        "kind": "text",
+        "classes": ["font-sans", "text-base", "text-slate-900", "underline"],
+        "children": ["Underlined label"]
       },
       {
-        "type": "text",
-        "text": "Strikethrough label",
-        "classes": ["font-sans", "text-base", "text-slate-700", "line-through"]
+        "kind": "text",
+        "classes": ["font-sans", "text-base", "text-slate-700", "line-through"],
+        "children": ["Strikethrough label"]
       },
       {
-        "type": "text",
-        "text": "Plain baseline",
-        "classes": ["font-sans", "text-base", "text-slate-900"]
+        "kind": "text",
+        "classes": ["font-sans", "text-base", "text-slate-900"],
+        "children": ["Plain baseline"]
       }
     ]
   }

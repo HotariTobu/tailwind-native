@@ -1,21 +1,22 @@
 {
-  "id": "viewport-sizing-fractions",
-  "direction": "ltr",
-  "viewport": { "width": 400, "height": 200 },
+  "viewportSize": {
+    "width": 400,
+    "height": 200
+  },
   "root": {
-    "type": "flex",
-    "classes": ["flex", "flex-col", "gap-2", "py-3", "bg-slate-100"],
+    "kind": "flex",
+    "classes": ["flex-col", "gap-2", "py-3", "bg-slate-100"],
     "children": [
       {
-        "type": "box",
+        "kind": "block",
         "classes": ["w-screen", "h-6", "bg-indigo-500"]
       },
       {
-        "type": "box",
+        "kind": "block",
         "classes": ["w-[50vw]", "h-6", "bg-sky-500"]
       },
       {
-        "type": "box",
+        "kind": "block",
         "classes": ["w-[25vw]", "h-6", "bg-emerald-500"]
       }
     ]

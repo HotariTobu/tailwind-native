@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import type { ElementNode, SpanNode, VisualCase } from './case-schema.mts'
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url))
 const tailwindRepoRoot = process.env.VISUAL_PARITY_TAILWIND_DIR
@@ -11,36 +12,44 @@ const { chromium } = await import(
   pathToFileURL(path.resolve(tailwindRepoRoot, 'node_modules/@playwright/test/index.mjs')).href
 )
 
-interface BoxStyle {
-  width?: number
-  height?: number
-  background?: string
+function buildEmbeddedFontCss(fontsDir: string): string {
+  const faces: Array<{
+    family: string
+    weight: number
+    style: string
+    stretch?: string
+    file: string
+  }> = [
+    { family: 'VP Sans', weight: 400, style: 'normal', file: 'NotoSans-Regular.ttf' },
+    { family: 'VP Sans', weight: 400, style: 'italic', file: 'NotoSans-Italic.ttf' },
+    { family: 'VP Sans', weight: 500, style: 'normal', file: 'NotoSans-Medium.ttf' },
+    { family: 'VP Sans', weight: 600, style: 'normal', file: 'NotoSans-SemiBold.ttf' },
+    { family: 'VP Sans', weight: 700, style: 'normal', file: 'NotoSans-Bold.ttf' },
+    {
+      family: 'VP Sans',
+      weight: 400,
+      style: 'normal',
+      stretch: 'condensed',
+      file: 'NotoSans-Condensed.ttf',
+    },
+    { family: 'VP Serif', weight: 400, style: 'normal', file: 'NotoSerif-Regular.ttf' },
+    { family: 'VP Serif', weight: 400, style: 'italic', file: 'NotoSerif-Italic.ttf' },
+    { family: 'VP Serif', weight: 700, style: 'normal', file: 'NotoSerif-Bold.ttf' },
+    { family: 'VP Mono', weight: 400, style: 'normal', file: 'NotoSansMono-Regular.ttf' },
+    { family: 'VP Mono', weight: 500, style: 'normal', file: 'NotoSansMono-Medium.ttf' },
+    { family: 'VP Mono', weight: 600, style: 'normal', file: 'NotoSansMono-SemiBold.ttf' },
+    { family: 'VP Mono', weight: 700, style: 'normal', file: 'NotoSansMono-Bold.ttf' },
+  ]
+  const rules = faces.map((f) => {
+    const b64 = fs.readFileSync(path.join(fontsDir, f.file)).toString('base64')
+    const stretchRule = f.stretch ? ` font-stretch: ${f.stretch};` : ''
+    return `@font-face { font-family: '${f.family}'; font-weight: ${f.weight}; font-style: ${f.style};${stretchRule} src: url('data:font/ttf;base64,${b64}') format('truetype'); }`
+  })
+  return rules.join('\n')
 }
 
-interface ElementNode {
-  type: string
-  columns?: number
-  rowSpan?: number
-  colSpan?: number
-  text?: string
-  image?: string
-  bgImage?: string
-  shape?: string
-  classes?: string[]
-  style?: BoxStyle
-  children?: ElementNode[]
-}
-
-interface VisualCase {
-  id: string
-  direction?: 'ltr' | 'rtl'
-  viewport?: { width: number; height: number }
-  scale?: number
-  colorScheme?: 'light' | 'dark'
-  media?: 'screen' | 'print'
-  css?: string
-  root: ElementNode
-}
+let embeddedFontCss = ''
+const fontOverrideCss = `:root, :host { --font-sans: 'VP Sans', sans-serif !important; --font-serif: 'VP Serif', serif !important; --font-mono: 'VP Mono', monospace !important; }`
 
 function escapeHtml(value: string): string {
   return value
@@ -65,146 +74,160 @@ function getTestImageDataUri(name: string): string {
   throw new Error(`Unsupported test image: ${name}`)
 }
 
-function renderNode(node: ElementNode, isRoot = false): string {
-  const classes = node.classes ?? []
-  const styleObj = node.style ?? {}
+function implicitDisplayClasses(kind: ElementNode['kind'], classes: string[]): string[] {
+  switch (kind) {
+    case 'flex':
+      return ['flex']
+    case 'grid':
+      return ['grid']
+    case 'hstack': {
+      const hasAlign = classes.some((c) => c.startsWith('items-'))
+      return hasAlign ? ['flex', 'flex-row'] : ['flex', 'flex-row', 'items-center']
+    }
+    case 'vstack': {
+      const hasAlign = classes.some((c) => c.startsWith('items-'))
+      return hasAlign ? ['flex', 'flex-col'] : ['flex', 'flex-col', 'items-start']
+    }
+    case 'zstack':
+      return ['grid']
+    case 'paragraph':
+      return ['flow-root']
+    case 'table':
+      return ['table']
+    default:
+      return []
+  }
+}
+
+function renderInlineChildren(children: Array<string | SpanNode>): string {
+  return children
+    .map((child) => (typeof child === 'string' ? escapeHtml(child) : renderNode(child)))
+    .join('')
+}
+
+function renderMixedChildren(
+  children: Array<string | ElementNode>,
+  extraChildClasses: string[] = [],
+): string {
+  return children
+    .map((child) =>
+      typeof child === 'string' ? escapeHtml(child) : renderNode(child, false, extraChildClasses),
+    )
+    .join('')
+}
+
+function renderNode(node: ElementNode, isRoot = false, injectedClasses: string[] = []): string {
+  const ownClasses = node.classes ?? []
+  const classes = [
+    ...implicitDisplayClasses(node.kind, ownClasses),
+    ...ownClasses,
+    ...injectedClasses,
+  ]
   const styleParts: string[] = []
 
-  if (isRoot && styleObj.width === undefined) {
-    const hasWidthClass = classes.some(
+  if (isRoot) {
+    const hasWidthClass = ownClasses.some(
       (c) => c.startsWith('w-') || c.startsWith('inline-') || c.startsWith('size-'),
     )
     if (!hasWidthClass) {
       styleParts.push('width: fit-content')
     }
   }
-  if (styleObj.width !== undefined) styleParts.push(`width: ${styleObj.width}px`)
-  if (styleObj.height !== undefined) styleParts.push(`height: ${styleObj.height}px`)
-  if (styleObj.background !== undefined) styleParts.push(`background-color: ${styleObj.background}`)
-  if (node.bgImage !== undefined)
+  if ('bgImage' in node && node.bgImage !== undefined) {
     styleParts.push(`background-image: url('${getTestImageDataUri(node.bgImage)}')`)
+  }
+  if (node.kind === 'paragraph' && node.fragmentation) {
+    if (node.fragmentation.avoidInside) styleParts.push('break-inside: avoid')
+    if (node.fragmentation.orphans !== undefined)
+      styleParts.push(`orphans: ${node.fragmentation.orphans}`)
+    if (node.fragmentation.widows !== undefined)
+      styleParts.push(`widows: ${node.fragmentation.widows}`)
+  }
 
   const attrs: string[] = []
   if (isRoot) attrs.push('id="case-root"')
   if (classes.length > 0) attrs.push(`class="${escapeHtml(classes.join(' '))}"`)
   if (styleParts.length > 0) attrs.push(`style="${escapeHtml(styleParts.join('; '))}"`)
 
-  const children = node.children ?? []
-  const attrStr = attrs.length > 0 ? ` ${attrs.join(' ')}` : ''
-  if (node.type === 'span') {
-    const textHtml = node.text !== undefined ? escapeHtml(node.text) : ''
-    const childrenHtml = children.map((child) => renderNode(child)).join('')
-    return `<span${attrStr}>${textHtml}${childrenHtml}</span>`
+  if ((node.kind === 'th' || node.kind === 'td') && node.rowSpan && node.rowSpan > 1) {
+    attrs.push(`rowspan="${node.rowSpan}"`)
   }
-  if (node.type === 'float') {
-    const childrenHtml = children.map((child) => renderNode(child)).join('')
-    const textHtml = node.text !== undefined ? escapeHtml(node.text) : ''
-    return `<div${attrStr}>${childrenHtml}${textHtml}</div>`
-  }
-  if (node.type === 'ol' || node.type === 'ul' || node.type === 'li') {
-    const textHtml = node.text !== undefined ? escapeHtml(node.text) : ''
-    const childrenHtml = children.map((child) => renderNode(child)).join('')
-    return `<${node.type}${attrStr}>${textHtml}${childrenHtml}</${node.type}>`
-  }
-  if (node.type === 'img') {
-    const src = getTestImageDataUri(node.image ?? 'quadrant-2x1')
-    return `<img src="${src}" alt=""${attrStr} />`
-  }
-  if (node.type === 'svg') {
-    const w = styleObj.width ?? 64
-    const h = styleObj.height ?? 64
-    const shape = node.shape ?? 'rect'
-    let inner = ''
-    if (shape === 'circle') {
-      const r = Math.min(w, h) / 2 - 8
-      inner = `<circle cx="${w / 2}" cy="${h / 2}" r="${r}" />`
-    } else if (shape === 'even-odd-rings') {
-      inner = `<path d="M 8 8 H ${w - 8} V ${h - 8} H 8 Z M 20 20 H ${w - 20} V ${h - 20} H 20 Z" />`
-    } else {
-      inner = `<rect x="8" y="8" width="${w - 16}" height="${h - 16}" />`
-    }
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}"${attrStr}>${inner}</svg>`
-  }
-  if (node.type === 'table') {
-    const colCount = node.columns ?? 2
-    const occupied = new Set<string>()
-    const rows: ElementNode[][] = []
-    let row = 0
-    let col = 0
-    for (const cell of children) {
-      const rSpan = cell.rowSpan ?? 1
-      const cSpan = cell.colSpan ?? 1
-      while (true) {
-        if (col + cSpan > colCount) {
-          row += 1
-          col = 0
-        }
-        let fits = true
-        for (let dc = 0; dc < cSpan; dc++) {
-          if (occupied.has(`${row},${col + dc}`)) {
-            fits = false
-            break
-          }
-        }
-        if (fits) break
-        col += 1
-      }
-      while (rows.length <= row) rows.push([])
-      rows[row].push(cell)
-      for (let dr = 0; dr < rSpan; dr++) {
-        for (let dc = 0; dc < cSpan; dc++) {
-          occupied.add(`${row + dr},${col + dc}`)
-        }
-      }
-      col += cSpan
-      if (col >= colCount) {
-        row += 1
-        col = 0
-      }
-    }
-    const rowsHtml = rows.map((rowNodes) => {
-      const rowCells = rowNodes.map((cell) => {
-        const cClasses = cell.classes ?? []
-        const cStyle = cell.style ?? {}
-        const tdAttrs: string[] = []
-        if (cell.rowSpan !== undefined && cell.rowSpan > 1)
-          tdAttrs.push(`rowspan="${cell.rowSpan}"`)
-        if (cell.colSpan !== undefined && cell.colSpan > 1)
-          tdAttrs.push(`colspan="${cell.colSpan}"`)
-        if (cClasses.length > 0) tdAttrs.push(`class="${escapeHtml(cClasses.join(' '))}"`)
-        const tdStyle: string[] = []
-        if (cStyle.width !== undefined) tdStyle.push(`width: ${cStyle.width}px`)
-        if (cStyle.height !== undefined) tdStyle.push(`height: ${cStyle.height}px`)
-        if (cStyle.background !== undefined) tdStyle.push(`background-color: ${cStyle.background}`)
-        if (tdStyle.length > 0) tdAttrs.push(`style="${escapeHtml(tdStyle.join('; '))}"`)
-        const tdAttr = tdAttrs.length > 0 ? ` ${tdAttrs.join(' ')}` : ''
-        const cellHtml = (cell.children ?? []).map((child) => renderNode(child)).join('')
-        return `<td${tdAttr}>${cellHtml}</td>`
-      })
-      return `<tr>${rowCells.join('')}</tr>`
-    })
-    return `<table${attrStr}><tbody>${rowsHtml.join('')}</tbody></table>`
+  if ((node.kind === 'th' || node.kind === 'td') && node.colSpan && node.colSpan > 1) {
+    attrs.push(`colspan="${node.colSpan}"`)
   }
 
-  const textHtml = node.text !== undefined ? escapeHtml(node.text) : ''
-  const childrenHtml = children.map((child) => renderNode(child)).join('')
-  return `<div${attrStr}>${textHtml}${childrenHtml}</div>`
+  const attrStr = attrs.length > 0 ? ` ${attrs.join(' ')}` : ''
+
+  switch (node.kind) {
+    case 'span':
+      return `<span${attrStr}>${renderInlineChildren(node.children)}</span>`
+    case 'text':
+      return `<div${attrStr}>${renderInlineChildren(node.children)}</div>`
+    case 'img':
+      return `<img src="${getTestImageDataUri(node.image ?? 'quadrant-2x1')}" alt=""${attrStr} />`
+    case 'svg': {
+      const shape = node.shape ?? 'rect'
+      const inner =
+        shape === 'circle'
+          ? `<circle cx="32" cy="32" r="24" />`
+          : shape === 'even-odd-rings'
+            ? `<path d="M 8 8 H 56 V 56 H 8 Z M 20 20 H 44 V 44 H 20 Z" />`
+            : `<rect x="8" y="8" width="48" height="48" />`
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"${attrStr}>${inner}</svg>`
+    }
+    case 'table':
+      return `<table${attrStr}><tbody>${node.children.map((r) => renderNode(r)).join('')}</tbody></table>`
+    case 'tr':
+      return `<tr${attrStr}>${node.children.map((c) => renderNode(c)).join('')}</tr>`
+    case 'th':
+    case 'td':
+      return `<${node.kind}${attrStr}>${renderMixedChildren(node.children)}</${node.kind}>`
+    case 'ul':
+    case 'ol':
+      return `<${node.kind}${attrStr}>${node.children.map((li) => renderNode(li)).join('')}</${node.kind}>`
+    case 'li':
+      return `<li${attrStr}>${renderMixedChildren(node.children)}</li>`
+    case 'zstack':
+      return `<div${attrStr}>${(node.children ?? []).map((c) => renderNode(c, false, ['col-start-1', 'row-start-1'])).join('')}</div>`
+    case 'paragraph':
+      return `<div${attrStr}>${renderMixedChildren(node.children)}</div>`
+    default:
+      return `<div${attrStr}>${(node.children ?? []).map((c) => renderNode(c)).join('')}</div>`
+  }
 }
 
-function buildDocument(visualCase: VisualCase): string {
-  const direction = visualCase.direction ?? 'ltr'
-  const css = visualCase.css ?? ''
+function nodeHasText(node: ElementNode): boolean {
+  if (
+    node.kind === 'text' ||
+    node.kind === 'span' ||
+    node.kind === 'paragraph' ||
+    node.kind === 'ul' ||
+    node.kind === 'ol'
+  ) {
+    return true
+  }
+  if ('children' in node && Array.isArray(node.children)) {
+    return node.children.some((ch) => typeof ch === 'string' || nodeHasText(ch))
+  }
+  return false
+}
+
+function buildDocument(visualCase: VisualCase, css: string): string {
+  const dir = visualCase.direction
   const rootHtml = renderNode(visualCase.root, true)
+  const useFonts = nodeHasText(visualCase.root)
   return `<!doctype html>
-<html dir="${escapeHtml(direction)}">
+<html dir="${dir}">
 <head>
 <meta charset="utf-8">
 <style>
+${useFonts ? embeddedFontCss : ''}
 *, *::before, *::after { box-sizing: border-box; }
-html, body { margin: 0; padding: 0; background: transparent; color: #000000; }
+html, body { margin: 0; padding: 0; background: transparent; color: #000000; font-family: var(--font-sans); }
 ol, ul { margin: 0; padding: 0; }
 img { display: block; }
 ${css}
+${useFonts ? fontOverrideCss : ''}
 </style>
 </head>
 <body>${rootHtml}</body>
@@ -219,13 +242,43 @@ async function main(): Promise<void> {
   }
 
   const [casesPath, outputDir] = args
-  fs.rmSync(outputDir, { recursive: true, force: true })
   fs.mkdirSync(outputDir, { recursive: true })
+  const vpDir = path.dirname(path.resolve(casesPath))
+  embeddedFontCss = buildEmbeddedFontCss(path.join(vpDir, 'fonts'))
 
-  const manifest = JSON.parse(fs.readFileSync(casesPath, 'utf8')) as { cases: VisualCase[] }
-  const cases = manifest.cases
-  const concurrency = Math.max(1, Math.min(4, os.cpus().length, cases.length))
+  const manifest = JSON.parse(fs.readFileSync(casesPath, 'utf8')) as {
+    version: number
+    cases: VisualCase[]
+  }
+  if (manifest.version !== 2) {
+    throw new Error(`Expected cases.json version 2, got ${manifest.version}`)
+  }
+  const cssByRefKey = JSON.parse(
+    fs.readFileSync(path.join(vpDir, 'browser-css.json'), 'utf8'),
+  ) as Record<string, string>
 
+  // Deduplicate by browserRefKey and reuse existing PNGs whose hash already matches.
+  const uniqueRenderTargets: VisualCase[] = []
+  const seenKeys = new Set<string>()
+  for (const vc of manifest.cases) {
+    if (!seenKeys.has(vc.browserRefKey)) {
+      seenKeys.add(vc.browserRefKey)
+      const outFile = path.join(outputDir, `${vc.browserRefKey}.png`)
+      if (!fs.existsSync(outFile)) {
+        uniqueRenderTargets.push(vc)
+      }
+    }
+  }
+  for (const existing of fs.readdirSync(outputDir)) {
+    if (existing.endsWith('.png') && !seenKeys.has(existing.slice(0, -4))) {
+      fs.unlinkSync(path.join(outputDir, existing))
+    }
+  }
+  if (uniqueRenderTargets.length === 0) {
+    return
+  }
+
+  const concurrency = Math.max(1, Math.min(4, os.cpus().length, uniqueRenderTargets.length))
   const browser = await chromium.launch()
   try {
     let cursor = 0
@@ -241,10 +294,10 @@ async function main(): Promise<void> {
       try {
         while (true) {
           const idx = cursor++
-          if (idx >= cases.length) break
-          const visualCase = cases[idx]
-          const vp = visualCase.viewport ?? { width: 4096, height: 4096 }
-          const scale = visualCase.scale ?? 1
+          if (idx >= uniqueRenderTargets.length) break
+          const visualCase = uniqueRenderTargets[idx]
+          const vp = visualCase.viewportSize ?? { width: 4096, height: 4096 }
+          const scale = visualCase.scale
 
           if (scale !== currentScale) {
             await context.close()
@@ -261,12 +314,16 @@ async function main(): Promise<void> {
           }
 
           await page.emulateMedia({
-            colorScheme: visualCase.colorScheme ?? 'light',
-            media: visualCase.media ?? 'screen',
+            colorScheme: visualCase.colorScheme,
+            media: visualCase.media,
           })
-          await page.setContent(buildDocument(visualCase), { waitUntil: 'load' })
+          await page.setContent(
+            buildDocument(visualCase, cssByRefKey[visualCase.browserRefKey] ?? ''),
+            { waitUntil: 'load' },
+          )
+          await page.evaluate(() => document.fonts.ready)
           await page.locator('#case-root').screenshot({
-            path: path.join(outputDir, `${visualCase.id}.png`),
+            path: path.join(outputDir, `${visualCase.browserRefKey}.png`),
             omitBackground: true,
             animations: 'disabled',
           })

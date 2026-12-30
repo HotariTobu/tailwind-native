@@ -1,21 +1,18 @@
 {
-  "id": "negative-margin-stack-and-invisible",
-  "direction": "ltr",
-  "maxAeRatio": 0.01,
   "root": {
-    "type": "flex",
-    "classes": ["flex", "flex-col", "gap-4", "p-4", "bg-slate-100"],
+    "kind": "flex",
+    "classes": ["flex-col", "gap-4", "p-4", "bg-slate-100"],
     "children": [
       {
-        "type": "flex",
-        "classes": ["flex", "flex-row", "items-center"],
+        "kind": "flex",
+        "classes": ["flex-row", "items-center"],
         "children": [
           {
-            "type": "box",
+            "kind": "block",
             "classes": ["size-10", "rounded-full", "border-2", "border-white", "bg-blue-500"]
           },
           {
-            "type": "box",
+            "kind": "block",
             "classes": [
               "size-10",
               "-ms-3",
@@ -26,7 +23,7 @@
             ]
           },
           {
-            "type": "box",
+            "kind": "block",
             "classes": [
               "size-10",
               "-ms-3",
@@ -37,7 +34,7 @@
             ]
           },
           {
-            "type": "box",
+            "kind": "block",
             "classes": [
               "size-10",
               "-ms-3",
@@ -50,12 +47,21 @@
         ]
       },
       {
-        "type": "flex",
-        "classes": ["flex", "flex-row", "gap-3", "items-center"],
+        "kind": "flex",
+        "classes": ["flex-row", "gap-3", "items-center"],
         "children": [
-          { "type": "box", "classes": ["size-10", "rounded-lg", "bg-indigo-500"] },
-          { "type": "box", "classes": ["size-10", "rounded-lg", "bg-red-500", "invisible"] },
-          { "type": "box", "classes": ["size-10", "rounded-lg", "bg-teal-500"] }
+          {
+            "kind": "block",
+            "classes": ["size-10", "rounded-lg", "bg-indigo-500"]
+          },
+          {
+            "kind": "block",
+            "classes": ["size-10", "rounded-lg", "bg-red-500", "invisible"]
+          },
+          {
+            "kind": "block",
+            "classes": ["size-10", "rounded-lg", "bg-teal-500"]
+          }
         ]
       }
     ]

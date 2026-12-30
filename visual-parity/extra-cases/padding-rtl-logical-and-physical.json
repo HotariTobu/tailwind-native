@@ -1,12 +1,10 @@
 {
-  "id": "padding-rtl-logical-and-physical",
-  "direction": "rtl",
   "root": {
-    "type": "box",
+    "kind": "block",
     "classes": ["ps-4", "pl-2", "py-3", "bg-blue-200"],
     "children": [
       {
-        "type": "box",
+        "kind": "block",
         "classes": ["w-6", "h-6", "bg-blue-700"]
       }
     ]

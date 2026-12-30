@@ -1,83 +1,87 @@
 {
-  "id": "masks-luminance-and-composite",
-  "direction": "ltr",
-  "maxAeRatio": 0.02,
   "root": {
-    "type": "flex",
-    "classes": ["flex", "flex-col", "gap-4", "p-4", "bg-white"],
+    "kind": "flex",
+    "classes": ["flex-col", "gap-4", "p-4", "bg-white"],
     "children": [
       {
-        "type": "flex",
-        "classes": ["flex", "flex-row", "gap-4"],
+        "kind": "flex",
+        "classes": ["flex-row", "gap-4"],
         "children": [
           {
-            "type": "box",
+            "kind": "block",
             "classes": [
               "bg-indigo-600",
               "mask-alpha",
-              "mask-[linear-gradient(to_right,#ffffff,#000000)]"
-            ],
-            "style": { "width": 48, "height": 48 }
+              "mask-[linear-gradient(to_right,#ffffff,#000000)]",
+              "w-12",
+              "h-12"
+            ]
           },
           {
-            "type": "box",
+            "kind": "block",
             "classes": [
               "bg-indigo-600",
               "mask-luminance",
-              "mask-[linear-gradient(to_right,#ffffff,#000000)]"
-            ],
-            "style": { "width": 48, "height": 48 }
+              "mask-[linear-gradient(to_right,#ffffff,#000000)]",
+              "w-12",
+              "h-12"
+            ]
           },
           {
-            "type": "box",
+            "kind": "block",
             "classes": [
               "bg-emerald-600",
               "mask-luminance",
-              "mask-[radial-gradient(#ffffff,#000000)]"
-            ],
-            "style": { "width": 48, "height": 48 }
+              "mask-[radial-gradient(#ffffff,#000000)]",
+              "w-12",
+              "h-12"
+            ]
           }
         ]
       },
       {
-        "type": "flex",
-        "classes": ["flex", "flex-row", "gap-4"],
+        "kind": "flex",
+        "classes": ["flex-row", "gap-4"],
         "children": [
           {
-            "type": "box",
+            "kind": "block",
             "classes": [
               "bg-rose-600",
               "mask-add",
-              "mask-[linear-gradient(to_right,#ffff,#0000),linear-gradient(to_bottom,#ffff,#0000)]"
-            ],
-            "style": { "width": 48, "height": 48 }
+              "mask-[linear-gradient(to_right,#ffff,#0000),linear-gradient(to_bottom,#ffff,#0000)]",
+              "w-12",
+              "h-12"
+            ]
           },
           {
-            "type": "box",
+            "kind": "block",
             "classes": [
               "bg-rose-600",
               "mask-intersect",
-              "mask-[linear-gradient(to_right,#ffff,#0000),linear-gradient(to_bottom,#ffff,#0000)]"
-            ],
-            "style": { "width": 48, "height": 48 }
+              "mask-[linear-gradient(to_right,#ffff,#0000),linear-gradient(to_bottom,#ffff,#0000)]",
+              "w-12",
+              "h-12"
+            ]
           },
           {
-            "type": "box",
+            "kind": "block",
             "classes": [
               "bg-rose-600",
               "mask-subtract",
-              "mask-[linear-gradient(to_right,#ffff,#0000),linear-gradient(to_bottom,#ffff,#0000)]"
-            ],
-            "style": { "width": 48, "height": 48 }
+              "mask-[linear-gradient(to_right,#ffff,#0000),linear-gradient(to_bottom,#ffff,#0000)]",
+              "w-12",
+              "h-12"
+            ]
           },
           {
-            "type": "box",
+            "kind": "block",
             "classes": [
               "bg-rose-600",
               "mask-exclude",
-              "mask-[linear-gradient(to_right,#ffff,#0000),linear-gradient(to_bottom,#ffff,#0000)]"
-            ],
-            "style": { "width": 48, "height": 48 }
+              "mask-[linear-gradient(to_right,#ffff,#0000),linear-gradient(to_bottom,#ffff,#0000)]",
+              "w-12",
+              "h-12"
+            ]
           }
         ]
       }

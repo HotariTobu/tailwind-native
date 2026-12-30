@@ -1,13 +1,10 @@
 {
-  "id": "rtl-logical-border-rounded-padding",
-  "direction": "rtl",
-  "maxAeRatio": 0.005,
   "root": {
-    "type": "box",
+    "kind": "block",
     "classes": ["p-4", "bg-slate-800"],
     "children": [
       {
-        "type": "box",
+        "kind": "block",
         "classes": [
           "bg-white",
           "border-s-4",
@@ -15,10 +12,15 @@
           "rounded-s-xl",
           "ps-6",
           "pe-2",
-          "py-3"
+          "py-3",
+          "w-40"
         ],
-        "style": { "width": 160 },
-        "children": [{ "type": "box", "classes": ["w-full", "h-6", "bg-emerald-500"] }]
+        "children": [
+          {
+            "kind": "block",
+            "classes": ["w-full", "h-6", "bg-emerald-500"]
+          }
+        ]
       }
     ]
   }

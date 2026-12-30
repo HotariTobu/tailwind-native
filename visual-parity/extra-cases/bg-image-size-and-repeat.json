@@ -1,41 +1,47 @@
 {
-  "id": "bg-image-size-and-repeat",
-  "direction": "ltr",
-  "maxAeRatio": 0.02,
   "root": {
-    "type": "flex",
-    "classes": ["flex", "flex-wrap", "gap-3", "p-4", "bg-white"],
-    "style": { "width": 280 },
+    "kind": "flex",
+    "classes": ["flex-wrap", "gap-3", "p-4", "bg-white", "w-70"],
     "children": [
       {
-        "type": "box",
-        "bgImage": "quadrant-2x1",
-        "classes": ["bg-cover", "bg-center", "bg-no-repeat", "rounded-lg"],
-        "style": { "width": 96, "height": 96 }
+        "kind": "block",
+        "classes": ["bg-cover", "bg-center", "bg-no-repeat", "rounded-lg", "w-24", "h-24"],
+        "bgImage": "quadrant-2x1"
       },
       {
-        "type": "box",
-        "bgImage": "quadrant-2x1",
-        "classes": ["bg-contain", "bg-center", "bg-no-repeat", "rounded-lg", "bg-slate-200"],
-        "style": { "width": 96, "height": 96 }
+        "kind": "block",
+        "classes": [
+          "bg-contain",
+          "bg-center",
+          "bg-no-repeat",
+          "rounded-lg",
+          "bg-slate-200",
+          "w-24",
+          "h-24"
+        ],
+        "bgImage": "quadrant-2x1"
       },
       {
-        "type": "box",
-        "bgImage": "quadrant-2x1",
-        "classes": ["bg-repeat", "bg-[length:48px_24px]", "rounded-lg"],
-        "style": { "width": 116, "height": 72 }
+        "kind": "block",
+        "classes": ["bg-repeat", "bg-[length:48px_24px]", "rounded-lg", "w-29", "h-18"],
+        "bgImage": "quadrant-2x1"
       },
       {
-        "type": "box",
-        "bgImage": "quadrant-2x1",
-        "classes": ["bg-repeat-space", "bg-[length:48px_24px]", "rounded-lg", "bg-slate-200"],
-        "style": { "width": 116, "height": 72 }
+        "kind": "block",
+        "classes": [
+          "bg-repeat-space",
+          "bg-[length:48px_24px]",
+          "rounded-lg",
+          "bg-slate-200",
+          "w-29",
+          "h-18"
+        ],
+        "bgImage": "quadrant-2x1"
       },
       {
-        "type": "box",
-        "bgImage": "quadrant-2x1",
-        "classes": ["bg-repeat-round", "bg-[length:48px_24px]", "rounded-lg"],
-        "style": { "width": 120, "height": 60 }
+        "kind": "block",
+        "classes": ["bg-repeat-round", "bg-[length:48px_24px]", "rounded-lg", "w-30", "h-15"],
+        "bgImage": "quadrant-2x1"
       }
     ]
   }

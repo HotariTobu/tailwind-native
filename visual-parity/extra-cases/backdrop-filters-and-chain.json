@@ -1,0 +1,135 @@
+{
+  "maxAeRatio": 0.09,
+  "root": {
+    "kind": "flex",
+    "classes": ["flex-col", "gap-4", "p-4", "bg-slate-100", "w-110"],
+    "children": [
+      {
+        "kind": "zstack",
+        "classes": ["w-full", "h-44", "rounded-2xl", "overflow-hidden", "place-items-center"],
+        "children": [
+          {
+            "kind": "block",
+            "classes": [
+              "w-full",
+              "h-full",
+              "bg-linear-to-br/srgb",
+              "from-indigo-500",
+              "to-emerald-500"
+            ]
+          },
+          {
+            "kind": "hstack",
+            "classes": ["gap-3"],
+            "children": [
+              {
+                "kind": "flex",
+                "classes": [
+                  "items-center",
+                  "justify-center",
+                  "w-20",
+                  "h-14",
+                  "rounded-xl",
+                  "backdrop-blur-md",
+                  "bg-white/20"
+                ],
+                "children": [
+                  {
+                    "kind": "text",
+                    "classes": ["text-white", "font-sans", "text-xs", "font-semibold"],
+                    "children": ["Blur"]
+                  }
+                ]
+              },
+              {
+                "kind": "flex",
+                "classes": [
+                  "items-center",
+                  "justify-center",
+                  "w-20",
+                  "h-14",
+                  "rounded-xl",
+                  "backdrop-invert"
+                ],
+                "children": [
+                  {
+                    "kind": "text",
+                    "classes": ["text-white", "font-sans", "text-xs", "font-semibold"],
+                    "children": ["Invert"]
+                  }
+                ]
+              },
+              {
+                "kind": "flex",
+                "classes": [
+                  "items-center",
+                  "justify-center",
+                  "w-20",
+                  "h-14",
+                  "rounded-xl",
+                  "backdrop-hue-rotate-90"
+                ],
+                "children": [
+                  {
+                    "kind": "text",
+                    "classes": ["text-white", "font-sans", "text-xs", "font-semibold"],
+                    "children": ["Hue"]
+                  }
+                ]
+              },
+              {
+                "kind": "flex",
+                "classes": [
+                  "items-center",
+                  "justify-center",
+                  "w-20",
+                  "h-14",
+                  "rounded-xl",
+                  "backdrop-contrast-125"
+                ],
+                "children": [
+                  {
+                    "kind": "text",
+                    "classes": ["text-white", "font-sans", "text-xs", "font-semibold"],
+                    "children": ["Contrast"]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "zstack",
+        "classes": ["w-full", "h-28", "rounded-2xl", "overflow-hidden", "place-items-center"],
+        "children": [
+          {
+            "kind": "block",
+            "classes": ["w-full", "h-full", "bg-blue-600"]
+          },
+          {
+            "kind": "flex",
+            "classes": [
+              "items-center",
+              "justify-center",
+              "w-44",
+              "h-16",
+              "rounded-xl",
+              "backdrop-invert",
+              "backdrop-hue-rotate-90",
+              "backdrop-contrast-125",
+              "backdrop-blur-md"
+            ],
+            "children": [
+              {
+                "kind": "text",
+                "classes": ["text-white", "font-sans", "text-sm", "font-semibold"],
+                "children": ["Combined"]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

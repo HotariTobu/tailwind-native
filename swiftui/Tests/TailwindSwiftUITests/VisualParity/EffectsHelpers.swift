@@ -50,6 +50,19 @@ enum FilterOp {
     case dropShadow(Color, Double, Double, Double)  // color, blur, x, y
 }
 
+enum BackdropFilterOp {
+    case blur(CGFloat)
+    case blurToken(TW.Blur)
+    case brightness(Double)
+    case contrast(Double)
+    case grayscale(Double)
+    case hueRotate(Double)
+    case invert(Double)
+    case opacity(Double)
+    case saturate(Double)
+    case sepia(Double)
+}
+
 func isEffectsClass(_ cls: String) -> Bool {
     let body = cls.hasPrefix("-") ? String(cls.dropFirst()) : cls
     return cls.hasPrefix("bg-clip-") || cls.hasPrefix("bg-origin-")
@@ -62,6 +75,7 @@ func isEffectsClass(_ cls: String) -> Bool {
         || body.hasPrefix("hue-rotate-") || cls == "invert" || cls.hasPrefix("invert-")
         || cls.hasPrefix("saturate-") || cls == "sepia" || cls.hasPrefix("sepia-")
         || cls == "drop-shadow" || cls.hasPrefix("drop-shadow-") || cls.hasPrefix("drop-shadow/")
+        || body.hasPrefix("backdrop-")
         || cls.hasPrefix("mix-blend-") || cls.hasPrefix("mask-")
         || body.hasPrefix("translate-") || body.hasPrefix("rotate-")
         || body.hasPrefix("scale-") || body.hasPrefix("skew-")
@@ -491,6 +505,112 @@ func parseFilterClasses(
     }
     if hasDropBase {
         ops.append(.dropShadow(dropBaseColorSet ? (dropColor ?? .black) : .black, 0, 6, 6))
+    }
+    return ops
+}
+
+func parseBackdropFilterClasses(_ classes: [String], theme: [String: String]) -> [BackdropFilterOp] {
+    var ops: [BackdropFilterOp] = []
+    for cls in classes {
+        let neg = cls.hasPrefix("-")
+        let body = neg ? String(cls.dropFirst()) : cls
+        guard body.hasPrefix("backdrop-") else { continue }
+        let rest = String(body.dropFirst("backdrop-".count))
+
+        if rest == "filter-none" || rest == "blur-none" {
+            continue
+        }
+        if rest == "blur" {
+            ops.append(.blurToken(.sm))
+            continue
+        }
+        if rest.hasPrefix("blur-") {
+            let arg = String(rest.dropFirst(5))
+            switch arg {
+            case "xs": ops.append(.blurToken(.xs))
+            case "sm": ops.append(.blurToken(.sm))
+            case "md": ops.append(.blurToken(.md))
+            case "lg": ops.append(.blurToken(.lg))
+            case "xl": ops.append(.blurToken(.xl))
+            case "2xl": ops.append(.blurToken(.xxl))
+            case "3xl": ops.append(.blurToken(.xxxl))
+            default:
+                if arg.hasPrefix("[") && arg.hasSuffix("]"),
+                    let px = parseCSSLengthSimple(String(arg.dropFirst().dropLast()))
+                {
+                    ops.append(.blur(CGFloat(px)))
+                }
+            }
+            continue
+        }
+        if rest == "invert" {
+            ops.append(.invert(100))
+            continue
+        }
+        if rest.hasPrefix("invert-"), let n = Double(rest.dropFirst(7)) {
+            ops.append(.invert(n))
+            continue
+        }
+        if rest.hasPrefix("hue-rotate-") {
+            let raw = String(rest.dropFirst(11))
+            let inner = raw.hasPrefix("[") && raw.hasSuffix("]") ? String(raw.dropFirst().dropLast()) : raw
+            if let deg = parseAngleDegrees(inner) {
+                ops.append(.hueRotate(neg ? -deg : deg))
+            }
+            continue
+        }
+        if rest.hasPrefix("contrast-") {
+            let raw = String(rest.dropFirst(9))
+            if raw.hasPrefix("[") && raw.hasSuffix("]"), let n = Double(raw.dropFirst().dropLast()) {
+                ops.append(.contrast(n * 100))
+            } else if let n = Double(raw) {
+                ops.append(.contrast(n))
+            }
+            continue
+        }
+        if rest.hasPrefix("brightness-") {
+            let raw = String(rest.dropFirst(11))
+            if raw.hasPrefix("[") && raw.hasSuffix("]"), let n = Double(raw.dropFirst().dropLast()) {
+                ops.append(.brightness(n * 100))
+            } else if let n = Double(raw) {
+                ops.append(.brightness(n))
+            }
+            continue
+        }
+        if rest == "grayscale" {
+            ops.append(.grayscale(100))
+            continue
+        }
+        if rest.hasPrefix("grayscale-"), let n = Double(rest.dropFirst(10)) {
+            ops.append(.grayscale(n))
+            continue
+        }
+        if rest.hasPrefix("saturate-") {
+            let raw = String(rest.dropFirst(9))
+            if raw.hasPrefix("[") && raw.hasSuffix("]"), let n = Double(raw.dropFirst().dropLast()) {
+                ops.append(.saturate(n * 100))
+            } else if let n = Double(raw) {
+                ops.append(.saturate(n))
+            }
+            continue
+        }
+        if rest == "sepia" {
+            ops.append(.sepia(100))
+            continue
+        }
+        if rest.hasPrefix("sepia-") {
+            let raw = String(rest.dropFirst(6))
+            if raw.hasPrefix("[") && raw.hasSuffix("%]"), let n = Double(raw.dropFirst().dropLast(2)) {
+                ops.append(.sepia(n))
+            } else if let n = Double(raw) {
+                ops.append(.sepia(n))
+            }
+            continue
+        }
+        if rest.hasPrefix("opacity-"), let n = Double(rest.dropFirst(8)) {
+            ops.append(.opacity(n))
+            continue
+        }
     }
     return ops
 }

@@ -1,14 +1,18 @@
-export interface BoxStyle {
-  width?: number
-  height?: number
-  background?: string
+import type { ElementNode } from './case-schema.mts'
+
+export function pxClass(prefix: 'w' | 'h', px: number): string {
+  const units = px / 4
+  if (Number.isInteger(units) || Number.isInteger(units * 2)) return `${prefix}-${units}`
+  return `${prefix}-[${px}px]`
 }
 
-export interface ElementNode {
-  type: 'box' | 'flex' | 'grid' | 'table' | 'columns'
-  classes?: string[]
-  style?: BoxStyle
-  children?: ElementNode[]
+export function filterDisplayClasses(kind: 'flex' | 'grid' | 'table', classes: string[]): string[] {
+  const filtered = classes.filter((c) => {
+    if (kind === 'flex') return c !== 'flex' && c !== 'inline-flex'
+    if (kind === 'grid') return c !== 'grid' && c !== 'inline-grid'
+    return c !== 'table'
+  })
+  return [...new Set(filtered)]
 }
 
 export interface VisualCase {
@@ -143,14 +147,13 @@ export function buildEffectsCases(
         theme,
         css: `.flex { display: flex; } .flex-wrap { flex-wrap: wrap; }\n${rec.css}`,
         root: {
-          type: 'flex',
-          classes: ['flex', 'flex-wrap', candidate],
-          style: { width: isX ? 64 : 52, background: '#f1f5f9' },
+          kind: 'flex',
+          classes: [isX ? 'w-16' : 'w-13', 'bg-slate-100', 'flex-wrap', candidate],
           children: [
-            { type: 'box', style: { width: 20, height: 16, background: '#ef4444' } },
-            { type: 'box', style: { width: 20, height: 16, background: '#22c55e' } },
-            { type: 'box', style: { width: 20, height: 16, background: '#3b82f6' } },
-            { type: 'box', style: { width: 20, height: 16, background: '#f59e0b' } },
+            { kind: 'block', classes: ['w-5', 'h-4', 'bg-red-500'] },
+            { kind: 'block', classes: ['w-5', 'h-4', 'bg-[#22c55e]'] },
+            { kind: 'block', classes: ['w-5', 'h-4', 'bg-blue-500'] },
+            { kind: 'block', classes: ['w-5', 'h-4', 'bg-amber-500'] },
           ],
         },
       })
@@ -171,15 +174,17 @@ export function buildEffectsCases(
         theme,
         css: `${helperCss}\n${rec.css}`,
         root: {
-          type: 'flex',
-          classes: isX
-            ? ['flex', 'flex-row-reverse', 'space-x-4', candidate]
-            : ['flex', 'flex-col-reverse', 'space-y-4', candidate],
-          style: { background: '#f1f5f9' },
+          kind: 'flex',
+          classes: filterDisplayClasses('flex', [
+            'bg-slate-100',
+            ...(isX
+              ? ['flex', 'flex-row-reverse', 'space-x-4', candidate]
+              : ['flex', 'flex-col-reverse', 'space-y-4', candidate]),
+          ]),
           children: [
-            { type: 'box', style: { width: 20, height: 20, background: '#ef4444' } },
-            { type: 'box', style: { width: 20, height: 20, background: '#22c55e' } },
-            { type: 'box', style: { width: 20, height: 20, background: '#3b82f6' } },
+            { kind: 'block', classes: ['w-5', 'h-5', 'bg-red-500'] },
+            { kind: 'block', classes: ['w-5', 'h-5', 'bg-[#22c55e]'] },
+            { kind: 'block', classes: ['w-5', 'h-5', 'bg-blue-500'] },
           ],
         },
       })
@@ -203,18 +208,16 @@ export function buildEffectsCases(
         theme,
         css: `.p-\\[16px\\] { padding: 16px; }\n${rec.css}`,
         root: {
-          type: 'box',
-          classes: ['p-[16px]'],
-          style: { background: '#ffffff' },
+          kind: 'block',
+          classes: ['bg-white', 'p-[16px]'],
           children: [
             {
-              type: 'box',
-              classes: [candidate],
-              style: { width: 32, height: 32, background: '#f1f5f9' },
+              kind: 'block',
+              classes: ['w-8', 'h-8', 'bg-slate-100', candidate],
               children: [
                 {
-                  type: 'box',
-                  style: { width: isX ? 48 : 24, height: isX ? 24 : 48, background: '#3b82f6' },
+                  kind: 'block',
+                  classes: [isX ? 'w-12' : 'w-6', isX ? 'h-6' : 'h-12', 'bg-blue-500'],
                 },
               ],
             },
@@ -234,20 +237,20 @@ export function buildEffectsCases(
         theme,
         css: `.p-\\[8px\\] { padding: 8px; } .border-\\[6px\\] { border-width: 6px; border-style: solid; } .border-\\[\\#1d4ed8\\]\\/50 { border-color: rgba(29, 78, 216, 0.5); } .bg-\\[\\#ef4444\\] { background-color: #ef4444; }\n${rec.css}`,
         root: {
-          type: 'box',
-          classes: ['p-[8px]'],
-          style: { background: '#ffffff' },
+          kind: 'block',
+          classes: ['bg-white', 'p-[8px]'],
           children: [
             {
-              type: 'box',
+              kind: 'block',
               classes: [
+                'w-16',
+                'h-12',
                 'p-[8px]',
                 'border-[6px]',
                 'border-[#1d4ed8]/50',
                 'bg-[#ef4444]',
                 candidate,
               ],
-              style: { width: 64, height: 48 },
             },
           ],
         },
@@ -267,20 +270,20 @@ export function buildEffectsCases(
         theme,
         css: `.p-\\[10px\\] { padding: 10px; } .border-\\[6px\\] { border-width: 6px; border-style: solid; } .border-\\[\\#1d4ed8\\]\\/50 { border-color: rgba(29, 78, 216, 0.5); } .bg-linear-to-r-srgb { background-image: linear-gradient(to right in srgb, #ef4444 0%, #3b82f6 100%); }\n${rec.css}`,
         root: {
-          type: 'box',
-          classes: ['p-[10px]'],
-          style: { background: '#ffffff' },
+          kind: 'block',
+          classes: ['bg-white', 'p-[10px]'],
           children: [
             {
-              type: 'box',
+              kind: 'block',
               classes: [
+                'w-18',
+                'h-14',
                 'p-[10px]',
                 'border-[6px]',
                 'border-[#1d4ed8]/50',
                 'bg-linear-to-r-srgb',
                 candidate,
               ],
-              style: { width: 72, height: 56 },
             },
           ],
         },
@@ -304,9 +307,12 @@ export function buildEffectsCases(
         theme,
         css: `${helperCss}\n${rec.css}`,
         root: {
-          type: 'box',
-          classes: isDirect ? [candidate] : [candidate, 'from-red-fixed', 'to-blue-fixed'],
-          style: { width: 64, height: 48, background: '#ffffff' },
+          kind: 'block',
+          classes: [
+            'w-16',
+            'h-12',
+            ...(isDirect ? [candidate] : [candidate, 'from-red-fixed', 'to-blue-fixed']),
+          ],
         },
       })
     }
@@ -338,15 +344,9 @@ export function buildEffectsCases(
         theme,
         css: `${helperCss}\n${rec.css}`,
         root: {
-          type: 'box',
-          style: { width: 64, height: 32, background: '#ffffff' },
-          children: [
-            {
-              type: 'box',
-              classes: helperClasses,
-              style: { width: 64, height: 32 },
-            },
-          ],
+          kind: 'block',
+          classes: ['w-16', 'h-8', 'bg-white'],
+          children: [{ kind: 'block', classes: ['w-16', 'h-8', ...helperClasses] }],
         },
       })
     }
@@ -383,16 +383,9 @@ export function buildEffectsCases(
         theme,
         css: `.p-\\[36px\\] { padding: 36px; } ${baseCss}\n${rec.css}`,
         root: {
-          type: 'box',
-          classes: ['p-[36px]'],
-          style: { background: '#ffffff' },
-          children: [
-            {
-              type: 'box',
-              classes: baseClasses,
-              style: { width: 48, height: 36, background: '#dbeafe' },
-            },
-          ],
+          kind: 'block',
+          classes: ['bg-white', 'p-[36px]'],
+          children: [{ kind: 'block', classes: ['w-12', 'h-9', 'bg-[#dbeafe]', ...baseClasses] }],
         },
       })
     }
@@ -430,16 +423,9 @@ export function buildEffectsCases(
         theme,
         css: `.p-\\[12px\\] { padding: 12px; } ${baseCss}\n${rec.css}`,
         root: {
-          type: 'box',
-          classes: ['p-[12px]'],
-          style: { background: '#ffffff' },
-          children: [
-            {
-              type: 'box',
-              classes: baseClasses,
-              style: { width: 56, height: 44, background: '#dbeafe' },
-            },
-          ],
+          kind: 'block',
+          classes: ['bg-white', 'p-[12px]'],
+          children: [{ kind: 'block', classes: ['w-14', 'h-11', 'bg-[#dbeafe]', ...baseClasses] }],
         },
       })
     }
@@ -508,17 +494,19 @@ export function buildEffectsCases(
         theme,
         css: `.p-\\[20px\\] { padding: 20px; } .flex { display: flex; } ${baseCss}\n${rec.css}`,
         root: {
-          type: 'box',
-          classes: ['p-[20px]'],
-          style: { background: '#ffffff' },
+          kind: 'block',
+          classes: ['bg-white', 'p-[20px]'],
           children: [
             {
-              type: 'flex',
-              classes: isDropColor ? ['flex', 'drop-shadow-base', candidate] : ['flex', candidate],
+              kind: 'flex',
+              classes: filterDisplayClasses(
+                'flex',
+                isDropColor ? ['flex', 'drop-shadow-base', candidate] : ['flex', candidate],
+              ),
               children: [
-                { type: 'box', style: { width: 20, height: 32, background: '#ef4444' } },
-                { type: 'box', style: { width: 20, height: 32, background: '#22c55e' } },
-                { type: 'box', style: { width: 20, height: 32, background: '#3b82f6' } },
+                { kind: 'block', classes: ['w-5', 'h-8', 'bg-red-500'] },
+                { kind: 'block', classes: ['w-5', 'h-8', 'bg-[#22c55e]'] },
+                { kind: 'block', classes: ['w-5', 'h-8', 'bg-blue-500'] },
               ],
             },
           ],
@@ -540,19 +528,16 @@ export function buildEffectsCases(
         theme,
         css: `.flex { display: flex; } .relative { position: relative; } .isolate { isolation: isolate; } .absolute { position: absolute; } .top-0 { top: 0; } .left-0 { left: 0; } .top-4 { top: 16px; } .left-4 { left: 16px; }\n${rec.css}`,
         root: {
-          type: 'flex',
-          classes: ['flex', 'relative', 'isolate'],
-          style: { width: 64, height: 64, background: '#f8fafc' },
+          kind: 'flex',
+          classes: ['w-16', 'h-16', 'bg-slate-50', 'relative', 'isolate'],
           children: [
             {
-              type: 'box',
-              classes: ['absolute', 'top-0', 'left-0'],
-              style: { width: 40, height: 40, background: '#ef4444' },
+              kind: 'block',
+              classes: ['w-10', 'h-10', 'bg-red-500', 'absolute', 'top-0', 'left-0'],
             },
             {
-              type: 'box',
-              classes: ['absolute', 'top-4', 'left-4', candidate],
-              style: { width: 40, height: 40, background: '#3b82f6' },
+              kind: 'block',
+              classes: ['w-10', 'h-10', 'bg-blue-500', 'absolute', 'top-4', 'left-4', candidate],
             },
           ],
         },
@@ -571,15 +556,9 @@ export function buildEffectsCases(
         theme,
         css: rec.css,
         root: {
-          type: 'box',
-          style: { width: 64, height: 48, background: '#ffffff' },
-          children: [
-            {
-              type: 'box',
-              classes: [candidate],
-              style: { width: 64, height: 48, background: '#1d4ed8' },
-            },
-          ],
+          kind: 'block',
+          classes: ['w-16', 'h-12', 'bg-white'],
+          children: [{ kind: 'block', classes: ['w-16', 'h-12', 'bg-[#1d4ed8]', candidate] }],
         },
       })
     }
@@ -604,16 +583,9 @@ export function buildEffectsCases(
         theme,
         css: `.p-\\[${pad}px\\] { padding: ${pad}px; }\n${rec.css}`,
         root: {
-          type: 'box',
-          classes: [`p-[${pad}px]`],
-          style: { background: '#f1f5f9' },
-          children: [
-            {
-              type: 'box',
-              classes: [candidate],
-              style: { width: 32, height: 24, background: '#1d4ed8' },
-            },
-          ],
+          kind: 'block',
+          classes: ['bg-slate-100', `p-[${pad}px]`],
+          children: [{ kind: 'block', classes: ['w-8', 'h-6', 'bg-[#1d4ed8]', candidate] }],
         },
       })
     }
@@ -636,16 +608,9 @@ export function buildEffectsCases(
         theme,
         css: `.p-\\[24px\\] { padding: 24px; }\n${rec.css}`,
         root: {
-          type: 'box',
-          classes: ['p-[24px]'],
-          style: { background: '#f1f5f9' },
-          children: [
-            {
-              type: 'box',
-              classes: [candidate],
-              style: { width: 36, height: 24, background: '#1d4ed8' },
-            },
-          ],
+          kind: 'block',
+          classes: ['bg-slate-100', 'p-[24px]'],
+          children: [{ kind: 'block', classes: ['w-9', 'h-6', 'bg-[#1d4ed8]', candidate] }],
         },
       })
     }
@@ -663,17 +628,15 @@ export function buildEffectsCases(
         theme,
         css: `.p-\\[${pad}px\\] { padding: ${pad}px; } .flex { display: flex; }\n${rec.css}`,
         root: {
-          type: 'box',
-          classes: [`p-[${pad}px]`],
-          style: { background: '#f1f5f9' },
+          kind: 'block',
+          classes: ['bg-slate-100', `p-[${pad}px]`],
           children: [
             {
-              type: 'flex',
-              classes: ['flex', candidate],
-              style: { width: 24, height: 20 },
+              kind: 'flex',
+              classes: ['w-6', 'h-5', candidate],
               children: [
-                { type: 'box', style: { width: 12, height: 20, background: '#ef4444' } },
-                { type: 'box', style: { width: 12, height: 20, background: '#1d4ed8' } },
+                { kind: 'block', classes: ['w-3', 'h-5', 'bg-red-500'] },
+                { kind: 'block', classes: ['w-3', 'h-5', 'bg-[#1d4ed8]'] },
               ],
             },
           ],
@@ -694,16 +657,9 @@ export function buildEffectsCases(
         theme,
         css: `.p-\\[24px\\] { padding: 24px; }\n${rec.css}`,
         root: {
-          type: 'box',
-          classes: ['p-[24px]'],
-          style: { background: '#f1f5f9' },
-          children: [
-            {
-              type: 'box',
-              classes: [candidate],
-              style: { width: 36, height: 24, background: '#1d4ed8' },
-            },
-          ],
+          kind: 'block',
+          classes: ['bg-slate-100', 'p-[24px]'],
+          children: [{ kind: 'block', classes: ['w-9', 'h-6', 'bg-[#1d4ed8]', candidate] }],
         },
       })
     }
@@ -720,15 +676,10 @@ export function buildEffectsCases(
         theme,
         css: `.p-\\[32px\\] { padding: 32px; } .rotate-45 { rotate: 45deg; }\n${rec.css}`,
         root: {
-          type: 'box',
-          classes: ['p-[32px]'],
-          style: { background: '#f1f5f9' },
+          kind: 'block',
+          classes: ['bg-slate-100', 'p-[32px]'],
           children: [
-            {
-              type: 'box',
-              classes: ['rotate-45', candidate],
-              style: { width: 32, height: 20, background: '#1d4ed8' },
-            },
+            { kind: 'block', classes: ['w-8', 'h-5', 'bg-[#1d4ed8]', 'rotate-45', candidate] },
           ],
         },
       })
@@ -746,16 +697,9 @@ export function buildEffectsCases(
         theme,
         css: `.p-\\[24px\\] { padding: 24px; } .rotate-y-45 { transform: rotateY(45deg); }\n${rec.css}`,
         root: {
-          type: 'box',
-          classes: ['p-[24px]', candidate],
-          style: { background: '#f1f5f9' },
-          children: [
-            {
-              type: 'box',
-              classes: ['rotate-y-45'],
-              style: { width: 40, height: 28, background: '#1d4ed8' },
-            },
-          ],
+          kind: 'block',
+          classes: ['bg-slate-100', 'p-[24px]', candidate],
+          children: [{ kind: 'block', classes: ['w-10', 'h-7', 'bg-[#1d4ed8]', 'rotate-y-45'] }],
         },
       })
     }
@@ -789,23 +733,74 @@ export function buildEffectsCases(
         maxAeRatio:
           rec.test === 'border-collapse' && candidate === 'border-collapse' ? 0.015 : undefined,
         theme,
-        css: `table { border-spacing: 0; } td { box-sizing: content-box; padding: 0; border: 2px solid #1e293b; } ${extraCss}\n${rec.css}`,
+        css: `table { border-spacing: 0; } td { padding: 0; } ${extraCss}\n${rec.css}`,
         root: {
-          type: 'table',
-          classes: extraClasses,
-          style: { width: 120, background: '#f1f5f9' },
+          kind: 'table',
+          classes: filterDisplayClasses('table', ['w-30', 'bg-slate-100', ...extraClasses]),
           children: isFixed
             ? [
-                { type: 'box', style: { width: 40, height: 20, background: '#ef4444' } },
-                { type: 'box', style: { height: 20, background: '#22c55e' } },
-                { type: 'box', style: { height: 20, background: '#3b82f6' } },
-                { type: 'box', style: { height: 20, background: '#f59e0b' } },
+                {
+                  kind: 'tr',
+                  children: [
+                    {
+                      kind: 'td',
+                      classes: ['w-11', 'border-2', 'border-slate-800', 'bg-red-500'],
+                      children: [{ kind: 'block', classes: ['h-5'] }],
+                    },
+                    {
+                      kind: 'td',
+                      classes: ['border-2', 'border-slate-800', 'bg-[#22c55e]'],
+                      children: [{ kind: 'block', classes: ['h-5'] }],
+                    },
+                  ],
+                },
+                {
+                  kind: 'tr',
+                  children: [
+                    {
+                      kind: 'td',
+                      classes: ['border-2', 'border-slate-800', 'bg-blue-500'],
+                      children: [{ kind: 'block', classes: ['h-5'] }],
+                    },
+                    {
+                      kind: 'td',
+                      classes: ['border-2', 'border-slate-800', 'bg-amber-500'],
+                      children: [{ kind: 'block', classes: ['h-5'] }],
+                    },
+                  ],
+                },
               ]
             : [
-                { type: 'box', style: { width: 26, height: 20, background: '#ef4444' } },
-                { type: 'box', style: { width: 56, height: 20, background: '#22c55e' } },
-                { type: 'box', style: { width: 26, height: 20, background: '#3b82f6' } },
-                { type: 'box', style: { width: 26, height: 20, background: '#f59e0b' } },
+                {
+                  kind: 'tr',
+                  children: [
+                    {
+                      kind: 'td',
+                      classes: ['border-2', 'border-slate-800', 'bg-red-500'],
+                      children: [{ kind: 'block', classes: ['w-6.5', 'h-5'] }],
+                    },
+                    {
+                      kind: 'td',
+                      classes: ['border-2', 'border-slate-800', 'bg-[#22c55e]'],
+                      children: [{ kind: 'block', classes: ['w-14', 'h-5'] }],
+                    },
+                  ],
+                },
+                {
+                  kind: 'tr',
+                  children: [
+                    {
+                      kind: 'td',
+                      classes: ['border-2', 'border-slate-800', 'bg-blue-500'],
+                      children: [{ kind: 'block', classes: ['w-6.5', 'h-5'] }],
+                    },
+                    {
+                      kind: 'td',
+                      classes: ['border-2', 'border-slate-800', 'bg-amber-500'],
+                      children: [{ kind: 'block', classes: ['w-6.5', 'h-5'] }],
+                    },
+                  ],
+                },
               ],
         },
       })
@@ -824,30 +819,13 @@ export function buildEffectsCases(
         theme,
         css: `.col-gap-16 { column-gap: 16px; } .w-full { width: 100%; } .break-inside-avoid { break-inside: avoid; }\n${rec.css}`,
         root: {
-          type: 'columns',
-          classes: ['col-gap-16', candidate],
-          style: { width, background: '#f1f5f9' },
+          kind: 'columns',
+          classes: [pxClass('w', width), 'bg-slate-100', 'col-gap-16', candidate],
           children: [
-            {
-              type: 'box',
-              classes: ['w-full', 'break-inside-avoid'],
-              style: { height: 20, background: '#ef4444' },
-            },
-            {
-              type: 'box',
-              classes: ['w-full', 'break-inside-avoid'],
-              style: { height: 20, background: '#22c55e' },
-            },
-            {
-              type: 'box',
-              classes: ['w-full', 'break-inside-avoid'],
-              style: { height: 20, background: '#3b82f6' },
-            },
-            {
-              type: 'box',
-              classes: ['w-full', 'break-inside-avoid'],
-              style: { height: 20, background: '#f59e0b' },
-            },
+            { kind: 'block', classes: ['h-5', 'bg-red-500', 'w-full', 'break-inside-avoid'] },
+            { kind: 'block', classes: ['h-5', 'bg-[#22c55e]', 'w-full', 'break-inside-avoid'] },
+            { kind: 'block', classes: ['h-5', 'bg-blue-500', 'w-full', 'break-inside-avoid'] },
+            { kind: 'block', classes: ['h-5', 'bg-amber-500', 'w-full', 'break-inside-avoid'] },
           ],
         },
       })
