@@ -61,9 +61,14 @@
               "grid",
               "col-span-2",
               "grid-cols-subgrid",
-              "p-2",
+              "ps-6",
+              "pe-1",
+              "py-2",
               "bg-white",
-              "border-2",
+              "border-s-4",
+              "border-e-2",
+              "border-t-2",
+              "border-b-2",
               "border-amber-500"
             ],
             "children": [
