@@ -1,0 +1,77 @@
+{
+  "id": "text-w-full-line-clamp",
+  "direction": "ltr",
+  "maxAeRatio": 0.07,
+  "root": {
+    "type": "flex",
+    "classes": ["flex", "flex-col", "gap-3", "p-4", "bg-slate-100"],
+    "style": { "width": 312 },
+    "children": [
+      {
+        "type": "flex",
+        "classes": [
+          "flex",
+          "flex-col",
+          "items-start",
+          "gap-1",
+          "p-3",
+          "bg-white",
+          "border",
+          "border-slate-200",
+          "rounded-lg",
+          "w-full"
+        ],
+        "children": [
+          {
+            "type": "text",
+            "text": "Flex Card",
+            "classes": ["font-sans", "text-sm", "font-bold", "text-slate-900"]
+          },
+          {
+            "type": "text",
+            "text": "Full width clamped text inside a full width flex column card that wraps onto more than two lines and truncates cleanly.",
+            "classes": ["w-full", "font-sans", "text-sm", "text-slate-700", "line-clamp-2"]
+          }
+        ]
+      },
+      {
+        "type": "grid",
+        "classes": ["grid", "grid-cols-2", "gap-3", "w-full"],
+        "children": [
+          {
+            "type": "box",
+            "classes": ["p-3", "bg-white", "border", "border-slate-200", "rounded-lg"],
+            "children": [
+              {
+                "type": "text",
+                "text": "Card One",
+                "classes": ["font-sans", "text-sm", "font-bold", "text-slate-900"]
+              },
+              {
+                "type": "text",
+                "text": "Full width clamped description inside a two column grid card that overflows two lines.",
+                "classes": ["w-full", "font-sans", "text-sm", "text-slate-700", "line-clamp-2"]
+              }
+            ]
+          },
+          {
+            "type": "box",
+            "classes": ["p-3", "bg-white", "border", "border-slate-200", "rounded-lg"],
+            "children": [
+              {
+                "type": "text",
+                "text": "Card Two",
+                "classes": ["font-sans", "text-sm", "font-bold", "text-slate-900"]
+              },
+              {
+                "type": "text",
+                "text": "Another clamped paragraph with full width inside the second grid card to verify rendering.",
+                "classes": ["line-clamp-2", "w-full", "font-sans", "text-sm", "text-slate-700"]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
