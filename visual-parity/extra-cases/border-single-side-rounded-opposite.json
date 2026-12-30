@@ -1,7 +1,7 @@
 {
   "id": "border-single-side-rounded-opposite",
   "direction": "ltr",
-  "maxAeRatio": 0.005,
+  "maxAeRatio": 0.0005,
   "root": {
     "type": "flex",
     "classes": ["flex", "flex-col", "gap-4", "p-6", "bg-white"],

@@ -650,6 +650,11 @@ private struct DivideSpec {
 }
 
 private enum ElementModifierOp {
+    case textLeft
+    case textCenter
+    case textRight
+    case textStart
+    case textEnd
     case p(LengthValue)
     case px(LengthValue)
     case py(LengthValue)
@@ -825,7 +830,7 @@ private func parseTableBorderStyle(_ raw: String) -> TW.TableBorderStyle? {
     case "dashed": return .dashed
     case "dotted": return .dotted
     case "double": return .double
-    case "none": return .none
+    case "none": return TW.TableBorderStyle.none
     case "hidden": return .hidden
     default: return nil
     }
@@ -1094,9 +1099,24 @@ private func collectModifierOps(
         }
         if cls == "underline" || cls == "line-through" || cls == "no-underline" { continue }
         if cls == "uppercase" || cls == "lowercase" || cls == "capitalize" || cls == "normal-case" { continue }
-        if cls == "text-left" || cls == "text-center" || cls == "text-right" || cls == "text-start"
-            || cls == "text-end"
-        {
+        if cls == "text-left" {
+            innerOps.append(.textLeft)
+            continue
+        }
+        if cls == "text-center" {
+            innerOps.append(.textCenter)
+            continue
+        }
+        if cls == "text-right" {
+            innerOps.append(.textRight)
+            continue
+        }
+        if cls == "text-start" {
+            innerOps.append(.textStart)
+            continue
+        }
+        if cls == "text-end" {
+            innerOps.append(.textEnd)
             continue
         }
         if cls == "tabular-nums" || cls == "slashed-zero" || cls == "oldstyle-nums" || cls == "diagonal-fractions"
@@ -2190,6 +2210,11 @@ private func applyOps<V: View>(_ view: V, _ ops: ArraySlice<ElementModifierOp>) 
     }
     let rest = ops.dropFirst()
     switch op {
+    case .textLeft: return applyOps(view.textLeft(), rest)
+    case .textCenter: return applyOps(view.textCenter(), rest)
+    case .textRight: return applyOps(view.textRight(), rest)
+    case .textStart: return applyOps(view.textStart(), rest)
+    case .textEnd: return applyOps(view.textEnd(), rest)
     case .p(.scale(let n)): return applyOps(view.p(n), rest)
     case .p(.theme(let t)): return applyOps(view.p(t), rest)
     case .px(.scale(let n)): return applyOps(view.px(n), rest)
@@ -3116,11 +3141,6 @@ private func buildNode(
             case "uppercase": textView = AnyView(textView.uppercase())
             case "lowercase": textView = AnyView(textView.lowercase())
             case "normal-case": textView = AnyView(textView.normalCase())
-            case "text-left": textView = AnyView(textView.textLeft())
-            case "text-center": textView = AnyView(textView.textCenter())
-            case "text-right": textView = AnyView(textView.textRight())
-            case "text-start": textView = AnyView(textView.textStart())
-            case "text-end": textView = AnyView(textView.textEnd())
             case "truncate": textView = AnyView(textView.truncate())
             case "text-shadow-none": textView = AnyView(textView.textShadowNone())
             case "text-shadow-2xs":

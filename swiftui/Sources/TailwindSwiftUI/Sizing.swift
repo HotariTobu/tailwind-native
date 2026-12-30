@@ -934,7 +934,7 @@ private struct TWNativeSizeLeaf: View {
         let inheritedTextAlignment: TextAlignment? =
             isTextContent
             ? (inheritedTWTextAlignment
-                ?? (inheritedMultilineTextAlignment != .leading ? inheritedMultilineTextAlignment : nil))
+                ?? (inheritedMultilineTextAlignment != .leading ? inheritedMultilineTextAlignment : .leading))
             : nil
         TWPreferredSizeValues(
             content: TWUnifiedSizeLayout(
@@ -1275,6 +1275,20 @@ private struct TWUnifiedSizeLayout: Layout {
     private func resolvedTextAlignment(for child: LayoutSubview) -> TextAlignment? {
         childTextAlignment ?? child[TWTextAlignmentKey.self] ?? inheritedTextAlignment
     }
+    private func horizontalPlacement(
+        for child: LayoutSubview, rtl: Bool
+    ) -> (anchor: UnitPoint, isCenter: Bool, isRight: Bool) {
+        switch resolvedTextAlignment(for: child) {
+        case .center:
+            return (.top, true, false)
+        case .trailing:
+            return rtl ? (.topLeading, false, false) : (.topTrailing, false, true)
+        case .leading:
+            return rtl ? (.topTrailing, false, true) : (.topLeading, false, false)
+        case nil:
+            return (.topLeading, false, false)
+        }
+    }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         guard !subviews.isEmpty else { return }
         var child = plan(proposal, subviews).child
@@ -1282,20 +1296,12 @@ private struct TWUnifiedSizeLayout: Layout {
         // Placement uses that resolved size rather than applying the percentage again.
         if options.widthFraction != nil { child.width = bounds.width }
         if options.heightFraction != nil { child.height = bounds.height }
-        let x: CGFloat
-        let anchor: UnitPoint
-        switch resolvedTextAlignment(for: subviews[0]) {
-        case .center:
-            x = bounds.midX
-            anchor = .top
-        case .trailing:
-            x = bounds.maxX
-            anchor = .topTrailing
-        case .leading, nil:
-            x = bounds.minX
-            anchor = .topLeading
-        }
-        subviews[0].place(at: CGPoint(x: x, y: bounds.minY), anchor: anchor, proposal: child)
+        let placement = horizontalPlacement(for: subviews[0], rtl: subviews.layoutDirection == .rightToLeft)
+        let x: CGFloat =
+            placement.isCenter
+            ? bounds.midX
+            : (placement.isRight ? bounds.maxX : bounds.minX)
+        subviews[0].place(at: CGPoint(x: x, y: bounds.minY), anchor: placement.anchor, proposal: child)
     }
 
     func explicitAlignment(
@@ -1314,12 +1320,11 @@ private struct TWUnifiedSizeLayout: Layout {
             if guide == twProjectedTextMinimum { return required }
         }
         let dimensions = child.dimensions(in: planned.child)
-        let offsetX: CGFloat
-        switch resolvedTextAlignment(for: child) {
-        case .center: offsetX = (bounds.width - dimensions.width) / 2
-        case .trailing: offsetX = bounds.width - dimensions.width
-        case .leading, nil: offsetX = 0
-        }
+        let placement = horizontalPlacement(for: child, rtl: subviews.layoutDirection == .rightToLeft)
+        let offsetX: CGFloat =
+            placement.isCenter
+            ? (bounds.width - dimensions.width) / 2
+            : (placement.isRight ? bounds.width - dimensions.width : 0)
         return dimensions[explicit: guide].map { $0 + offsetX }
     }
 
