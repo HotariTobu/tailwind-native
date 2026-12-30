@@ -1,0 +1,120 @@
+{
+  "id": "design-blog-article",
+  "direction": "ltr",
+  "maxAeRatio": 0.04,
+  "root": {
+    "type": "flex",
+    "classes": ["flex", "flex-col", "items-start", "gap-3", "p-4", "bg-white"],
+    "style": { "width": 420 },
+    "children": [
+      {
+        "type": "text",
+        "text": "Engineering",
+        "classes": [
+          "px-2",
+          "py-0.5",
+          "rounded-full",
+          "bg-sky-50",
+          "text-sky-700",
+          "font-sans",
+          "text-xs",
+          "font-semibold"
+        ]
+      },
+      {
+        "type": "text",
+        "text": "Designing Cross-Platform Visual Parity Tests",
+        "classes": ["w-full", "font-sans", "text-lg", "font-bold", "text-slate-900"]
+      },
+      {
+        "type": "flex",
+        "classes": ["flex", "flex-row", "items-center", "gap-2"],
+        "children": [
+          { "type": "box", "classes": ["w-6", "h-6", "rounded-full", "bg-slate-800"] },
+          {
+            "type": "text",
+            "text": "Jane Doe · 5 min read",
+            "classes": ["font-sans", "text-xs", "text-slate-500"]
+          }
+        ]
+      },
+      {
+        "type": "img",
+        "image": "quadrant-2x1",
+        "classes": ["object-cover", "w-full", "h-24", "rounded-xl"]
+      },
+      {
+        "type": "text",
+        "text": "Consistent layout engines let mobile teams share design tokens and verify every utility against real browser output.",
+        "classes": ["w-full", "font-sans", "text-sm", "text-slate-700"]
+      },
+      {
+        "type": "box",
+        "classes": ["w-full", "p-3", "bg-sky-50", "border-l-4", "border-sky-500", "rounded-r-lg"],
+        "children": [
+          {
+            "type": "text",
+            "text": "Tip: Measure actual pixel error against browser references before setting thresholds.",
+            "classes": ["font-sans", "text-xs", "font-semibold", "text-sky-900"]
+          }
+        ]
+      },
+      {
+        "type": "box",
+        "classes": ["w-full", "p-3", "bg-slate-900", "rounded-lg"],
+        "children": [
+          {
+            "type": "text",
+            "text": "mise run visual-parity:prepare",
+            "classes": ["font-mono", "text-xs", "text-emerald-400"]
+          }
+        ]
+      },
+      {
+        "type": "flex",
+        "classes": ["flex", "flex-row", "flex-wrap", "gap-1.5"],
+        "children": [
+          {
+            "type": "text",
+            "text": "#tailwind",
+            "classes": [
+              "px-2",
+              "py-0.5",
+              "rounded",
+              "bg-slate-100",
+              "text-slate-700",
+              "font-sans",
+              "text-xs"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "#swiftui",
+            "classes": [
+              "px-2",
+              "py-0.5",
+              "rounded",
+              "bg-slate-100",
+              "text-slate-700",
+              "font-sans",
+              "text-xs"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "#compose",
+            "classes": [
+              "px-2",
+              "py-0.5",
+              "rounded",
+              "bg-slate-100",
+              "text-slate-700",
+              "font-sans",
+              "text-xs"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

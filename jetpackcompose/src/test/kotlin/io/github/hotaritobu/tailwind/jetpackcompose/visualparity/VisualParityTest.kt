@@ -908,7 +908,7 @@ private fun RenderElement(
                 flexBasis = TW.FlexBasis.Auto
                 hasFlexItem = true
             }
-            cls.startsWith("flex-") && node.type != "flex" -> {
+            cls.startsWith("flex-") && !isFlexContainerClass(cls) -> {
                 val arg = cls.removePrefix("flex-")
                 val frac = parseFraction(arg)
                 if (frac != null) {
@@ -1355,7 +1355,14 @@ private fun RenderElement(
                 cls == "font-bold"
         )
             continue
-        if (cls == "text-xs" || cls == "text-sm" || cls == "text-base" || cls == "text-lg") continue
+        if (
+            cls == "text-xs" ||
+                cls == "text-sm" ||
+                cls == "text-base" ||
+                cls == "text-lg" ||
+                cls == "text-xl"
+        )
+            continue
         if (
             cls == "block" ||
                 cls == "isolation-auto" ||
@@ -1616,7 +1623,7 @@ private fun RenderElement(
             cls == "flex-auto" ||
                 cls == "flex-initial" ||
                 cls == "flex-none" ||
-                (cls.startsWith("flex-") && node.type != "flex")
+                (cls.startsWith("flex-") && !isFlexContainerClass(cls))
         )
             continue
         if (
@@ -2359,6 +2366,7 @@ private fun RenderElement(
                         "text-sm" -> pStyle = pStyle.text(TW.TextSize.Sm)
                         "text-base" -> pStyle = pStyle.text(TW.TextSize.Base)
                         "text-lg" -> pStyle = pStyle.text(TW.TextSize.Lg)
+                        "text-xl" -> pStyle = pStyle.text(TW.TextSize.Xl)
                         "font-sans" -> pStyle = pStyle.fontSans()
                         "font-serif" -> pStyle = pStyle.fontSerif()
                         "font-mono" -> pStyle = pStyle.fontMono()
@@ -2469,6 +2477,7 @@ private fun RenderElement(
                     cls == "text-sm" -> listTextStyle = listTextStyle.text(TW.TextSize.Sm)
                     cls == "text-base" -> listTextStyle = listTextStyle.text(TW.TextSize.Base)
                     cls == "text-lg" -> listTextStyle = listTextStyle.text(TW.TextSize.Lg)
+                    cls == "text-xl" -> listTextStyle = listTextStyle.text(TW.TextSize.Xl)
                     cls == "font-sans" -> listTextStyle = listTextStyle.fontSans()
                     cls == "font-serif" -> listTextStyle = listTextStyle.fontSerif()
                     cls == "font-mono" -> listTextStyle = listTextStyle.fontMono()
@@ -2522,6 +2531,7 @@ private fun RenderElement(
                     cls == "text-sm" -> style = style.text(TW.TextSize.Sm)
                     cls == "text-base" -> style = style.text(TW.TextSize.Base)
                     cls == "text-lg" -> style = style.text(TW.TextSize.Lg)
+                    cls == "text-xl" -> style = style.text(TW.TextSize.Xl)
                     cls == "font-sans" -> style = style.fontSans()
                     cls == "font-serif" -> style = style.fontSerif()
                     cls == "font-mono" -> style = style.fontMono()

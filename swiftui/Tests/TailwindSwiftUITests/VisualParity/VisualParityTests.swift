@@ -1219,7 +1219,9 @@ private func collectModifierOps(
         {
             continue
         }
-        if cls == "text-xs" || cls == "text-sm" || cls == "text-base" || cls == "text-lg" { continue }
+        if cls == "text-xs" || cls == "text-sm" || cls == "text-base" || cls == "text-lg" || cls == "text-xl" {
+            continue
+        }
         if cls.hasPrefix("divide-") || isSpaceClass(cls) { continue }
 
         // Effects (gradients, clip/origin, shadow, inset-shadow, filters, blend, mask, transforms, perspective)
@@ -1396,7 +1398,7 @@ private func collectModifierOps(
             outerOps.append(.flexShorthand(0, 0, .auto))
             continue
         }
-        if cls.hasPrefix("flex-") && node.type != "flex" {
+        if cls.hasPrefix("flex-") && !isFlexContainerClass(cls) {
             let arg = String(cls.dropFirst(5))
             if let frac = parseFraction(arg) {
                 outerOps.append(.flexShorthand(1, 1, .fraction(frac)))
@@ -2930,6 +2932,7 @@ private func buildNode(
                     case "text-sm": colView = AnyView(colView.text(.sm))
                     case "text-base": colView = AnyView(colView.text(.base))
                     case "text-lg": colView = AnyView(colView.text(.lg))
+                    case "text-xl": colView = AnyView(colView.text(.xl))
                     case "font-sans": colView = AnyView(colView.fontSans())
                     case "font-serif": colView = AnyView(colView.fontSerif())
                     case "font-mono": colView = AnyView(colView.fontMono())
@@ -3031,6 +3034,7 @@ private func buildNode(
             case "text-sm": listView = AnyView(listView.text(.sm))
             case "text-base": listView = AnyView(listView.text(.base))
             case "text-lg": listView = AnyView(listView.text(.lg))
+            case "text-xl": listView = AnyView(listView.text(.xl))
             case "font-sans": listView = AnyView(listView.fontSans())
             case "font-serif": listView = AnyView(listView.fontSerif())
             case "font-mono": listView = AnyView(listView.fontMono())
@@ -3063,6 +3067,7 @@ private func buildNode(
             case "text-sm": parentFontSize = 14
             case "text-base": parentFontSize = 16
             case "text-lg": parentFontSize = 18
+            case "text-xl": parentFontSize = 20
             default: break
             }
         }
@@ -3126,6 +3131,7 @@ private func buildNode(
             case "text-sm": textView = AnyView(textView.text(.sm))
             case "text-base": textView = AnyView(textView.text(.base))
             case "text-lg": textView = AnyView(textView.text(.lg))
+            case "text-xl": textView = AnyView(textView.text(.xl))
             case "font-sans": textView = AnyView(textView.fontSans())
             case "font-serif": textView = AnyView(textView.fontSerif())
             case "font-mono": textView = AnyView(textView.fontMono())

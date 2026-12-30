@@ -1,0 +1,231 @@
+{
+  "id": "design-ecommerce-product-grid",
+  "direction": "ltr",
+  "maxAeRatio": 0.035,
+  "root": {
+    "type": "flex",
+    "classes": ["flex", "flex-col", "gap-3", "p-4", "bg-slate-100"],
+    "style": { "width": 460 },
+    "children": [
+      {
+        "type": "flex",
+        "classes": ["flex", "flex-row", "justify-between", "items-center", "w-full"],
+        "children": [
+          {
+            "type": "text",
+            "text": "Featured Gear",
+            "classes": ["font-sans", "text-base", "font-bold", "text-slate-900"]
+          },
+          {
+            "type": "text",
+            "text": "3 items",
+            "classes": ["font-sans", "text-xs", "text-slate-600"]
+          }
+        ]
+      },
+      {
+        "type": "grid",
+        "classes": ["grid", "grid-cols-3", "gap-3", "w-full"],
+        "children": [
+          {
+            "type": "flex",
+            "classes": [
+              "flex",
+              "flex-col",
+              "bg-white",
+              "rounded-xl",
+              "border",
+              "border-slate-200",
+              "overflow-hidden"
+            ],
+            "children": [
+              {
+                "type": "box",
+                "classes": ["relative", "w-full", "h-20"],
+                "children": [
+                  {
+                    "type": "img",
+                    "image": "quadrant-2x1",
+                    "classes": ["object-cover", "w-full", "h-20"]
+                  },
+                  {
+                    "type": "text",
+                    "text": "SALE",
+                    "classes": [
+                      "absolute",
+                      "top-1.5",
+                      "right-1.5",
+                      "px-1.5",
+                      "py-0.5",
+                      "rounded",
+                      "bg-rose-600",
+                      "text-white",
+                      "font-sans",
+                      "text-xs",
+                      "font-bold"
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "flex",
+                "classes": ["flex", "flex-col", "items-start", "gap-1", "p-2.5"],
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "Audio",
+                    "classes": ["font-sans", "text-xs", "font-semibold", "text-indigo-600"]
+                  },
+                  {
+                    "type": "text",
+                    "text": "Wireless Studio Headphones Pro",
+                    "classes": [
+                      "w-full",
+                      "font-sans",
+                      "text-xs",
+                      "font-bold",
+                      "text-slate-900",
+                      "line-clamp-2"
+                    ]
+                  },
+                  {
+                    "type": "flex",
+                    "classes": ["flex", "flex-row", "justify-between", "items-center", "w-full"],
+                    "children": [
+                      {
+                        "type": "text",
+                        "text": "$199",
+                        "classes": ["font-sans", "text-sm", "font-bold", "text-slate-900"]
+                      },
+                      {
+                        "type": "text",
+                        "text": "4.9",
+                        "classes": ["font-sans", "text-xs", "text-amber-600"]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "flex",
+            "classes": [
+              "flex",
+              "flex-col",
+              "bg-white",
+              "rounded-xl",
+              "border",
+              "border-slate-200",
+              "overflow-hidden"
+            ],
+            "children": [
+              {
+                "type": "img",
+                "image": "quadrant-2x1",
+                "classes": ["object-cover", "object-top-left", "w-full", "h-20"]
+              },
+              {
+                "type": "flex",
+                "classes": ["flex", "flex-col", "items-start", "gap-1", "p-2.5"],
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "Desk",
+                    "classes": ["font-sans", "text-xs", "font-semibold", "text-emerald-600"]
+                  },
+                  {
+                    "type": "text",
+                    "text": "Mechanical Compact Keyboard",
+                    "classes": [
+                      "w-full",
+                      "font-sans",
+                      "text-xs",
+                      "font-bold",
+                      "text-slate-900",
+                      "line-clamp-2"
+                    ]
+                  },
+                  {
+                    "type": "flex",
+                    "classes": ["flex", "flex-row", "justify-between", "items-center", "w-full"],
+                    "children": [
+                      {
+                        "type": "text",
+                        "text": "$129",
+                        "classes": ["font-sans", "text-sm", "font-bold", "text-slate-900"]
+                      },
+                      {
+                        "type": "text",
+                        "text": "4.8",
+                        "classes": ["font-sans", "text-xs", "text-amber-600"]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "flex",
+            "classes": [
+              "flex",
+              "flex-col",
+              "bg-white",
+              "rounded-xl",
+              "border",
+              "border-slate-200",
+              "overflow-hidden"
+            ],
+            "children": [
+              {
+                "type": "img",
+                "image": "quadrant-2x1",
+                "classes": ["object-cover", "object-bottom-right", "w-full", "h-20"]
+              },
+              {
+                "type": "flex",
+                "classes": ["flex", "flex-col", "items-start", "gap-1", "p-2.5"],
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "Power",
+                    "classes": ["font-sans", "text-xs", "font-semibold", "text-sky-600"]
+                  },
+                  {
+                    "type": "text",
+                    "text": "USB-C GaN Fast Charger Dock",
+                    "classes": [
+                      "w-full",
+                      "font-sans",
+                      "text-xs",
+                      "font-bold",
+                      "text-slate-900",
+                      "line-clamp-2"
+                    ]
+                  },
+                  {
+                    "type": "flex",
+                    "classes": ["flex", "flex-row", "justify-between", "items-center", "w-full"],
+                    "children": [
+                      {
+                        "type": "text",
+                        "text": "$69",
+                        "classes": ["font-sans", "text-sm", "font-bold", "text-slate-900"]
+                      },
+                      {
+                        "type": "text",
+                        "text": "4.7",
+                        "classes": ["font-sans", "text-xs", "text-amber-600"]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -653,7 +653,7 @@ private struct TWElementLayout: Layout {
                 ? state.borderSizing.minWidth : allocated ? nil : horizontal ? bounds.minWidth : bounds.minHeight,
             maximum: localGridBounds
                 ? state.borderSizing.maxWidth : allocated ? nil : horizontal ? bounds.maxWidth : bounds.maxHeight,
-            intrinsicContent: intrinsic,
+            intrinsicContent: finite(intrinsic) ?? 0,
             padding: horizontal ? padding.horizontal : padding.vertical,
             border: horizontal ? state.border.horizontal : state.border.vertical,
             sizing: allocated || resized != nil ? .border : state.boxSizing,
