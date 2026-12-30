@@ -1,7 +1,7 @@
 {
   "id": "flex-col-items-start-text-wrap",
   "direction": "ltr",
-  "maxAeRatio": 0.08,
+  "maxAeRatio": 0.055,
   "root": {
     "type": "flex",
     "classes": ["flex", "flex-col", "gap-3", "p-3", "bg-slate-100"],
