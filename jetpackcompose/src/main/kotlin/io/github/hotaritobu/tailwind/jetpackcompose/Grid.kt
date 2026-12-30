@@ -1,6 +1,7 @@
 package io.github.hotaritobu.tailwind.jetpackcompose
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.IntrinsicMeasurable
@@ -384,12 +385,16 @@ fun TW.grid(
             ?: spacing(gap ?: 0)
     val explicitGapX = gapXTheme != null || gapX != null || gapTheme != null || gap != null
     val explicitGapY = gapYTheme != null || gapY != null || gapTheme != null || gap != null
-    return gridMeasurePolicy(
-        columns,
-        rows,
+    val resolvedColumns = columns.toList()
+    val resolvedRows = rows.toList()
+    val resolvedAutoRows = autoRows.toList()
+    val resolvedAutoColumns = autoColumns.toList()
+    return remember(
+        resolvedColumns,
+        resolvedRows,
         flow,
-        autoRows,
-        autoColumns,
+        resolvedAutoRows,
+        resolvedAutoColumns,
         justifyContent,
         alignContent,
         justifySafe,
@@ -400,7 +405,25 @@ fun TW.grid(
         explicitGapY,
         subgridColumns,
         subgridRows,
-    )
+    ) {
+        gridMeasurePolicy(
+            resolvedColumns,
+            resolvedRows,
+            flow,
+            resolvedAutoRows,
+            resolvedAutoColumns,
+            justifyContent,
+            alignContent,
+            justifySafe,
+            alignSafe,
+            horizontalGap,
+            verticalGap,
+            explicitGapX,
+            explicitGapY,
+            subgridColumns,
+            subgridRows,
+        )
+    }
 }
 
 // Use order-modified indices for placement while retaining the original native children.

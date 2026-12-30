@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -54,6 +55,83 @@ class FieldSizingTest {
 
         assertTrue(
             "fieldSizingContent should be significantly wider for longer text (long=${longBounds.width}, short=${shortBounds.width})",
+            longBounds.width > shortBounds.width * 2f,
+        )
+    }
+
+    @Test
+    fun fieldSizingContentInsideGridSettlesWithoutInfiniteRecomposition() {
+        composeRule.setContent {
+            var shortLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+            var longLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+            Layout(
+                measurePolicy = TW.grid(columns = 2, gap = 2),
+                content = {
+                    BasicTextField(
+                        value = "Hi",
+                        onValueChange = {},
+                        onTextLayout = { shortLayout = it },
+                        modifier =
+                            Modifier.fieldSizingContent(shortLayout).testTag("grid-field-short"),
+                    )
+                    BasicTextField(
+                        value = "Field Sizing Content Auto-Expands",
+                        onValueChange = {},
+                        onTextLayout = { longLayout = it },
+                        modifier =
+                            Modifier.fieldSizingContent(longLayout).testTag("grid-field-long"),
+                    )
+                },
+            )
+        }
+
+        composeRule.waitForIdle()
+        val shortBounds = composeRule.onNodeWithTag("grid-field-short").getUnclippedBoundsInRoot()
+        val longBounds = composeRule.onNodeWithTag("grid-field-long").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "fieldSizingContent inside TW.grid should be significantly wider for longer text (long=${longBounds.width}, short=${shortBounds.width})",
+            longBounds.width > shortBounds.width * 2f,
+        )
+    }
+
+    @Test
+    fun fieldSizingContentInsideFlexLayoutSettlesWithoutInfiniteRecomposition() {
+        composeRule.setContent {
+            var shortLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+            var longLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+            Layout(
+                measurePolicy =
+                    TW.flexLayout(
+                        direction = TW.FlexDirection.Column,
+                        gap = 2,
+                        items = TW.Align.Start,
+                    ),
+                content = {
+                    BasicTextField(
+                        value = "Hi",
+                        onValueChange = {},
+                        onTextLayout = { shortLayout = it },
+                        modifier =
+                            Modifier.fieldSizingContent(shortLayout).testTag("flex-field-short"),
+                    )
+                    BasicTextField(
+                        value = "Field Sizing Content Auto-Expands",
+                        onValueChange = {},
+                        onTextLayout = { longLayout = it },
+                        modifier =
+                            Modifier.fieldSizingContent(longLayout).testTag("flex-field-long"),
+                    )
+                },
+            )
+        }
+
+        composeRule.waitForIdle()
+        val shortBounds = composeRule.onNodeWithTag("flex-field-short").getUnclippedBoundsInRoot()
+        val longBounds = composeRule.onNodeWithTag("flex-field-long").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "fieldSizingContent inside TW.flexLayout should be significantly wider for longer text (long=${longBounds.width}, short=${shortBounds.width})",
             longBounds.width > shortBounds.width * 2f,
         )
     }
