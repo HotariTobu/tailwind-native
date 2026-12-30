@@ -1234,6 +1234,8 @@ private fun RenderElement(
         if (cls == "underline" || cls == "line-through" || cls == "no-underline") continue
         if (cls == "uppercase" || cls == "lowercase" || cls == "capitalize" || cls == "normal-case")
             continue
+        if (cls in setOf("text-left", "text-center", "text-right", "text-start", "text-end"))
+            continue
         if (
             cls in
                 setOf(
@@ -2532,6 +2534,11 @@ private fun RenderElement(
                     cls == "leading-normal" -> style = style.leading(TW.Leading.Normal)
                     cls == "underline" -> style = style.underlineText()
                     cls == "line-through" -> style = style.lineThrough()
+                    cls == "text-left" -> style = style.textLeft()
+                    cls == "text-center" -> style = style.textCenter()
+                    cls == "text-right" -> style = style.textRight()
+                    cls == "text-start" -> style = style.textStart()
+                    cls == "text-end" -> style = style.textEnd()
                     cls == "tabular-nums" -> style = style.tabularNums()
                     cls == "slashed-zero" -> style = style.slashedZero()
                     cls == "oldstyle-nums" -> style = style.oldstyleNums()

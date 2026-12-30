@@ -921,17 +921,27 @@ private struct TWNativeSizeLeaf: View {
     let resetInheritedSizing: Bool
     let sharedContext: TWPreferredSizeContext
     let single: Bool
+    let isTextContent: Bool
     @State private var independentContext = TWPreferredSizeContext()
     @Environment(\.twElementSizingReceiver) private var inheritedReceiver
+    @Environment(\.twTextAlignment) private var inheritedTWTextAlignment
+    @Environment(\.multilineTextAlignment) private var inheritedMultilineTextAlignment
     var body: some View {
         // Declarations can cover a native collection; allocation belongs to each leaf.
         let context = single ? sharedContext : independentContext
         let receiver =
             resetInheritedSizing ? TWElementSizingReceiver(context: context, nativeBoundary: true) : inheritedReceiver
+        let inheritedTextAlignment: TextAlignment? =
+            isTextContent
+            ? (inheritedTWTextAlignment
+                ?? (inheritedMultilineTextAlignment != .leading ? inheritedMultilineTextAlignment : nil))
+            : nil
         TWPreferredSizeValues(
             content: TWUnifiedSizeLayout(
                 options: options, metadata: metadata,
-                context: context, configuration: context.configuration, resetInheritedSizing: resetInheritedSizing
+                context: context, configuration: context.configuration, resetInheritedSizing: resetInheritedSizing,
+                childTextAlignment: content.containerValues.twTextAlignment,
+                inheritedTextAlignment: inheritedTextAlignment
             ) {
                 content.environment(\.twElementSizingReceiver, receiver)
             },
@@ -994,6 +1004,7 @@ private struct TWNativeSize<Content: View>: View {
     let resetInheritedSizing: Bool
     @ViewBuilder var body: some View {
         let configuration = context.configuration
+        let isTextContent = content is any TWTextIntrinsicSource
         if spacer && options.usesNativeScalarSpacerFrame {
             let _ = context.inherit(metadata.traits())
             twNativeScalarSpacerFrame(content, options: options, configuration: configuration)
@@ -1003,7 +1014,8 @@ private struct TWNativeSize<Content: View>: View {
                 ForEach(subviews) { subview in
                     TWNativeSizeLeaf(
                         content: subview, options: options, metadata: metadata,
-                        resetInheritedSizing: resetInheritedSizing, sharedContext: context, single: subviews.count == 1)
+                        resetInheritedSizing: resetInheritedSizing, sharedContext: context,
+                        single: subviews.count == 1, isTextContent: isTextContent)
                 }
             }
         }
@@ -1088,6 +1100,8 @@ private struct TWUnifiedSizeLayout: Layout {
     let context: TWPreferredSizeContext
     let configuration: TWSizingConfiguration
     let resetInheritedSizing: Bool
+    let childTextAlignment: TextAlignment?
+    let inheritedTextAlignment: TextAlignment?
 
     private func prepare(_ proposal: ProposedViewSize, _ subviews: Subviews) -> TWResolvedSizeOptions {
         let child = subviews[0]
@@ -1259,6 +1273,9 @@ private struct TWUnifiedSizeLayout: Layout {
         guard !subviews.isEmpty else { return .zero }
         return plan(proposal, subviews).size
     }
+    private func resolvedTextAlignment(for child: LayoutSubview) -> TextAlignment? {
+        childTextAlignment ?? child[TWTextAlignmentKey.self] ?? inheritedTextAlignment
+    }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         guard !subviews.isEmpty else { return }
         var child = plan(proposal, subviews).child
@@ -1266,7 +1283,20 @@ private struct TWUnifiedSizeLayout: Layout {
         // Placement uses that resolved size rather than applying the percentage again.
         if options.widthFraction != nil { child.width = bounds.width }
         if options.heightFraction != nil { child.height = bounds.height }
-        subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.minY), anchor: .topLeading, proposal: child)
+        let x: CGFloat
+        let anchor: UnitPoint
+        switch resolvedTextAlignment(for: subviews[0]) {
+        case .center:
+            x = bounds.midX
+            anchor = .top
+        case .trailing:
+            x = bounds.maxX
+            anchor = .topTrailing
+        case .leading, nil:
+            x = bounds.minX
+            anchor = .topLeading
+        }
+        subviews[0].place(at: CGPoint(x: x, y: bounds.minY), anchor: anchor, proposal: child)
     }
 
     func explicitAlignment(
@@ -1285,7 +1315,13 @@ private struct TWUnifiedSizeLayout: Layout {
             if guide == twProjectedTextMinimum { return required }
         }
         let dimensions = child.dimensions(in: planned.child)
-        return dimensions[explicit: guide]
+        let offsetX: CGFloat
+        switch resolvedTextAlignment(for: child) {
+        case .center: offsetX = (bounds.width - dimensions.width) / 2
+        case .trailing: offsetX = bounds.width - dimensions.width
+        case .leading, nil: offsetX = 0
+        }
+        return dimensions[explicit: guide].map { $0 + offsetX }
     }
 
 }

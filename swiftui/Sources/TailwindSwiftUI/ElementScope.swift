@@ -332,6 +332,8 @@ struct TWElementScope<Content: View>: View, TWElementDeclarationSource, TWStatic
             let flexAllocation = child[_LayoutTrait<TWFlexAllocationKey>.self]
             TWElementNativeBox(
                 content: child, state: state, capturedNativeZ: nativeZ, nativeSpacer: nativeSpacer,
+                isTextContent: content is any TWTextIntrinsicSource,
+                childTextAlignment: child[_LayoutTrait<TWTextAlignmentKey>.self],
                 parentRoles: parentRoles, acceptsProjectedRow: count == 1,
                 initialPreferredContext: count == 1 ? state.sizingTransport?.context : nil,
                 tableAllocation: tableAllocation, flexAllocation: flexAllocation
@@ -349,6 +351,8 @@ private struct TWElementNativeBox<Content: View>: View {
     let state: TWElementState
     let capturedNativeZ: Double
     let nativeSpacer: Bool
+    let isTextContent: Bool
+    let childTextAlignment: TextAlignment?
     let parentRoles: TWElementParentLayoutTraits?
     let acceptsProjectedRow: Bool
     let tableAllocation: TWTableAllocationContext?
@@ -358,8 +362,11 @@ private struct TWElementNativeBox<Content: View>: View {
     @State private var nativeBoundaryContext = TWPreferredSizeContext()
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.twElementSizingReceiver) private var sizingReceiver
+    @Environment(\.twTextAlignment) private var inheritedTWTextAlignment
+    @Environment(\.multilineTextAlignment) private var inheritedMultilineTextAlignment
     init(
-        content: Content, state: TWElementState, capturedNativeZ: Double, nativeSpacer: Bool,
+        content: Content, state: TWElementState, capturedNativeZ: Double, nativeSpacer: Bool, isTextContent: Bool,
+        childTextAlignment: TextAlignment? = nil,
         parentRoles: TWElementParentLayoutTraits?, acceptsProjectedRow: Bool,
         initialPreferredContext: TWPreferredSizeContext?,
         tableAllocation: TWTableAllocationContext? = nil, flexAllocation: TWFlexAllocationContext? = nil
@@ -368,6 +375,8 @@ private struct TWElementNativeBox<Content: View>: View {
         self.state = state
         self.capturedNativeZ = capturedNativeZ
         self.nativeSpacer = nativeSpacer
+        self.isTextContent = isTextContent
+        self.childTextAlignment = childTextAlignment
         self.parentRoles = parentRoles
         self.acceptsProjectedRow = acceptsProjectedRow
         self.tableAllocation = tableAllocation
@@ -471,11 +480,18 @@ private struct TWElementNativeBox<Content: View>: View {
                         geometryContext.update(layoutState.geometry(size: size))
                     })
         } else {
+            let inheritedTextAlignment: TextAlignment? =
+                isTextContent
+                ? (inheritedTWTextAlignment
+                    ?? (inheritedMultilineTextAlignment != .leading ? inheritedMultilineTextAlignment : nil))
+                : nil
             TWElementLayout(
                 state: layoutState, context: context, preferredContext: preferred,
                 parentRoles: parentRoles, layoutDirection: layoutDirection, liveRowReceiver: liveRowReceiver,
                 scopedPaddingEdges: state.scopedPaddingEdges, presentedPadding: layoutState.padding,
-                tableAllocation: tableAllocation, flexAllocation: flexAllocation
+                tableAllocation: tableAllocation, flexAllocation: flexAllocation,
+                childTextAlignment: childTextAlignment,
+                inheritedTextAlignment: inheritedTextAlignment
             ) { foreground }
         }
     }
@@ -581,6 +597,8 @@ private struct TWElementLayout: Layout {
     var presentedPadding: TWBoxInsets
     let tableAllocation: TWTableAllocationContext?
     let flexAllocation: TWFlexAllocationContext?
+    let childTextAlignment: TextAlignment?
+    let inheritedTextAlignment: TextAlignment?
     // Only edges whose latest declaration came from the animation callback
     // contribute to this vector. Other edges and fixed sizes apply immediately.
     var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, AnimatablePair<CGFloat, CGFloat>> {
@@ -956,20 +974,41 @@ private struct TWElementLayout: Layout {
         let actual = state.geometry(size: bounds.size, padding: padding)
         let offer = contentProposal(proposal, resolved: ProposedViewSize(actual.contentBox.size), configuration: config)
         context.update(actual)
-        let offset = nativePlacementOffset(in: bounds, dimensions: child.dimensions(in: offer), proposal: proposal)
+        let offset = nativePlacementOffset(
+            in: bounds, dimensions: child.dimensions(in: offer), proposal: proposal,
+            childTextAlignment: childTextAlignment ?? child[TWTextAlignmentKey.self])
         child.place(
             at: CGPoint(x: bounds.minX + offset.x, y: bounds.minY + offset.y),
             anchor: .topLeading, proposal: offer)
     }
 
-    private func nativePlacementOffset(in bounds: CGRect, dimensions: ViewDimensions, proposal: ProposedViewSize)
-        -> CGPoint
-    {
+    private func nativePlacementOffset(
+        in bounds: CGRect, dimensions: ViewDimensions, proposal: ProposedViewSize,
+        childTextAlignment: TextAlignment? = nil
+    ) -> CGPoint {
         let config = allocation
         let contentWidth = max(0, bounds.width - horizontal)
         let inlineFree = contentWidth - dimensions.width
+        let horizontalAlignment: TWContentAxisAlignment
+        if let textAlignment = childTextAlignment {
+            switch textAlignment {
+            case .leading: horizontalAlignment = .start
+            case .center: horizontalAlignment = .center
+            case .trailing: horizontalAlignment = .end
+            }
+        } else if config.contentHorizontalAlignment != .start {
+            horizontalAlignment = config.contentHorizontalAlignment
+        } else if let textAlignment = inheritedTextAlignment {
+            switch textAlignment {
+            case .leading: horizontalAlignment = .start
+            case .center: horizontalAlignment = .center
+            case .trailing: horizontalAlignment = .end
+            }
+        } else {
+            horizontalAlignment = config.contentHorizontalAlignment
+        }
         let inlineOffset: CGFloat
-        switch config.contentHorizontalAlignment {
+        switch horizontalAlignment {
         case .start: inlineOffset = layoutDirection == .rightToLeft ? inlineFree : 0
         case .center: inlineOffset = inlineFree / 2
         case .end: inlineOffset = layoutDirection == .rightToLeft ? 0 : inlineFree
@@ -1022,7 +1061,11 @@ private struct TWElementLayout: Layout {
             }
         }
         return dimensions[explicit: guide].map {
-            $0 + nativePlacementOffset(in: bounds, dimensions: dimensions, proposal: proposal).x
+            $0
+                + nativePlacementOffset(
+                    in: bounds, dimensions: dimensions, proposal: proposal,
+                    childTextAlignment: childTextAlignment ?? child[TWTextAlignmentKey.self]
+                ).x
         }
     }
 

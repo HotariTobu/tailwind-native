@@ -82,15 +82,9 @@ extension View {
         return lineHeight(height).environment(\.twLeading, height)
     }
     public func leading(_ token: TW.Leading) -> some View { leadingEm(token.rawValue) }
-    public func textCenter() -> some View {
-        multilineTextAlignment(strategy: .layoutBased).multilineTextAlignment(.center)
-    }
-    public func textStart() -> some View {
-        multilineTextAlignment(strategy: .layoutBased).multilineTextAlignment(.leading)
-    }
-    public func textEnd() -> some View {
-        multilineTextAlignment(strategy: .layoutBased).multilineTextAlignment(.trailing)
-    }
+    public func textCenter() -> some View { modifier(TWTextAlignmentModifier(mode: .center)) }
+    public func textStart() -> some View { modifier(TWTextAlignmentModifier(mode: .start)) }
+    public func textEnd() -> some View { modifier(TWTextAlignmentModifier(mode: .end)) }
     public func truncate() -> some View { lineLimit(1).truncationMode(.tail) }
     public func lineClamp(_ lines: Int) -> some View {
         precondition(lines > 0, "Line clamp must be positive")
@@ -200,17 +194,60 @@ extension ModifiedContent where Modifier == TWTextDecorationModifier, Content: V
     public func noUnderline() -> Self { textDecoration() }
 }
 
-private struct TWPhysicalTextAlignment: ViewModifier {
+struct TWTextAlignmentKey: LayoutValueKey {
+    static let defaultValue: TextAlignment? = nil
+}
+
+private struct TWTextAlignmentContainerKey: ContainerValueKey {
+    static let defaultValue: TextAlignment? = nil
+}
+
+extension ContainerValues {
+    var twTextAlignment: TextAlignment? {
+        get { self[TWTextAlignmentContainerKey.self] }
+        set { self[TWTextAlignmentContainerKey.self] = newValue }
+    }
+}
+
+private struct TWTextAlignmentEnvironmentKey: EnvironmentKey {
+    static let defaultValue: TextAlignment? = nil
+}
+
+extension EnvironmentValues {
+    var twTextAlignment: TextAlignment? {
+        get { self[TWTextAlignmentEnvironmentKey.self] }
+        set { self[TWTextAlignmentEnvironmentKey.self] = newValue }
+    }
+}
+
+private struct TWTextAlignmentModifier: ViewModifier {
     @Environment(\.layoutDirection) private var direction
-    let right: Bool
+    enum Mode { case start, center, end, left, right }
+    let mode: Mode
+
+    private var resolved: TextAlignment {
+        switch mode {
+        case .start: .leading
+        case .center: .center
+        case .end: .trailing
+        case .left: direction == .leftToRight ? .leading : .trailing
+        case .right: direction == .leftToRight ? .trailing : .leading
+        }
+    }
+
     func body(content: Content) -> some View {
-        content.multilineTextAlignment(strategy: .layoutBased)
-            .multilineTextAlignment(right == (direction == .leftToRight) ? .trailing : .leading)
+        let alignment = resolved
+        content
+            .multilineTextAlignment(strategy: .layoutBased)
+            .multilineTextAlignment(alignment)
+            .environment(\.twTextAlignment, alignment)
+            .layoutValue(key: TWTextAlignmentKey.self, value: alignment)
+            .containerValue(\.twTextAlignment, alignment)
     }
 }
 extension View {
-    public func textLeft() -> some View { modifier(TWPhysicalTextAlignment(right: false)) }
-    public func textRight() -> some View { modifier(TWPhysicalTextAlignment(right: true)) }
+    public func textLeft() -> some View { modifier(TWTextAlignmentModifier(mode: .left)) }
+    public func textRight() -> some View { modifier(TWTextAlignmentModifier(mode: .right)) }
 }
 
 /// Changes only the intended slant; native face matching may otherwise quantize unrelated axes.
