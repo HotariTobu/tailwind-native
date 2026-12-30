@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -150,5 +151,35 @@ class FloatTest {
         val bounds = composeRule.onNodeWithTag("fragmented-float").getUnclippedBoundsInRoot()
         assertEquals(480f, bounds.width.value, 1f)
         assertTrue("Rendered height should be positive", bounds.height.value > 0f)
+    }
+
+    @Test
+    fun floatInsideFlexColumnMeasuresIntrinsicsWithoutCrash() {
+        composeRule.setContent {
+            val paint = remember { TextPaint().apply { textSize = 28f } }
+            Layout(
+                content = {
+                    TW.Float(
+                        source =
+                            remember {
+                                SpannedString(
+                                    "Body text flowing inside a flex column without crashing on intrinsic measurement.",
+                                )
+                            },
+                        nativePaint = paint,
+                        modifier = Modifier.wFull().testTag("flex-float"),
+                    ) {
+                        Box(modifier = Modifier.size(width = 72.dp, height = 56.dp).floatLeft())
+                    }
+                },
+                modifier = Modifier.width(320.dp),
+                measurePolicy = TW.flexLayout(direction = TW.FlexDirection.Column),
+            )
+        }
+
+        composeRule.waitForIdle()
+        val bounds = composeRule.onNodeWithTag("flex-float").getUnclippedBoundsInRoot()
+        assertEquals(320f, bounds.width.value, 1f)
+        assertTrue("Expected positive height >= float box height", bounds.height.value >= 56f)
     }
 }

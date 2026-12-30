@@ -3,6 +3,9 @@ package io.github.hotaritobu.tailwind.jetpackcompose
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Typeface
+import android.text.SpannedString
+import android.text.TextPaint
 import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +30,7 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
@@ -1223,6 +1227,9 @@ private fun RenderElement(
             cls == "break-inside-avoid" ||
                 cls == "[column-span:all]" ||
                 cls == "flex-col-root" ||
+                cls == "flow-root" ||
+                cls.startsWith("float-") ||
+                cls.startsWith("clear-") ||
                 isVariantClassKt(cls)
         )
             continue
@@ -2410,6 +2417,93 @@ private fun RenderElement(
                     measurePolicy =
                         TW.columns(count = count, columnWidth = colWidth, columnGap = columnGap),
                 )
+            }
+        } else if (node.type == "float") {
+            var pStyle = textStyle
+            var typeface = Typeface.SANS_SERIF
+            for (cls in node.classes) {
+                when (cls) {
+                    "text-xs" -> pStyle = pStyle.text(TW.TextSize.Xs)
+                    "text-sm" -> pStyle = pStyle.text(TW.TextSize.Sm)
+                    "text-base" -> pStyle = pStyle.text(TW.TextSize.Base)
+                    "text-lg" -> pStyle = pStyle.text(TW.TextSize.Lg)
+                    "text-xl" -> pStyle = pStyle.text(TW.TextSize.Xl)
+                    "font-sans" -> {
+                        pStyle = pStyle.fontSans()
+                        typeface = Typeface.SANS_SERIF
+                    }
+                    "font-serif" -> {
+                        pStyle = pStyle.fontSerif()
+                        typeface = Typeface.SERIF
+                    }
+                    "font-mono" -> {
+                        pStyle = pStyle.fontMono()
+                        typeface = Typeface.MONOSPACE
+                    }
+                }
+            }
+            val density = LocalDensity.current
+            val lineHeightPx =
+                when {
+                    pStyle.lineHeight.isSp -> with(density) { pStyle.lineHeight.roundToPx() }
+                    pStyle.lineHeight.isEm && pStyle.fontSize.isSp ->
+                        with(density) {
+                            kotlin.math
+                                .round(pStyle.fontSize.toPx() * pStyle.lineHeight.value)
+                                .toInt()
+                        }
+                    else -> null
+                }
+            val paint =
+                remember(pStyle, density, typeface) {
+                    TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                        textSize = with(density) { pStyle.fontSize.toPx() }
+                        color =
+                            if (pStyle.color != Color.Unspecified) pStyle.color.toArgb()
+                            else android.graphics.Color.BLACK
+                        this.typeface = typeface
+                    }
+                }
+            val spanned =
+                remember(node.text, lineHeightPx) {
+                    val raw = node.text ?: ""
+                    if (lineHeightPx != null && raw.isNotEmpty()) {
+                        val sp = android.text.SpannableString(raw)
+                        sp.setSpan(
+                            android.text.style.LineHeightSpan.Standard(lineHeightPx),
+                            0,
+                            raw.length,
+                            android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                        )
+                        SpannedString(sp)
+                    } else {
+                        SpannedString(raw)
+                    }
+                }
+            TW.Float(
+                source = spanned,
+                nativePaint = paint,
+                modifier = modifier,
+            ) {
+                node.children.forEach { child ->
+                    var extra: Modifier = Modifier
+                    for (cls in child.classes) {
+                        when (cls) {
+                            "float-left" -> extra = extra.floatLeft()
+                            "float-right" -> extra = extra.floatRight()
+                            "float-start" -> extra = extra.floatStart()
+                            "float-end" -> extra = extra.floatEnd()
+                            "float-none" -> extra = extra.floatNone()
+                            "clear-left" -> extra = extra.clearLeft()
+                            "clear-right" -> extra = extra.clearRight()
+                            "clear-both" -> extra = extra.clearBoth()
+                            "clear-start" -> extra = extra.clearStart()
+                            "clear-end" -> extra = extra.clearEnd()
+                            "clear-none" -> extra = extra.clearNone()
+                        }
+                    }
+                    RenderElement(child, theme, extraModifier = extra)
+                }
             }
         } else if (node.type == "svg") {
             var fillColor: Color? = null

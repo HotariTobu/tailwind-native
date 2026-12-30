@@ -48,7 +48,7 @@ private func hasContainerQuery(_ node: ElementNode) -> Bool {
 }
 
 private func hasNativeParagraphColumns(_ node: ElementNode) -> Bool {
-    if node.type == "columns" && node.text != nil { return true }
+    if (node.type == "columns" || node.type == "float") && node.text != nil { return true }
     return (node.children ?? []).contains(where: hasNativeParagraphColumns)
 }
 
@@ -1091,6 +1091,7 @@ private func collectModifierOps(
             continue
         }
         if cls == "break-inside-avoid" || cls == "[column-span:all]" || cls == "flex-col-root" || cls == "w-fit"
+            || cls == "flow-root" || cls.hasPrefix("float-") || cls.hasPrefix("clear-")
             || isVariantClass(cls)
         {
             continue
@@ -2968,6 +2969,52 @@ private func buildNode(
             }
         }
         return applyOps(colView, ops[...])
+    } else if node.type == "float" {
+        #if os(macOS) || os(iOS) || os(visionOS)
+            let builtChildren = try children.map { child -> AnyView in
+                var v = try buildNode(child, theme: theme)
+                for cls in child.classes ?? [] {
+                    switch cls {
+                    case "float-left": v = AnyView(v.floatLeft())
+                    case "float-right": v = AnyView(v.floatRight())
+                    case "float-start": v = AnyView(v.floatStart())
+                    case "float-end": v = AnyView(v.floatEnd())
+                    case "float-none": v = AnyView(v.floatNone())
+                    case "clear-left": v = AnyView(v.clearLeft())
+                    case "clear-right": v = AnyView(v.clearRight())
+                    case "clear-both": v = AnyView(v.clearBoth())
+                    case "clear-start": v = AnyView(v.clearStart())
+                    case "clear-end": v = AnyView(v.clearEnd())
+                    case "clear-none": v = AnyView(v.clearNone())
+                    default: break
+                    }
+                }
+                return v
+            }
+            var floatView: AnyView = AnyView(
+                TW.float(NSAttributedString(string: node.text ?? ""), selectable: false) {
+                    ForEach(Array(builtChildren.enumerated()), id: \.offset) { _, child in
+                        child
+                    }
+                }
+            )
+            for cls in classes {
+                switch cls {
+                case "text-xs": floatView = AnyView(floatView.text(.xs))
+                case "text-sm": floatView = AnyView(floatView.text(.sm))
+                case "text-base": floatView = AnyView(floatView.text(.base))
+                case "text-lg": floatView = AnyView(floatView.text(.lg))
+                case "text-xl": floatView = AnyView(floatView.text(.xl))
+                case "font-sans": floatView = AnyView(floatView.fontSans())
+                case "font-serif": floatView = AnyView(floatView.fontSerif())
+                case "font-mono": floatView = AnyView(floatView.fontMono())
+                default: break
+                }
+            }
+            return applyOps(floatView, ops[...])
+        #else
+            return applyOps(AnyView(EmptyView()), ops[...])
+        #endif
     } else if node.type == "img" {
         var fit: TW.ObjectFit = .fill
         var position: TW.ObjectPosition? = nil

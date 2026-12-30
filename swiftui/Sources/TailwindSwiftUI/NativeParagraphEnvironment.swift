@@ -132,21 +132,38 @@
 
         func resolve(
             font: TWNativeParagraphFont, height: AttributedString.LineHeight?,
-            alignment: TextAlignment, direction: LayoutDirection
+            alignment: TextAlignment, direction: LayoutDirection,
+            fallbackHeight: TWLineHeightSpec? = nil
         ) -> NSParagraphStyle? {
             let baseline: NSParagraphStyle
+            var applyFallback = false
             if let height {
                 if cachedFont != font || cachedHeight != height || cachedRule == nil {
                     cachedRule = resolver.resolve(.default, font: font, height: height)
                     cachedFont = font
                     cachedHeight = height
                 }
-                guard let rule = cachedRule else { return nil }
-                baseline = rule
+                if let rule = cachedRule {
+                    baseline = rule
+                } else if fallbackHeight != nil {
+                    baseline = .default
+                    applyFallback = true
+                } else {
+                    return nil
+                }
             } else {
                 baseline = .default
             }
             let paragraph = baseline.mutableCopy() as! NSMutableParagraphStyle
+            if applyFallback, let fallbackHeight {
+                switch fallbackHeight {
+                case .exact(let points):
+                    paragraph.minimumLineHeight = points
+                    paragraph.maximumLineHeight = points
+                case .multiple(let factor):
+                    paragraph.lineHeightMultiple = factor
+                }
+            }
             switch alignment {
             case .center: paragraph.alignment = .center
             case .leading: paragraph.alignment = direction == .rightToLeft ? .right : .left

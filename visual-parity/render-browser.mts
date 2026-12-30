@@ -96,6 +96,11 @@ function renderNode(node: ElementNode, isRoot = false): string {
     const childrenHtml = children.map((child) => renderNode(child)).join('')
     return `<span${attrStr}>${textHtml}${childrenHtml}</span>`
   }
+  if (node.type === 'float') {
+    const childrenHtml = children.map((child) => renderNode(child)).join('')
+    const textHtml = node.text !== undefined ? escapeHtml(node.text) : ''
+    return `<div${attrStr}>${childrenHtml}${textHtml}</div>`
+  }
   if (node.type === 'ol' || node.type === 'ul' || node.type === 'li') {
     const textHtml = node.text !== undefined ? escapeHtml(node.text) : ''
     const childrenHtml = children.map((child) => renderNode(child)).join('')

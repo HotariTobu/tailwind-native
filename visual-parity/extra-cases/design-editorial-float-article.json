@@ -1,0 +1,121 @@
+{
+  "id": "design-editorial-float-article",
+  "direction": "ltr",
+  "maxAeRatio": 0.068,
+  "root": {
+    "type": "flex",
+    "classes": ["flex", "flex-col", "gap-3", "p-4", "bg-slate-100"],
+    "style": { "width": 440 },
+    "children": [
+      {
+        "type": "flex",
+        "classes": [
+          "flex",
+          "flex-col",
+          "gap-3",
+          "p-4",
+          "rounded-xl",
+          "bg-white",
+          "border",
+          "border-slate-200"
+        ],
+        "children": [
+          {
+            "type": "flex",
+            "classes": ["flex", "flex-row", "items-center", "justify-between"],
+            "children": [
+              {
+                "type": "text",
+                "text": "DESIGN DISPATCH",
+                "classes": ["font-sans", "text-xs", "font-bold", "text-indigo-600"]
+              },
+              {
+                "type": "text",
+                "text": "Issue 42",
+                "classes": ["font-sans", "text-xs", "text-slate-400"]
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": "Typography and Grid Rhythm in Native Apps",
+            "classes": ["font-serif", "text-lg", "font-bold", "text-slate-900"]
+          },
+          {
+            "type": "float",
+            "text": "Modern native interfaces borrow heavily from print editorial layouts. Floating media blocks and pull quotes break dense walls of text while keeping a steady vertical rhythm across screens. When layout engines compute exclusion paths directly from child bounds, paragraphs wrap naturally without manual column splits or brittle line-break calculations.",
+            "classes": ["flow-root", "w-full", "font-sans", "text-sm", "text-slate-700"],
+            "children": [
+              {
+                "type": "img",
+                "image": "quadrant-2x1",
+                "classes": [
+                  "float-left",
+                  "w-28",
+                  "h-20",
+                  "mr-3",
+                  "mb-2",
+                  "rounded-lg",
+                  "object-cover"
+                ]
+              },
+              {
+                "type": "flex",
+                "classes": [
+                  "float-right",
+                  "w-28",
+                  "ml-3",
+                  "mb-2",
+                  "p-2.5",
+                  "rounded-lg",
+                  "bg-indigo-50",
+                  "border-l-4",
+                  "border-indigo-500",
+                  "flex",
+                  "flex-col",
+                  "gap-0.5"
+                ],
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "98%",
+                    "classes": ["font-sans", "text-base", "font-bold", "text-indigo-700"]
+                  },
+                  {
+                    "type": "text",
+                    "text": "Parity score",
+                    "classes": ["font-sans", "text-xs", "text-indigo-600"]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "flex",
+            "classes": [
+              "flex",
+              "flex-row",
+              "items-center",
+              "justify-between",
+              "pt-2",
+              "border-t",
+              "border-slate-200"
+            ],
+            "children": [
+              {
+                "type": "text",
+                "text": "By Editorial Team",
+                "classes": ["font-sans", "text-xs", "font-medium", "text-slate-600"]
+              },
+              {
+                "type": "text",
+                "text": "4 min read",
+                "classes": ["font-sans", "text-xs", "text-slate-400"]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

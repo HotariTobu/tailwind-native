@@ -4,11 +4,18 @@ import android.text.Layout as AndroidTextLayout
 import android.text.SpannedString
 import android.text.TextPaint
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.layout.MultiContentMeasurePolicy
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -16,11 +23,6 @@ import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import kotlin.math.ceil
 import kotlin.math.floor
-
-private enum class FloatColumnsSlot {
-    Children,
-    Paragraph,
-}
 
 private class FloatSourceIdentity(val source: SpannedString) {
     override fun equals(other: Any?) = other is FloatSourceIdentity && other.source === source
@@ -82,74 +84,235 @@ fun TW.Float(
         ) {
             FloatColumnsMeasureCache()
         }
-    SubcomposeLayout(modifier) { constraints ->
-        val originals = subcompose(FloatColumnsSlot.Children, content)
-        val gap = columnGap?.roundToPx() ?: ceil(nativePaint.textSize.toDouble()).toInt()
-        val preferred = columnWidth?.roundToPx()
-        val single =
-            preferred
-                ?: if (constraints.hasBoundedWidth) 0
-                else
-                    maxOf(
-                        ceil(AndroidTextLayout.getDesiredWidth(source, nativePaint).toDouble())
-                            .toInt(),
-                        originals.maxOfOrNull { it.maxIntrinsicWidth(Constraints.Infinity) } ?: 0,
+    val intrinsicCache =
+        remember(
+            FloatSourceIdentity(source),
+            nativePaint,
+            count,
+            fill,
+            fragmentation,
+            fragmentationRanges,
+        ) {
+            FloatColumnsMeasureCache()
+        }
+    val flowState =
+        remember(FloatSourceIdentity(source)) { mutableStateOf<TWParagraphColumnFlow?>(null) }
+    val measurePolicy =
+        remember(
+            FloatSourceIdentity(source),
+            nativePaint,
+            count,
+            columnWidth,
+            columnGap,
+            fill,
+            fragmentation,
+            fragmentationRanges,
+            cache,
+            intrinsicCache,
+            flowState,
+        ) {
+            object : MultiContentMeasurePolicy {
+                private fun IntrinsicMeasureScope.resolveGap(): Int =
+                    columnGap?.roundToPx() ?: ceil(nativePaint.textSize.toDouble()).toInt()
+
+                private fun IntrinsicMeasureScope.resolvePreferred(): Int? =
+                    columnWidth?.roundToPx()
+
+                private fun IntrinsicMeasureScope.intrinsicChildren(
+                    originals: List<IntrinsicMeasurable>,
+                    colWidthPx: Int,
+                ): List<TWFloatColumnChild> = originals.map { child ->
+                    val w = child.maxIntrinsicWidth(Constraints.Infinity).coerceAtMost(colWidthPx)
+                    val h = child.maxIntrinsicHeight(w)
+                    TWFloatColumnChild(
+                        w,
+                        h,
+                        (child.parentData as? TWLayoutData)?.floatChild ?: TWFloatChildData(),
                     )
-        val ideal =
-            (single.toLong() * (count ?: 1) + gap.toLong() * ((count ?: 1) - 1))
-                .coerceIn(0, (Constraints.Infinity - 1).toLong())
-                .toInt()
-        val width =
-            constraints.constrainWidth(
-                if (constraints.hasBoundedWidth) constraints.maxWidth else ideal,
-            )
-        val geometry = columnGeometry(width, count, preferred, gap)
-        val placeables = originals.map { it.measure(Constraints(maxWidth = geometry.width)) }
-        val children = originals.mapIndexed { index, child ->
-            TWFloatColumnChild(
-                placeables[index].width,
-                placeables[index].height,
-                (child.parentData as? TWLayoutData)?.floatChild ?: TWFloatChildData(),
-            )
-        }
-        val cap = if (constraints.hasBoundedHeight) constraints.maxHeight else null
-        val key = FloatColumnsMeasureKey(width, cap, gap, preferred, layoutDirection, children)
-        val plan =
-            cache.plan(key) {
-                nativeFloatColumnsPlan(
-                    source,
-                    nativePaint,
-                    width,
-                    geometry,
-                    gap,
-                    fill,
-                    cap,
-                    layoutDirection,
-                    children,
-                    fragmentation,
-                    fragmentationRanges,
-                )
-            }
-        val flow = plan.flow
-        val physical = checkNotNull(flow.physicalBounds)
-        val paragraph =
-            subcompose(FloatColumnsSlot.Paragraph) {
-                    ParagraphColumnSurface(flow = flow)
                 }
-                .single()
-                .measure(Constraints.fixed(physical.width.toInt(), physical.height.toInt()))
-        layout(width, constraints.constrainHeight(plan.height)) {
-            paragraph.place(physical.left.toInt(), physical.top.toInt())
-            for ((index, placement) in plan.children.positions.withIndex()) {
-                val leading = placement.column * (geometry.width.toLong() + gap)
-                val x =
-                    if (layoutDirection == LayoutDirection.Rtl)
-                        width.toLong() - geometry.width - leading
-                    else leading
-                placeables[index].place((x + placement.x).toInt(), placement.y.toInt())
+
+                private fun IntrinsicMeasureScope.idealWidth(
+                    originals: List<IntrinsicMeasurable>,
+                    minimum: Boolean,
+                ): Int {
+                    val gap = resolveGap()
+                    val preferred = resolvePreferred()
+                    val childMax =
+                        originals.maxOfOrNull {
+                            if (minimum) it.minIntrinsicWidth(Constraints.Infinity)
+                            else it.maxIntrinsicWidth(Constraints.Infinity)
+                        } ?: 0
+                    val textWidth =
+                        if (minimum) 0
+                        else
+                            ceil(AndroidTextLayout.getDesiredWidth(source, nativePaint).toDouble())
+                                .toInt()
+                    val single = preferred ?: maxOf(textWidth, childMax)
+                    val cols = count ?: 1
+                    return (single.toLong() * cols + gap.toLong() * (cols - 1))
+                        .coerceIn(0, (Constraints.Infinity - 1).toLong())
+                        .toInt()
+                }
+
+                override fun IntrinsicMeasureScope.minIntrinsicWidth(
+                    measurables: List<List<IntrinsicMeasurable>>,
+                    height: Int,
+                ): Int = idealWidth(measurables.getOrElse(0) { emptyList() }, minimum = true)
+
+                override fun IntrinsicMeasureScope.maxIntrinsicWidth(
+                    measurables: List<List<IntrinsicMeasurable>>,
+                    height: Int,
+                ): Int = idealWidth(measurables.getOrElse(0) { emptyList() }, minimum = false)
+
+                override fun IntrinsicMeasureScope.minIntrinsicHeight(
+                    measurables: List<List<IntrinsicMeasurable>>,
+                    width: Int,
+                ): Int = maxIntrinsicHeight(measurables, width)
+
+                override fun IntrinsicMeasureScope.maxIntrinsicHeight(
+                    measurables: List<List<IntrinsicMeasurable>>,
+                    width: Int,
+                ): Int {
+                    val originals = measurables.getOrElse(0) { emptyList() }
+                    val gap = resolveGap()
+                    val preferred = resolvePreferred()
+                    val resolvedWidth =
+                        if (width == Constraints.Infinity) idealWidth(originals, minimum = false)
+                        else width.coerceAtLeast(0)
+                    val geometry = columnGeometry(resolvedWidth, count, preferred, gap)
+                    val children = intrinsicChildren(originals, geometry.width)
+                    val key =
+                        FloatColumnsMeasureKey(
+                            resolvedWidth,
+                            null,
+                            gap,
+                            preferred,
+                            layoutDirection,
+                            children,
+                        )
+                    return intrinsicCache
+                        .plan(key) {
+                            nativeFloatColumnsPlan(
+                                source,
+                                nativePaint,
+                                resolvedWidth,
+                                geometry,
+                                gap,
+                                fill,
+                                null,
+                                layoutDirection,
+                                children,
+                                fragmentation,
+                                fragmentationRanges,
+                            )
+                        }
+                        .height
+                }
+
+                override fun MeasureScope.measure(
+                    measurables: List<List<Measurable>>,
+                    constraints: Constraints,
+                ): MeasureResult {
+                    val originals = measurables.getOrElse(0) { emptyList() }
+                    val paragraphMeasurables = measurables.getOrElse(1) { emptyList() }
+                    val gap = resolveGap()
+                    val preferred = resolvePreferred()
+                    val single =
+                        preferred
+                            ?: if (constraints.hasBoundedWidth) 0
+                            else
+                                maxOf(
+                                    ceil(
+                                            AndroidTextLayout.getDesiredWidth(source, nativePaint)
+                                                .toDouble(),
+                                        )
+                                        .toInt(),
+                                    originals.maxOfOrNull {
+                                        it.maxIntrinsicWidth(Constraints.Infinity)
+                                    } ?: 0,
+                                )
+                    val ideal =
+                        (single.toLong() * (count ?: 1) + gap.toLong() * ((count ?: 1) - 1))
+                            .coerceIn(0, (Constraints.Infinity - 1).toLong())
+                            .toInt()
+                    val width =
+                        constraints.constrainWidth(
+                            if (constraints.hasBoundedWidth) constraints.maxWidth else ideal,
+                        )
+                    val geometry = columnGeometry(width, count, preferred, gap)
+                    val placeables = originals.map {
+                        it.measure(Constraints(maxWidth = geometry.width))
+                    }
+                    val children = originals.mapIndexed { index, child ->
+                        TWFloatColumnChild(
+                            placeables[index].width,
+                            placeables[index].height,
+                            (child.parentData as? TWLayoutData)?.floatChild ?: TWFloatChildData(),
+                        )
+                    }
+                    val cap = if (constraints.hasBoundedHeight) constraints.maxHeight else null
+                    val key =
+                        FloatColumnsMeasureKey(
+                            width,
+                            cap,
+                            gap,
+                            preferred,
+                            layoutDirection,
+                            children,
+                        )
+                    val plan =
+                        cache.plan(key) {
+                            nativeFloatColumnsPlan(
+                                source,
+                                nativePaint,
+                                width,
+                                geometry,
+                                gap,
+                                fill,
+                                cap,
+                                layoutDirection,
+                                children,
+                                fragmentation,
+                                fragmentationRanges,
+                            )
+                        }
+                    val flow = plan.flow
+                    if (flowState.value !== flow) flowState.value = flow
+                    val physical = checkNotNull(flow.physicalBounds)
+                    val paragraph =
+                        paragraphMeasurables
+                            .singleOrNull()
+                            ?.measure(
+                                Constraints.fixed(physical.width.toInt(), physical.height.toInt()),
+                            )
+                    return layout(width, constraints.constrainHeight(plan.height)) {
+                        paragraph?.place(physical.left.toInt(), physical.top.toInt())
+                        for ((index, placement) in plan.children.positions.withIndex()) {
+                            val leading = placement.column * (geometry.width.toLong() + gap)
+                            val x =
+                                if (layoutDirection == LayoutDirection.Rtl)
+                                    width.toLong() - geometry.width - leading
+                                else leading
+                            placeables[index].place((x + placement.x).toInt(), placement.y.toInt())
+                        }
+                    }
+                }
             }
         }
-    }
+    Layout(
+        contents =
+            listOf(
+                content,
+                {
+                    val flow = flowState.value
+                    if (flow != null) {
+                        ParagraphColumnSurface(flow = flow)
+                    }
+                },
+            ),
+        modifier = modifier,
+        measurePolicy = measurePolicy,
+    )
 }
 
 internal data class TWFloatColumnsPlan(
