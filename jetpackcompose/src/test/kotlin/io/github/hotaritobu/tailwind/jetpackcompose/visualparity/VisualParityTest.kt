@@ -312,79 +312,103 @@ class VisualParityTest {
             }
         }
 
-        val failures = mutableListOf<String>()
+        val failures = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val workerCount = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(2, 4)
+        val compareExecutor = java.util.concurrent.Executors.newFixedThreadPool(workerCount)
+        val pending = ArrayDeque<java.util.concurrent.Future<*>>()
+        val maxInFlight = workerCount * 4
 
-        for (visualCase in cases) {
-            val browserFile = File(browserDir, "${visualCase.browserRefKey}.png")
-            if (!browserFile.isFile) {
-                failures.add("MISSING ${visualCase.id}: ${browserFile.absolutePath}")
-                continue
-            }
-
-            rule.runOnIdle { activeCase = visualCase }
-            rule.waitForIdle()
-
-            val node = rule.onNodeWithTag("case-root").fetchSemanticsNode()
-            val bounds = node.boundsInRoot
-            val left = floor(bounds.left.toDouble()).toInt()
-            val top = floor(bounds.top.toDouble()).toInt()
-            val width = ceil(bounds.right.toDouble()).toInt() - left
-            val height = ceil(bounds.bottom.toDouble()).toInt() - top
-
-            val nativeBitmap = rule.runOnIdle {
-                val view =
-                    requireNotNull(hostView) { "Host view missing for case ${visualCase.id}" }
-                Bitmap.createBitmap(
-                        width.coerceAtLeast(1),
-                        height.coerceAtLeast(1),
-                        Bitmap.Config.ARGB_8888,
-                    )
-                    .also { bmp ->
-                        val canvas = Canvas(bmp)
-                        canvas.translate(-left.toFloat(), -top.toFloat())
-                        view.draw(canvas)
-                    }
-            }
-
-            val browserBitmap = loadPngBitmap(browserFile)
-            val dashRects =
-                visualCase.uaDashBandRects?.map { r ->
-                    if (visualCase.direction == "rtl" && r.size == 4) {
-                        val w = browserBitmap.width
-                        intArrayOf(w - r[2], r[1], w - r[0], r[3])
-                    } else {
-                        r.toIntArray()
-                    }
+        try {
+            for (visualCase in cases) {
+                val browserFile = File(browserDir, "${visualCase.browserRefKey}.png")
+                if (!browserFile.isFile) {
+                    failures.add("MISSING ${visualCase.id}: ${browserFile.absolutePath}")
+                    continue
                 }
-            try {
-                when (
-                    val result =
-                        compareBitmaps(
-                            browserBitmap,
-                            nativeBitmap,
-                            visualCase.maxAeRatio ?: defaultMaxAeRatio(visualCase.root),
-                            dashRects,
+
+                rule.runOnIdle { activeCase = visualCase }
+                rule.waitForIdle()
+
+                val node = rule.onNodeWithTag("case-root").fetchSemanticsNode()
+                val bounds = node.boundsInRoot
+                val left = floor(bounds.left.toDouble()).toInt()
+                val top = floor(bounds.top.toDouble()).toInt()
+                val width = ceil(bounds.right.toDouble()).toInt() - left
+                val height = ceil(bounds.bottom.toDouble()).toInt() - top
+
+                val nativeBitmap = rule.runOnIdle {
+                    val view =
+                        requireNotNull(hostView) { "Host view missing for case ${visualCase.id}" }
+                    Bitmap.createBitmap(
+                            width.coerceAtLeast(1),
+                            height.coerceAtLeast(1),
+                            Bitmap.Config.ARGB_8888,
                         )
-                ) {
-                    ImageComparisonResult.Pass -> Unit
-                    is ImageComparisonResult.Fail -> {
-                        failureDir.mkdirs()
-                        FileOutputStream(File(failureDir, "${visualCase.id}-native.png")).use { out
-                            ->
-                            nativeBitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                        .also { bmp ->
+                            val canvas = Canvas(bmp)
+                            canvas.translate(-left.toFloat(), -top.toFloat())
+                            view.draw(canvas)
                         }
-                        writeDiffBitmap(
-                            browserBitmap,
-                            nativeBitmap,
-                            File(failureDir, "${visualCase.id}-diff.png"),
-                        )
-                        failures.add("MISMATCH ${visualCase.id}: ${result.reason}")
-                    }
                 }
-            } finally {
-                browserBitmap.recycle()
-                nativeBitmap.recycle()
+
+                while (pending.size >= maxInFlight) {
+                    pending.removeFirst().get()
+                }
+                pending.addLast(
+                    compareExecutor.submit {
+                        val browserBitmap = loadPngBitmap(browserFile)
+                        val dashRects =
+                            visualCase.uaDashBandRects?.map { r ->
+                                if (visualCase.direction == "rtl" && r.size == 4) {
+                                    val w = browserBitmap.width
+                                    intArrayOf(w - r[2], r[1], w - r[0], r[3])
+                                } else {
+                                    r.toIntArray()
+                                }
+                            }
+                        try {
+                            when (
+                                val result =
+                                    compareBitmaps(
+                                        browserBitmap,
+                                        nativeBitmap,
+                                        visualCase.maxAeRatio ?: defaultMaxAeRatio(visualCase.root),
+                                        dashRects,
+                                    )
+                            ) {
+                                ImageComparisonResult.Pass -> Unit
+                                is ImageComparisonResult.Fail -> {
+                                    failureDir.mkdirs()
+                                    FileOutputStream(
+                                            File(failureDir, "${visualCase.id}-native.png"),
+                                        )
+                                        .use { out ->
+                                            nativeBitmap.compress(
+                                                Bitmap.CompressFormat.PNG,
+                                                100,
+                                                out,
+                                            )
+                                        }
+                                    writeDiffBitmap(
+                                        browserBitmap,
+                                        nativeBitmap,
+                                        File(failureDir, "${visualCase.id}-diff.png"),
+                                    )
+                                    failures.add("MISMATCH ${visualCase.id}: ${result.reason}")
+                                }
+                            }
+                        } finally {
+                            browserBitmap.recycle()
+                            nativeBitmap.recycle()
+                        }
+                    },
+                )
             }
+            while (pending.isNotEmpty()) {
+                pending.removeFirst().get()
+            }
+        } finally {
+            compareExecutor.shutdownNow()
         }
 
         val passed = cases.size - failures.size

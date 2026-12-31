@@ -3,14 +3,14 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-struct RGBAImage {
+struct RGBAImage: Sendable {
     let width: Int
     let height: Int
     /// Non-premultiplied sRGB RGBA bytes (4 bytes per pixel).
     let bytes: [UInt8]
 }
 
-enum ComparisonResult {
+enum ComparisonResult: Sendable {
     case pass
     case fail(String)
 }
