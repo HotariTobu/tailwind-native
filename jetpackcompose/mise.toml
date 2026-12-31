@@ -22,4 +22,8 @@ depends = ["visual-parity:prepare"]
 run = 'gradle testDebugUnitTest -PvisualParityDir="{{vars.visual_parity_dir}}" --rerun-tasks'
 
 [tasks.publish]
-run = "gradle publishReleasePublicationToCloudsmithRepository"
+usage = '''
+arg "<version>"
+flag "--dry-run"
+'''
+run = 'if [ -n "${usage_dry_run:-}" ]; then gradle publishReleasePublicationToMavenLocal -PreleaseVersion="${usage_version}"; else gradle publishReleasePublicationToCloudsmithRepository -PreleaseVersion="${usage_version}"; fi'

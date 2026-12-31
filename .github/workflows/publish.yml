@@ -22,7 +22,7 @@ jobs:
       - name: Validate SemVer release tag
         run: |
           if [[ ! "$RELEASE_TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error::Invalid RELEASE_TAG '$RELEASE_TAG': expected strict SemVer without leading 'v' (e.g. 0.2.0)"
+            echo "::error::Invalid RELEASE_TAG: $RELEASE_TAG"
             exit 1
           fi
 
@@ -48,8 +48,7 @@ jobs:
         env:
           REGISTRY_USERNAME: ${{ secrets.REGISTRY_USERNAME }}
           REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
-        run: |
-          mise run publish -- -PreleaseVersion="$RELEASE_TAG"
+        run: mise run publish -- "$RELEASE_TAG"
 
   swiftui:
     needs: [validate, verify]

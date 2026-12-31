@@ -49,4 +49,8 @@ flag "--version <version>" default="{{vars.tvos_version}}"
 run = 'xcodebuild test -scheme TailwindSwiftUI -derivedDataPath .build/xcode-tvos -destination "platform=tvOS Simulator,name=${usage_device}${usage_version:+,OS=$usage_version}"'
 
 [tasks.publish]
-run = "swift package-registry publish hotaritobu.tailwind-swiftui"
+usage = '''
+arg "<version>"
+flag "--dry-run"
+'''
+run = 'swift package-registry publish hotaritobu.tailwind-swiftui "${usage_version}" ${usage_dry_run:+--dry-run}'
