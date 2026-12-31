@@ -65,6 +65,6 @@ jobs:
           working_directory: swiftui
       - name: Publish
         env:
-          SWIFTPM_REGISTRY_LOGIN: ${{ secrets.REGISTRY_USERNAME }}
-          SWIFTPM_REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
+          REGISTRY_USERNAME: ${{ secrets.REGISTRY_USERNAME }}
+          REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
         run: mise run publish -- --version "$RELEASE_TAG"
