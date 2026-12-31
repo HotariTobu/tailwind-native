@@ -153,9 +153,11 @@ struct VisualParityTests {
         var failed = 0
         let refCache = BrowserRefCache()
         let maxInFlight = max(2, ProcessInfo.processInfo.activeProcessorCount)
+        let maxInFlightBytes = 64 * 1024 * 1024
 
-        try await withThrowingTaskGroup(of: ComparisonOutcome.self) { group in
+        try await withThrowingTaskGroup(of: ComparisonTaskResult.self) { group in
             var inFlight = 0
+            var inFlightBytes = 0
 
             for visualCase in manifest.cases {
                 #if !(os(macOS) || os(iOS) || os(visionOS))
@@ -187,30 +189,32 @@ struct VisualParityTests {
                 .environment(\.colorScheme, scheme)
                 .printMode(isPrint)
 
-                let cgImage: CGImage
+                let nativeRGBA: RGBAImage
                 if let viewport = visualCase.viewportSize {
                     let fitContent =
                         !hasViewportSizedClass(visualCase.root) || visualCase.root.kind == "flex"
                         || visualCase.root.kind == "vstack" || visualCase.root.kind == "hstack"
-                    cgImage = try await renderInViewport(
+                    nativeRGBA = try await renderInViewport(
                         rootView, width: viewport.width, height: viewport.height, scale: visualCase.scale,
                         fitContent: fitContent, caseId: visualCase.id)
                 } else if hasContainerQuery(visualCase.root) {
-                    cgImage = try await renderInViewport(
+                    nativeRGBA = try await renderInViewport(
                         rootView, width: 1200, height: 1024, scale: visualCase.scale,
                         fitContent: true, caseId: visualCase.id)
                 } else if hasNativeParagraphColumns(visualCase.root) || hasBackdropFilter(visualCase.root) {
-                    cgImage = try await renderViaNSHostingView(
+                    nativeRGBA = try await renderViaNSHostingView(
                         rootView, scale: visualCase.scale, caseId: visualCase.id)
                 } else {
-                    cgImage = try await renderImageRendererReliably(
+                    nativeRGBA = try await renderImageRendererReliably(
                         rootView, scale: visualCase.scale, caseId: visualCase.id)
                 }
 
-                while inFlight >= maxInFlight {
-                    if let outcome = try await group.next() {
+                let taskBytes = nativeRGBA.bytes.count
+                while inFlight >= maxInFlight || (inFlight > 0 && inFlightBytes + taskBytes > maxInFlightBytes) {
+                    if let completed = try await group.next() {
                         inFlight -= 1
-                        switch outcome {
+                        inFlightBytes -= completed.bytes
+                        switch completed.outcome {
                         case .pass:
                             passed += 1
                         case .fail(let message):
@@ -220,30 +224,33 @@ struct VisualParityTests {
                     }
                 }
                 inFlight += 1
+                inFlightBytes += taskBytes
                 let caseId = visualCase.id
                 let refKey = visualCase.browserRefKey
                 let isRTL = visualCase.direction == "rtl"
                 let maxAe = visualCase.maxAeRatio ?? defaultMaxAeRatio(for: visualCase.root)
                 let rawDashRects = visualCase.uaDashBandRects
                 group.addTask {
-                    try compareCaseInBackground(
+                    let outcome = try compareCaseInBackground(
                         caseId: caseId,
                         refKey: refKey,
                         browserPNG: browserPNG,
-                        cgImage: cgImage,
+                        nativeRGBA: nativeRGBA,
                         isRTL: isRTL,
                         maxAeRatio: maxAe,
                         rawDashRects: rawDashRects,
                         failureDir: failureDir,
                         refCache: refCache
                     )
+                    return ComparisonTaskResult(bytes: taskBytes, outcome: outcome)
                 }
             }
 
             while inFlight > 0 {
-                if let outcome = try await group.next() {
+                if let completed = try await group.next() {
                     inFlight -= 1
-                    switch outcome {
+                    inFlightBytes -= completed.bytes
+                    switch completed.outcome {
                     case .pass:
                         passed += 1
                     case .fail(let message):
@@ -295,7 +302,7 @@ private func hasTextOrSoftEffect(_ node: ElementNode) -> Bool {
 @MainActor
 private func renderInViewport<V: View>(
     _ content: V, width: Double, height: Double, scale: Double = 1, fitContent: Bool = false, caseId: String
-) async throws -> CGImage {
+) async throws -> RGBAImage {
     let measuredSize = ViewportSizeBox()
     let sizedContent: AnyView = fitContent ? AnyView(content.fixedSize()) : AnyView(content)
     let viewportRoot =
@@ -326,15 +333,25 @@ private func renderInViewport<V: View>(
     }
 
     let fullImage = try await captureImageRendererReliably(renderer, caseId: caseId)
-    if cropW == fullImage.width && cropH == fullImage.height {
-        return fullImage
-    }
     let clampedW = min(cropW, fullImage.width)
     let clampedH = min(cropH, fullImage.height)
-    guard let cropped = fullImage.cropping(to: CGRect(x: 0, y: 0, width: clampedW, height: clampedH)) else {
-        throw VisualRenderError(message: "Failed to crop viewport image for case \(caseId)")
+    if clampedW == fullImage.width && clampedH == fullImage.height {
+        return fullImage
     }
-    return cropped
+    return cropRGBA(fullImage, width: clampedW, height: clampedH)
+}
+
+private func cropRGBA(_ image: RGBAImage, width: Int, height: Int) -> RGBAImage {
+    var cropped = [UInt8](repeating: 0, count: width * height * 4)
+    let srcRowBytes = image.width * 4
+    let dstRowBytes = width * 4
+    for y in 0..<height {
+        let srcStart = y * srcRowBytes
+        let dstStart = y * dstRowBytes
+        cropped.replaceSubrange(
+            dstStart..<(dstStart + dstRowBytes), with: image.bytes[srcStart..<(srcStart + dstRowBytes)])
+    }
+    return RGBAImage(width: width, height: height, bytes: cropped)
 }
 
 private final class ViewportSizeBox {
@@ -342,7 +359,8 @@ private final class ViewportSizeBox {
 }
 
 private struct RenderedSample {
-    let image: CGImage
+    let width: Int
+    let height: Int
     let pixels: [UInt8]
     let alphaSum: Int
 }
@@ -373,27 +391,33 @@ private func sampleImage(_ image: CGImage) -> RenderedSample? {
         alphaSum += Int(pixels[idx])
         idx += 4
     }
-    return RenderedSample(image: image, pixels: pixels, alphaSum: alphaSum)
+    return RenderedSample(width: w, height: h, pixels: pixels, alphaSum: alphaSum)
 }
 
 @MainActor
-private func captureImageRendererReliably<V: View>(_ renderer: ImageRenderer<V>, caseId: String) async throws -> CGImage
+private func captureImageRendererReliably<V: View>(_ renderer: ImageRenderer<V>, caseId: String) async throws
+    -> RGBAImage
 {
     var best: RenderedSample?
     var previous: RenderedSample?
     for attempt in 0..<8 {
-        let candidate: CGImage? = autoreleasepool { renderer.cgImage }
-        if let candidate, let sample = sampleImage(candidate) {
+        let sample: RenderedSample? = autoreleasepool {
+            guard let candidate = renderer.cgImage else { return nil }
+            return sampleImage(candidate)
+        }
+        if let sample {
             if best == nil || sample.alphaSum > best!.alphaSum {
                 best = sample
             }
             if let prev = previous,
-                prev.image.width == sample.image.width,
-                prev.image.height == sample.image.height,
+                prev.width == sample.width,
+                prev.height == sample.height,
                 prev.pixels == sample.pixels,
                 sample.alphaSum > 0 || attempt >= 2
             {
-                return sample.image
+                var pixels = sample.pixels
+                unpremultiplyInPlace(&pixels)
+                return RGBAImage(width: sample.width, height: sample.height, bytes: pixels)
             }
             previous = sample
         }
@@ -405,14 +429,18 @@ private func captureImageRendererReliably<V: View>(_ renderer: ImageRenderer<V>,
             }
         }
     }
-    guard let best else {
+    guard var best else {
         throw VisualRenderError(message: "Failed to render image for case \(caseId)")
     }
-    return best.image
+    var pixels = best.pixels
+    best = RenderedSample(width: best.width, height: best.height, pixels: [], alphaSum: best.alphaSum)
+    unpremultiplyInPlace(&pixels)
+    return RGBAImage(width: best.width, height: best.height, bytes: pixels)
 }
 
 @MainActor
-private func renderImageRendererReliably<V: View>(_ content: V, scale: Double, caseId: String) async throws -> CGImage {
+private func renderImageRendererReliably<V: View>(_ content: V, scale: Double, caseId: String) async throws -> RGBAImage
+{
     let renderer = ImageRenderer(content: content)
     renderer.scale = scale
     let image = try await captureImageRendererReliably(renderer, caseId: caseId)
@@ -429,7 +457,7 @@ private func renderImageRendererReliably<V: View>(_ content: V, scale: Double, c
 }
 
 @MainActor
-private func renderViaNSHostingView<V: View>(_ content: V, scale: Double, caseId: String) async throws -> CGImage {
+private func renderViaNSHostingView<V: View>(_ content: V, scale: Double, caseId: String) async throws -> RGBAImage {
     #if os(macOS)
         let hostingView = NSHostingView(rootView: content)
         let initialSize = hostingView.fittingSize
@@ -446,7 +474,10 @@ private func renderViaNSHostingView<V: View>(_ content: V, scale: Double, caseId
         window.isOpaque = false
         window.backgroundColor = .clear
         window.contentView = hostingView
-        defer { window.close() }
+        defer {
+            window.contentView = nil
+            window.close()
+        }
         hostingView.layoutSubtreeIfNeeded()
         try await Task.sleep(for: .milliseconds(30))
         hostingView.layoutSubtreeIfNeeded()
@@ -481,7 +512,7 @@ private func renderViaNSHostingView<V: View>(_ content: V, scale: Double, caseId
         guard let cg = rep.cgImage else {
             throw VisualRenderError(message: "Failed to capture CGImage for case \(caseId)")
         }
-        return cg
+        return try cgImageToRGBA(cg)
     #elseif os(iOS) || os(tvOS) || os(visionOS)
         let controller = UIHostingController(rootView: content)
         controller.safeAreaRegions = []
@@ -524,7 +555,7 @@ private func renderViaNSHostingView<V: View>(_ content: V, scale: Double, caseId
         guard let cg = image.cgImage else {
             throw VisualRenderError(message: "Failed to capture UIKit CGImage for case \(caseId)")
         }
-        return cg
+        return try cgImageToRGBA(cg)
     #else
         return try await renderImageRendererReliably(content, scale: scale, caseId: caseId)
     #endif
@@ -3965,46 +3996,6 @@ private func makeTestImage(_ name: String) throws -> Image {
     return Image(decorative: cgImage, scale: 1)
 }
 
-private func normalizeToSRGB(_ image: CGImage) throws -> CGImage {
-    let width = image.width
-    let height = image.height
-    guard let srgb = CGColorSpace(name: CGColorSpace.sRGB),
-        let context = CGContext(
-            data: nil,
-            width: width,
-            height: height,
-            bitsPerComponent: 8,
-            bytesPerRow: width * 4,
-            space: srgb,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        )
-    else {
-        throw VisualRenderError(message: "Failed to create sRGB bitmap context")
-    }
-    context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-    guard let out = context.makeImage() else {
-        throw VisualRenderError(message: "Failed to materialize sRGB image")
-    }
-    return out
-}
-
-private func writePNG(_ image: CGImage, to url: URL) throws {
-    guard
-        let destination = CGImageDestinationCreateWithURL(
-            url as CFURL,
-            UTType.png.identifier as CFString,
-            1,
-            nil
-        )
-    else {
-        throw VisualRenderError(message: "Failed to create PNG destination at \(url.path)")
-    }
-    CGImageDestinationAddImage(destination, image, nil)
-    guard CGImageDestinationFinalize(destination) else {
-        throw VisualRenderError(message: "Failed to write PNG at \(url.path)")
-    }
-}
-
 private struct VPInlineSpanText: View {
     let light: AttributedString
     let dark: AttributedString
@@ -4020,10 +4011,17 @@ private enum ComparisonOutcome: Sendable {
     case fail(String)
 }
 
+private struct ComparisonTaskResult: Sendable {
+    let bytes: Int
+    let outcome: ComparisonOutcome
+}
+
 private final class BrowserRefCache: @unchecked Sendable {
     private let lock = NSLock()
     private var entries: [String: RGBAImage] = [:]
-    private let maxEntries = 512
+    private var currentBytes = 0
+    private let maxBytes = 32 * 1024 * 1024
+    private let maxEntryBytes = 2 * 1024 * 1024
 
     func load(key: String, url: URL) throws -> RGBAImage {
         lock.lock()
@@ -4034,11 +4032,20 @@ private final class BrowserRefCache: @unchecked Sendable {
         lock.unlock()
 
         let decoded = try loadPNGAsRGBA(url)
-        lock.lock()
-        if entries.count >= maxEntries {
-            entries.removeAll(keepingCapacity: true)
+        let entryBytes = decoded.bytes.count
+        guard entryBytes <= maxEntryBytes else {
+            return decoded
         }
-        entries[key] = decoded
+
+        lock.lock()
+        if entries[key] == nil {
+            if currentBytes + entryBytes > maxBytes {
+                entries.removeAll(keepingCapacity: true)
+                currentBytes = 0
+            }
+            entries[key] = decoded
+            currentBytes += entryBytes
+        }
         lock.unlock()
         return decoded
     }
@@ -4048,7 +4055,7 @@ private func compareCaseInBackground(
     caseId: String,
     refKey: String,
     browserPNG: URL,
-    cgImage: CGImage,
+    nativeRGBA: RGBAImage,
     isRTL: Bool,
     maxAeRatio: Double,
     rawDashRects: [[Int]]?,
@@ -4056,7 +4063,6 @@ private func compareCaseInBackground(
     refCache: BrowserRefCache
 ) throws -> ComparisonOutcome {
     let browserRGBA = try refCache.load(key: refKey, url: browserPNG)
-    let nativeRGBA = try cgImageToRGBA(cgImage)
     let dashRects: [[Int]]? = rawDashRects.map { rects in
         if isRTL {
             let w = browserRGBA.width
@@ -4074,9 +4080,7 @@ private func compareCaseInBackground(
         return .pass
     case .fail(let reason):
         try? FileManager.default.createDirectory(at: failureDir, withIntermediateDirectories: true)
-        if let srgbImage = try? normalizeToSRGB(cgImage) {
-            try? writePNG(srgbImage, to: failureDir.appendingPathComponent("\(caseId)-native.png"))
-        }
+        writeRGBAPNG(nativeRGBA, to: failureDir.appendingPathComponent("\(caseId)-native.png"))
         try? writeDiffPNG(
             browser: browserRGBA, native: nativeRGBA,
             to: failureDir.appendingPathComponent("\(caseId)-diff.png"))

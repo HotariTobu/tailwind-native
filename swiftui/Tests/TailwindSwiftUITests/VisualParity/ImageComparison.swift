@@ -25,13 +25,28 @@ func loadPNGAsRGBA(_ url: URL) throws -> RGBAImage {
     return try cgImageToRGBA(cgImage)
 }
 
+func unpremultiplyInPlace(_ bytes: inout [UInt8]) {
+    for i in stride(from: 0, to: bytes.count, by: 4) {
+        let a = Int(bytes[i + 3])
+        if a == 0 {
+            bytes[i] = 0
+            bytes[i + 1] = 0
+            bytes[i + 2] = 0
+        } else if a < 255 {
+            bytes[i] = UInt8(min(255, (Int(bytes[i]) * 255 + a / 2) / a))
+            bytes[i + 1] = UInt8(min(255, (Int(bytes[i + 1]) * 255 + a / 2) / a))
+            bytes[i + 2] = UInt8(min(255, (Int(bytes[i + 2]) * 255 + a / 2) / a))
+        }
+    }
+}
+
 func cgImageToRGBA(_ image: CGImage) throws -> RGBAImage {
     let width = image.width
     let height = image.height
-    var premul = [UInt8](repeating: 0, count: width * height * 4)
+    var bytes = [UInt8](repeating: 0, count: width * height * 4)
     guard let srgb = CGColorSpace(name: CGColorSpace.sRGB),
         let context = CGContext(
-            data: &premul,
+            data: &bytes,
             width: width,
             height: height,
             bitsPerComponent: 8,
@@ -44,27 +59,7 @@ func cgImageToRGBA(_ image: CGImage) throws -> RGBAImage {
             domain: "VisualParity", code: 2, userInfo: [NSLocalizedDescriptionKey: "Failed to create sRGB CGContext"])
     }
     context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-
-    var bytes = [UInt8](repeating: 0, count: width * height * 4)
-    for i in stride(from: 0, to: premul.count, by: 4) {
-        let a = Int(premul[i + 3])
-        if a == 0 {
-            bytes[i] = 0
-            bytes[i + 1] = 0
-            bytes[i + 2] = 0
-            bytes[i + 3] = 0
-        } else if a == 255 {
-            bytes[i] = premul[i]
-            bytes[i + 1] = premul[i + 1]
-            bytes[i + 2] = premul[i + 2]
-            bytes[i + 3] = 255
-        } else {
-            bytes[i] = UInt8(min(255, (Int(premul[i]) * 255 + a / 2) / a))
-            bytes[i + 1] = UInt8(min(255, (Int(premul[i + 1]) * 255 + a / 2) / a))
-            bytes[i + 2] = UInt8(min(255, (Int(premul[i + 2]) * 255 + a / 2) / a))
-            bytes[i + 3] = premul[i + 3]
-        }
-    }
+    unpremultiplyInPlace(&bytes)
     return RGBAImage(width: width, height: height, bytes: bytes)
 }
 
@@ -207,6 +202,21 @@ func compareRGBAImages(
     return .fail(
         "AE=\(String(format: "%.3f", errorSum)) (\(String(format: "%.6f", ratio)), px=\(diffPixels)), maxAeRatio=\(maxAeRatio)"
     )
+}
+
+func writeRGBAPNG(_ image: RGBAImage, to url: URL) {
+    guard let srgb = CGColorSpace(name: CGColorSpace.sRGB),
+        let provider = CGDataProvider(data: Data(image.bytes) as CFData),
+        let cg = CGImage(
+            width: image.width, height: image.height, bitsPerComponent: 8, bitsPerPixel: 32,
+            bytesPerRow: image.width * 4, space: srgb,
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
+            provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
+        ),
+        let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)
+    else { return }
+    CGImageDestinationAddImage(dest, cg, nil)
+    CGImageDestinationFinalize(dest)
 }
 
 func writeDiffPNG(browser: RGBAImage, native: RGBAImage, to url: URL) throws {
