@@ -1,0 +1,90 @@
+{
+  "root": {
+    "kind": "block",
+    "classes": ["w-112", "p-6", "bg-gray-50"],
+    "children": [
+      {
+        "kind": "block",
+        "classes": [
+          "relative",
+          "overflow-hidden",
+          "rounded-xl",
+          "bg-white",
+          "shadow-xs",
+          "ring-1",
+          "ring-gray-200"
+        ],
+        "children": [
+          {
+            "kind": "img",
+            "image": "quadrant-2x1",
+            "classes": ["aspect-video", "w-full", "object-cover"]
+          },
+          {
+            "kind": "flex",
+            "classes": ["flex-col", "p-5"],
+            "children": [
+              {
+                "kind": "text",
+                "classes": ["font-sans", "text-sm", "font-medium", "text-indigo-600"],
+                "children": ["Planning"]
+              },
+              {
+                "kind": "text",
+                "classes": ["mt-1", "font-sans", "text-lg", "font-semibold", "text-gray-900"],
+                "children": ["Five ways to run a calmer weekly planning meeting"]
+              },
+              {
+                "kind": "text",
+                "classes": [
+                  "mt-2",
+                  "line-clamp-3",
+                  "font-sans",
+                  "text-sm",
+                  "leading-relaxed",
+                  "text-gray-600"
+                ],
+                "children": [
+                  "Short agendas, written updates and one clear decision per meeting. The format that gave our team back three hours a week."
+                ]
+              },
+              {
+                "kind": "block",
+                "classes": ["mt-5"],
+                "children": [
+                  {
+                    "kind": "flex",
+                    "classes": ["flex-row", "items-center", "gap-3"],
+                    "children": [
+                      {
+                        "kind": "img",
+                        "image": "quadrant-2x1",
+                        "classes": ["size-8", "rounded-full", "object-cover"]
+                      },
+                      {
+                        "kind": "flex",
+                        "classes": ["flex-col"],
+                        "children": [
+                          {
+                            "kind": "text",
+                            "classes": ["font-sans", "text-sm", "font-medium", "text-gray-900"],
+                            "children": ["Amara Okafor"]
+                          },
+                          {
+                            "kind": "text",
+                            "classes": ["font-sans", "text-sm", "text-gray-500"],
+                            "children": ["10 Feb 2026 · 6 min read"]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

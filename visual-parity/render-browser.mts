@@ -20,6 +20,7 @@ function buildEmbeddedFontCss(fontsDir: string): string {
     stretch?: string
     file: string
   }> = [
+    { family: 'VP Sans', weight: 300, style: 'normal', file: 'NotoSans-Light.ttf' },
     { family: 'VP Sans', weight: 400, style: 'normal', file: 'NotoSans-Regular.ttf' },
     { family: 'VP Sans', weight: 400, style: 'italic', file: 'NotoSans-Italic.ttf' },
     { family: 'VP Sans', weight: 500, style: 'normal', file: 'NotoSans-Medium.ttf' },

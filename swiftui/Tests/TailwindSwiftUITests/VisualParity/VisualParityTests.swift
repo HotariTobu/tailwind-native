@@ -389,7 +389,17 @@ private func captureImageRendererReliably<V: View>(_ renderer: ImageRenderer<V>,
 private func renderImageRendererReliably<V: View>(_ content: V, scale: Double, caseId: String) async throws -> CGImage {
     let renderer = ImageRenderer(content: content)
     renderer.scale = scale
-    return try await captureImageRendererReliably(renderer, caseId: caseId)
+    let image = try await captureImageRendererReliably(renderer, caseId: caseId)
+    let scaleInt = Int(scale.rounded())
+    if scaleInt > 1 && (image.width % scaleInt != 0 || image.height % scaleInt != 0) {
+        let snappedWidth = ceil(Double(image.width) / scale)
+        let snappedHeight = ceil(Double(image.height) / scale)
+        let snapped = ImageRenderer(
+            content: content.frame(width: snappedWidth, height: snappedHeight, alignment: .topLeading))
+        snapped.scale = scale
+        return try await captureImageRendererReliably(snapped, caseId: caseId)
+    }
+    return image
 }
 
 @MainActor
@@ -1348,12 +1358,15 @@ private func collectModifierOps(
         }
         if cls == "wrap-normal" || cls == "wrap-anywhere" || cls == "wrap-break-word" { continue }
         if (node.kind == "text" || node.kind == "span") && cls == "w-min" { continue }
-        if cls == "font-sans" || cls == "font-serif" || cls == "font-mono" || cls == "font-medium"
-            || cls == "font-semibold" || cls == "font-bold" || cls == "italic" || cls == "not-italic"
+        if cls == "font-sans" || cls == "font-serif" || cls == "font-mono" || cls == "font-light"
+            || cls == "font-medium" || cls == "font-semibold" || cls == "font-bold" || cls == "italic"
+            || cls == "not-italic"
         {
             continue
         }
-        if cls == "text-xs" || cls == "text-sm" || cls == "text-base" || cls == "text-lg" || cls == "text-xl" {
+        if cls == "text-xs" || cls == "text-sm" || cls == "text-base" || cls == "text-lg" || cls == "text-xl"
+            || cls == "text-2xl"
+        {
             continue
         }
         if cls.hasPrefix("divide-") || isSpaceClass(cls) { continue }
@@ -2784,9 +2797,11 @@ private func applyTypographyFontModifiers<V: View>(_ view: V, classes: [String])
         case "text-base": textSize = .base
         case "text-lg": textSize = .lg
         case "text-xl": textSize = .xl
+        case "text-2xl": textSize = .xxl
         case "font-sans": fontFamily = "Noto Sans"
         case "font-serif": fontFamily = "Noto Serif"
         case "font-mono": fontFamily = "Noto Sans Mono"
+        case "font-light": fontWeight = .light
         case "font-medium": fontWeight = .medium
         case "font-semibold": fontWeight = .semibold
         case "font-bold": fontWeight = .bold
@@ -2829,6 +2844,7 @@ private func applyTypographyFontModifiers<V: View>(_ view: V, classes: [String])
             case "text-base": baseSize = 16
             case "text-lg": baseSize = 18
             case "text-xl": baseSize = 20
+            case "text-2xl": baseSize = 24
             case "font-sans": baseFamily = "Noto Sans"
             case "font-serif": baseFamily = "Noto Serif"
             case "font-mono": baseFamily = "Noto Sans Mono"
@@ -2846,12 +2862,13 @@ private func applyTypographyFontModifiers<V: View>(_ view: V, classes: [String])
             var spanColor: Color? = nil
             for cls in span.classes ?? [] {
                 switch cls {
+                case "font-light": weightName = "Light"
                 case "font-medium": weightName = "Medium"
                 case "font-semibold": weightName = "SemiBold"
                 case "font-bold": weightName = "Bold"
                 default:
                     if cls.hasPrefix("text-")
-                        && !["text-xs", "text-sm", "text-base", "text-lg", "text-xl"].contains(cls)
+                        && !["text-xs", "text-sm", "text-base", "text-lg", "text-xl", "text-2xl"].contains(cls)
                     {
                         if let cv = try? parseColorToken(String(cls.dropFirst(5)), namespace: "color", theme: theme) {
                             spanColor = resolveDirectColor(cv)
@@ -3516,6 +3533,10 @@ private func buildNode(
                 isEvenOdd = true
             } else if cls == "[fill-rule:nonzero]" {
                 isEvenOdd = false
+            } else if cls == "fill-none" {
+                fillColor = nil
+            } else if cls == "stroke-none" {
+                strokeColor = nil
             } else if cls.hasPrefix("fill-") {
                 let cv = try parseColorToken(String(cls.dropFirst(5)), namespace: "fill", theme: theme)
                 fillColor = resolveDirectColor(cv)
@@ -3563,6 +3584,8 @@ private func buildNode(
             case "leading-tight": listView = AnyView(listView.leading(.tight))
             case "leading-snug": listView = AnyView(listView.leading(.snug))
             case "leading-normal": listView = AnyView(listView.leading(.normal))
+            case "leading-relaxed": listView = AnyView(listView.leading(.relaxed))
+            case "leading-loose": listView = AnyView(listView.leading(.loose))
             default:
                 if cls.hasPrefix("leading-"), let n = Double(cls.dropFirst(8)) {
                     listView = AnyView(listView.leading(n))
@@ -3586,6 +3609,7 @@ private func buildNode(
             case "text-base": parentFontSize = 16
             case "text-lg": parentFontSize = 18
             case "text-xl": parentFontSize = 20
+            case "text-2xl": parentFontSize = 24
             default: break
             }
         }
@@ -3607,30 +3631,69 @@ private func buildNode(
                 textView = AnyView(Text(textStr))
             }
         } else if hasSpanChildren {
-            var combined = AttributedString()
-            func appendInlineChildren(_ nodes: [NodeChild]) {
-                for child in nodes {
+            let parentFamily: String =
+                classes.contains("font-serif")
+                ? "Noto Serif"
+                : classes.contains("font-mono") ? "Noto Sans Mono" : "Noto Sans"
+            func buildInlineAttributed(isDark: Bool) throws -> AttributedString {
+                var combined = AttributedString()
+                for child in rawChildren {
                     switch child {
                     case .text(let s):
                         combined.append(AttributedString(s))
                     case .element(let span) where span.kind == "span":
                         var piece = AttributedString(plainText(of: span))
+                        var spanSize: CGFloat? = nil
+                        var spanWeight: Font.Weight? = nil
+                        var spanColor: Color? = nil
                         for scls in span.classes ?? [] {
                             switch scls {
                             case "align-sub": piece = piece.alignSub(parentFontSize: parentFontSize)
                             case "align-super": piece = piece.alignSuper(parentFontSize: parentFontSize)
                             case "align-baseline": piece = piece.alignBaseline()
-                            default: break
+                            case "text-xs": spanSize = 12
+                            case "text-sm": spanSize = 14
+                            case "text-base": spanSize = 16
+                            case "text-lg": spanSize = 18
+                            case "text-xl": spanSize = 20
+                            case "text-2xl": spanSize = 24
+                            case "font-light": spanWeight = .light
+                            case "font-medium": spanWeight = .medium
+                            case "font-semibold": spanWeight = .semibold
+                            case "font-bold": spanWeight = .bold
+                            default:
+                                if scls.hasPrefix("dark:text-") {
+                                    if isDark {
+                                        let cv = try parseColorToken(
+                                            String(scls.dropFirst(10)), namespace: "color", theme: theme)
+                                        spanColor = resolveDirectColor(cv)
+                                    }
+                                } else if scls.hasPrefix("text-")
+                                    && !["text-left", "text-center", "text-right", "text-start", "text-end"]
+                                        .contains(scls)
+                                {
+                                    let cv = try parseColorToken(
+                                        String(scls.dropFirst(5)), namespace: "color", theme: theme)
+                                    spanColor = resolveDirectColor(cv)
+                                }
                             }
                         }
+                        if spanSize != nil || spanWeight != nil {
+                            var font = Font.custom(parentFamily, size: spanSize ?? parentFontSize)
+                            if let spanWeight { font = font.weight(spanWeight) }
+                            piece.font = font
+                        }
+                        if let spanColor { piece.foregroundColor = spanColor }
                         combined.append(piece)
                     case .element(let el):
                         combined.append(AttributedString(plainText(of: el)))
                     }
                 }
+                return combined
             }
-            appendInlineChildren(rawChildren)
-            textView = AnyView(Text(combined))
+            let lightAttr = try buildInlineAttributed(isDark: false)
+            let darkAttr = try buildInlineAttributed(isDark: true)
+            textView = AnyView(VPInlineSpanText(light: lightAttr, dark: darkAttr))
         } else if classes.contains("capitalize") {
             textView = AnyView(TW.capitalize(textStr))
         } else {
@@ -3660,6 +3723,8 @@ private func buildNode(
             case "leading-tight": textView = AnyView(textView.leading(.tight))
             case "leading-snug": textView = AnyView(textView.leading(.snug))
             case "leading-normal": textView = AnyView(textView.leading(.normal))
+            case "leading-relaxed": textView = AnyView(textView.leading(.relaxed))
+            case "leading-loose": textView = AnyView(textView.leading(.loose))
             case "underline": textView = AnyView(textView.underlineText())
             case "line-through": textView = AnyView(textView.lineThrough())
             case "uppercase": textView = AnyView(textView.uppercase())
@@ -3911,5 +3976,15 @@ private func writePNG(_ image: CGImage, to url: URL) throws {
     CGImageDestinationAddImage(destination, image, nil)
     guard CGImageDestinationFinalize(destination) else {
         throw VisualRenderError(message: "Failed to write PNG at \(url.path)")
+    }
+}
+
+private struct VPInlineSpanText: View {
+    let light: AttributedString
+    let dark: AttributedString
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        Text(colorScheme == .dark ? dark : light)
     }
 }

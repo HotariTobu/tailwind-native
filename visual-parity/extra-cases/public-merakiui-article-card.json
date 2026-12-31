@@ -1,0 +1,117 @@
+{
+  "maxAeRatio": 0.042,
+  "root": {
+    "kind": "block",
+    "classes": ["w-128", "p-6", "bg-gray-100", "dark:bg-gray-900"],
+    "children": [
+      {
+        "kind": "flex",
+        "classes": [
+          "flex-col",
+          "px-8",
+          "py-4",
+          "bg-white",
+          "rounded-lg",
+          "shadow-md",
+          "dark:bg-gray-800"
+        ],
+        "children": [
+          {
+            "kind": "flex",
+            "classes": ["flex-row", "items-center", "justify-between"],
+            "children": [
+              {
+                "kind": "text",
+                "classes": [
+                  "font-sans",
+                  "text-sm",
+                  "font-light",
+                  "text-gray-600",
+                  "dark:text-gray-400"
+                ],
+                "children": ["Mar 10, 2019"]
+              },
+              {
+                "kind": "text",
+                "classes": [
+                  "px-3",
+                  "py-1",
+                  "font-sans",
+                  "text-sm",
+                  "font-bold",
+                  "text-gray-100",
+                  "bg-gray-600",
+                  "rounded"
+                ],
+                "children": ["Design"]
+              }
+            ]
+          },
+          {
+            "kind": "flex",
+            "classes": ["flex-col", "mt-2"],
+            "children": [
+              {
+                "kind": "text",
+                "classes": [
+                  "font-sans",
+                  "text-2xl",
+                  "font-bold",
+                  "text-gray-700",
+                  "dark:text-white"
+                ],
+                "children": ["Accessibility tools for designers and developers"]
+              },
+              {
+                "kind": "text",
+                "classes": [
+                  "mt-2",
+                  "font-sans",
+                  "text-base",
+                  "text-gray-600",
+                  "dark:text-gray-300"
+                ],
+                "children": [
+                  "Lorem ipsum dolor sit, amet consectetur adipisicing elit. Tempora expedita dicta totam aspernatur doloremque. Excepturi iste iusto eos enim reprehenderit nisi, accusamus delectus nihil quis facere in modi ratione libero!"
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "flex",
+            "classes": ["flex-row", "items-center", "justify-between", "mt-4"],
+            "children": [
+              {
+                "kind": "text",
+                "classes": ["font-sans", "text-base", "text-blue-600", "dark:text-blue-400"],
+                "children": ["Read more"]
+              },
+              {
+                "kind": "flex",
+                "classes": ["flex-row", "items-center"],
+                "children": [
+                  {
+                    "kind": "img",
+                    "image": "quadrant-2x1",
+                    "classes": ["object-cover", "w-10", "h-10", "mx-4", "rounded-full"]
+                  },
+                  {
+                    "kind": "text",
+                    "classes": [
+                      "font-sans",
+                      "text-base",
+                      "font-bold",
+                      "text-gray-700",
+                      "dark:text-gray-200"
+                    ],
+                    "children": ["Khatab wedaa"]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

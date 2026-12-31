@@ -1,0 +1,101 @@
+{
+  "root": {
+    "kind": "block",
+    "classes": ["w-112", "p-6", "bg-gray-50"],
+    "children": [
+      {
+        "kind": "block",
+        "classes": ["overflow-hidden", "rounded-lg", "bg-white", "shadow"],
+        "children": [
+          {
+            "kind": "flex",
+            "classes": ["flex-col", "divide-y", "divide-gray-100", "py-2", "px-4"],
+            "children": [
+              {
+                "kind": "flex",
+                "classes": ["flex-row", "py-4"],
+                "children": [
+                  {
+                    "kind": "flex",
+                    "classes": ["flex-col", "mr-4", "flex-1"],
+                    "children": [
+                      {
+                        "kind": "text",
+                        "classes": ["font-sans", "text-lg", "font-medium", "text-gray-900"],
+                        "children": ["The Bank of England Risks Hiking Too Far Ahead"]
+                      },
+                      {
+                        "kind": "text",
+                        "classes": ["mt-1", "font-sans", "text-sm", "text-gray-400"],
+                        "children": ["Business • 18 Nov 2022"]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "img",
+                    "image": "quadrant-2x1",
+                    "classes": ["h-20", "w-20", "shrink-0", "rounded-lg", "object-cover"]
+                  }
+                ]
+              },
+              {
+                "kind": "flex",
+                "classes": ["flex-row", "py-4"],
+                "children": [
+                  {
+                    "kind": "flex",
+                    "classes": ["flex-col", "mr-4", "flex-1"],
+                    "children": [
+                      {
+                        "kind": "text",
+                        "classes": ["font-sans", "text-lg", "font-medium", "text-gray-900"],
+                        "children": ["The Bank of England Risks Hiking Too Far Ahead"]
+                      },
+                      {
+                        "kind": "text",
+                        "classes": ["mt-1", "font-sans", "text-sm", "text-gray-400"],
+                        "children": ["Business • 18 Nov 2022"]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "img",
+                    "image": "quadrant-2x1",
+                    "classes": ["h-20", "w-20", "shrink-0", "rounded-lg", "object-cover"]
+                  }
+                ]
+              },
+              {
+                "kind": "flex",
+                "classes": ["flex-row", "py-4"],
+                "children": [
+                  {
+                    "kind": "flex",
+                    "classes": ["flex-col", "mr-4", "flex-1"],
+                    "children": [
+                      {
+                        "kind": "text",
+                        "classes": ["font-sans", "text-lg", "font-medium", "text-gray-900"],
+                        "children": ["The Bank of England Risks Hiking Too Far Ahead"]
+                      },
+                      {
+                        "kind": "text",
+                        "classes": ["mt-1", "font-sans", "text-sm", "text-gray-400"],
+                        "children": ["Business • 18 Nov 2022"]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "img",
+                    "image": "quadrant-2x1",
+                    "classes": ["h-20", "w-20", "shrink-0", "rounded-lg", "object-cover"]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

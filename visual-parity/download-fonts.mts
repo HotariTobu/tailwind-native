@@ -8,6 +8,11 @@ const BASE_URL = `https://raw.githubusercontent.com/notofonts/notofonts.github.i
 const FONTS: Array<{ dir: string; file: string; sha256: string }> = [
   {
     dir: 'NotoSans/hinted/ttf',
+    file: 'NotoSans-Light.ttf',
+    sha256: '8bf10e8d399c5b70554eb76fe2629899a1098f1a8acb599804b76c619845ce0c',
+  },
+  {
+    dir: 'NotoSans/hinted/ttf',
     file: 'NotoSans-Regular.ttf',
     sha256: '478c558ea716033cd60c03438f628dfa75694dcf6b5f6d505a2f05fd2b4f3823',
   },

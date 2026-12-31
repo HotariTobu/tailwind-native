@@ -327,11 +327,8 @@ func parseShadowClass(
     }
     let prefix = inset ? "inset-shadow" : "shadow"
     if cls == prefix {
-        if inset {
-            spec.layers = TW.InsetShadow.sm.layers
-            return true
-        }
-        return false
+        spec.layers = inset ? TW.InsetShadow.sm.layers : TW.Shadow.sm.layers
+        return true
     }
     guard cls.hasPrefix("\(prefix)-") else { return false }
     let arg = String(cls.dropFirst(prefix.count + 1))
@@ -345,6 +342,18 @@ func parseShadowClass(
     let base = slashParts[0]
     let alphaOpt = slashParts.count == 2 ? Double(slashParts[1]).map { $0 / 100.0 } : nil
 
+    if !inset && base == "2xs" {
+        spec.layers = TW.Shadow.xxs.layers.map { l in
+            TW.ShadowLayer(x: l.x, y: l.y, blur: l.blur, spread: l.spread, opacity: alphaOpt ?? l.opacity)
+        }
+        return true
+    }
+    if !inset && base == "xs" {
+        spec.layers = TW.Shadow.xs.layers.map { l in
+            TW.ShadowLayer(x: l.x, y: l.y, blur: l.blur, spread: l.spread, opacity: alphaOpt ?? l.opacity)
+        }
+        return true
+    }
     if !inset && base == "sm" {
         spec.layers = TW.Shadow.sm.layers.map { l in
             TW.ShadowLayer(x: l.x, y: l.y, blur: l.blur, spread: l.spread, opacity: alphaOpt ?? l.opacity)
@@ -365,6 +374,12 @@ func parseShadowClass(
     }
     if !inset && base == "xl" {
         spec.layers = TW.Shadow.xl.layers.map { l in
+            TW.ShadowLayer(x: l.x, y: l.y, blur: l.blur, spread: l.spread, opacity: alphaOpt ?? l.opacity)
+        }
+        return true
+    }
+    if !inset && base == "2xl" {
+        spec.layers = TW.Shadow.xxl.layers.map { l in
             TW.ShadowLayer(x: l.x, y: l.y, blur: l.blur, spread: l.spread, opacity: alphaOpt ?? l.opacity)
         }
         return true
