@@ -87,6 +87,21 @@ internal fun Density.elementOutlinePainter(
     val outerX = offsetX + stroke
     val outerY = offsetY + stroke
     val bounds = Rect(-outerX, -outerY, box.width + outerX, box.height + outerY)
+    if (contour is Outline.Generic) {
+        if (style == TW.LineStyle.None) return null
+        val cap = if (style == TW.LineStyle.Dotted) StrokeCap.Round else StrokeCap.Butt
+        val effect =
+            when (style) {
+                TW.LineStyle.Dashed ->
+                    PathEffect.dashPathEffect(floatArrayOf(stroke * 3, stroke * 3))
+                TW.LineStyle.Dotted -> PathEffect.dashPathEffect(floatArrayOf(0f, stroke * 2))
+                else -> null
+            }
+        val strokeStyle = Stroke(stroke, cap = cap, pathEffect = effect)
+        return TWElementStrokePaint(bounds) {
+            drawPath(contour.path, outline.color, style = strokeStyle)
+        }
+    }
     val corners =
         when (contour) {
             is Outline.Rectangle ->
@@ -100,7 +115,7 @@ internal fun Density.elementOutlinePainter(
                     r.bottomLeftCornerRadius,
                 )
             }
-            is Outline.Generic -> error("Owned outlines require a rectangle or rounded contour")
+            is Outline.Generic -> error("Unreachable")
         }
     fun addContour(path: Path, inset: Float, direction: Path.Direction) {
         val x = offsetX + stroke - inset
@@ -182,6 +197,12 @@ internal fun Density.elementRingPainter(
     if (stroke <= 0f || (ring.inset && (box.width <= 0f || box.height <= 0f))) return null
     val outset = if (ring.inset) 0f else stroke
     val bounds = Rect(Offset.Zero, box).inflate(outset)
+    if (contour is Outline.Generic) {
+        val strokeStyle = Stroke(stroke)
+        return TWElementStrokePaint(bounds) {
+            drawPath(contour.path, ring.color, style = strokeStyle)
+        }
+    }
     val band =
         Path()
             .apply {
@@ -228,8 +249,7 @@ internal fun Density.elementRingPainter(
                                 direction,
                             )
                         }
-                        is Outline.Generic ->
-                            error("Owned rings require a rectangle or rounded contour")
+                        is Outline.Generic -> error("Unreachable")
                     }
                 }
                 addContour(outset, Path.Direction.CW)
