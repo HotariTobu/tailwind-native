@@ -15,13 +15,24 @@ env:
   RELEASE_TAG: ${{ github.event.release.tag_name }}
 
 jobs:
+  validate:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - name: Validate SemVer release tag
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid RELEASE_TAG '$RELEASE_TAG': expected strict SemVer without leading 'v' (e.g. 0.2.0)"
+            exit 1
+          fi
+
   verify:
     uses: $/.github/workflows/verify.yml
 
   jetpackcompose:
-    needs: verify
+    needs: [validate, verify]
     runs-on: ubuntu-26.04
-    timeout-minutes: 10
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: jetpackcompose
@@ -41,9 +52,9 @@ jobs:
           mise run publish -- -PreleaseVersion="$RELEASE_TAG"
 
   swiftui:
-    needs: verify
+    needs: [validate, verify]
     runs-on: xcode-27
-    timeout-minutes: 10
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: swiftui
@@ -53,10 +64,6 @@ jobs:
         with:
           version: '2026.12.20'
           working_directory: swiftui
-      - name: Prepare license resource
-        run: |
-          rm Sources/TailwindSwiftUI/Resources/LICENSE.tailwind
-          cp ../LICENSE.tailwind Sources/TailwindSwiftUI/Resources/LICENSE.tailwind
       - name: Publish
         env:
           SWIFTPM_REGISTRY_LOGIN: ${{ secrets.REGISTRY_USERNAME }}
