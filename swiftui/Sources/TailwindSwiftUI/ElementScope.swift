@@ -1,4 +1,3 @@
-import Observation
 import SwiftUI
 import Synchronization
 
@@ -33,16 +32,13 @@ struct TWElementGeometry: Equatable, Sendable {
 }
 
 /// Each mounted original leaf owns its geometry; reused view values share no registry.
-final class TWElementGeometryContext: Observable, Sendable {
+final class TWElementGeometryContext: Sendable {
     private let storage = Mutex<TWElementGeometry?>(nil)
-    private let observation = ObservationRegistrar()
     var geometry: TWElementGeometry? {
-        observation.access(self, keyPath: \.geometry)
-        return storage.withLock { $0 }
+        storage.withLock { $0 }
     }
     func update(_ value: TWElementGeometry) {
-        guard storage.withLock({ $0 != value }) else { return }
-        observation.withMutation(of: self, keyPath: \.geometry) { storage.withLock { $0 = value } }
+        storage.withLock { if $0 != value { $0 = value } }
     }
 }
 

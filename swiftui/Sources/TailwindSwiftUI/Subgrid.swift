@@ -1,4 +1,3 @@
-import Observation
 import SwiftUI
 import Synchronization
 
@@ -16,12 +15,11 @@ struct TWSubgridContribution: Sendable {
     var minimumContribution: CGFloat? = nil
 }
 
-final class TWSubgridTracksContext: Observable, Sendable, Equatable {
+final class TWSubgridTracksContext: Sendable, Equatable {
     static func == (lhs: TWSubgridTracksContext, rhs: TWSubgridTracksContext) -> Bool { lhs === rhs }
     private let storage = Mutex(TWSubgridTracksConfiguration())
     private let query = Mutex<TWSubgridTracksConfiguration?>(nil)
     var isQuery: Bool { query.withLock { $0 != nil } }
-    private let observation = ObservationRegistrar()
     private let reported = Mutex<[TWSubgridContribution]>([])
     private let insets = Mutex<(start: CGFloat, end: CGFloat)>((0, 0))
     var contributions: [TWSubgridContribution] { reported.withLock { $0 } }
@@ -53,8 +51,7 @@ final class TWSubgridTracksContext: Observable, Sendable, Equatable {
         reported.withLock { $0 = mapped }
     }
     var configuration: TWSubgridTracksConfiguration {
-        observation.access(self, keyPath: \.configuration)
-        return query.withLock { $0 } ?? storage.withLock { $0 }
+        query.withLock { $0 } ?? storage.withLock { $0 }
     }
     func clearQuery() {
         query.withLock { $0 = nil }
@@ -66,8 +63,7 @@ final class TWSubgridTracksContext: Observable, Sendable, Equatable {
             return
         }
         query.withLock { $0 = nil }
-        guard storage.withLock({ $0 != value }) else { return }
-        observation.withMutation(of: self, keyPath: \.configuration) { storage.withLock { $0 = value } }
+        storage.withLock { if $0 != value { $0 = value } }
     }
 }
 

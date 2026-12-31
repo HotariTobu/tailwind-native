@@ -293,20 +293,20 @@ private func twDrawElementBorder(
         ZStack {
             if decoration.outerRing != nil, decoration.outerShadow != nil {
                 TWElementDecorationCanvas(
-                    decoration: decoration, geometryContext: geometryContext,
-                    fallbackBackground: nil, layers: .outerShadow)
+                    decoration: decoration, borderInsets: state.border, paddingInsets: state.padding,
+                    geometryContext: geometryContext, fallbackBackground: nil, layers: .outerShadow)
             }
             if let ring = decoration.outerRing { twElementRingPaint(ring, decoration: decoration, inset: false) }
             TWElementDecorationCanvas(
-                decoration: decoration, geometryContext: geometryContext,
-                fallbackBackground: fallbackBackground, layers: mainLayers)
+                decoration: decoration, borderInsets: state.border, paddingInsets: state.padding,
+                geometryContext: geometryContext, fallbackBackground: fallbackBackground, layers: mainLayers)
             if let ring = decoration.insetRing { twElementRingPaint(ring, decoration: decoration, inset: true) }
             if decoration.insetRing != nil,
                 decoration.insetShadow != nil || decoration.borders.contains(where: { $0.effectiveWidth > 0 })
             {
                 TWElementDecorationCanvas(
-                    decoration: decoration, geometryContext: geometryContext,
-                    fallbackBackground: nil, layers: .insetShadowAndBorder)
+                    decoration: decoration, borderInsets: state.border, paddingInsets: state.padding,
+                    geometryContext: geometryContext, fallbackBackground: nil, layers: .insetShadowAndBorder)
             }
         }.allowsHitTesting(false).accessibilityHidden(true)
     }.overlay {
@@ -366,15 +366,19 @@ private struct TWElementDecorationCanvas: View, Animatable {
     @Environment(\.twViewportSpace) private var viewport
     @Environment(\.self) private var environment
     let decoration: TWElementDecorationState
+    let borderInsets: TWBoxInsets
+    let paddingInsets: TWBoxInsets
     let geometryContext: TWElementGeometryContext
     let fallbackBackground: Color?
     let layers: TWElementDecorationLayers
     nonisolated var imagePosition: TW.ObjectPosition
     init(
-        decoration: TWElementDecorationState, geometryContext: TWElementGeometryContext,
-        fallbackBackground: Color?, layers: TWElementDecorationLayers
+        decoration: TWElementDecorationState, borderInsets: TWBoxInsets, paddingInsets: TWBoxInsets,
+        geometryContext: TWElementGeometryContext, fallbackBackground: Color?, layers: TWElementDecorationLayers
     ) {
         self.decoration = decoration
+        self.borderInsets = borderInsets
+        self.paddingInsets = paddingInsets
         self.geometryContext = geometryContext
         self.fallbackBackground = fallbackBackground
         self.layers = layers
@@ -398,7 +402,22 @@ private struct TWElementDecorationCanvas: View, Animatable {
             let padding = shadow.map { -twElementOuterShadowPaintBounds($0, borderBox: .zero).minX } ?? 0
             let viewportBounds = viewport.flatMap { proxy.bounds(of: .named($0)) }
             Canvas { context, _ in
-                guard let geometry = geometryContext.geometry else { return }
+                let geometry: TWElementGeometry
+                if let measured = geometryContext.geometry, measured.borderBox.size == proxy.size {
+                    geometry = measured
+                } else {
+                    let borderBox = CGRect(origin: .zero, size: proxy.size)
+                    let paddingBox = CGRect(
+                        x: borderInsets.left, y: borderInsets.top,
+                        width: max(0, proxy.size.width - borderInsets.horizontal),
+                        height: max(0, proxy.size.height - borderInsets.vertical))
+                    let contentBox = CGRect(
+                        x: borderInsets.left + paddingInsets.left, y: borderInsets.top + paddingInsets.top,
+                        width: max(0, paddingBox.width - paddingInsets.horizontal),
+                        height: max(0, paddingBox.height - paddingInsets.vertical))
+                    geometry = TWElementGeometry(
+                        contentBox: contentBox, paddingBox: paddingBox, borderBox: borderBox)
+                }
                 context.translateBy(x: padding, y: padding)
                 if let shadow {
                     let corners = shadow.radiusOverride.map { Array(repeating: $0, count: 4) } ?? decoration.corners
