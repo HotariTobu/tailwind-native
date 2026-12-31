@@ -1,0 +1,56 @@
+{
+  "root": {
+    "kind": "block",
+    "classes": ["w-104", "p-6", "bg-gray-100", "dark:bg-gray-900"],
+    "children": [
+      {
+        "kind": "flex",
+        "classes": [
+          "flex-row",
+          "w-full",
+          "overflow-hidden",
+          "bg-white",
+          "rounded-lg",
+          "shadow-md",
+          "dark:bg-gray-800"
+        ],
+        "children": [
+          {
+            "kind": "block",
+            "classes": ["w-2", "bg-gray-800", "dark:bg-gray-900"]
+          },
+          {
+            "kind": "flex",
+            "classes": ["flex-row", "flex-1", "items-center", "px-2", "py-3"],
+            "children": [
+              {
+                "kind": "img",
+                "image": "quadrant-2x1",
+                "classes": ["object-cover", "w-10", "h-10", "shrink-0", "rounded-full"]
+              },
+              {
+                "kind": "block",
+                "classes": ["mx-3", "flex-1"],
+                "children": [
+                  {
+                    "kind": "text",
+                    "classes": ["font-sans", "text-base", "text-gray-600", "dark:text-gray-200"],
+                    "children": [
+                      "Sara has replied on the ",
+                      {
+                        "kind": "span",
+                        "classes": ["text-blue-500", "dark:text-blue-300"],
+                        "children": ["uploaded image"]
+                      },
+                      "."
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

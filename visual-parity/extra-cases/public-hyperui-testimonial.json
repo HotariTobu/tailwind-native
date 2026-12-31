@@ -1,0 +1,56 @@
+{
+  "maxAeRatio": 0.045,
+  "root": {
+    "kind": "flex",
+    "classes": ["w-128", "flex-col", "items-center", "p-6", "bg-white"],
+    "children": [
+      {
+        "kind": "svg",
+        "shape": "even-odd-rings",
+        "classes": ["size-8", "fill-indigo-600"]
+      },
+      {
+        "kind": "text",
+        "classes": [
+          "mt-4",
+          "w-full",
+          "text-center",
+          "font-sans",
+          "text-xl",
+          "font-medium",
+          "text-gray-900"
+        ],
+        "children": [
+          "We moved our entire onboarding flow over in an afternoon. Support tickets about how do I find X dropped by half in the first week."
+        ]
+      },
+      {
+        "kind": "flex",
+        "classes": ["mt-6", "flex-row", "items-center", "justify-center", "gap-3"],
+        "children": [
+          {
+            "kind": "img",
+            "image": "quadrant-2x1",
+            "classes": ["size-10", "rounded-full", "object-cover"]
+          },
+          {
+            "kind": "flex",
+            "classes": ["flex-col", "items-start"],
+            "children": [
+              {
+                "kind": "text",
+                "classes": ["font-sans", "text-sm", "font-medium", "text-gray-900", "text-start"],
+                "children": ["Dana Whitfield"]
+              },
+              {
+                "kind": "text",
+                "classes": ["font-sans", "text-sm", "text-gray-500", "text-start"],
+                "children": ["Head of Support, Loopline"]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

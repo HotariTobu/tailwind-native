@@ -94,6 +94,7 @@ private val vpFontsDir: File by lazy {
 
 private val vpSansFamily: FontFamily by lazy {
     FontFamily(
+        Font(File(vpFontsDir, "NotoSans-Light.ttf"), FontWeight.Light, FontStyle.Normal),
         Font(File(vpFontsDir, "NotoSans-Regular.ttf"), FontWeight.Normal, FontStyle.Normal),
         Font(File(vpFontsDir, "NotoSans-Italic.ttf"), FontWeight.Normal, FontStyle.Italic),
         Font(File(vpFontsDir, "NotoSans-Medium.ttf"), FontWeight.Medium, FontStyle.Normal),
@@ -1148,7 +1149,9 @@ private fun buildInlineAnnotatedString(
             is NodeChild.Element -> {
                 if (child.node.kind != "span") continue
                 val span = child.node
+                val isDark = androidx.compose.foundation.isSystemInDarkTheme()
                 var baselineShift: BaselineShift? = null
+                var fontSize = androidx.compose.ui.unit.TextUnit.Unspecified
                 var fontWeight: FontWeight? = null
                 var fontStyle: FontStyle? = null
                 var fontFamily: FontFamily? = null
@@ -1162,6 +1165,13 @@ private fun buildInlineAnnotatedString(
                         cls == "align-sub" -> baselineShift = BaselineShift.Subscript
                         cls == "align-super" -> baselineShift = BaselineShift.Superscript
                         cls == "align-baseline" -> baselineShift = BaselineShift.None
+                        cls == "text-xs" -> fontSize = 12.sp
+                        cls == "text-sm" -> fontSize = 14.sp
+                        cls == "text-base" -> fontSize = 16.sp
+                        cls == "text-lg" -> fontSize = 18.sp
+                        cls == "text-xl" -> fontSize = 20.sp
+                        cls == "text-2xl" -> fontSize = 24.sp
+                        cls == "font-light" -> fontWeight = FontWeight.Light
                         cls == "font-medium" -> fontWeight = FontWeight.Medium
                         cls == "font-semibold" -> fontWeight = FontWeight.SemiBold
                         cls == "font-bold" -> fontWeight = FontWeight.Bold
@@ -1177,9 +1187,37 @@ private fun buildInlineAnnotatedString(
                         cls == "lowercase" -> childTransform = TextCaseTransform.Lowercase
                         cls == "capitalize" -> childTransform = TextCaseTransform.Capitalize
                         cls == "normal-case" -> childTransform = TextCaseTransform.None
+                        cls.startsWith("dark:text-") -> {
+                            if (isDark) {
+                                color =
+                                    when (
+                                        val cv =
+                                            parseColorToken(
+                                                cls.removePrefix("dark:text-"),
+                                                "color",
+                                                theme,
+                                            )
+                                    ) {
+                                        is ColorValue.Direct -> cv.color
+                                        is ColorValue.Theme ->
+                                            cv.token.fallback.copy(
+                                                alpha =
+                                                    cv.token.fallback.alpha *
+                                                        (cv.token.opacityPercent / 100f),
+                                            )
+                                    }
+                            }
+                        }
                         cls.startsWith("text-") &&
                             cls !in
-                                setOf("text-xs", "text-sm", "text-base", "text-lg", "text-xl") &&
+                                setOf(
+                                    "text-xs",
+                                    "text-sm",
+                                    "text-base",
+                                    "text-lg",
+                                    "text-xl",
+                                    "text-2xl",
+                                ) &&
                             cls !in
                                 setOf(
                                     "text-left",
@@ -1226,6 +1264,7 @@ private fun buildInlineAnnotatedString(
                 val inner = buildInlineAnnotatedString(span.children, theme, childTransform)
                 val hasStyle =
                     baselineShift != null ||
+                        fontSize != androidx.compose.ui.unit.TextUnit.Unspecified ||
                         fontWeight != null ||
                         fontStyle != null ||
                         fontFamily != null ||
@@ -1238,6 +1277,7 @@ private fun buildInlineAnnotatedString(
                             withStyle(
                                 SpanStyle(
                                     color = color,
+                                    fontSize = fontSize,
                                     fontWeight = fontWeight,
                                     fontStyle = fontStyle,
                                     fontFamily = fontFamily,
@@ -1828,6 +1868,7 @@ private fun RenderElement(
             cls == "font-sans" ||
                 cls == "font-serif" ||
                 cls == "font-mono" ||
+                cls == "font-light" ||
                 cls == "font-medium" ||
                 cls == "font-semibold" ||
                 cls == "font-bold" ||
@@ -1840,7 +1881,8 @@ private fun RenderElement(
                 cls == "text-sm" ||
                 cls == "text-base" ||
                 cls == "text-lg" ||
-                cls == "text-xl"
+                cls == "text-xl" ||
+                cls == "text-2xl"
         )
             continue
         if (
@@ -3005,6 +3047,7 @@ private fun RenderElement(
                     cls == "text-base" -> pStyle = pStyle.text(TW.TextSize.Base)
                     cls == "text-lg" -> pStyle = pStyle.text(TW.TextSize.Lg)
                     cls == "text-xl" -> pStyle = pStyle.text(TW.TextSize.Xl)
+                    cls == "text-2xl" -> pStyle = pStyle.text(TW.TextSize.Xxl)
                     cls == "font-sans" -> {
                         pStyle = pStyle.copy(fontFamily = vpSansFamily)
                         familyKind = "sans"
@@ -3017,6 +3060,7 @@ private fun RenderElement(
                         pStyle = pStyle.copy(fontFamily = vpMonoFamily)
                         familyKind = "mono"
                     }
+                    cls == "font-light" -> pStyle = pStyle.font(TW.Weight.Light)
                     cls == "font-medium" -> pStyle = pStyle.font(TW.Weight.Medium)
                     cls == "font-semibold" -> pStyle = pStyle.font(TW.Weight.Semibold)
                     cls == "font-bold" -> {
@@ -3029,6 +3073,8 @@ private fun RenderElement(
                     cls == "leading-tight" -> pStyle = pStyle.leading(TW.Leading.Tight)
                     cls == "leading-snug" -> pStyle = pStyle.leading(TW.Leading.Snug)
                     cls == "leading-normal" -> pStyle = pStyle.leading(TW.Leading.Normal)
+                    cls == "leading-relaxed" -> pStyle = pStyle.leading(TW.Leading.Relaxed)
+                    cls == "leading-loose" -> pStyle = pStyle.leading(TW.Leading.Loose)
                     cls.startsWith("leading-") ->
                         cls.removePrefix("leading-").toDoubleOrNull()?.let {
                             pStyle = pStyle.leading(it)
@@ -3155,6 +3201,8 @@ private fun RenderElement(
                 when {
                     cls == "[fill-rule:evenodd]" -> isEvenOdd = true
                     cls == "[fill-rule:nonzero]" -> isEvenOdd = false
+                    cls == "fill-none" -> fillColor = null
+                    cls == "stroke-none" -> strokeColor = null
                     cls.startsWith("fill-") -> {
                         fillColor =
                             when (
@@ -3225,12 +3273,14 @@ private fun RenderElement(
                     cls == "text-base" -> listTextStyle = listTextStyle.text(TW.TextSize.Base)
                     cls == "text-lg" -> listTextStyle = listTextStyle.text(TW.TextSize.Lg)
                     cls == "text-xl" -> listTextStyle = listTextStyle.text(TW.TextSize.Xl)
+                    cls == "text-2xl" -> listTextStyle = listTextStyle.text(TW.TextSize.Xxl)
                     cls == "font-sans" ->
                         listTextStyle = listTextStyle.copy(fontFamily = vpSansFamily)
                     cls == "font-serif" ->
                         listTextStyle = listTextStyle.copy(fontFamily = vpSerifFamily)
                     cls == "font-mono" ->
                         listTextStyle = listTextStyle.copy(fontFamily = vpMonoFamily)
+                    cls == "font-light" -> listTextStyle = listTextStyle.font(TW.Weight.Light)
                     cls == "font-medium" -> listTextStyle = listTextStyle.font(TW.Weight.Medium)
                     cls == "font-semibold" -> listTextStyle = listTextStyle.font(TW.Weight.Semibold)
                     cls == "font-bold" -> listTextStyle = listTextStyle.font(TW.Weight.Bold)
@@ -3244,6 +3294,10 @@ private fun RenderElement(
                     cls == "leading-snug" -> listTextStyle = listTextStyle.leading(TW.Leading.Snug)
                     cls == "leading-normal" ->
                         listTextStyle = listTextStyle.leading(TW.Leading.Normal)
+                    cls == "leading-relaxed" ->
+                        listTextStyle = listTextStyle.leading(TW.Leading.Relaxed)
+                    cls == "leading-loose" ->
+                        listTextStyle = listTextStyle.leading(TW.Leading.Loose)
                     cls.startsWith("leading-") ->
                         cls.removePrefix("leading-").toDoubleOrNull()?.let {
                             listTextStyle = listTextStyle.leading(it)
@@ -3316,9 +3370,11 @@ private fun RenderElement(
                     cls == "text-base" -> style = style.text(TW.TextSize.Base)
                     cls == "text-lg" -> style = style.text(TW.TextSize.Lg)
                     cls == "text-xl" -> style = style.text(TW.TextSize.Xl)
+                    cls == "text-2xl" -> style = style.text(TW.TextSize.Xxl)
                     cls == "font-sans" -> style = style.copy(fontFamily = vpSansFamily)
                     cls == "font-serif" -> style = style.copy(fontFamily = vpSerifFamily)
                     cls == "font-mono" -> style = style.copy(fontFamily = vpMonoFamily)
+                    cls == "font-light" -> style = style.font(TW.Weight.Light)
                     cls == "font-medium" -> style = style.font(TW.Weight.Medium)
                     cls == "font-semibold" -> style = style.font(TW.Weight.Semibold)
                     cls == "font-bold" -> style = style.font(TW.Weight.Bold)
@@ -3328,6 +3384,8 @@ private fun RenderElement(
                     cls == "leading-tight" -> style = style.leading(TW.Leading.Tight)
                     cls == "leading-snug" -> style = style.leading(TW.Leading.Snug)
                     cls == "leading-normal" -> style = style.leading(TW.Leading.Normal)
+                    cls == "leading-relaxed" -> style = style.leading(TW.Leading.Relaxed)
+                    cls == "leading-loose" -> style = style.leading(TW.Leading.Loose)
                     cls == "underline" -> style = style.underlineText()
                     cls == "line-through" -> style = style.lineThrough()
                     cls == "text-left" -> style = style.textLeft()

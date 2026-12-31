@@ -1,0 +1,140 @@
+{
+  "root": {
+    "kind": "flex",
+    "classes": ["w-112", "flex-col", "gap-4", "p-6", "bg-gray-50"],
+    "children": [
+      {
+        "kind": "flex",
+        "classes": [
+          "flex-col",
+          "gap-4",
+          "rounded-lg",
+          "border",
+          "border-gray-100",
+          "bg-white",
+          "p-6"
+        ],
+        "children": [
+          {
+            "kind": "flex",
+            "classes": [
+              "flex-row",
+              "items-center",
+              "gap-2",
+              "self-end",
+              "rounded-sm",
+              "bg-green-100",
+              "p-1"
+            ],
+            "children": [
+              {
+                "kind": "svg",
+                "shape": "circle",
+                "classes": ["size-4", "fill-none", "stroke-green-700", "stroke-2"]
+              },
+              {
+                "kind": "text",
+                "classes": ["font-sans", "text-xs", "font-medium", "text-green-700"],
+                "children": ["67.81%"]
+              }
+            ]
+          },
+          {
+            "kind": "flex",
+            "classes": ["flex-col"],
+            "children": [
+              {
+                "kind": "text",
+                "classes": ["font-sans", "text-sm", "font-medium", "text-gray-500"],
+                "children": ["Profit"]
+              },
+              {
+                "kind": "text",
+                "classes": ["font-sans", "text-2xl"],
+                "children": [
+                  {
+                    "kind": "span",
+                    "classes": ["font-medium", "text-gray-900"],
+                    "children": ["$404.32"]
+                  },
+                  " ",
+                  {
+                    "kind": "span",
+                    "classes": ["text-xs", "text-gray-500"],
+                    "children": ["from $240.94"]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "flex",
+        "classes": [
+          "flex-col",
+          "gap-4",
+          "rounded-lg",
+          "border",
+          "border-gray-100",
+          "bg-white",
+          "p-6"
+        ],
+        "children": [
+          {
+            "kind": "flex",
+            "classes": [
+              "flex-row",
+              "items-center",
+              "gap-2",
+              "self-end",
+              "rounded-sm",
+              "bg-red-100",
+              "p-1"
+            ],
+            "children": [
+              {
+                "kind": "svg",
+                "shape": "circle",
+                "classes": ["size-4", "fill-none", "stroke-red-700", "stroke-2"]
+              },
+              {
+                "kind": "text",
+                "classes": ["font-sans", "text-xs", "font-medium", "text-red-700"],
+                "children": ["67.81%"]
+              }
+            ]
+          },
+          {
+            "kind": "flex",
+            "classes": ["flex-col"],
+            "children": [
+              {
+                "kind": "text",
+                "classes": ["font-sans", "text-sm", "font-medium", "text-gray-500"],
+                "children": ["Profit"]
+              },
+              {
+                "kind": "text",
+                "classes": ["font-sans", "text-2xl"],
+                "children": [
+                  {
+                    "kind": "span",
+                    "classes": ["font-medium", "text-gray-900"],
+                    "children": ["$240.94"]
+                  },
+                  " ",
+                  {
+                    "kind": "span",
+                    "classes": ["text-xs", "text-gray-500"],
+                    "children": ["from $404.32"]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

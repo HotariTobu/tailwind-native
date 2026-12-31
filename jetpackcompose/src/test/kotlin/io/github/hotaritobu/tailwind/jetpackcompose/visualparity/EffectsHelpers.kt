@@ -346,7 +346,8 @@ internal fun parseShadowClassKt(
     }
     val prefix = if (inset) "inset-shadow" else "shadow"
     if (cls == prefix) {
-        return if (inset) true to spec.copy(layers = TW.InsetShadow.Sm.layers) else false to spec
+        return true to
+            spec.copy(layers = if (inset) TW.InsetShadow.Sm.layers else TW.Shadow.Sm.layers)
     }
     if (!cls.startsWith("$prefix-")) return false to spec
     val arg = cls.removePrefix("$prefix-")
@@ -356,6 +357,18 @@ internal fun parseShadowClassKt(
     val base = slashParts[0]
     val alphaOpt = if (slashParts.size == 2) slashParts[1].toFloatOrNull()?.div(100f) else null
 
+    if (!inset && base == "2xs") {
+        return true to
+            spec.copy(
+                layers = TW.Shadow.Xxs.layers.map { it.copy(opacity = alphaOpt ?: it.opacity) },
+            )
+    }
+    if (!inset && base == "xs") {
+        return true to
+            spec.copy(
+                layers = TW.Shadow.Xs.layers.map { it.copy(opacity = alphaOpt ?: it.opacity) },
+            )
+    }
     if (!inset && base == "sm") {
         return true to
             spec.copy(
@@ -378,6 +391,12 @@ internal fun parseShadowClassKt(
         return true to
             spec.copy(
                 layers = TW.Shadow.Xl.layers.map { it.copy(opacity = alphaOpt ?: it.opacity) },
+            )
+    }
+    if (!inset && base == "2xl") {
+        return true to
+            spec.copy(
+                layers = TW.Shadow.Xxl.layers.map { it.copy(opacity = alphaOpt ?: it.opacity) },
             )
     }
     if (inset && base == "sm") {

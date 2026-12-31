@@ -1,0 +1,49 @@
+{
+  "root": {
+    "kind": "block",
+    "classes": ["w-96", "p-6", "bg-gray-50"],
+    "children": [
+      {
+        "kind": "block",
+        "classes": [
+          "relative",
+          "overflow-hidden",
+          "rounded-xl",
+          "bg-white",
+          "shadow-xs",
+          "ring-1",
+          "ring-gray-200"
+        ],
+        "children": [
+          {
+            "kind": "block",
+            "classes": ["bg-gray-100"],
+            "children": [
+              {
+                "kind": "img",
+                "image": "quadrant-2x1",
+                "classes": ["aspect-square", "w-full", "object-cover"]
+              }
+            ]
+          },
+          {
+            "kind": "flex",
+            "classes": ["flex-col", "p-4"],
+            "children": [
+              {
+                "kind": "text",
+                "classes": ["font-sans", "text-sm", "font-medium", "text-gray-900"],
+                "children": ["Tempo running trainer"]
+              },
+              {
+                "kind": "text",
+                "classes": ["mt-1", "font-sans", "text-sm", "text-gray-600"],
+                "children": ["$128.00"]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
