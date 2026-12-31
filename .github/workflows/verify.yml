@@ -46,8 +46,6 @@ jobs:
         with:
           version: '2026.12.20'
           working_directory: jetpackcompose
-      - name: Verify license sync
-        run: cmp -s ../LICENSE.tailwind src/main/resources/META-INF/tailwind-jetpackcompose/LICENSE.tailwind
       - name: Lint
         run: mise run lint
       - name: Build
@@ -69,10 +67,6 @@ jobs:
         with:
           version: '2026.12.20'
           working_directory: swiftui
-      - name: Verify license sync
-        run: cmp -s ../LICENSE.tailwind Sources/TailwindSwiftUI/Resources/LICENSE.tailwind
-      - name: Publish dry-run
-        run: swift package-registry publish hotaritobu.tailwind-swiftui 0.0.0-dryrun --dry-run
       - name: Lint
         run: mise run lint
       - name: Build macOS
@@ -81,6 +75,8 @@ jobs:
         run: mise run build:ios
       - name: Build tvOS
         run: mise run build:tvos
+      - name: Publish dry-run
+        run: mise run publish -- 0.0.0-dryrun --dry-run
       - name: Test macOS
         run: mise run test
       - name: Test iOS Simulator

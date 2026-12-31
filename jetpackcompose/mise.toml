@@ -9,6 +9,7 @@ run = "ktfmt --kotlinlang-style src build.gradle.kts settings.gradle.kts"
 
 [tasks.lint]
 run = [
+  "cmp -s ../LICENSE.tailwind src/main/resources/META-INF/tailwind-jetpackcompose/LICENSE.tailwind",
   "ktfmt --kotlinlang-style --dry-run --set-exit-if-changed src build.gradle.kts settings.gradle.kts",
   "gradle lintRelease",
 ]

@@ -11,7 +11,10 @@ tvos_version = "27.0"
 run = "swift format format --in-place --recursive --parallel Package.swift Sources Tests"
 
 [tasks.lint]
-run = "swift format lint --strict --recursive --parallel Package.swift Sources Tests"
+run = [
+  "cmp -s ../LICENSE.tailwind Sources/TailwindSwiftUI/Resources/LICENSE.tailwind",
+  "swift format lint --strict --recursive --parallel Package.swift Sources Tests",
+]
 
 [tasks.build]
 run = "swift build"
