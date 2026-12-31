@@ -24,6 +24,8 @@ run = 'gradle testDebugUnitTest -PvisualParityDir="{{vars.visual_parity_dir}}" -
 [tasks.publish]
 usage = '''
 flag "--version <version>" required=#true
-flag "--dry-run"
 '''
-run = 'if [ -n "${usage_dry_run:-}" ]; then gradle publishReleasePublicationToMavenLocal -PreleaseVersion="${usage_version}"; else gradle publishReleasePublicationToCloudsmithRepository -PreleaseVersion="${usage_version}"; fi'
+run = 'gradle publishReleasePublicationToCloudsmithRepository -PreleaseVersion="${usage_version}"'
+
+[tasks."publish:dry-run"]
+run = "gradle generatePomFileForReleasePublication generateMetadataFileForReleasePublication bundleReleaseAar sourceReleaseJar -PreleaseVersion=0.0.0-dryrun"

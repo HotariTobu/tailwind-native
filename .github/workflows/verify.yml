@@ -51,7 +51,7 @@ jobs:
       - name: Build
         run: mise run build
       - name: Publish dry-run
-        run: mise run publish -- --version 0.0.0-dryrun --dry-run
+        run: mise run publish:dry-run
       - name: Test
         run: mise run test
 
@@ -78,7 +78,7 @@ jobs:
       - name: Build tvOS
         run: mise run build:tvos
       - name: Publish dry-run
-        run: mise run publish -- --version 0.0.0-dryrun --dry-run
+        run: mise run publish:dry-run
       - name: Test macOS
         run: mise run test
       - name: Test iOS Simulator

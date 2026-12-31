@@ -51,7 +51,9 @@ run = 'xcodebuild test -scheme TailwindSwiftUI -derivedDataPath .build/xcode-tvo
 [tasks.publish]
 usage = '''
 flag "--version <version>" required=#true
-flag "--dry-run"
 '''
 env = { SWIFTPM_REGISTRY_LOGIN = "{{get_env(name='REGISTRY_USERNAME', default='')}}", SWIFTPM_REGISTRY_PASSWORD = "{{get_env(name='REGISTRY_PASSWORD', default='')}}" }
-run = 'swift package-registry publish hotaritobu.tailwind-swiftui "${usage_version}" ${usage_dry_run:+--dry-run}'
+run = 'swift package-registry publish hotaritobu.tailwind-swiftui "${usage_version}"'
+
+[tasks."publish:dry-run"]
+run = "swift package-registry publish hotaritobu.tailwind-swiftui 0.0.0-dryrun --dry-run"
