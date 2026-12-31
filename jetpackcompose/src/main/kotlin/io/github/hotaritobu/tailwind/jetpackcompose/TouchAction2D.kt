@@ -170,9 +170,15 @@ internal class TWTouch2DNode(
             }
             val next = found ?: error("Empty native scrolling modifier")
             if (next != element) {
-                undelegate(node)
-                element = next
-                node = delegate(next.create())
+                if (next.javaClass == element.javaClass) {
+                    @Suppress("UNCHECKED_CAST")
+                    (next as ModifierNodeElement<Modifier.Node>).update(node)
+                    element = next
+                } else {
+                    undelegate(node)
+                    element = next
+                    node = delegate(next.create())
+                }
             }
         }
     }

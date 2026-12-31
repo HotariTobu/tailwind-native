@@ -128,15 +128,21 @@ private class TWTouchScrollNode(
     private var orientation: Orientation,
 ) : DelegatingNode(), PointerInputModifierNode, CompositionLocalConsumerModifierNode, TWTouchOwner {
     private var native = delegate(element.create())
-    private var pointer = native as PointerInputModifierNode
+    private var pointer = native as? PointerInputModifierNode
     private val gesture = TWTouchGesture()
 
     fun update(element: ModifierNodeElement<*>, action: TW.TouchAction, orientation: Orientation) {
         if (this.element != element) {
-            undelegate(native)
-            this.element = element
-            native = delegate(element.create())
-            pointer = native as PointerInputModifierNode
+            if (this.element.javaClass == element.javaClass) {
+                @Suppress("UNCHECKED_CAST")
+                (element as ModifierNodeElement<Modifier.Node>).update(native)
+                this.element = element
+            } else {
+                undelegate(native)
+                this.element = element
+                native = delegate(element.create())
+                pointer = native as? PointerInputModifierNode
+            }
         }
         this.action = action
         this.orientation = orientation
@@ -151,8 +157,9 @@ private class TWTouchScrollNode(
         pass: PointerEventPass,
         bounds: IntSize,
     ) {
+        val target = pointer ?: return
         if (!pointerEvent.twIsDirectTouch()) {
-            pointer.onPointerEvent(pointerEvent, pass, bounds)
+            target.onPointerEvent(pointerEvent, pass, bounds)
             return
         }
         gesture.prepare(
@@ -163,13 +170,13 @@ private class TWTouchScrollNode(
             currentValueOf(LocalViewConfiguration).touchSlop,
         )
         gesture.sealPolicies(pass)
-        if (gesture.rejectsInitialDirection(pointerEvent, pass)) pointer.onCancelPointerInput()
-        if (gesture.allowed) pointer.onPointerEvent(pointerEvent, pass, bounds)
+        if (gesture.rejectsInitialDirection(pointerEvent, pass)) target.onCancelPointerInput()
+        if (gesture.allowed) target.onPointerEvent(pointerEvent, pass, bounds)
         gesture.finish(pointerEvent, pass)
     }
 
     override fun onCancelPointerInput() {
         gesture.reset()
-        pointer.onCancelPointerInput()
+        pointer?.onCancelPointerInput()
     }
 }

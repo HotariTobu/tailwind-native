@@ -23,7 +23,6 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
-import kotlin.math.min
 
 internal data class TWElementFilterShadow(
     val color: Color,
@@ -127,6 +126,14 @@ internal class TWElementFilterPaint(
     private var bitmap: Bitmap? = null
     private var cachedBounds: android.graphics.Rect? = null
 
+    fun release() {
+        bitmap?.recycle()
+        bitmap = null
+        cachedBounds = null
+        node?.discardDisplayList()
+        node = null
+    }
+
     fun draw(scope: DrawScope, source: () -> Unit) {
         if (values.isNeutral) {
             source()
@@ -134,13 +141,28 @@ internal class TWElementFilterPaint(
         }
         val original = scope.drawContext.canvas
         val clip = original.nativeCanvas.clipBounds
-        val bounds =
+        val inflated =
             android.graphics.Rect(
-                floor(min(paintBounds.left, clip.left.toFloat())).toInt() - padding,
-                floor(min(paintBounds.top, clip.top.toFloat())).toInt() - padding,
-                ceil(max(paintBounds.right, clip.right.toFloat())).toInt() + padding,
-                ceil(max(paintBounds.bottom, clip.bottom.toFloat())).toInt() + padding,
+                floor(paintBounds.left).toInt() - padding,
+                floor(paintBounds.top).toInt() - padding,
+                ceil(paintBounds.right).toInt() + padding,
+                ceil(paintBounds.bottom).toInt() + padding,
             )
+        val bounds =
+            if (!clip.isEmpty) {
+                val clipPadded =
+                    android.graphics.Rect(
+                        clip.left - padding,
+                        clip.top - padding,
+                        clip.right + padding,
+                        clip.bottom + padding,
+                    )
+                if (!inflated.intersect(clipPadded)) return
+                inflated
+            } else {
+                inflated
+            }
+        if (bounds.width() <= 0 || bounds.height() <= 0) return
         if (original.nativeCanvas.isHardwareAccelerated && hardwareEligible) {
             val layer =
                 node
@@ -164,6 +186,7 @@ internal class TWElementFilterPaint(
             original.nativeCanvas.drawRenderNode(layer)
         } else {
             if (cachedBounds != bounds) {
+                bitmap?.recycle()
                 bitmap = filterBitmap(bounds.width(), bounds.height())
                 cachedBounds = bounds
             }

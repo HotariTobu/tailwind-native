@@ -155,7 +155,9 @@ private fun systemContrast(): Float {
 @Composable
 private fun observedHighContrastText(): Boolean {
     val context = LocalContext.current
-    val manager = remember(context) { context.getSystemService(AccessibilityManager::class.java) }
+    val manager =
+        remember(context) { context.getSystemService(AccessibilityManager::class.java) }
+            ?: return false
     val increased by
         produceState(manager.isHighContrastTextEnabled, manager) {
             val listener = AccessibilityManager.HighContrastTextStateChangeListener { value = it }
@@ -170,7 +172,8 @@ private fun observedHighContrastText(): Boolean {
 @Composable
 private fun observedSystemContrast(): Float {
     val context = LocalContext.current
-    val manager = remember(context) { context.getSystemService(UiModeManager::class.java) }
+    val manager =
+        remember(context) { context.getSystemService(UiModeManager::class.java) } ?: return 0f
     val contrast by
         produceState(manager.contrast, manager) {
             val listener = UiModeManager.ContrastChangeListener { value = it }

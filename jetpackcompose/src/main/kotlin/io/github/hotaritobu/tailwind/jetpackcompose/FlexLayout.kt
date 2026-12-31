@@ -355,13 +355,19 @@ fun TW.flexLayout(
                         .coerceAtLeast(minima[i])
                 }
                 val bases = cells.mapIndexed { i, cell ->
+                    val fallbackMain = if (mainMax != Constraints.Infinity) mainMax else 0
                     when (val basis = cell.basis) {
                         is TW.FlexBasis.Spacing -> TW.spacing(basis.value).pixels()
                         is TW.FlexBasis.Fraction ->
                             if (mainMax != Constraints.Infinity) mainMax * basis.value
                             else
-                                (if (horizontal) measurables[i].maxIntrinsicWidth(crossMax)
-                                    else measurables[i].maxIntrinsicHeight(crossMax))
+                                (if (horizontal)
+                                        measurables[i].safeMaxIntrinsicWidth(crossMax, fallbackMain)
+                                    else
+                                        measurables[i].safeMaxIntrinsicHeight(
+                                            crossMax,
+                                            fallbackMain,
+                                        ))
                                     .toDouble()
                         TW.FlexBasis.Auto ->
                             (if (horizontal) cell.widthFraction else cell.heightFraction)
@@ -369,8 +375,13 @@ fun TW.flexLayout(
                                     it.viewportReference != null || mainMax != Constraints.Infinity
                                 }
                                 ?.let { (it.viewportReference ?: mainMax) * it.value.toDouble() }
-                                ?: (if (horizontal) measurables[i].maxIntrinsicWidth(crossMax)
-                                    else measurables[i].maxIntrinsicHeight(crossMax))
+                                ?: (if (horizontal)
+                                        measurables[i].safeMaxIntrinsicWidth(crossMax, fallbackMain)
+                                    else
+                                        measurables[i].safeMaxIntrinsicHeight(
+                                            crossMax,
+                                            fallbackMain,
+                                        ))
                                     .toDouble()
                     }
                 }

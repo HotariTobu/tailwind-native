@@ -5,7 +5,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.CacheDrawModifierNode
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
@@ -340,6 +339,8 @@ private class TWElementNode(initial: TWResolvedElementRecord) :
     }
 
     override fun onDetach() {
+        activeFilterPainter?.release()
+        activeFilterPainter = null
         refreshOwner()
         widthContext?.clear()
         heightContext?.clear()
@@ -702,142 +703,126 @@ private class TWElementNode(initial: TWResolvedElementRecord) :
         if (first() || paintGeometry != null) invalidatePaint()
     }
 
+    private var activeFilterPainter: TWElementFilterPaint? = null
+
     private fun invalidatePaint() {
-        (paint as CacheDrawModifierNode).invalidateDrawCache()
+        paint.invalidateDrawCache()
     }
 
-    private val paint =
+    private val paint: CacheDrawModifierNode =
         delegate(
-            requireNotNull(
-                    Modifier.drawWithCache {
-                            val layoutOwner = owner()
-                            val nodes = layoutOwner.scopeNodes()
-                            val isOwner = layoutOwner === this@TWElementNode
-                            val slots = layoutOwner.paintSlots(nodes, layoutDirection)
-                            val slot = slots.firstOrNull { nodes[it.index] === this@TWElementNode }
-                            val geometry = paintGeometry
-                            if (!isOwner && (slot == null || geometry == null))
-                                return@drawWithCache onDrawWithContent { drawContent() }
+            CacheDrawModifierNode {
+                val layoutOwner = owner()
+                val nodes = layoutOwner.scopeNodes()
+                val isOwner = layoutOwner === this@TWElementNode
+                val slots = layoutOwner.paintSlots(nodes, layoutDirection)
+                val slot = slots.firstOrNull { nodes[it.index] === this@TWElementNode }
+                val geometry = paintGeometry
+                if (!isOwner && (slot == null || geometry == null)) {
+                    activeFilterPainter?.release()
+                    activeFilterPainter = null
+                    return@CacheDrawModifierNode onDrawWithContent { drawContent() }
+                }
 
-                            val state = TWElementState(nodes.map { it.record }, layoutDirection)
-                            val ownerGeometry =
-                                layoutOwner.elementGeometry
-                                    ?: TWElementGeometry(
-                                        Rect(0f, 0f, size.width, size.height),
-                                        Rect(0f, 0f, size.width, size.height),
-                                        Rect(0f, 0f, size.width, size.height),
-                                    )
-                            val origin =
-                                if (isOwner) ownerGeometry.contentBox.topLeft else Offset.Zero
-                            val painter =
-                                if (slot != null && geometry != null) {
-                                    elementDecorationPaint(
-                                        slot.decorations,
-                                        geometry,
-                                        requireLayoutCoordinates(),
-                                        slot.borderSides,
-                                    )
-                                } else null
-                            val shapePainter =
-                                if (
-                                    slot != null &&
-                                        geometry != null &&
-                                        (slot.shapeFill || slot.shapeStroke)
-                                ) {
-                                    elementShapePaint(
-                                        state.shapeFill.takeIf { slot.shapeFill },
-                                        state.shapeStroke.takeIf { slot.shapeStroke },
-                                        geometry.contentBox.size,
-                                    )
-                                } else null
-                            val shapeOffset =
-                                geometry?.contentBox?.topLeft?.minus(origin) ?: Offset.Zero
-                            val clip =
-                                painter?.foregroundClip?.let { source ->
-                                    androidx.compose.ui.graphics.Path().apply {
-                                        addPath(source)
-                                        translate(-origin)
-                                    }
-                                }
-                            val filterPainter =
-                                if (isOwner)
-                                    state.filters?.let {
-                                        val bounds =
-                                            if (slots.size == 1 && painter != null)
-                                                painter.paintBounds
-                                            else
-                                                elementDecorationPaint(
-                                                        state.decorations,
-                                                        ownerGeometry,
-                                                        requireLayoutCoordinates(),
-                                                    )
-                                                    .paintBounds
-                                        elementFilterPaint(it, bounds.translate(-origin))
-                                    }
-                                else null
-                            val maskPainter =
-                                if (isOwner)
-                                    elementMaskPaint(
-                                        state.mask,
-                                        ownerGeometry.borderBox.translate(-origin),
-                                    )
-                                else null
-                            val compositePaint =
-                                if (isOwner) {
-                                    val opacity =
-                                        (state.opacity * 255).roundToInt().coerceIn(0, 255)
-                                    if (
-                                        state.isolated ||
-                                            state.blendMode != BlendMode.SrcOver ||
-                                            opacity != 255
-                                    ) {
-                                        Paint()
-                                            .apply { blendMode = state.blendMode }
-                                            .nativePaint
-                                            .apply { alpha = opacity }
-                                    } else null
-                                } else null
-                            onDrawWithContent {
-                                val foreground = {
-                                    shapePainter?.let {
-                                        translate(shapeOffset.x, shapeOffset.y) { it.fill(this) }
-                                    }
-                                    drawContent()
-                                    shapePainter?.let {
-                                        translate(shapeOffset.x, shapeOffset.y) { it.stroke(this) }
-                                    }
-                                }
-                                val source: () -> Unit = {
-                                    painter?.let {
-                                        translate(-origin.x, -origin.y) { it.before(this) }
-                                    }
-                                    if (clip == null) foreground()
-                                    else clipPath(clip) { foreground() }
-                                    painter?.let {
-                                        translate(-origin.x, -origin.y) { it.after(this) }
-                                    }
-                                }
-                                // Composite the complete filtered and masked native draw chain,
-                                // including the paint beneath later caller graphics layers.
-                                val canvas = drawContext.canvas.nativeCanvas
-                                val layer = compositePaint?.let { canvas.saveLayer(null, it) }
-                                val filtered = {
-                                    if (filterPainter == null) source()
-                                    else filterPainter.draw(this, source)
-                                }
-                                try {
-                                    if (maskPainter == null) filtered() else maskPainter(filtered)
-                                } finally {
-                                    if (layer != null) canvas.restoreToCount(layer)
-                                }
-                            }
+                val state = TWElementState(nodes.map { it.record }, layoutDirection)
+                val ownerGeometry =
+                    layoutOwner.elementGeometry
+                        ?: TWElementGeometry(
+                            Rect(0f, 0f, size.width, size.height),
+                            Rect(0f, 0f, size.width, size.height),
+                            Rect(0f, 0f, size.width, size.height),
+                        )
+                val origin = if (isOwner) ownerGeometry.contentBox.topLeft else Offset.Zero
+                val painter =
+                    if (slot != null && geometry != null) {
+                        elementDecorationPaint(
+                            slot.decorations,
+                            geometry,
+                            requireLayoutCoordinates(),
+                            slot.borderSides,
+                        )
+                    } else null
+                val shapePainter =
+                    if (slot != null && geometry != null && (slot.shapeFill || slot.shapeStroke)) {
+                        elementShapePaint(
+                            state.shapeFill.takeIf { slot.shapeFill },
+                            state.shapeStroke.takeIf { slot.shapeStroke },
+                            geometry.contentBox.size,
+                        )
+                    } else null
+                val shapeOffset = geometry?.contentBox?.topLeft?.minus(origin) ?: Offset.Zero
+                val clip =
+                    painter?.foregroundClip?.let { source ->
+                        androidx.compose.ui.graphics.Path().apply {
+                            addPath(source)
+                            translate(-origin)
                         }
-                        .foldIn<ModifierNodeElement<*>?>(null) { previous, element ->
-                            check(previous == null && element is ModifierNodeElement<*>)
-                            element
-                        },
-                )
-                .create(),
+                    }
+                activeFilterPainter?.release()
+                val filterPainter =
+                    if (isOwner)
+                        state.filters?.let {
+                            val bounds =
+                                if (slots.size == 1 && painter != null) painter.paintBounds
+                                else
+                                    elementDecorationPaint(
+                                            state.decorations,
+                                            ownerGeometry,
+                                            requireLayoutCoordinates(),
+                                        )
+                                        .paintBounds
+                            elementFilterPaint(it, bounds.translate(-origin))
+                        }
+                    else null
+                activeFilterPainter = filterPainter
+                val maskPainter =
+                    if (isOwner)
+                        elementMaskPaint(
+                            state.mask,
+                            ownerGeometry.borderBox.translate(-origin),
+                        )
+                    else null
+                val compositePaint =
+                    if (isOwner) {
+                        val opacity = (state.opacity * 255).roundToInt().coerceIn(0, 255)
+                        if (
+                            state.isolated || state.blendMode != BlendMode.SrcOver || opacity != 255
+                        ) {
+                            Paint()
+                                .apply { blendMode = state.blendMode }
+                                .nativePaint
+                                .apply { alpha = opacity }
+                        } else null
+                    } else null
+                onDrawWithContent {
+                    val foreground = {
+                        shapePainter?.let {
+                            translate(shapeOffset.x, shapeOffset.y) { it.fill(this) }
+                        }
+                        drawContent()
+                        shapePainter?.let {
+                            translate(shapeOffset.x, shapeOffset.y) { it.stroke(this) }
+                        }
+                    }
+                    val source: () -> Unit = {
+                        painter?.let { translate(-origin.x, -origin.y) { it.before(this) } }
+                        if (clip == null) foreground() else clipPath(clip) { foreground() }
+                        painter?.let { translate(-origin.x, -origin.y) { it.after(this) } }
+                    }
+                    // Composite the complete filtered and masked native draw chain,
+                    // including the paint beneath later caller graphics layers.
+                    val canvas = drawContext.canvas.nativeCanvas
+                    val layer = compositePaint?.let { canvas.saveLayer(null, it) }
+                    val filtered = {
+                        if (filterPainter == null) source() else filterPainter.draw(this, source)
+                    }
+                    try {
+                        if (maskPainter == null) filtered() else maskPainter(filtered)
+                    } finally {
+                        if (layer != null) canvas.restoreToCount(layer)
+                    }
+                }
+            },
         )
 }
 

@@ -125,7 +125,8 @@ internal fun MeasureScope.measureAbsolute(
         else sizing.maxHeight.roundToPx().coerceAtLeast(minH)
     val preferredWidth =
         sizing.widthFraction?.let { (width * it.value).roundToInt() }
-            ?: if (sizing.width != null) measurable.maxIntrinsicWidth(Constraints.Infinity)
+            ?: if (sizing.width != null)
+                measurable.safeMaxIntrinsicWidth(Constraints.Infinity, availableWidth)
             else null
     val fixedWidth =
         (preferredWidth ?: if (left != null && right != null) availableWidth else null)?.coerceIn(
@@ -135,11 +136,15 @@ internal fun MeasureScope.measureAbsolute(
     val lowW = fixedWidth ?: minW
     val shrinkW =
         if (fixedWidth != null) fixedWidth
-        else measurable.maxIntrinsicWidth(Constraints.Infinity).coerceAtMost(availableWidth)
+        else
+            measurable
+                .safeMaxIntrinsicWidth(Constraints.Infinity, availableWidth)
+                .coerceAtMost(availableWidth)
     val highW = fixedWidth ?: minOf(shrinkW, maxW).coerceAtLeast(lowW)
     val preferredHeight =
         sizing.heightFraction?.let { (height * it.value).roundToInt() }
-            ?: if (sizing.height != null) measurable.maxIntrinsicHeight(highW) else null
+            ?: if (sizing.height != null) measurable.safeMaxIntrinsicHeight(highW, availableHeight)
+            else null
     val fixedHeight =
         (preferredHeight ?: if (top != null && bottom != null) availableHeight else null)?.coerceIn(
             minH,
@@ -239,24 +244,36 @@ fun Modifier.fixed(
         )
     return with(scope) { matchParentSize() }
         .layout { measurable, constraints ->
-            val width = constraints.maxWidth
-            val height = constraints.maxHeight
+            val hasW = constraints.hasBoundedWidth
+            val hasH = constraints.hasBoundedHeight
             val edges = position.horizontal(layoutDirection == LayoutDirection.Rtl)
             val left = edges.first?.roundToPx()
             val right = edges.second?.roundToPx()
             val top = position.top?.roundToPx()
             val bottom = position.bottom?.roundToPx()
-            val availableWidth = (width - (left ?: 0) - (right ?: 0)).coerceAtLeast(0)
-            val availableHeight = (height - (top ?: 0) - (bottom ?: 0)).coerceAtLeast(0)
+            val availableWidth =
+                if (hasW) (constraints.maxWidth - (left ?: 0) - (right ?: 0)).coerceAtLeast(0)
+                else Constraints.Infinity
+            val availableHeight =
+                if (hasH) (constraints.maxHeight - (top ?: 0) - (bottom ?: 0)).coerceAtLeast(0)
+                else Constraints.Infinity
             val child =
                 measurable.measure(
                     Constraints(
-                        minWidth = if (left != null && right != null) availableWidth else 0,
+                        minWidth = if (hasW && left != null && right != null) availableWidth else 0,
                         maxWidth = availableWidth,
-                        minHeight = if (top != null && bottom != null) availableHeight else 0,
+                        minHeight =
+                            if (hasH && top != null && bottom != null) availableHeight else 0,
                         maxHeight = availableHeight,
                     ),
                 )
+            val width =
+                if (hasW) constraints.maxWidth
+                else (child.width + (left ?: 0) + (right ?: 0)).coerceAtLeast(constraints.minWidth)
+            val height =
+                if (hasH) constraints.maxHeight
+                else
+                    (child.height + (top ?: 0) + (bottom ?: 0)).coerceAtLeast(constraints.minHeight)
             val x =
                 left
                     ?: right?.let { width - it - child.width }
@@ -265,3 +282,17 @@ fun Modifier.fixed(
             layout(width, height) { child.place(x, y) }
         }
 }
+
+internal fun Measurable.safeMaxIntrinsicWidth(height: Int, fallback: Int): Int =
+    try {
+        maxIntrinsicWidth(height)
+    } catch (_: IllegalStateException) {
+        fallback
+    }
+
+internal fun Measurable.safeMaxIntrinsicHeight(width: Int, fallback: Int): Int =
+    try {
+        maxIntrinsicHeight(width)
+    } catch (_: IllegalStateException) {
+        fallback
+    }
