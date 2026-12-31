@@ -32,7 +32,7 @@ jobs:
 
   jetpackcompose:
     runs-on: ubuntu-26.04
-    timeout-minutes: 10
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: jetpackcompose
@@ -55,7 +55,7 @@ jobs:
 
   swiftui:
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 75
     defaults:
       run:
         working-directory: swiftui
