@@ -1,4 +1,3 @@
-import Observation
 import SwiftUI
 import Synchronization
 
@@ -123,8 +122,8 @@ struct TWNativeSizingBounds: Equatable, Sendable {
     }
 }
 
-/// Shared native layout inputs invalidate measurements without replacing the content.
-final class TWPreferredSizeContext: Observable, Sendable, Equatable {
+/// Shared native layout inputs without mutating SwiftUI observation state during Layout passes.
+final class TWPreferredSizeContext: Sendable, Equatable {
     static func == (lhs: TWPreferredSizeContext, rhs: TWPreferredSizeContext) -> Bool { lhs === rhs }
     private struct State: Sendable {
         var configuration = TWSizingConfiguration()
@@ -132,45 +131,32 @@ final class TWPreferredSizeContext: Observable, Sendable, Equatable {
         var localTraits: TWSizingTraits?
     }
     private let storage = Mutex(State())
-    private let observation = ObservationRegistrar()
     var configuration: TWSizingConfiguration {
-        observation.access(self, keyPath: \.configuration)
-        return storage.withLock { $0.configuration }
+        storage.withLock { $0.configuration }
     }
     var axes: Axis.Set { configuration.axes }
     var traits: TWSizingTraits {
-        observation.access(self, keyPath: \.traits)
-        return storage.withLock { $0.traits }
+        storage.withLock { $0.traits }
     }
     var localTraits: TWSizingTraits {
-        observation.access(self, keyPath: \.traits)
-        return storage.withLock { $0.localTraits ?? $0.traits }
+        storage.withLock { $0.localTraits ?? $0.traits }
     }
     var bounds: TWNativeSizingBounds {
-        observation.access(self, keyPath: \.bounds)
-        return storage.withLock { TWNativeSizingBounds($0.traits) }
+        storage.withLock { TWNativeSizingBounds($0.traits) }
     }
     func configure(_ axes: Axis.Set, width: CGFloat?, height: CGFloat?) {
         configure(TWSizingConfiguration(axes: axes, width: width, height: height))
     }
     func configure(_ value: TWSizingConfiguration) {
-        guard storage.withLock({ $0.configuration != value }) else { return }
-        observation.withMutation(of: self, keyPath: \.configuration) {
-            storage.withLock { $0.configuration = value }
+        storage.withLock {
+            if $0.configuration != value {
+                $0.configuration = value
+            }
         }
     }
     func inherit(_ traits: TWSizingTraits, localTraits: TWSizingTraits? = nil) {
-        let previous = storage.withLock { ($0.traits, $0.localTraits) }
-        guard previous.0 != traits || previous.1 != localTraits else { return }
-        if TWNativeSizingBounds(previous.0) != TWNativeSizingBounds(traits) {
-            observation.withMutation(of: self, keyPath: \.bounds) { updateTraits(traits, localTraits: localTraits) }
-        } else {
-            updateTraits(traits, localTraits: localTraits)
-        }
-    }
-    private func updateTraits(_ traits: TWSizingTraits, localTraits: TWSizingTraits?) {
-        observation.withMutation(of: self, keyPath: \.traits) {
-            storage.withLock {
+        storage.withLock {
+            if $0.traits != traits || $0.localTraits != localTraits {
                 $0.traits = traits
                 $0.localTraits = localTraits
             }

@@ -44,24 +44,21 @@ extension View {
     #else
         import UIKit
     #endif
-    import Observation
     import Synchronization
 
-    private final class TWFloatGeometry: Observable, Sendable {
+    @MainActor
+    private final class TWFloatGeometry {
         struct Configuration: Equatable, Sendable {
             var width: CGFloat = 0
             var exclusions: [CGRect] = []
             var columnPlan: TWNativeParagraphPlan? = nil
         }
-        private let storage = Mutex(Configuration())
-        private let observation = ObservationRegistrar()
-        var configuration: Configuration {
-            observation.access(self, keyPath: \.configuration)
-            return storage.withLock { $0 }
-        }
+        private(set) var configuration = Configuration()
+        var onConfigure: ((Configuration) -> Void)?
         func configure(_ value: Configuration) {
-            guard storage.withLock({ $0 != value }) else { return }
-            observation.withMutation(of: self, keyPath: \.configuration) { storage.withLock { $0 = value } }
+            guard configuration != value else { return }
+            configuration = value
+            onConfigure?(value)
         }
     }
 
@@ -332,21 +329,27 @@ extension View {
                 view.rightToLeft = direction == .rightToLeft
                 view.displayScale = displayScale
                 view.selectable = selectable
-                let configuration = geometry.configuration
-                if columns != nil {
-                    view.floatExclusionRects = nil
-                    view.committedPlan =
-                        configuration.columnPlan
-                        ?? .init(
-                            size: .zero, columnWidth: 0,
-                            geometryCount: 0, columnHeights: [], usedRects: [])
-                } else {
-                    view.floatExclusionRects = configuration.exclusions
-                    view.committedPlan = twNativeParagraphPlan(
-                        source, proposal: .init(width: configuration.width, height: nil),
-                        count: 1, preferredWidth: nil, gap: 0, fill: .auto, exclusionRects: configuration.exclusions)
+                let apply: @MainActor (TWFloatGeometry.Configuration) -> Void = {
+                    [weak view, columns, source, font, foreground] configuration in
+                    guard let view else { return }
+                    if columns != nil {
+                        view.floatExclusionRects = nil
+                        view.committedPlan =
+                            configuration.columnPlan
+                            ?? .init(
+                                size: .zero, columnWidth: 0,
+                                geometryCount: 0, columnHeights: [], usedRects: [])
+                    } else {
+                        view.floatExclusionRects = configuration.exclusions
+                        view.committedPlan = twNativeParagraphPlan(
+                            source, proposal: .init(width: configuration.width, height: nil),
+                            count: 1, preferredWidth: nil, gap: 0, fill: .auto,
+                            exclusionRects: configuration.exclusions)
+                    }
+                    view.update(source: source, font: font, foreground: foreground)
                 }
-                view.update(source: source, font: font, foreground: foreground)
+                geometry.onConfigure = apply
+                apply(geometry.configuration)
             }
             func sizeThatFits(_ proposal: ProposedViewSize, nsView: TWNativeParagraphColumnsView, context: Context)
                 -> CGSize?
@@ -370,10 +373,15 @@ extension View {
             func makeUIView(context: Context) -> UITextView { context.coordinator.view }
             func updateUIView(_ view: UITextView, context: Context) {
                 context.coordinator.openURL = { openURL($0) }
-                let configuration = geometry.configuration
-                context.coordinator.update(
-                    source: source, width: configuration.width,
-                    exclusionRects: configuration.exclusions, selectable: selectable)
+                let coordinator = context.coordinator
+                let apply: @MainActor (TWFloatGeometry.Configuration) -> Void = {
+                    [weak coordinator, source, selectable] configuration in
+                    coordinator?.update(
+                        source: source, width: configuration.width,
+                        exclusionRects: configuration.exclusions, selectable: selectable)
+                }
+                geometry.onConfigure = apply
+                apply(geometry.configuration)
             }
             func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
                 measurer.size(source: source, width: proposal.width, exclusionRects: geometry.configuration.exclusions)
@@ -392,14 +400,20 @@ extension View {
             func updateUIView(_ view: TWNativeParagraphUIKitView, context: Context) {
                 view.openURL = { openURL($0) }
                 view.setSelectable(selectable)
-                let plan =
-                    geometry.configuration.columnPlan
-                    ?? .init(
-                        size: .zero, columnWidth: 0,
-                        geometryCount: 0, columnHeights: [], usedRects: [])
-                view.update(
-                    source: source, plan: plan, gap: columns.gap,
-                    rightToLeft: direction == .rightToLeft, displayScale: columns.displayScale)
+                let apply: @MainActor (TWFloatGeometry.Configuration) -> Void = {
+                    [weak view, source, columns, direction] configuration in
+                    guard let view else { return }
+                    let plan =
+                        configuration.columnPlan
+                        ?? .init(
+                            size: .zero, columnWidth: 0,
+                            geometryCount: 0, columnHeights: [], usedRects: [])
+                    view.update(
+                        source: source, plan: plan, gap: columns.gap,
+                        rightToLeft: direction == .rightToLeft, displayScale: columns.displayScale)
+                }
+                geometry.onConfigure = apply
+                apply(geometry.configuration)
             }
             func sizeThatFits(_ proposal: ProposedViewSize, uiView: TWNativeParagraphUIKitView, context: Context)
                 -> CGSize?

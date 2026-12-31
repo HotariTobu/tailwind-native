@@ -539,10 +539,8 @@ public struct TWGridLayout: Layout {
     private var intrinsicColumnContext: TWSubgridTracksContext? = nil
     private var inheritedRowBounds = false
     private var subgridRows: TWSubgridTracksContext? = nil
-    private var subgridRowSnapshot: TWSubgridTracksConfiguration? = nil
     private var inheritedColumnBounds = false
     private var subgridColumns: TWSubgridTracksContext? = nil
-    private var subgridSnapshot: TWSubgridTracksConfiguration? = nil
     private var themedGapX: TW.ThemeLength? = nil
     private var themedGapY: TW.ThemeLength? = nil
     public var columns: Int { columnTracks.count }
@@ -679,9 +677,7 @@ public struct TWGridLayout: Layout {
             var resolved = layout
             resolved.allocation = allocation
             resolved.subgridRows = inheritedRows
-            resolved.subgridRowSnapshot = inheritedRows?.configuration
             resolved.subgridColumns = inheritedColumns
-            resolved.subgridSnapshot = inheritedColumns?.configuration
             if let token = layout.themedGapX { resolved.numericGapX = CGFloat(theme.length(token)) }
             if let token = layout.themedGapY { resolved.numericGapY = CGFloat(theme.length(token)) }
             return AnyLayout(resolved) {
