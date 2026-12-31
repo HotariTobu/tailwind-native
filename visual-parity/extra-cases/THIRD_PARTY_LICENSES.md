@@ -1,6 +1,6 @@
-# Third-Party Licenses for Public Design Visual Parity Fixtures
+# Third-Party Licenses
 
-The `public-*.json` test fixtures in this directory are ported from the following MIT-licensed open-source Tailwind CSS component libraries (with offline placeholder images/SVG shapes substituted for external URLs and interactive-only states omitted).
+The files listed below are derived from third-party works under the following licenses.
 
 ---
 
