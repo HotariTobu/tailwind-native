@@ -48,7 +48,7 @@ jobs:
         env:
           REGISTRY_USERNAME: ${{ secrets.REGISTRY_USERNAME }}
           REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
-        run: mise run publish -- "$RELEASE_TAG"
+        run: mise run publish -- --version "$RELEASE_TAG"
 
   swiftui:
     needs: [validate, verify]
@@ -67,4 +67,4 @@ jobs:
         env:
           SWIFTPM_REGISTRY_LOGIN: ${{ secrets.REGISTRY_USERNAME }}
           SWIFTPM_REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
-        run: mise run publish -- "$RELEASE_TAG"
+        run: mise run publish -- --version "$RELEASE_TAG"

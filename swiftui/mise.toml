@@ -50,7 +50,7 @@ run = 'xcodebuild test -scheme TailwindSwiftUI -derivedDataPath .build/xcode-tvo
 
 [tasks.publish]
 usage = '''
-arg "<version>"
+flag "--version <version>" required=#true
 flag "--dry-run"
 '''
 run = 'swift package-registry publish hotaritobu.tailwind-swiftui "${usage_version}" ${usage_dry_run:+--dry-run}'
