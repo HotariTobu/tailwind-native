@@ -792,9 +792,13 @@ function validateNodeClassesRecursive(
   }
 }
 
+export const CaseViewportSizeSchema = z.union([ViewportSizeSchema, z.literal('responsive')])
+
+export type CaseViewportSize = z.infer<typeof CaseViewportSizeSchema>
+
 export const CaseFileSchema = z
   .object({
-    viewportSize: ViewportSizeSchema.optional(),
+    viewportSize: CaseViewportSizeSchema.optional(),
     theme: z.record(z.string(), z.string()).optional(),
     maxAeRatio: z.number().positive().max(1).optional(),
     root: ElementNodeSchema,

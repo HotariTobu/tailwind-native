@@ -1,8 +1,5 @@
 {
-  "viewportSize": {
-    "width": 800,
-    "height": 200
-  },
+  "viewportSize": "responsive",
   "root": {
     "kind": "flex",
     "classes": ["flex-col", "gap-2", "p-3", "bg-slate-900"],

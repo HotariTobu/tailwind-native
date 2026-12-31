@@ -4,6 +4,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   CaseFileSchema,
+  type CaseViewportSize,
   type ElementNode,
   type VisualCase as ExpandedVisualCase,
 } from './case-schema.mts'
@@ -266,11 +267,24 @@ const ORTHOGONAL_AXES: Array<{
   { suffix: '-2x', direction: 'ltr', colorScheme: 'light', media: 'screen', scale: 2 },
 ]
 
+const RESPONSIVE_VIEWPORTS: Array<{
+  suffix: string
+  viewportSize: { width: number; height: number }
+  isBaseline?: boolean
+}> = [
+  { suffix: '-vp-xs', viewportSize: { width: 375, height: 667 } },
+  { suffix: '-vp-sm', viewportSize: { width: 640, height: 800 } },
+  { suffix: '', viewportSize: { width: 768, height: 1024 }, isBaseline: true },
+  { suffix: '-vp-lg', viewportSize: { width: 1024, height: 768 } },
+  { suffix: '-vp-xl', viewportSize: { width: 1280, height: 800 } },
+  { suffix: '-vp-2xl', viewportSize: { width: 1536, height: 960 } },
+]
+
 function expandCase(
   baseId: string,
   source: ExpandedVisualCase['source'],
   root: ElementNode,
-  viewportSize: { width: number; height: number } | undefined,
+  viewportSize: CaseViewportSize | undefined,
   theme: Record<string, string>,
   css: string,
   maxAeRatio: number | undefined,
@@ -282,37 +296,52 @@ function expandCase(
     { tag: '', tree: root },
     ...(derived.changed ? [{ tag: '-stack', tree: derived.root }] : []),
   ]
+  const viewportEntries: Array<{
+    suffix: string
+    viewportSize: { width: number; height: number } | undefined
+    axes: typeof ORTHOGONAL_AXES
+  }> =
+    viewportSize === 'responsive'
+      ? RESPONSIVE_VIEWPORTS.map((vp) => ({
+          suffix: vp.suffix,
+          viewportSize: vp.viewportSize,
+          axes: vp.isBaseline ? ORTHOGONAL_AXES : [ORTHOGONAL_AXES[0]],
+        }))
+      : [{ suffix: '', viewportSize, axes: ORTHOGONAL_AXES }]
+
   for (const variant of variants) {
-    for (const axis of ORTHOGONAL_AXES) {
-      const browserRefKey = computeBrowserRefKey(
-        variant.tree,
-        axis.direction,
-        axis.colorScheme,
-        axis.media,
-        axis.scale,
-        viewportSize,
-        theme,
-        css,
-      )
-      const scaledDashRects =
-        uaDashBandRects && axis.scale !== 1
-          ? uaDashBandRects.map((rect) => rect.map((v) => v * axis.scale))
-          : uaDashBandRects
-      out.push({
-        id: `${baseId}${variant.tag}${axis.suffix}`,
-        browserRefKey,
-        source,
-        direction: axis.direction,
-        colorScheme: axis.colorScheme,
-        media: axis.media,
-        scale: axis.scale,
-        ...(viewportSize ? { viewportSize } : {}),
-        ...(maxAeRatio !== undefined ? { maxAeRatio } : {}),
-        ...(scaledDashRects ? { uaDashBandRects: scaledDashRects } : {}),
-        theme,
-        css,
-        root: variant.tree,
-      })
+    for (const vpEntry of viewportEntries) {
+      for (const axis of vpEntry.axes) {
+        const browserRefKey = computeBrowserRefKey(
+          variant.tree,
+          axis.direction,
+          axis.colorScheme,
+          axis.media,
+          axis.scale,
+          vpEntry.viewportSize,
+          theme,
+          css,
+        )
+        const scaledDashRects =
+          uaDashBandRects && axis.scale !== 1
+            ? uaDashBandRects.map((rect) => rect.map((v) => v * axis.scale))
+            : uaDashBandRects
+        out.push({
+          id: `${baseId}${variant.tag}${vpEntry.suffix}${axis.suffix}`,
+          browserRefKey,
+          source,
+          direction: axis.direction,
+          colorScheme: axis.colorScheme,
+          media: axis.media,
+          scale: axis.scale,
+          ...(vpEntry.viewportSize ? { viewportSize: vpEntry.viewportSize } : {}),
+          ...(maxAeRatio !== undefined ? { maxAeRatio } : {}),
+          ...(scaledDashRects ? { uaDashBandRects: scaledDashRects } : {}),
+          theme,
+          css,
+          root: variant.tree,
+        })
+      }
     }
   }
   return out

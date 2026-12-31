@@ -1,8 +1,5 @@
 {
-  "viewportSize": {
-    "width": 180,
-    "height": 320
-  },
+  "viewportSize": "responsive",
   "root": {
     "kind": "flex",
     "classes": [
@@ -49,6 +46,20 @@
           {
             "kind": "block",
             "classes": ["w-12", "h-6", "bg-teal-500"]
+          }
+        ]
+      },
+      {
+        "kind": "block",
+        "classes": ["landscape:flex"],
+        "children": [
+          {
+            "kind": "block",
+            "classes": ["w-12", "h-6", "bg-indigo-500"]
+          },
+          {
+            "kind": "block",
+            "classes": ["w-12", "h-6", "bg-amber-500"]
           }
         ]
       }
