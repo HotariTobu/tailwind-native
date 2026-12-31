@@ -9,6 +9,7 @@ run = "ktfmt --kotlinlang-style src build.gradle.kts settings.gradle.kts"
 
 [tasks.lint]
 run = [
+  "cmp -s ../LICENSE.tailwind src/main/resources/META-INF/tailwind-jetpackcompose/LICENSE.tailwind",
   "ktfmt --kotlinlang-style --dry-run --set-exit-if-changed src build.gradle.kts settings.gradle.kts",
   "gradle lintRelease",
 ]
@@ -21,4 +22,10 @@ depends = ["visual-parity:prepare"]
 run = 'gradle testDebugUnitTest -PvisualParityDir="{{vars.visual_parity_dir}}" --rerun-tasks'
 
 [tasks.publish]
-run = "gradle publishReleasePublicationToCloudsmithRepository"
+usage = '''
+flag "--version <version>" required=#true
+'''
+run = 'gradle publishReleasePublicationToCloudsmithRepository -PreleaseVersion="${usage_version}"'
+
+[tasks."publish:dry-run"]
+run = "gradle generatePomFileForReleasePublication generateMetadataFileForReleasePublication bundleReleaseAar sourceReleaseJar -PreleaseVersion=0.0.0-dryrun"

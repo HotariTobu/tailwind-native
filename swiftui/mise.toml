@@ -11,7 +11,10 @@ tvos_version = "27.0"
 run = "swift format format --in-place --recursive --parallel Package.swift Sources Tests"
 
 [tasks.lint]
-run = "swift format lint --strict --recursive --parallel Package.swift Sources Tests"
+run = [
+  "cmp -s ../LICENSE.tailwind Sources/TailwindSwiftUI/Resources/LICENSE.tailwind",
+  "swift format lint --strict --recursive --parallel Package.swift Sources Tests",
+]
 
 [tasks.build]
 run = "swift build"
@@ -46,4 +49,11 @@ flag "--version <version>" default="{{vars.tvos_version}}"
 run = 'xcodebuild test -scheme TailwindSwiftUI -derivedDataPath .build/xcode-tvos -destination "platform=tvOS Simulator,name=${usage_device}${usage_version:+,OS=$usage_version}"'
 
 [tasks.publish]
-run = "swift package-registry publish hotaritobu.tailwind-swiftui"
+usage = '''
+flag "--version <version>" required=#true
+'''
+env = { SWIFTPM_REGISTRY_LOGIN = "{{get_env(name='REGISTRY_USERNAME', default='')}}", SWIFTPM_REGISTRY_PASSWORD = "{{get_env(name='REGISTRY_PASSWORD', default='')}}" }
+run = 'swift package-registry publish hotaritobu.tailwind-swiftui "${usage_version}"'
+
+[tasks."publish:dry-run"]
+run = "swift package-registry publish hotaritobu.tailwind-swiftui 0.0.0-dryrun --dry-run"

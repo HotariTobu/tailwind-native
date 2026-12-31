@@ -8,7 +8,7 @@ plugins {
 
 group = "io.github.hotaritobu"
 
-version = providers.gradleProperty("releaseVersion").getOrElse("0.1.0")
+version = providers.gradleProperty("releaseVersion").getOrElse("0.0.0-SNAPSHOT")
 
 android {
     namespace = "io.github.hotaritobu.tailwind.jetpackcompose"
@@ -53,14 +53,16 @@ dependencies {
 }
 
 afterEvaluate {
+    val registryUsername = providers.environmentVariable("REGISTRY_USERNAME")
+    val registryPassword = providers.environmentVariable("REGISTRY_PASSWORD")
     publishing {
         repositories {
             maven {
                 name = "Cloudsmith"
                 url = uri("https://maven.cloudsmith.io/hotaritobu/tailwind-native/")
                 credentials {
-                    username = System.getenv("REGISTRY_USERNAME")
-                    password = System.getenv("REGISTRY_PASSWORD")
+                    username = registryUsername.orNull
+                    password = registryPassword.orNull
                 }
             }
         }
@@ -68,6 +70,34 @@ afterEvaluate {
             register<MavenPublication>("release") {
                 from(components["release"])
                 artifactId = "tailwind-jetpackcompose"
+                pom {
+                    name.set("Tailwind Jetpack Compose")
+                    description.set("Tailwind CSS v4 utilities for Jetpack Compose.")
+                    url.set("https://github.com/HotariTobu/tailwind-native")
+                    licenses {
+                        license {
+                            name.set("CC0 1.0 Universal")
+                            url.set("https://creativecommons.org/publicdomain/zero/1.0/")
+                        }
+                        license {
+                            name.set("MIT License (Tailwind CSS upstream notice)")
+                            url.set("https://github.com/tailwindlabs/tailwindcss/blob/main/LICENSE")
+                        }
+                    }
+                    developers {
+                        developer {
+                            id.set("HotariTobu")
+                            url.set("https://github.com/HotariTobu")
+                        }
+                    }
+                    scm {
+                        url.set("https://github.com/HotariTobu/tailwind-native")
+                        connection.set("scm:git:git://github.com/HotariTobu/tailwind-native.git")
+                        developerConnection.set(
+                            "scm:git:ssh://git@github.com/HotariTobu/tailwind-native.git",
+                        )
+                    }
+                }
             }
         }
     }
