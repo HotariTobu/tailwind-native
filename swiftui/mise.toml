@@ -34,7 +34,7 @@ usage = '''
 flag "--device <device>" default="{{vars.ios_device}}"
 flag "--version <version>" default="{{vars.ios_version}}"
 '''
-run = 'xcodebuild test -scheme TailwindSwiftUI -destination "platform=iOS Simulator,name=${usage_device}${usage_version:+,OS=$usage_version}"'
+run = 'xcodebuild test -scheme TailwindSwiftUI -derivedDataPath .build/xcode-ios -destination "platform=iOS Simulator,name=${usage_device}${usage_version:+,OS=$usage_version}"'
 
 [tasks."test:tvos"]
 depends = ["visual-parity:prepare"]
@@ -43,7 +43,7 @@ usage = '''
 flag "--device <device>" default="{{vars.tvos_device}}"
 flag "--version <version>" default="{{vars.tvos_version}}"
 '''
-run = 'xcodebuild test -scheme TailwindSwiftUI -destination "platform=tvOS Simulator,name=${usage_device}${usage_version:+,OS=$usage_version}"'
+run = 'xcodebuild test -scheme TailwindSwiftUI -derivedDataPath .build/xcode-tvos -destination "platform=tvOS Simulator,name=${usage_device}${usage_version:+,OS=$usage_version}"'
 
 [tasks.publish]
 run = "swift package-registry publish hotaritobu.tailwind-swiftui"

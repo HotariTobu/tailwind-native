@@ -151,84 +151,106 @@ struct VisualParityTests {
 
         var passed = 0
         var failed = 0
+        let refCache = BrowserRefCache()
+        let maxInFlight = max(2, ProcessInfo.processInfo.activeProcessorCount)
 
-        for visualCase in manifest.cases {
-            #if !(os(macOS) || os(iOS) || os(visionOS))
-                if hasNativeParagraphColumns(visualCase.root) {
+        try await withThrowingTaskGroup(of: ComparisonOutcome.self) { group in
+            var inFlight = 0
+
+            for visualCase in manifest.cases {
+                #if !(os(macOS) || os(iOS) || os(visionOS))
+                    if hasNativeParagraphColumns(visualCase.root) {
+                        continue
+                    }
+                #endif
+                let browserPNG = browserDir.appendingPathComponent("\(visualCase.browserRefKey).png")
+                guard FileManager.default.fileExists(atPath: browserPNG.path) else {
+                    Issue.record("MISSING reference browser PNG for \(visualCase.id): \(browserPNG.path)")
+                    failed += 1
                     continue
                 }
-            #endif
-            let browserPNG = browserDir.appendingPathComponent("\(visualCase.browserRefKey).png")
-            guard FileManager.default.fileExists(atPath: browserPNG.path) else {
-                Issue.record("MISSING reference browser PNG for \(visualCase.id): \(browserPNG.path)")
-                failed += 1
-                continue
-            }
 
-            let lengths = parseThemeLengths(visualCase.theme)
-            let colors = parseThemeColors(visualCase.theme)
-            let containers = parseThemePrefixLengths(visualCase.theme, prefix: "--container-")
-            let breakpoints = parseThemePrefixLengths(visualCase.theme, prefix: "--breakpoint-")
-            let direction: LayoutDirection = visualCase.direction == "rtl" ? .rightToLeft : .leftToRight
-            let scheme: ColorScheme = visualCase.colorScheme == "dark" ? .dark : .light
-            let isPrint = visualCase.media == "print"
-            let rootView = try buildNode(
-                visualCase.root, theme: visualCase.theme, viewport: visualCase.viewportSize
-            )
-            .font(.custom("Noto Sans", size: 16))
-            .foregroundStyle(TW.Palette.black)
-            .theme(colors: colors, breakpoints: breakpoints, containers: containers, lengths: lengths)
-            .environment(\.layoutDirection, direction)
-            .environment(\.colorScheme, scheme)
-            .printMode(isPrint)
+                let lengths = parseThemeLengths(visualCase.theme)
+                let colors = parseThemeColors(visualCase.theme)
+                let containers = parseThemePrefixLengths(visualCase.theme, prefix: "--container-")
+                let breakpoints = parseThemePrefixLengths(visualCase.theme, prefix: "--breakpoint-")
+                let direction: LayoutDirection = visualCase.direction == "rtl" ? .rightToLeft : .leftToRight
+                let scheme: ColorScheme = visualCase.colorScheme == "dark" ? .dark : .light
+                let isPrint = visualCase.media == "print"
+                let rootView = try buildNode(
+                    visualCase.root, theme: visualCase.theme, viewport: visualCase.viewportSize
+                )
+                .font(.custom("Noto Sans", size: 16))
+                .foregroundStyle(TW.Palette.black)
+                .theme(colors: colors, breakpoints: breakpoints, containers: containers, lengths: lengths)
+                .environment(\.layoutDirection, direction)
+                .environment(\.colorScheme, scheme)
+                .printMode(isPrint)
 
-            let cgImage: CGImage
-            if let viewport = visualCase.viewportSize {
-                let fitContent =
-                    !hasViewportSizedClass(visualCase.root) || visualCase.root.kind == "flex"
-                    || visualCase.root.kind == "vstack" || visualCase.root.kind == "hstack"
-                cgImage = try await renderInViewport(
-                    rootView, width: viewport.width, height: viewport.height, scale: visualCase.scale,
-                    fitContent: fitContent, caseId: visualCase.id)
-            } else if hasContainerQuery(visualCase.root) {
-                cgImage = try await renderInViewport(
-                    rootView, width: 1200, height: 1024, scale: visualCase.scale,
-                    fitContent: true, caseId: visualCase.id)
-            } else if hasNativeParagraphColumns(visualCase.root) || hasBackdropFilter(visualCase.root) {
-                cgImage = try await renderViaNSHostingView(
-                    rootView, scale: visualCase.scale, caseId: visualCase.id)
-            } else {
-                cgImage = try await renderImageRendererReliably(
-                    rootView, scale: visualCase.scale, caseId: visualCase.id)
-            }
-
-            let srgbImage = try normalizeToSRGB(cgImage)
-            let browserRGBA = try loadPNGAsRGBA(browserPNG)
-            let nativeRGBA = try cgImageToRGBA(srgbImage)
-            let dashRects: [[Int]]? = visualCase.uaDashBandRects.map { rects in
-                if visualCase.direction == "rtl" {
-                    let w = browserRGBA.width
-                    return rects.map { r in r.count == 4 ? [w - r[2], r[1], w - r[0], r[3]] : r }
+                let cgImage: CGImage
+                if let viewport = visualCase.viewportSize {
+                    let fitContent =
+                        !hasViewportSizedClass(visualCase.root) || visualCase.root.kind == "flex"
+                        || visualCase.root.kind == "vstack" || visualCase.root.kind == "hstack"
+                    cgImage = try await renderInViewport(
+                        rootView, width: viewport.width, height: viewport.height, scale: visualCase.scale,
+                        fitContent: fitContent, caseId: visualCase.id)
+                } else if hasContainerQuery(visualCase.root) {
+                    cgImage = try await renderInViewport(
+                        rootView, width: 1200, height: 1024, scale: visualCase.scale,
+                        fitContent: true, caseId: visualCase.id)
+                } else if hasNativeParagraphColumns(visualCase.root) || hasBackdropFilter(visualCase.root) {
+                    cgImage = try await renderViaNSHostingView(
+                        rootView, scale: visualCase.scale, caseId: visualCase.id)
+                } else {
+                    cgImage = try await renderImageRendererReliably(
+                        rootView, scale: visualCase.scale, caseId: visualCase.id)
                 }
-                return rects
+
+                while inFlight >= maxInFlight {
+                    if let outcome = try await group.next() {
+                        inFlight -= 1
+                        switch outcome {
+                        case .pass:
+                            passed += 1
+                        case .fail(let message):
+                            failed += 1
+                            Issue.record(Comment(rawValue: message))
+                        }
+                    }
+                }
+                inFlight += 1
+                let caseId = visualCase.id
+                let refKey = visualCase.browserRefKey
+                let isRTL = visualCase.direction == "rtl"
+                let maxAe = visualCase.maxAeRatio ?? defaultMaxAeRatio(for: visualCase.root)
+                let rawDashRects = visualCase.uaDashBandRects
+                group.addTask {
+                    try compareCaseInBackground(
+                        caseId: caseId,
+                        refKey: refKey,
+                        browserPNG: browserPNG,
+                        cgImage: cgImage,
+                        isRTL: isRTL,
+                        maxAeRatio: maxAe,
+                        rawDashRects: rawDashRects,
+                        failureDir: failureDir,
+                        refCache: refCache
+                    )
+                }
             }
-            let result = compareRGBAImages(
-                browser: browserRGBA,
-                native: nativeRGBA,
-                maxAeRatio: visualCase.maxAeRatio ?? defaultMaxAeRatio(for: visualCase.root),
-                uaDashBandRects: dashRects
-            )
-            switch result {
-            case .pass:
-                passed += 1
-            case .fail(let reason):
-                failed += 1
-                try? FileManager.default.createDirectory(at: failureDir, withIntermediateDirectories: true)
-                try? writePNG(srgbImage, to: failureDir.appendingPathComponent("\(visualCase.id)-native.png"))
-                try? writeDiffPNG(
-                    browser: browserRGBA, native: nativeRGBA,
-                    to: failureDir.appendingPathComponent("\(visualCase.id)-diff.png"))
-                Issue.record("MISMATCH \(visualCase.id): \(reason) (artifacts in \(failureDir.path))")
+
+            while inFlight > 0 {
+                if let outcome = try await group.next() {
+                    inFlight -= 1
+                    switch outcome {
+                    case .pass:
+                        passed += 1
+                    case .fail(let message):
+                        failed += 1
+                        Issue.record(Comment(rawValue: message))
+                    }
+                }
             }
         }
 
@@ -365,18 +387,22 @@ private func captureImageRendererReliably<V: View>(_ renderer: ImageRenderer<V>,
             if best == nil || sample.alphaSum > best!.alphaSum {
                 best = sample
             }
-            if sample.alphaSum > 0, let prev = previous,
+            if let prev = previous,
                 prev.image.width == sample.image.width,
                 prev.image.height == sample.image.height,
-                prev.pixels == sample.pixels
+                prev.pixels == sample.pixels,
+                sample.alphaSum > 0 || attempt >= 2
             {
                 return sample.image
             }
             previous = sample
         }
         if attempt < 7 {
-            let delayMs = attempt == 0 ? 5 : 15
-            try await Task.sleep(for: .milliseconds(delayMs))
+            if attempt == 0 {
+                await Task.yield()
+            } else {
+                try await Task.sleep(for: .milliseconds(15))
+            }
         }
     }
     guard let best else {
@@ -3986,5 +4012,74 @@ private struct VPInlineSpanText: View {
 
     var body: some View {
         Text(colorScheme == .dark ? dark : light)
+    }
+}
+
+private enum ComparisonOutcome: Sendable {
+    case pass
+    case fail(String)
+}
+
+private final class BrowserRefCache: @unchecked Sendable {
+    private let lock = NSLock()
+    private var entries: [String: RGBAImage] = [:]
+    private let maxEntries = 512
+
+    func load(key: String, url: URL) throws -> RGBAImage {
+        lock.lock()
+        if let cached = entries[key] {
+            lock.unlock()
+            return cached
+        }
+        lock.unlock()
+
+        let decoded = try loadPNGAsRGBA(url)
+        lock.lock()
+        if entries.count >= maxEntries {
+            entries.removeAll(keepingCapacity: true)
+        }
+        entries[key] = decoded
+        lock.unlock()
+        return decoded
+    }
+}
+
+private func compareCaseInBackground(
+    caseId: String,
+    refKey: String,
+    browserPNG: URL,
+    cgImage: CGImage,
+    isRTL: Bool,
+    maxAeRatio: Double,
+    rawDashRects: [[Int]]?,
+    failureDir: URL,
+    refCache: BrowserRefCache
+) throws -> ComparisonOutcome {
+    let browserRGBA = try refCache.load(key: refKey, url: browserPNG)
+    let nativeRGBA = try cgImageToRGBA(cgImage)
+    let dashRects: [[Int]]? = rawDashRects.map { rects in
+        if isRTL {
+            let w = browserRGBA.width
+            return rects.map { r in r.count == 4 ? [w - r[2], r[1], w - r[0], r[3]] : r }
+        }
+        return rects
+    }
+    switch compareRGBAImages(
+        browser: browserRGBA,
+        native: nativeRGBA,
+        maxAeRatio: maxAeRatio,
+        uaDashBandRects: dashRects
+    ) {
+    case .pass:
+        return .pass
+    case .fail(let reason):
+        try? FileManager.default.createDirectory(at: failureDir, withIntermediateDirectories: true)
+        if let srgbImage = try? normalizeToSRGB(cgImage) {
+            try? writePNG(srgbImage, to: failureDir.appendingPathComponent("\(caseId)-native.png"))
+        }
+        try? writeDiffPNG(
+            browser: browserRGBA, native: nativeRGBA,
+            to: failureDir.appendingPathComponent("\(caseId)-diff.png"))
+        return .fail("MISMATCH \(caseId): \(reason) (artifacts in \(failureDir.path))")
     }
 }
