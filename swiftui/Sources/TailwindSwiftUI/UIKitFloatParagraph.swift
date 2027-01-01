@@ -1,4 +1,4 @@
-#if os(iOS) || os(visionOS)
+#if os(iOS) || os(tvOS) || os(visionOS)
     import UIKit
     import SwiftUI
 
@@ -14,7 +14,9 @@
 
         override init() {
             super.init()
-            view.isEditable = false
+            #if !os(tvOS)
+                view.isEditable = false
+            #endif
             view.isSelectable = true
             view.isScrollEnabled = false
             view.backgroundColor = .clear
@@ -25,7 +27,9 @@
             view.textContainer.lineFragmentPadding = 0
             view.textContainer.widthTracksTextView = false
             view.textContainer.heightTracksTextView = false
-            view.dataDetectorTypes = []
+            #if !os(tvOS)
+                view.dataDetectorTypes = []
+            #endif
             view.delegate = self
         }
 
@@ -69,20 +73,22 @@
             }
         }
 
-        func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction)
-            -> UIAction?
-        {
-            guard case .link(let url) = textItem.content else { return defaultAction }
-            // UIKit's default action identifier is reserved for its own interaction.
-            // The replacement needs its own identifier for UIKit to invoke this handler.
-            return UIAction(
-                title: defaultAction.title, image: defaultAction.image,
-                discoverabilityTitle: defaultAction.discoverabilityTitle,
-                attributes: defaultAction.attributes, state: defaultAction.state
-            ) { [weak self] _ in
-                self?.openURL?(url)
+        #if !os(tvOS)
+            func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction)
+                -> UIAction?
+            {
+                guard case .link(let url) = textItem.content else { return defaultAction }
+                // UIKit's default action identifier is reserved for its own interaction.
+                // The replacement needs its own identifier for UIKit to invoke this handler.
+                return UIAction(
+                    title: defaultAction.title, image: defaultAction.image,
+                    discoverabilityTitle: defaultAction.discoverabilityTitle,
+                    attributes: defaultAction.attributes, state: defaultAction.state
+                ) { [weak self] _ in
+                    self?.openURL?(url)
+                }
             }
-        }
+        #endif
     }
 
     /// Measure the same immutable source in the same native engine/configuration as the display.

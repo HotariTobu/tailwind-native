@@ -1,4 +1,4 @@
-#if os(iOS) || os(visionOS)
+#if os(iOS) || os(tvOS) || os(visionOS)
     import UIKit
 
     /// Only the decoration is drawn by TextKit 2. The linked view keeps the

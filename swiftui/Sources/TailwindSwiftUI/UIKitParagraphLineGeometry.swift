@@ -1,4 +1,4 @@
-#if os(iOS) || os(visionOS)
+#if os(iOS) || os(tvOS) || os(visionOS)
     import UIKit
     import Synchronization
 
@@ -102,7 +102,9 @@
             let attributes = source.attributes(at: source.length - 1, effectiveRange: nil)
             let reference = MetricsView(usingTextLayoutManager: true)
             reference.frame = CGRect(x: 0, y: 0, width: width, height: 1)
-            reference.isEditable = false
+            #if !os(tvOS)
+                reference.isEditable = false
+            #endif
             reference.isUserInteractionEnabled = false
             reference.isAccessibilityElement = false
             reference.accessibilityElementsHidden = true

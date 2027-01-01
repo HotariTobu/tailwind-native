@@ -80,7 +80,7 @@
                     manager, shouldSetLineFragmentRect: rect, lineFragmentUsedRect: used,
                     baselineOffset: baselineOffset, in: container, forGlyphRange: glyphs) ?? false
             }
-        #elseif os(iOS) || os(visionOS)
+        #elseif os(iOS) || os(tvOS) || os(visionOS)
             var lineGeometry: TWUIKitParagraphLineGeometry?
             func layoutManager(
                 _ manager: NSLayoutManager, shouldSetLineFragmentRect rect: UnsafeMutablePointer<CGRect>,
@@ -348,7 +348,7 @@
             return bounds.isNull ? nil : bounds
         }
 
-        #if os(iOS) || os(visionOS)
+        #if os(iOS) || os(tvOS) || os(visionOS)
             struct SelectionSegment {
                 var rect: CGRect
                 var character: Int

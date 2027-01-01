@@ -1,4 +1,4 @@
-#if os(iOS) || os(visionOS)
+#if os(iOS) || os(tvOS) || os(visionOS)
     import UIKit
     import SwiftUI
     import Synchronization
@@ -66,7 +66,9 @@
         private(set) var origins: [CGPoint]
         private(set) var plan: TWNativeParagraphPlan
         private(set) var rightToLeft: Bool
-        private(set) var interaction: UITextInteraction!
+        #if !os(tvOS)
+            private(set) var interaction: UITextInteraction!
+        #endif
         private var selectable = true
         var openURL: ((URL) -> Void)?
         var textInputView: UIView {
@@ -105,10 +107,12 @@
             rightToLeft = false
             super.init(frame: frame)
             storage.addLayoutManager(manager)
-            accessibilityTextInputResponder = self
-            interaction = UITextInteraction(for: .nonEditable)
-            interaction.textInput = self
-            addInteraction(interaction)
+            #if !os(tvOS)
+                accessibilityTextInputResponder = self
+                interaction = UITextInteraction(for: .nonEditable)
+                interaction.textInput = self
+                addInteraction(interaction)
+            #endif
             isAccessibilityElement = true
             accessibilityTraits = .staticText
             backgroundColor = .clear
@@ -119,14 +123,18 @@
             guard enabled != selectable else { return }
             selectable = enabled
             if enabled {
-                accessibilityTextInputResponder = self
-                interaction.textInput = self
-                addInteraction(interaction)
+                #if !os(tvOS)
+                    accessibilityTextInputResponder = self
+                    interaction.textInput = self
+                    addInteraction(interaction)
+                #endif
             } else {
                 if isFirstResponder { resignFirstResponder() }
                 selectedTextRange = nil
-                accessibilityTextInputResponder = nil
-                removeInteraction(interaction)
+                #if !os(tvOS)
+                    accessibilityTextInputResponder = nil
+                    removeInteraction(interaction)
+                #endif
             }
         }
         private var whitespaceMapping: TWParagraphWhitespaceMapping?
@@ -235,7 +243,9 @@
         }
         override var canBecomeFirstResponder: Bool { selectable }
         var hasText: Bool { storage.length > 0 }
-        var isEditable: Bool { false }
+        #if !os(tvOS)
+            var isEditable: Bool { false }
+        #endif
         func insertText(_ text: String) {}  // Read-only surface rejects all mutations.
         func deleteBackward() {}
         func replace(_ range: UITextRange, withText text: String) {}
@@ -515,7 +525,9 @@
                 let view = TWParagraphNavigationMeasurer(usingTextLayoutManager: false)
                 view.textContainerInset = .zero
                 view.textContainer.lineFragmentPadding = 0
-                view.isEditable = false
+                #if !os(tvOS)
+                    view.isEditable = false
+                #endif
                 view.isSelectable = true
                 view.isUserInteractionEnabled = false
                 view.isAccessibilityElement = false
@@ -602,18 +614,20 @@
             default: return super.canPerformAction(action, withSender: sender)
             }
         }
-        override func copy(_ sender: Any?) {
-            guard let range = selection?.range, range.length > 0 else { return }
-            let selected = originalSource.attributedSubstring(from: range)
-            var item: [String: Any] = [UTType.utf8PlainText.identifier: selected.string]
-            if let rtf = try? selected.data(
-                from: NSRange(location: 0, length: selected.length),
-                documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
-            {
-                item[UTType.rtf.identifier] = rtf
+        #if !os(tvOS)
+            override func copy(_ sender: Any?) {
+                guard let range = selection?.range, range.length > 0 else { return }
+                let selected = originalSource.attributedSubstring(from: range)
+                var item: [String: Any] = [UTType.utf8PlainText.identifier: selected.string]
+                if let rtf = try? selected.data(
+                    from: NSRange(location: 0, length: selected.length),
+                    documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
+                {
+                    item[UTType.rtf.identifier] = rtf
+                }
+                UIPasteboard.general.items = [item]
             }
-            UIPasteboard.general.items = [item]
-        }
+        #endif
         override func select(_ sender: Any?) {
             guard let caret = selection?.start,
                 let word = tokenizer.rangeEnclosingPosition(

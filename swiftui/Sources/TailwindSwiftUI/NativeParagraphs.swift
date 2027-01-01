@@ -2,11 +2,11 @@ import SwiftUI
 
 #if os(macOS)
     import AppKit
-#elseif os(iOS) || os(visionOS)
+#elseif os(iOS) || os(tvOS) || os(visionOS)
     import UIKit
 #endif
 
-#if os(macOS) || os(iOS) || os(visionOS)
+#if os(macOS) || os(iOS) || os(tvOS) || os(visionOS)
     extension TW {
         public enum ParagraphHyphenation: Sendable { case none, auto }
     }
