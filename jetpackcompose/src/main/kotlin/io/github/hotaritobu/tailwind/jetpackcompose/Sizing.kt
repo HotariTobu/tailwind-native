@@ -297,9 +297,13 @@ private class TWSizingNode(initial: TWSizing) :
         else (reference * fraction.value).roundToInt().coerceIn(range)
     }
 
-    private fun Density.intrinsic(value: Int, horizontal: Boolean): Int {
-        val fixed = if (horizontal) sizing.width else sizing.height
-        val fraction = if (horizontal) sizing.widthFraction else sizing.heightFraction
+    private fun Density.intrinsic(value: Int, horizontal: Boolean, minimum: Boolean = false): Int {
+        val allocation = if (horizontal) widthContext else heightContext
+        val ignoreFixed = minimum && allocation?.resolution?.ignoreFixedForMinIntrinsic == true
+        val fixed = if (ignoreFixed) null else if (horizontal) sizing.width else sizing.height
+        val fraction =
+            if (ignoreFixed) null
+            else if (horizontal) sizing.widthFraction else sizing.heightFraction
         val viewport = fraction?.viewportReference?.let { (it * fraction.value).roundToInt() }
         return (fixed?.roundToPx() ?: viewport ?: value).coerceIn(
             bounds(
@@ -318,6 +322,7 @@ private class TWSizingNode(initial: TWSizing) :
                 measurable.maxIntrinsicWidth(crossProposal(height, false, measurable))
             else measurable.minIntrinsicWidth(crossProposal(height, false, measurable)),
             true,
+            minimum = true,
         )
 
     override fun IntrinsicMeasureScope.maxIntrinsicWidth(
@@ -334,6 +339,7 @@ private class TWSizingNode(initial: TWSizing) :
                 measurable.maxIntrinsicHeight(crossProposal(width, true, measurable))
             else measurable.minIntrinsicHeight(crossProposal(width, true, measurable)),
             false,
+            minimum = true,
         )
 
     override fun IntrinsicMeasureScope.maxIntrinsicHeight(
@@ -371,6 +377,8 @@ internal fun TWFlexCell.withSizing(sizing: TWSizing): TWFlexCell =
             if (TWSizeProperty.MinWidth in sizing.declared)
                 sizing.minWidth ?: androidx.compose.ui.unit.Dp(0f)
             else minWidth,
+        minWidthExplicit =
+            if (TWSizeProperty.MinWidth in sizing.declared) true else minWidthExplicit,
         maxWidth =
             if (TWSizeProperty.MaxWidth in sizing.declared) sizing.maxWidth ?: Dp.Infinity
             else maxWidth,
@@ -378,6 +386,8 @@ internal fun TWFlexCell.withSizing(sizing: TWSizing): TWFlexCell =
             if (TWSizeProperty.MinHeight in sizing.declared)
                 sizing.minHeight ?: androidx.compose.ui.unit.Dp(0f)
             else minHeight,
+        minHeightExplicit =
+            if (TWSizeProperty.MinHeight in sizing.declared) true else minHeightExplicit,
         maxHeight =
             if (TWSizeProperty.MaxHeight in sizing.declared) sizing.maxHeight ?: Dp.Infinity
             else maxHeight,
@@ -438,7 +448,11 @@ internal data class TWFraction(
     val viewportReference: Int? = null,
 )
 
-internal data class TWFractionResolution(val allocatedAxis: Boolean, val reference: Int?)
+internal data class TWFractionResolution(
+    val allocatedAxis: Boolean,
+    val reference: Int?,
+    val ignoreFixedForMinIntrinsic: Boolean = false,
+)
 
 internal class TWFractionContext {
     private var published by mutableStateOf<TWFractionResolution?>(null)
@@ -454,8 +468,12 @@ internal class TWFractionContext {
         if (current != null) current.resolution = null else published = null
     }
 
-    fun resolve(allocatedAxis: Boolean, reference: Int?) {
-        val next = TWFractionResolution(allocatedAxis, reference)
+    fun resolve(
+        allocatedAxis: Boolean,
+        reference: Int?,
+        ignoreFixedForMinIntrinsic: Boolean = false,
+    ) {
+        val next = TWFractionResolution(allocatedAxis, reference, ignoreFixedForMinIntrinsic)
         val current = query
         if (current != null) current.resolution = next else if (published != next) published = next
     }

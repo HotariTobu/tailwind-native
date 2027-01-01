@@ -1,15 +1,11 @@
 package io.github.hotaritobu.tailwind.jetpackcompose
 
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.ParentDataModifier
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -51,13 +47,7 @@ fun Modifier.absolute(
                 end?.let(TW::signedSpacing),
             )
         else null
-    return composed {
-        val edges = position?.horizontal(LocalLayoutDirection.current == LayoutDirection.Rtl)
-        var result: Modifier = Modifier
-        if (edges?.first != null && edges.second != null) result = result.fillMaxWidth()
-        if (position?.top != null && position.bottom != null) result = result.fillMaxHeight()
-        result.then(AbsoluteData(position))
-    }
+    return then(AbsoluteData(position))
 }
 
 private data class AbsoluteData(val position: TWAbsolutePosition?) : ParentDataModifier {
@@ -293,6 +283,20 @@ internal fun Measurable.safeMaxIntrinsicWidth(height: Int, fallback: Int): Int =
 internal fun Measurable.safeMaxIntrinsicHeight(width: Int, fallback: Int): Int =
     try {
         maxIntrinsicHeight(width)
+    } catch (_: IllegalStateException) {
+        fallback
+    }
+
+internal fun Measurable.safeMinIntrinsicWidth(height: Int, fallback: Int): Int =
+    try {
+        minIntrinsicWidth(height)
+    } catch (_: IllegalStateException) {
+        fallback
+    }
+
+internal fun Measurable.safeMinIntrinsicHeight(width: Int, fallback: Int): Int =
+    try {
+        minIntrinsicHeight(width)
     } catch (_: IllegalStateException) {
         fallback
     }

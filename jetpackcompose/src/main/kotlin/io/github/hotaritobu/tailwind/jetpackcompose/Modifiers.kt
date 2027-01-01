@@ -118,9 +118,15 @@ fun Modifier.scaleY(value: Number, origin: TransformOrigin = TransformOrigin.Cen
     }
 }
 
-fun Modifier.translateX(value: Number) = absoluteOffset(x = TW.signedSpacing(value))
+fun Modifier.translateX(value: Number): Modifier {
+    val offset = TW.signedSpacing(value)
+    return graphicsLayer { translationX = offset.toPx() }
+}
 
-fun Modifier.translateY(value: Number) = absoluteOffset(y = TW.signedSpacing(value))
+fun Modifier.translateY(value: Number): Modifier {
+    val offset = TW.signedSpacing(value)
+    return graphicsLayer { translationY = offset.toPx() }
+}
 
 fun Modifier.aspect(ratio: Float): Modifier {
     require(ratio.isFinite() && ratio > 0) { "Aspect ratio must be finite and positive" }

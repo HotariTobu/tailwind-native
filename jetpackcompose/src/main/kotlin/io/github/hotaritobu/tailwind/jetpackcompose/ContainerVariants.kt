@@ -8,13 +8,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.modifier.modifierLocalConsumer
 import androidx.compose.ui.modifier.modifierLocalOf
 import androidx.compose.ui.modifier.modifierLocalProvider
+import androidx.compose.ui.node.LayoutModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.invalidateMeasurement
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Constraints
 
 private data class ContainerEntry(
     val name: String?,
@@ -24,6 +34,86 @@ private data class ContainerEntry(
 )
 
 private val LocalTWContainers = modifierLocalOf<List<ContainerEntry>> { emptyList() }
+
+private data class QueryContainerContainmentElement(val containBlockSize: Boolean) :
+    ModifierNodeElement<QueryContainerContainmentNode>() {
+    override fun create() = QueryContainerContainmentNode(containBlockSize)
+
+    override fun update(node: QueryContainerContainmentNode) {
+        if (node.containBlockSize != containBlockSize) {
+            node.containBlockSize = containBlockSize
+            node.invalidateMeasurement()
+        }
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "queryContainerContainment"
+        properties["containBlockSize"] = containBlockSize
+    }
+}
+
+private class QueryContainerContainmentNode(var containBlockSize: Boolean) :
+    Modifier.Node(), LayoutModifierNode {
+    private fun hasExplicitAfter(property: TWSizeProperty): Boolean =
+        ownedSizingDeclarations().after.any { property in it.declared }
+
+    override fun MeasureScope.measure(
+        measurable: Measurable,
+        constraints: Constraints,
+    ): MeasureResult {
+        val containWidth = !constraints.hasFixedWidth && !hasExplicitAfter(TWSizeProperty.Width)
+        val containHeight =
+            containBlockSize &&
+                !constraints.hasFixedHeight &&
+                !hasExplicitAfter(TWSizeProperty.Height)
+        if (!containWidth && !containHeight) {
+            val child = measurable.measure(constraints)
+            return layout(child.width, child.height) { child.place(0, 0) }
+        }
+        val targetWidth =
+            if (containWidth) {
+                if (constraints.hasBoundedWidth) constraints.maxWidth else constraints.minWidth
+            } else {
+                null
+            }
+        val targetHeight = if (containHeight) constraints.minHeight else null
+        val childConstraints =
+            constraints.copy(
+                minWidth = targetWidth ?: constraints.minWidth,
+                maxWidth = targetWidth ?: constraints.maxWidth,
+                minHeight = targetHeight ?: constraints.minHeight,
+                maxHeight = targetHeight ?: constraints.maxHeight,
+            )
+        val child = measurable.measure(childConstraints)
+        return layout(targetWidth ?: child.width, targetHeight ?: child.height) {
+            child.place(0, 0)
+        }
+    }
+
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(
+        measurable: IntrinsicMeasurable,
+        height: Int,
+    ): Int = if (hasExplicitAfter(TWSizeProperty.Width)) measurable.minIntrinsicWidth(height) else 0
+
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(
+        measurable: IntrinsicMeasurable,
+        height: Int,
+    ): Int = if (hasExplicitAfter(TWSizeProperty.Width)) measurable.maxIntrinsicWidth(height) else 0
+
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(
+        measurable: IntrinsicMeasurable,
+        width: Int,
+    ): Int =
+        if (containBlockSize && !hasExplicitAfter(TWSizeProperty.Height)) 0
+        else measurable.minIntrinsicHeight(width)
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(
+        measurable: IntrinsicMeasurable,
+        width: Int,
+    ): Int =
+        if (containBlockSize && !hasExplicitAfter(TWSizeProperty.Height)) 0
+        else measurable.maxIntrinsicHeight(width)
+}
 
 /** Measures this native layout and makes its width available to descendants. */
 fun Modifier.queryContainer(name: String? = null, size: Boolean = false): Modifier =
@@ -39,11 +129,14 @@ private fun Modifier.queryBounds(name: String?, size: Boolean, viewport: Boolean
         var inherited by remember { mutableStateOf<List<ContainerEntry>>(emptyList()) }
         val viewportBounds = remember { TWViewportBounds() }
         val containers = inherited + ContainerEntry(name, measured, size, viewport)
-        val result = onSizeChanged {
-            measured = Size(it.width / density.density, it.height / density.density)
-        }
-            .modifierLocalConsumer { inherited = LocalTWContainers.current }
-            .modifierLocalProvider(LocalTWContainers) { containers }
+        val base = if (viewport) Modifier else QueryContainerContainmentElement(size)
+        val result =
+            base
+                .onSizeChanged {
+                    measured = Size(it.width / density.density, it.height / density.density)
+                }
+                .modifierLocalConsumer { inherited = LocalTWContainers.current }
+                .modifierLocalProvider(LocalTWContainers) { containers }
         if (viewport)
             result
                 .onGloballyPositioned { viewportBounds.coordinates = it }
@@ -85,8 +178,9 @@ private fun Modifier.boundsVariant(
     viewport: Boolean,
     transform: @Composable Modifier.() -> Modifier,
 ): Modifier = composed {
-    // Resolve the modifier-local ancestry before falling back to the window.
-    // An explicit viewport owns the query even before its first measurement.
+    // Read LocalWindowInfo synchronously during composition for viewport queries so there is
+    // no 1-frame flash before modifierLocalConsumer runs. An explicit queryViewport() ancestor
+    // overrides once its modifier-local entry is attached.
     var containers by remember { mutableStateOf<List<ContainerEntry>?>(null) }
     val needsHeight = minHeight != null || maxHeight != null || orientation != null
     val scoped = containers?.lastOrNull {
@@ -97,7 +191,7 @@ private fun Modifier.boundsVariant(
     val selected =
         when {
             scoped != null -> scoped.size
-            viewport && containers != null -> {
+            viewport -> {
                 val pixels = LocalWindowInfo.current.containerSize
                 val density = LocalDensity.current.density
                 if (pixels.width > 0 && (!needsHeight || pixels.height > 0)) {

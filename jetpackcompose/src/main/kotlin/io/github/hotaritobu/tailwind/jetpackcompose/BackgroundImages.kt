@@ -91,17 +91,13 @@ fun Modifier.bgImage(
     padding: PaddingValues? = null,
 ): Modifier = composed {
     var viewport by remember { mutableStateOf<TWViewportBounds?>(null) }
-    var viewportRead by remember { mutableStateOf(false) }
     val windowSize =
-        if (attachment == TW.BackgroundAttachment.Fixed && viewportRead && viewport == null) {
+        if (attachment == TW.BackgroundAttachment.Fixed && viewport == null) {
             LocalWindowInfo.current.containerSize
         } else {
             null
         }
-    modifierLocalConsumer {
-            viewport = LocalTWViewportBounds.current
-            viewportRead = true
-        }
+    modifierLocalConsumer { viewport = LocalTWViewportBounds.current }
         .elementDeclaration(
             TWResolvedElementRecord.Decoration(
                 TWElementDecorationOperation.BackgroundLayer(
@@ -302,18 +298,21 @@ internal fun CacheDrawScope.elementBackgroundImagePainter(
                 this.filterQuality = filterQuality
             }
         else null
+    val tileRect = if (paint != null && spaced) RectF() else null
+    val borderRect = Rect(0f, 0f, geometry.borderBox.width, geometry.borderBox.height)
     return {
         withBackgroundRadius(radiusPath) {
             clipRect(paintBox.left, paintBox.top, paintBox.right, paintBox.bottom) {
-                if (paint != null && spaced)
+                if (paint != null && tileRect != null)
                     clipRect {
                         drawIntoCanvas { canvas ->
                             val bitmapPaint = paint.nativePaint
                             for (top in ys) for (left in xs) {
+                                tileRect.set(left, top, left + tile.width, top + tile.height)
                                 canvas.nativeCanvas.drawBitmap(
                                     image.asAndroidBitmap(),
                                     null,
-                                    RectF(left, top, left + tile.width, top + tile.height),
+                                    tileRect,
                                     bitmapPaint,
                                 )
                             }
@@ -321,17 +320,7 @@ internal fun CacheDrawScope.elementBackgroundImagePainter(
                     }
                 else if (paint != null && right > left && bottom > top)
                     clipRect(left, top, right, bottom) {
-                        drawIntoCanvas {
-                            it.drawRect(
-                                androidx.compose.ui.geometry.Rect(
-                                    0f,
-                                    0f,
-                                    geometry.borderBox.width,
-                                    geometry.borderBox.height,
-                                ),
-                                paint,
-                            )
-                        }
+                        drawIntoCanvas { it.drawRect(borderRect, paint) }
                     }
             }
         }
