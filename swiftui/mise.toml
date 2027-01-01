@@ -27,23 +27,28 @@ depends = ["visual-parity:prepare"]
 env = { VISUAL_PARITY_DIR = "{{vars.visual_parity_dir}}" }
 run = "swift test"
 
-[tasks."test:ios"]
-depends = ["visual-parity:prepare"]
-env = { TEST_RUNNER_VISUAL_PARITY_DIR = "{{vars.visual_parity_dir}}" }
+[tasks."sim-dest"]
+hide = true
 usage = '''
+arg "<platform>"
 flag "--device <device>"
 flag "--version <version>"
 '''
 run = '''
 set -eu
+case "${usage_platform}" in
+  iOS) preferred="iPhone" ;;
+  tvOS) preferred="Apple TV" ;;
+  *) echo "Unsupported simulator platform: ${usage_platform}" >&2; exit 1 ;;
+esac
 if [ -n "${usage_device:-}" ]; then
-  dest="platform=iOS Simulator,name=${usage_device}${usage_version:+,OS=$usage_version}"
+  printf 'platform=%s Simulator,name=%s%s\n' "${usage_platform}" "${usage_device}" "${usage_version:+,OS=$usage_version}"
 else
   udid=$(python3 -c '
 import json, subprocess, sys
-want_ver = sys.argv[1]
+platform, preferred, want_ver = sys.argv[1], sys.argv[2], sys.argv[3]
 data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
-prefix = "com.apple.CoreSimulator.SimRuntime.iOS-"
+prefix = f"com.apple.CoreSimulator.SimRuntime.{platform}-"
 candidates = []
 for rt, devs in data.get("devices", {}).items():
     if not rt.startswith(prefix):
@@ -58,14 +63,29 @@ for rt, devs in data.get("devices", {}).items():
     candidates.append((key, avail))
 if not candidates:
     suffix = f" for OS {want_ver}" if want_ver else ""
-    sys.exit(f"No available iOS simulator found{suffix}")
+    sys.exit(f"No available {platform} simulator found{suffix}")
 candidates.sort(key=lambda x: x[0], reverse=True)
 devs = candidates[0][1]
-chosen = next((d for d in devs if d.get("name", "").startswith("iPhone")), devs[0])
+chosen = next((d for d in devs if d.get("name", "").startswith(preferred)), devs[0])
 print(chosen["udid"])
-' "${usage_version:-}")
-  dest="platform=iOS Simulator,id=${udid}"
+' "${usage_platform}" "${preferred}" "${usage_version:-}")
+  printf 'platform=%s Simulator,id=%s\n' "${usage_platform}" "${udid}"
 fi
+'''
+
+[tasks."test:ios"]
+depends = ["visual-parity:prepare"]
+env = { TEST_RUNNER_VISUAL_PARITY_DIR = "{{vars.visual_parity_dir}}" }
+usage = '''
+flag "--device <device>"
+flag "--version <version>"
+'''
+run = '''
+set -eu
+set -- iOS
+[ -n "${usage_device:-}" ] && set -- "$@" --device "$usage_device"
+[ -n "${usage_version:-}" ] && set -- "$@" --version "$usage_version"
+dest=$(mise run -q sim-dest "$@")
 xcodebuild test -scheme TailwindSwiftUI -derivedDataPath .build/xcode-ios -destination "$dest"
 '''
 
@@ -78,36 +98,10 @@ flag "--version <version>"
 '''
 run = '''
 set -eu
-if [ -n "${usage_device:-}" ]; then
-  dest="platform=tvOS Simulator,name=${usage_device}${usage_version:+,OS=$usage_version}"
-else
-  udid=$(python3 -c '
-import json, subprocess, sys
-want_ver = sys.argv[1]
-data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
-prefix = "com.apple.CoreSimulator.SimRuntime.tvOS-"
-candidates = []
-for rt, devs in data.get("devices", {}).items():
-    if not rt.startswith(prefix):
-        continue
-    ver = rt[len(prefix):].replace("-", ".")
-    if want_ver and ver != want_ver:
-        continue
-    avail = [d for d in devs if d.get("isAvailable", True)]
-    if not avail:
-        continue
-    key = tuple(int(p) for p in ver.split(".") if p.isdigit())
-    candidates.append((key, avail))
-if not candidates:
-    suffix = f" for OS {want_ver}" if want_ver else ""
-    sys.exit(f"No available tvOS simulator found{suffix}")
-candidates.sort(key=lambda x: x[0], reverse=True)
-devs = candidates[0][1]
-chosen = next((d for d in devs if d.get("name", "").startswith("Apple TV")), devs[0])
-print(chosen["udid"])
-' "${usage_version:-}")
-  dest="platform=tvOS Simulator,id=${udid}"
-fi
+set -- tvOS
+[ -n "${usage_device:-}" ] && set -- "$@" --device "$usage_device"
+[ -n "${usage_version:-}" ] && set -- "$@" --version "$usage_version"
+dest=$(mise run -q sim-dest "$@")
 xcodebuild test -scheme TailwindSwiftUI -derivedDataPath .build/xcode-tvos -destination "$dest"
 '''
 
