@@ -5,12 +5,7 @@ import android.graphics.Matrix
 import android.graphics.RectF
 import android.graphics.Shader
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -23,8 +18,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.nativePaint
-import androidx.compose.ui.modifier.modifierLocalConsumer
-import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.IntSize
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -89,34 +83,23 @@ fun Modifier.bgImage(
     clip: TW.BackgroundBox = TW.BackgroundBox.Border,
     border: PaddingValues? = null,
     padding: PaddingValues? = null,
-): Modifier = composed {
-    var viewport by remember { mutableStateOf<TWViewportBounds?>(null) }
-    val windowSize =
-        if (attachment == TW.BackgroundAttachment.Fixed && viewport == null) {
-            LocalWindowInfo.current.containerSize
-        } else {
-            null
-        }
-    modifierLocalConsumer { viewport = LocalTWViewportBounds.current }
-        .elementDeclaration(
-            TWResolvedElementRecord.Decoration(
-                TWElementDecorationOperation.BackgroundLayer(
-                    TWElementBackgroundLayer.Image(
-                        image,
-                        size,
-                        position,
-                        repeatX,
-                        repeatY,
-                        filterQuality,
-                        attachment,
-                        TWElementBackgroundBoxes(origin, clip, border, padding),
-                        viewport,
-                        windowSize,
-                    ),
+): Modifier =
+    elementDeclaration(
+        TWResolvedElementRecord.Decoration(
+            TWElementDecorationOperation.BackgroundLayer(
+                TWElementBackgroundLayer.Image(
+                    image,
+                    size,
+                    position,
+                    repeatX,
+                    repeatY,
+                    filterQuality,
+                    attachment,
+                    TWElementBackgroundBoxes(origin, clip, border, padding),
                 ),
             ),
-        )
-}
+        ),
+    )
 
 internal fun CacheDrawScope.elementBackgroundImagePainter(
     parameters: TWElementBackgroundLayer.Image,
@@ -124,6 +107,8 @@ internal fun CacheDrawScope.elementBackgroundImagePainter(
     geometry: TWElementGeometry,
     coordinates: androidx.compose.ui.layout.LayoutCoordinates?,
     coordinateOrigin: Offset,
+    viewportBounds: TWViewportBounds? = null,
+    windowSize: IntSize? = null,
 ): androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit {
     val image = parameters.image
     val size = parameters.sizing
@@ -139,8 +124,7 @@ internal fun CacheDrawScope.elementBackgroundImagePainter(
         backgroundRadiusClipPath(radius, geometry.borderBox.size, paintBox, layoutDirection)
     val reference =
         if (parameters.attachment == TW.BackgroundAttachment.Fixed) {
-            val viewport = parameters.viewport?.coordinates?.takeIf { it.isAttached }
-            val windowSize = parameters.windowSize
+            val viewport = viewportBounds?.coordinates?.takeIf { it.isAttached }
             val fallback = Rect(Offset.Zero, geometry.borderBox.size)
             when {
                 coordinates?.isAttached != true -> fallback

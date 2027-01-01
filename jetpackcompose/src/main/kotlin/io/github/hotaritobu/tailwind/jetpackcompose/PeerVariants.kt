@@ -1,25 +1,29 @@
 package io.github.hotaritobu.tailwind.jetpackcompose
 
-import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.FocusInteraction
+import androidx.compose.foundation.interaction.HoverInteraction
 import androidx.compose.foundation.interaction.InteractionSource
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
-import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.FocusEventModifierNode
+import androidx.compose.ui.focus.FocusState
+import androidx.compose.ui.input.pointer.PointerEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.PointerInputModifierNode
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.IntSize
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 internal data class TWPeerEntry(
     val index: Int,
@@ -57,6 +61,7 @@ internal data class TWPeerEntry(
 }
 
 /** One remembered owner for a native sibling collection; there is no global registration. */
+@Stable
 class TWPeerScope internal constructor() {
     private val entries = mutableStateMapOf<Any, TWPeerEntry>()
 
@@ -98,35 +103,239 @@ fun Modifier.peer(
     required: Boolean? = null,
 ): Modifier {
     require(index >= 0) { "Peer position must be nonnegative" }
-    return composed {
-        val id = remember { Any() }
-        val ownSource = remember { MutableInteractionSource() }
-        val interactions = source ?: ownSource
-        val hovered by interactions.collectIsHoveredAsState()
-        val pressed by interactions.collectIsPressedAsState()
-        val sourceFocused by interactions.collectIsFocusedAsState()
-        var nativeFocused by remember { mutableStateOf(false) }
-        val entry =
-            TWPeerEntry(
-                index,
-                name,
-                hovered,
-                pressed,
-                if (source == null) nativeFocused else sourceFocused,
-                !enabled,
-                checked,
-                selected,
-                invalid,
-                empty,
-                placeholderShown,
-                readOnly,
-                required,
-            )
-        scope.update(id, entry)
-        DisposableEffect(scope) { onDispose { scope.remove(id) } }
-        if (source == null)
-            hoverable(ownSource, enabled).onFocusChanged { nativeFocused = it.isFocused }
-        else this
+    return then(
+        TWPeerElement(
+            scope = scope,
+            index = index,
+            name = name,
+            source = source,
+            enabled = enabled,
+            checked = checked,
+            selected = selected,
+            invalid = invalid,
+            empty = empty,
+            placeholderShown = placeholderShown,
+            readOnly = readOnly,
+            required = required,
+        ),
+    )
+}
+
+private data class TWPeerElement(
+    val scope: TWPeerScope,
+    val index: Int,
+    val name: String?,
+    val source: InteractionSource?,
+    val enabled: Boolean,
+    val checked: Boolean,
+    val selected: Boolean,
+    val invalid: Boolean?,
+    val empty: Boolean?,
+    val placeholderShown: Boolean?,
+    val readOnly: Boolean?,
+    val required: Boolean?,
+) : ModifierNodeElement<TWPeerNode>() {
+    override fun create() =
+        TWPeerNode(
+            scope = scope,
+            index = index,
+            peerName = name,
+            source = source,
+            enabled = enabled,
+            checked = checked,
+            selected = selected,
+            invalid = invalid,
+            empty = empty,
+            placeholderShown = placeholderShown,
+            readOnly = readOnly,
+            required = required,
+        )
+
+    override fun update(node: TWPeerNode) {
+        node.update(
+            scope = scope,
+            index = index,
+            name = name,
+            source = source,
+            enabled = enabled,
+            checked = checked,
+            selected = selected,
+            invalid = invalid,
+            empty = empty,
+            placeholderShown = placeholderShown,
+            readOnly = readOnly,
+            required = required,
+        )
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "peer"
+        properties["index"] = index
+        properties["name"] = this@TWPeerElement.name
+        properties["enabled"] = enabled
+        properties["checked"] = checked
+        properties["selected"] = selected
+    }
+}
+
+private class TWPeerNode(
+    private var scope: TWPeerScope,
+    private var index: Int,
+    private var peerName: String?,
+    private var source: InteractionSource?,
+    private var enabled: Boolean,
+    private var checked: Boolean,
+    private var selected: Boolean,
+    private var invalid: Boolean?,
+    private var empty: Boolean?,
+    private var placeholderShown: Boolean?,
+    private var readOnly: Boolean?,
+    private var required: Boolean?,
+) : Modifier.Node(), PointerInputModifierNode, FocusEventModifierNode {
+    private var ownHovered = false
+    private var nativeFocused = false
+    private var sourceHovered = false
+    private var sourcePressed = false
+    private var sourceFocused = false
+    private var collectJob: Job? = null
+
+    private fun currentEntry(): TWPeerEntry =
+        TWPeerEntry(
+            index = index,
+            name = peerName,
+            hovered = if (source == null) ownHovered else sourceHovered,
+            pressed = if (source == null) false else sourcePressed,
+            focused = if (source == null) nativeFocused else sourceFocused,
+            disabled = !enabled,
+            checked = checked,
+            selected = selected,
+            invalid = invalid,
+            empty = empty,
+            placeholderShown = placeholderShown,
+            readOnly = readOnly,
+            required = required,
+        )
+
+    private fun publish() {
+        if (isAttached) {
+            scope.update(this, currentEntry())
+        }
+    }
+
+    private fun startCollecting() {
+        collectJob?.cancel()
+        collectJob = null
+        sourceHovered = false
+        sourcePressed = false
+        sourceFocused = false
+        val interactions = source ?: return
+        collectJob = coroutineScope.launch {
+            val hovers = mutableListOf<HoverInteraction.Enter>()
+            val presses = mutableListOf<PressInteraction.Press>()
+            val focuses = mutableListOf<FocusInteraction.Focus>()
+            interactions.interactions.collect { interaction ->
+                when (interaction) {
+                    is HoverInteraction.Enter -> hovers.add(interaction)
+                    is HoverInteraction.Exit -> hovers.remove(interaction.enter)
+                    is PressInteraction.Press -> presses.add(interaction)
+                    is PressInteraction.Release -> presses.remove(interaction.press)
+                    is PressInteraction.Cancel -> presses.remove(interaction.press)
+                    is FocusInteraction.Focus -> focuses.add(interaction)
+                    is FocusInteraction.Unfocus -> focuses.remove(interaction.focus)
+                }
+                sourceHovered = hovers.isNotEmpty()
+                sourcePressed = presses.isNotEmpty()
+                sourceFocused = focuses.isNotEmpty()
+                publish()
+            }
+        }
+    }
+
+    fun update(
+        scope: TWPeerScope,
+        index: Int,
+        name: String?,
+        source: InteractionSource?,
+        enabled: Boolean,
+        checked: Boolean,
+        selected: Boolean,
+        invalid: Boolean?,
+        empty: Boolean?,
+        placeholderShown: Boolean?,
+        readOnly: Boolean?,
+        required: Boolean?,
+    ) {
+        if (this.scope !== scope) {
+            this.scope.remove(this)
+            this.scope = scope
+        }
+        val sourceChanged = this.source !== source
+        this.index = index
+        this.peerName = name
+        this.source = source
+        this.enabled = enabled
+        this.checked = checked
+        this.selected = selected
+        this.invalid = invalid
+        this.empty = empty
+        this.placeholderShown = placeholderShown
+        this.readOnly = readOnly
+        this.required = required
+        if (source != null || !enabled) ownHovered = false
+        if (sourceChanged && isAttached) startCollecting()
+        publish()
+    }
+
+    override fun onAttach() {
+        if (source != null) startCollecting()
+        publish()
+    }
+
+    override fun onDetach() {
+        collectJob?.cancel()
+        collectJob = null
+        ownHovered = false
+        nativeFocused = false
+        sourceHovered = false
+        sourcePressed = false
+        sourceFocused = false
+        scope.remove(this)
+    }
+
+    override fun onFocusEvent(focusState: FocusState) {
+        if (source == null && nativeFocused != focusState.isFocused) {
+            nativeFocused = focusState.isFocused
+            publish()
+        }
+    }
+
+    override fun onPointerEvent(
+        pointerEvent: PointerEvent,
+        pass: PointerEventPass,
+        bounds: IntSize,
+    ) {
+        if (source != null || !enabled || pass != PointerEventPass.Main) return
+        when (pointerEvent.type) {
+            PointerEventType.Enter -> {
+                if (!ownHovered) {
+                    ownHovered = true
+                    publish()
+                }
+            }
+            PointerEventType.Exit -> {
+                if (ownHovered) {
+                    ownHovered = false
+                    publish()
+                }
+            }
+        }
+    }
+
+    override fun onCancelPointerInput() {
+        if (ownHovered) {
+            ownHovered = false
+            publish()
+        }
     }
 }
 

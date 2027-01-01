@@ -46,8 +46,6 @@ internal sealed interface TWElementBackgroundLayer {
         val quality: FilterQuality,
         val attachment: TW.BackgroundAttachment,
         val boxes: TWElementBackgroundBoxes,
-        val viewport: TWViewportBounds?,
-        val windowSize: IntSize?,
     ) : TWElementBackgroundLayer
 
     data class Gradient(
@@ -112,6 +110,8 @@ internal fun CacheDrawScope.elementBackgroundPainter(
     geometry: TWElementGeometry,
     coordinates: LayoutCoordinates?,
     coordinateOrigin: Offset,
+    viewport: TWViewportBounds? = null,
+    windowSize: IntSize? = null,
 ): DrawScope.() -> Unit {
     val colorBox = color?.let {
         elementBackgroundRect(geometry, it.boxes.clip, it.boxes, layoutDirection)
@@ -138,6 +138,8 @@ internal fun CacheDrawScope.elementBackgroundPainter(
                     geometry,
                     coordinates,
                     coordinateOrigin,
+                    viewport,
+                    windowSize,
                 )
             is TWElementBackgroundLayer.Gradient -> {
                 val positioning =

@@ -8,7 +8,6 @@ import androidx.compose.foundation.lazy.layout.LazyLayoutPinnedItemList
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -17,18 +16,20 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.layout.PinnableContainer
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.modifier.modifierLocalConsumer
+import androidx.compose.ui.modifier.ModifierLocalModifierNode
 import androidx.compose.ui.modifier.modifierLocalOf
 import androidx.compose.ui.modifier.modifierLocalProvider
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.LayoutAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.ObserverModifierNode
+import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.node.observeReads
+import androidx.compose.ui.node.requireDensity
+import androidx.compose.ui.node.requireLayoutDirection
 import androidx.compose.ui.platform.InspectorInfo
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
@@ -231,26 +232,77 @@ fun Modifier.snapTargetLayout(behavior: FlingBehavior): Modifier {
 private val LocalTWSnapRegistry = modifierLocalOf<TWSnapRegistry?> { null }
 
 /** Track this native lazy item without replacing its component or input state. */
-fun Modifier.snapTarget(margin: PaddingValues = PaddingValues(0.dp)): Modifier = composed {
-    val item = remember { TWSnapTrackedItem() }
-    val direction = LocalLayoutDirection.current
-    val pixels =
-        with(LocalDensity.current) {
-            TWSnapMargins(
-                margin.calculateLeftPadding(direction).roundToPx(),
-                margin.calculateTopPadding().roundToPx(),
-                margin.calculateRightPadding(direction).roundToPx(),
-                margin.calculateBottomPadding().roundToPx(),
-            )
-        }
-    SideEffect { item.margins = pixels }
-    val container = LocalPinnableContainer.current
-    DisposableEffect(container) {
-        item.updateContainer(container)
-        onDispose { item.updateContainer(null) }
+fun Modifier.snapTarget(margin: PaddingValues = PaddingValues(0.dp)): Modifier =
+    then(TWSnapTargetElement(margin))
+
+private data class TWSnapTargetElement(val margin: PaddingValues) :
+    ModifierNodeElement<TWSnapTargetNode>() {
+    override fun create() = TWSnapTargetNode(margin)
+
+    override fun update(node: TWSnapTargetNode) {
+        node.update(margin)
     }
-    modifierLocalConsumer { item.attach(LocalTWSnapRegistry.current) }
-        .onSizeChanged { item.size = it }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "snapTarget"
+        properties["margin"] = margin
+    }
+}
+
+private class TWSnapTargetNode(private var margin: PaddingValues) :
+    Modifier.Node(),
+    CompositionLocalConsumerModifierNode,
+    ModifierLocalModifierNode,
+    LayoutAwareModifierNode,
+    ObserverModifierNode {
+    private val item = TWSnapTrackedItem()
+
+    private fun syncPinnableContainer() {
+        var container: PinnableContainer? = null
+        observeReads { container = currentValueOf(LocalPinnableContainer) }
+        item.updateContainer(container)
+    }
+
+    private fun syncMargins() {
+        if (!isAttached) return
+        val direction = requireLayoutDirection()
+        val density = requireDensity()
+        item.margins =
+            with(density) {
+                TWSnapMargins(
+                    margin.calculateLeftPadding(direction).roundToPx(),
+                    margin.calculateTopPadding().roundToPx(),
+                    margin.calculateRightPadding(direction).roundToPx(),
+                    margin.calculateBottomPadding().roundToPx(),
+                )
+            }
+    }
+
+    fun update(margin: PaddingValues) {
+        this.margin = margin
+        syncMargins()
+    }
+
+    override fun onAttach() {
+        syncMargins()
+        syncPinnableContainer()
+        item.attach(LocalTWSnapRegistry.current)
+    }
+
+    override fun onDetach() {
+        item.updateContainer(null)
+        item.attach(null)
+    }
+
+    override fun onObservedReadsChanged() {
+        syncPinnableContainer()
+    }
+
+    override fun onRemeasured(size: IntSize) {
+        item.size = size
+        syncMargins()
+        item.attach(LocalTWSnapRegistry.current)
+    }
 }
 
 @Composable

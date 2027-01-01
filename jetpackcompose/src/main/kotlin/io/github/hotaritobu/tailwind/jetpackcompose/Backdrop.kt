@@ -5,6 +5,7 @@ import android.graphics.RenderEffect
 import android.graphics.RenderNode
 import android.graphics.Shader
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +36,7 @@ import kotlin.math.ceil
 import kotlin.math.max
 
 /** A separately drawn backdrop source. Receivers must not be descendants of this source. */
+@Stable
 class TWBackdrop internal constructor(internal val layer: GraphicsLayer) {
     internal var geometry by mutableStateOf<BackdropGeometry?>(null)
 }

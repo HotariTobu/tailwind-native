@@ -6,9 +6,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.graphicsLayer
 
 internal val bounceFrames =
@@ -209,7 +207,7 @@ fun TW.animateKeyframes(
             directionalKeyframes(initialValue, snapshot, direction)
         }
     val offset = androidx.compose.runtime.remember(delay) { keyframeStartOffset(delay) }
-    val scale = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
+    val scale = motionDurationScale()
     if (!enabled || scale == 0f) return androidx.compose.runtime.rememberUpdatedState(initialValue)
     val base = if (snapshot.first().time == 0) snapshot.first().value else initialValue
     val initial = if (direction.reverses(0)) snapshot.last().value else base
@@ -326,7 +324,7 @@ fun <Trigger> TW.animateKeyframes(
         ) {
             delayedKeyframes(initialValue, snapshot, count, direction, delay, fillMode)
         }
-    val scale = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
+    val scale = motionDurationScale()
     val active = enabled && scale != 0f
     val base = if (snapshot.first().time == 0) snapshot.first().value else initialValue
     val initial = if (direction.reverses(0)) snapshot.last().value else base

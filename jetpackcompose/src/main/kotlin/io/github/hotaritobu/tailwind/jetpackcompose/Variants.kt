@@ -9,11 +9,12 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.InternalComposeApi
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.currentComposer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
@@ -192,21 +193,18 @@ fun Modifier.rtl(transform: @Composable Modifier.() -> Modifier): Modifier =
 fun Modifier.ltr(transform: @Composable Modifier.() -> Modifier): Modifier =
     variant(LocalLayoutDirection.current == LayoutDirection.Ltr) { transform() }
 
+@OptIn(InternalComposeApi::class)
+@Composable
+internal fun motionDurationScale(): Float =
+    currentComposer.applyCoroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
+
 @Composable
 fun Modifier.motionReduce(transform: @Composable Modifier.() -> Modifier): Modifier =
-    variant(
-        (rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f) == 0f,
-    ) {
-        transform()
-    }
+    variant(motionDurationScale() == 0f) { transform() }
 
 @Composable
 fun Modifier.motionSafe(transform: @Composable Modifier.() -> Modifier): Modifier =
-    variant(
-        (rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f) != 0f,
-    ) {
-        transform()
-    }
+    variant(motionDurationScale() != 0f) { transform() }
 
 @Composable
 inline fun Modifier.at(
@@ -316,19 +314,11 @@ fun TextStyle.ltr(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
 
 @Composable
 fun TextStyle.motionReduce(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
-    variant(
-        (rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f) == 0f,
-    ) {
-        transform()
-    }
+    variant(motionDurationScale() == 0f) { transform() }
 
 @Composable
 fun TextStyle.motionSafe(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
-    variant(
-        (rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f) != 0f,
-    ) {
-        transform()
-    }
+    variant(motionDurationScale() != 0f) { transform() }
 
 @Composable
 inline fun TextStyle.at(
@@ -659,24 +649,14 @@ fun androidx.compose.ui.text.SpanStyle.motionReduce(
     transform:
         @Composable
         androidx.compose.ui.text.SpanStyle.() -> androidx.compose.ui.text.SpanStyle,
-): androidx.compose.ui.text.SpanStyle =
-    variant(
-        (rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f) == 0f,
-    ) {
-        transform()
-    }
+): androidx.compose.ui.text.SpanStyle = variant(motionDurationScale() == 0f) { transform() }
 
 @Composable
 fun androidx.compose.ui.text.SpanStyle.motionSafe(
     transform:
         @Composable
         androidx.compose.ui.text.SpanStyle.() -> androidx.compose.ui.text.SpanStyle,
-): androidx.compose.ui.text.SpanStyle =
-    variant(
-        (rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f) != 0f,
-    ) {
-        transform()
-    }
+): androidx.compose.ui.text.SpanStyle = variant(motionDurationScale() != 0f) { transform() }
 
 @Composable
 fun androidx.compose.ui.text.ParagraphStyle.pressed(
@@ -701,21 +681,11 @@ fun androidx.compose.ui.text.ParagraphStyle.motionReduce(
     transform:
         @Composable
         androidx.compose.ui.text.ParagraphStyle.() -> androidx.compose.ui.text.ParagraphStyle,
-): androidx.compose.ui.text.ParagraphStyle =
-    variant(
-        (rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f) == 0f,
-    ) {
-        transform()
-    }
+): androidx.compose.ui.text.ParagraphStyle = variant(motionDurationScale() == 0f) { transform() }
 
 @Composable
 fun androidx.compose.ui.text.ParagraphStyle.motionSafe(
     transform:
         @Composable
         androidx.compose.ui.text.ParagraphStyle.() -> androidx.compose.ui.text.ParagraphStyle,
-): androidx.compose.ui.text.ParagraphStyle =
-    variant(
-        (rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f) != 0f,
-    ) {
-        transform()
-    }
+): androidx.compose.ui.text.ParagraphStyle = variant(motionDurationScale() != 0f) { transform() }

@@ -22,6 +22,7 @@ import kotlin.math.roundToInt
 
 object TW {
     /** Offsets and CSS text-shadow blur radius are in dp. */
+    @Immutable
     data class TextShadow(
         val color: Color,
         val blur: Number = 0,
@@ -37,6 +38,7 @@ object TW {
     }
 
     /** A sequential drop-shadow filter; blur is a Gaussian standard deviation in dp. */
+    @Immutable
     data class DropShadowLayer(
         val color: Color,
         val blur: Number = 0,
@@ -66,6 +68,7 @@ object TW {
         Fixed,
     }
 
+    @Immutable
     sealed interface ChildCondition {
         data object First : ChildCondition
 
@@ -88,6 +91,7 @@ object TW {
         data class Any(val conditions: List<ChildCondition>) : ChildCondition
     }
 
+    @Immutable
     data class Ease(val x1: Float, val y1: Float, val x2: Float, val y2: Float) {
         init {
             require(listOf(x1, y1, x2, y2).all { it.isFinite() } && x1 in 0f..1f && x2 in 0f..1f) {
@@ -139,6 +143,7 @@ object TW {
         End,
     }
 
+    @Immutable
     sealed interface BackgroundDimension {
         data object Auto : BackgroundDimension
 
@@ -159,6 +164,7 @@ object TW {
         }
     }
 
+    @Immutable
     sealed interface BackgroundSize {
         data object Auto : BackgroundSize
 
@@ -299,6 +305,7 @@ object TW {
     }
 
     /** Absolute milliseconds; ease applies to the segment ending at this frame. */
+    @Immutable
     data class Keyframe(val value: Float, val time: Int, val ease: Ease = Ease.InOut) {
         init {
             require(value.isFinite() && time >= 0) {
@@ -339,6 +346,7 @@ object TW {
     }
 
     /** Flexible tracks use a zero minimum, matching Tailwind numbered grid tracks. */
+    @Immutable
     sealed interface GridMinimum {
         data class Points(val value: Float) : GridMinimum {
             init {
@@ -363,6 +371,7 @@ object TW {
         data object MaxContent : GridMinimum
     }
 
+    @Immutable
     sealed interface GridMaximum {
         data class Points(val value: Float) : GridMaximum
 
@@ -383,6 +392,7 @@ object TW {
         data object MaxContent : GridMaximum
     }
 
+    @Immutable
     sealed interface GridTrack {
         data object MinContent : GridTrack
 
@@ -466,6 +476,7 @@ object TW {
         }
     }
 
+    @Immutable
     data class ThemeColor(val name: String, val fallback: Color, val opacityPercent: Float = 100f) {
         init {
             require(opacityPercent.isFinite() && opacityPercent in 0f..100f) {
@@ -476,6 +487,7 @@ object TW {
         fun opacityPercent(value: Float) = copy(opacityPercent = value)
     }
 
+    @Immutable
     data class ThemeBreakpoint(val name: String, val fallback: Float) {
         init {
             require(fallback.isFinite() && fallback >= 0) {
@@ -484,6 +496,7 @@ object TW {
         }
     }
 
+    @Immutable
     data class ThemeContainer(val name: String, val fallback: Float) {
         init {
             require(fallback.isFinite() && fallback >= 0) {
@@ -492,6 +505,7 @@ object TW {
         }
     }
 
+    @Immutable
     data class ThemeLength(val name: String, val fallback: Float) {
         init {
             require(fallback.isFinite() && fallback >= 0) {
@@ -531,6 +545,7 @@ object TW {
         fun breakpoint(token: ThemeBreakpoint): Float = breakpoints[token.name] ?: token.fallback
     }
 
+    @Immutable
     sealed interface PeerCondition {
         data object Hover : PeerCondition
 
@@ -563,6 +578,7 @@ object TW {
         data class Any(val conditions: List<PeerCondition>) : PeerCondition
     }
 
+    @Immutable
     sealed interface GroupCondition {
         data object Hover : GroupCondition
 
@@ -645,6 +661,7 @@ object TW {
         Evenly,
     }
 
+    @Immutable
     sealed interface FlexBasis {
         data object Auto : FlexBasis
 
@@ -673,6 +690,7 @@ object TW {
         return nativeFloat(points).dp
     }
 
+    @Immutable
     class Radius(points: Number) {
         val points: Float
 
@@ -812,6 +830,7 @@ object TW {
         Xxxl(64),
     }
 
+    @Immutable
     data class ShadowLayer(
         val x: Float,
         val y: Float,
@@ -904,6 +923,7 @@ object TW {
     }
 
     /** Physical alignment for the standard Image composable's alignment parameter. */
+    @Immutable
     @ConsistentCopyVisibility
     data class ObjectPosition
     private constructor(
@@ -1021,6 +1041,7 @@ object TW {
      * CSS paragraph fragmentation constraints. Overlarge paragraphs relax keep first, then line
      * minima when no legal break can make progress in an empty column.
      */
+    @Immutable
     data class ParagraphFragmentation(
         val avoidInside: Boolean = false,
         val widows: Int = 2,
@@ -1035,6 +1056,7 @@ object TW {
      * Half-open UTF-16 source range. Intersected paragraphs include their separator. Empty ranges
      * do nothing; later entries override earlier entries and the global policy.
      */
+    @Immutable
     data class ParagraphFragmentationRange(
         val start: Int,
         val end: Int,
@@ -1082,6 +1104,7 @@ object TW {
         Double,
     }
 
+    @Immutable
     sealed interface TableColumn {
         data object Auto : TableColumn
 
@@ -1099,6 +1122,7 @@ object TW {
         }
     }
 
+    @Immutable
     data class TableBorder(
         val width: Float = 1f,
         val color: Color = Color.Black,
@@ -1118,6 +1142,7 @@ object TW {
                 else width
     }
 
+    @Immutable
     data class TableCellBorders(
         val top: TableBorder = TableBorder.None,
         val end: TableBorder = TableBorder.None,
