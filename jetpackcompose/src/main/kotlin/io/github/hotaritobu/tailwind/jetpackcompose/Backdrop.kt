@@ -90,6 +90,7 @@ private class BackdropNode(
 ) : Modifier.Node(), DrawModifierNode, GlobalPositionAwareModifierNode {
     private var geometry: BackdropGeometry? = null
     private var paints = paints(effects)
+    private val transformMatrix = Matrix()
     private var bitmap: Bitmap? = null
     private var renderNode: RenderNode? = null
 
@@ -126,15 +127,19 @@ private class BackdropNode(
                     try {
                         // The outermost layer is the last CSS filter. Every intermediate
                         // result is rasterized and clamped before the next filter runs.
-                        for (paint in paints) canvas.nativeCanvas.saveLayer(null, paint)
-                        val matrix = Matrix()
+                        for (paint in paints) {
+                            canvas.nativeCanvas.saveLayer(0f, 0f, size.width, size.height, paint)
+                        }
+                        transformMatrix.reset()
                         receiverGeometry.coordinates.transformFrom(
                             sourceGeometry.coordinates,
-                            matrix,
+                            transformMatrix,
                         )
                         if (blur == 0f)
-                            withTransform({ transform(matrix) }) { drawLayer(source.layer) }
-                        else this@draw.drawBlurredBackdrop(matrix, blur * density)
+                            withTransform({ transform(transformMatrix) }) {
+                                drawLayer(source.layer)
+                            }
+                        else this@draw.drawBlurredBackdrop(transformMatrix, blur * density)
                     } finally {
                         canvas.nativeCanvas.restoreToCount(checkpoint)
                     }

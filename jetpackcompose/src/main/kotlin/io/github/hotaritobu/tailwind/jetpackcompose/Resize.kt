@@ -42,6 +42,8 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
+private val ResizeGripInsets = listOf(4.dp, 8.dp, 12.dp)
+
 private val TW.Resize.horizontal
     get() = this == TW.Resize.Both || this == TW.Resize.X || this == TW.Resize.Inline
 private val TW.Resize.vertical
@@ -342,7 +344,7 @@ private fun Modifier.materializeResize(
                 if (geometry.active && mode != TW.Resize.None) {
                     val sign = if (rtl) -1 else 1
                     val edge = if (rtl) 0f else size.width
-                    for (inset in listOf(4.dp, 8.dp, 12.dp)) {
+                    for (inset in ResizeGripInsets) {
                         drawLine(
                             Color.Gray,
                             Offset(edge - sign * inset.toPx(), size.height - 2.dp.toPx()),

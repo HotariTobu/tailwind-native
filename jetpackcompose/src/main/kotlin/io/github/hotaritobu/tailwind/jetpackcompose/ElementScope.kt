@@ -111,6 +111,7 @@ private data class TWElementState(
     val decorations: MutableList<TWElementDecorationOperation> = mutableListOf(),
 ) {
     constructor(records: List<TWResolvedElementRecord>, direction: LayoutDirection) : this() {
+        var hasBorderDecoration = false
         for (record in records) when (record) {
             is TWResolvedElementRecord.Sizing -> sizing = sizing.merged(record.value)
             is TWResolvedElementRecord.Padding ->
@@ -137,7 +138,10 @@ private data class TWElementState(
             is TWResolvedElementRecord.ShapeStroke -> shapeStroke = record.value
             is TWResolvedElementRecord.Filter ->
                 filters = (filters ?: TWElementFilters()).merged(record.value)
-            is TWResolvedElementRecord.BorderInsets -> border = record.value
+            is TWResolvedElementRecord.BorderInsets -> {
+                border = record.value
+                hasBorderDecoration = false
+            }
             is TWResolvedElementRecord.BoxSizing -> boxSizing = record.value
             is TWResolvedElementRecord.Background -> {
                 background = record.value
@@ -145,9 +149,14 @@ private data class TWElementState(
             }
             is TWResolvedElementRecord.Decoration -> {
                 decorations.add(record.operation)
-                decorations.resolveElementDecorations(direction).borderInsets(direction)?.let {
-                    border = it
+                if (record.operation is TWElementDecorationOperation.Border) {
+                    hasBorderDecoration = true
                 }
+            }
+        }
+        if (hasBorderDecoration) {
+            decorations.resolveElementDecorations(direction).borderInsets(direction)?.let {
+                border = it
             }
         }
     }
@@ -341,6 +350,7 @@ private class TWElementNode(initial: TWResolvedElementRecord) :
     override fun onDetach() {
         activeFilterPainter?.release()
         activeFilterPainter = null
+        hasFixedBackground = false
         refreshOwner()
         widthContext?.clear()
         heightContext?.clear()
@@ -700,9 +710,11 @@ private class TWElementNode(initial: TWResolvedElementRecord) :
     ) = intrinsicBox(measurable, width, false, false)
 
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
+        if (!hasFixedBackground) return
         if (first() || paintGeometry != null) invalidatePaint()
     }
 
+    private var hasFixedBackground = false
     private var activeFilterPainter: TWElementFilterPaint? = null
 
     private fun invalidatePaint() {
@@ -721,10 +733,14 @@ private class TWElementNode(initial: TWResolvedElementRecord) :
                 if (!isOwner && (slot == null || geometry == null)) {
                     activeFilterPainter?.release()
                     activeFilterPainter = null
+                    hasFixedBackground = false
                     return@CacheDrawModifierNode onDrawWithContent { drawContent() }
                 }
 
                 val state = TWElementState(nodes.map { it.record }, layoutDirection)
+                hasFixedBackground =
+                    (slot?.decorations?.hasFixedBackgroundAttachment() == true) ||
+                        (isOwner && state.decorations.hasFixedBackgroundAttachment())
                 val ownerGeometry =
                     layoutOwner.elementGeometry
                         ?: TWElementGeometry(
@@ -758,20 +774,23 @@ private class TWElementNode(initial: TWResolvedElementRecord) :
                             translate(-origin)
                         }
                     }
+                var cachedOwnerPaintBounds: Rect? = null
+                fun ownerPaintBounds(): Rect =
+                    cachedOwnerPaintBounds
+                        ?: (if (slots.size == 1 && painter != null) painter.paintBounds
+                            else
+                                elementDecorationPaint(
+                                        state.decorations,
+                                        ownerGeometry,
+                                        requireLayoutCoordinates(),
+                                    )
+                                    .paintBounds)
+                            .also { cachedOwnerPaintBounds = it }
                 activeFilterPainter?.release()
                 val filterPainter =
                     if (isOwner)
                         state.filters?.let {
-                            val bounds =
-                                if (slots.size == 1 && painter != null) painter.paintBounds
-                                else
-                                    elementDecorationPaint(
-                                            state.decorations,
-                                            ownerGeometry,
-                                            requireLayoutCoordinates(),
-                                        )
-                                        .paintBounds
-                            elementFilterPaint(it, bounds.translate(-origin))
+                            elementFilterPaint(it, ownerPaintBounds().translate(-origin))
                         }
                     else null
                 activeFilterPainter = filterPainter
@@ -794,6 +813,22 @@ private class TWElementNode(initial: TWResolvedElementRecord) :
                                 .apply { alpha = opacity }
                         } else null
                     } else null
+                val compositeBounds =
+                    if (
+                        compositePaint != null &&
+                            (maskPainter != null || filterPainter != null || clip != null)
+                    ) {
+                        val base =
+                            if (maskPainter != null) ownerGeometry.borderBox.translate(-origin)
+                            else ownerPaintBounds().translate(-origin)
+                        val pad = if (maskPainter == null) (filterPainter?.padding ?: 0) else 0
+                        android.graphics.RectF(
+                            base.left - pad,
+                            base.top - pad,
+                            base.right + pad,
+                            base.bottom + pad,
+                        )
+                    } else null
                 onDrawWithContent {
                     val foreground = {
                         shapePainter?.let {
@@ -812,7 +847,7 @@ private class TWElementNode(initial: TWResolvedElementRecord) :
                     // Composite the complete filtered and masked native draw chain,
                     // including the paint beneath later caller graphics layers.
                     val canvas = drawContext.canvas.nativeCanvas
-                    val layer = compositePaint?.let { canvas.saveLayer(null, it) }
+                    val layer = compositePaint?.let { canvas.saveLayer(compositeBounds, it) }
                     val filtered = {
                         if (filterPainter == null) source() else filterPainter.draw(this, source)
                     }
@@ -824,6 +859,12 @@ private class TWElementNode(initial: TWResolvedElementRecord) :
                 }
             },
         )
+}
+
+private fun List<TWElementDecorationOperation>.hasFixedBackgroundAttachment(): Boolean = any {
+    it is TWElementDecorationOperation.BackgroundLayer &&
+        it.paint is TWElementBackgroundLayer.Image &&
+        it.paint.attachment == TW.BackgroundAttachment.Fixed
 }
 
 private fun TWElementGeometry.translated(offset: Offset) =

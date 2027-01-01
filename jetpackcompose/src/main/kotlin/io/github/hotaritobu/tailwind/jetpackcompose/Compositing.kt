@@ -1,27 +1,11 @@
 package io.github.hotaritobu.tailwind.jetpackcompose
 
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.nativeCanvas
-import kotlin.math.roundToInt
+import androidx.compose.ui.graphics.graphicsLayer
 
-internal fun Modifier.groupOpacity(alpha: () -> Float): Modifier = drawWithCache {
-    val paint = android.graphics.Paint()
-    onDrawWithContent {
-        paint.alpha = (alpha() * 255).roundToInt().coerceIn(0, 255)
-        if (paint.alpha == 255) drawContent()
-        else
-            drawIntoCanvas { canvas ->
-                val checkpoint = canvas.nativeCanvas.saveLayer(null, paint)
-                try {
-                    drawContent()
-                } finally {
-                    canvas.nativeCanvas.restoreToCount(checkpoint)
-                }
-            }
-    }
+internal fun Modifier.groupOpacity(alpha: () -> Float): Modifier = graphicsLayer {
+    this.alpha = alpha().coerceIn(0f, 1f)
 }
 
 /** Blends this native layer with its backdrop, using Compose's blend modes. */
