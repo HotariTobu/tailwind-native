@@ -76,6 +76,7 @@ import Testing
                 backing: .buffered,
                 defer: false
             )
+            window.isReleasedWhenClosed = false
             window.contentView = hostingView
             hostingView.frame = NSRect(origin: .zero, size: window.frame.size)
             hostingView.wantsLayer = true
@@ -217,6 +218,7 @@ import Testing
                 backing: .buffered,
                 defer: false
             )
+            window.isReleasedWhenClosed = false
             window.contentView = hostingView
             hostingView.frame = NSRect(origin: .zero, size: window.frame.size)
             hostingView.wantsLayer = true

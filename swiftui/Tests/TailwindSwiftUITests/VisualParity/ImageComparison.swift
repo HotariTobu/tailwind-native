@@ -91,18 +91,32 @@ private func verifyUADash(_ browser: RGBAImage, _ native: RGBAImage, rects: [[In
         return (false, "dimension mismatch \(w)x\(h) vs \(native.width)x\(native.height)")
     }
 
+    let clampedRects: [(x0: Int, y0: Int, x1: Int, y1: Int)] = rects.compactMap { r in
+        guard r.count == 4 else { return nil }
+        let x0 = max(0, min(w, r[0]))
+        let y0 = max(0, min(h, r[1]))
+        let x1 = max(x0, min(w, r[2]))
+        let y1 = max(y0, min(h, r[3]))
+        guard x1 > x0 && y1 > y0 else { return nil }
+        return (x0, y0, x1, y1)
+    }
+    if clampedRects.isEmpty {
+        return (false, "empty stroke band")
+    }
+
     func inBand(_ x: Int, _ y: Int) -> Bool {
-        for r in rects where r.count == 4 {
-            if x >= r[0] && x < r[2] && y >= r[1] && y < r[3] { return true }
+        for r in clampedRects {
+            if x >= r.x0 && x < r.x1 && y >= r.y0 && y < r.y1 { return true }
         }
         return false
     }
 
     var outsideDiffs = 0
-    var bandTotal = 0
-    var bDark = 0
-    var nStroke = 0
-    var nGap = 0
+    var bandIndices: [Int] = []
+    var sumR = 0.0
+    var sumG = 0.0
+    var sumB = 0.0
+    var sumA = 0.0
 
     for y in 0..<h {
         for x in 0..<w {
@@ -111,57 +125,112 @@ private func verifyUADash(_ browser: RGBAImage, _ native: RGBAImage, rects: [[In
                 let dr = abs(Int(browser.bytes[idx]) - Int(native.bytes[idx]))
                 let dg = abs(Int(browser.bytes[idx + 1]) - Int(native.bytes[idx + 1]))
                 let db = abs(Int(browser.bytes[idx + 2]) - Int(native.bytes[idx + 2]))
-                if dr > 3 || dg > 3 || db > 3 {
+                let da = abs(Int(browser.bytes[idx + 3]) - Int(native.bytes[idx + 3]))
+                if dr > 3 || dg > 3 || db > 3 || da > 3 {
                     outsideDiffs += 1
                 }
             } else {
-                bandTotal += 1
-                let bSum = Int(browser.bytes[idx]) + Int(browser.bytes[idx + 1]) + Int(browser.bytes[idx + 2])
-                let nSum = Int(native.bytes[idx]) + Int(native.bytes[idx + 1]) + Int(native.bytes[idx + 2])
-                if bSum < 360 { bDark += 1 }
-                if nSum < 360 { nStroke += 1 } else if nSum > 540 { nGap += 1 }
+                bandIndices.append(idx)
+                sumR += Double(browser.bytes[idx])
+                sumG += Double(browser.bytes[idx + 1])
+                sumB += Double(browser.bytes[idx + 2])
+                sumA += Double(browser.bytes[idx + 3])
             }
         }
     }
 
     if outsideDiffs > 0 { return (false, "outside stroke band diff=\(outsideDiffs)") }
-    if bandTotal == 0 || bDark == 0 { return (false, "empty stroke band") }
-    let strokeRatio = Double(nStroke) / Double(bandTotal)
-    let gapRatio = Double(nGap) / Double(bandTotal)
-    if strokeRatio < 0.12 || gapRatio < 0.12 {
-        return (false, String(format: "not dashed/dotted (stroke=%.2f, gap=%.2f)", strokeRatio, gapRatio))
-    }
+    if bandIndices.isEmpty { return (false, "empty stroke band") }
 
-    let first = rects[0]
-    let (x0, y0, x1, y1) = (first[0], first[1], first[2], first[3])
-    var transitions = 0
-    if (x1 - x0) >= (y1 - y0) {
-        let my = (y0 + y1) / 2
-        let idx0 = (my * w + x0) * 4
-        var prevOn = (Int(native.bytes[idx0]) + Int(native.bytes[idx0 + 1]) + Int(native.bytes[idx0 + 2])) < 450
-        for x in (x0 + 1)..<x1 {
-            let idx = (my * w + x) * 4
-            let on = (Int(native.bytes[idx]) + Int(native.bytes[idx + 1]) + Int(native.bytes[idx + 2])) < 450
-            if on != prevOn {
-                transitions += 1
-                prevOn = on
-            }
-        }
-    } else {
-        let mx = (x0 + x1) / 2
-        let idx0 = (y0 * w + mx) * 4
-        var prevOn = (Int(native.bytes[idx0]) + Int(native.bytes[idx0 + 1]) + Int(native.bytes[idx0 + 2])) < 450
-        for y in (y0 + 1)..<y1 {
-            let idx = (y * w + mx) * 4
-            let on = (Int(native.bytes[idx]) + Int(native.bytes[idx + 1]) + Int(native.bytes[idx + 2])) < 450
-            if on != prevOn {
-                transitions += 1
-                prevOn = on
-            }
+    // Dynamically determine the two contrasting colors (stroke vs gap) from the browser band.
+    let count = Double(bandIndices.count)
+    let meanColor: [UInt8] = [
+        UInt8((sumR / count).rounded()),
+        UInt8((sumG / count).rounded()),
+        UInt8((sumB / count).rounded()),
+        UInt8((sumA / count).rounded()),
+    ]
+    var anchorAIdx = bandIndices[0]
+    var maxDistFromMean = -1.0
+    for idx in bandIndices {
+        let d = pixelDistance(browser.bytes, idx, meanColor, 0)
+        if d > maxDistFromMean {
+            maxDistFromMean = d
+            anchorAIdx = idx
         }
     }
+    var anchorBIdx = bandIndices[0]
+    var contrast = -1.0
+    for idx in bandIndices {
+        let d = pixelDistance(browser.bytes, idx, browser.bytes, anchorAIdx)
+        if d > contrast {
+            contrast = d
+            anchorBIdx = idx
+        }
+    }
+    if contrast < 0.08 {
+        return (false, String(format: "low stroke/gap contrast in browser band (%.3f)", contrast))
+    }
 
-    if transitions < 2 { return (false, "insufficient dash transitions (\(transitions))") }
+    let matchThreshold = contrast * 0.35
+    var nNearA = 0
+    var nNearB = 0
+    for idx in bandIndices {
+        let dA = pixelDistance(native.bytes, idx, browser.bytes, anchorAIdx)
+        let dB = pixelDistance(native.bytes, idx, browser.bytes, anchorBIdx)
+        if dA < matchThreshold && dA < dB {
+            nNearA += 1
+        } else if dB < matchThreshold && dB < dA {
+            nNearB += 1
+        }
+    }
+
+    let ratioA = Double(nNearA) / count
+    let ratioB = Double(nNearB) / count
+    if ratioA < 0.12 || ratioB < 0.12 {
+        return (false, String(format: "not dashed/dotted (colorA=%.2f, colorB=%.2f)", ratioA, ratioB))
+    }
+
+    for (rectIdx, r) in clampedRects.enumerated() {
+        var transitions = 0
+        if (r.x1 - r.x0) >= (r.y1 - r.y0) {
+            let my = min(h - 1, (r.y0 + r.y1) / 2)
+            let idx0 = (my * w + r.x0) * 4
+            var prevOn =
+                pixelDistance(native.bytes, idx0, browser.bytes, anchorAIdx)
+                < pixelDistance(native.bytes, idx0, browser.bytes, anchorBIdx)
+            for x in (r.x0 + 1)..<r.x1 {
+                let idx = (my * w + x) * 4
+                let on =
+                    pixelDistance(native.bytes, idx, browser.bytes, anchorAIdx)
+                    < pixelDistance(native.bytes, idx, browser.bytes, anchorBIdx)
+                if on != prevOn {
+                    transitions += 1
+                    prevOn = on
+                }
+            }
+        } else {
+            let mx = min(w - 1, (r.x0 + r.x1) / 2)
+            let idx0 = (r.y0 * w + mx) * 4
+            var prevOn =
+                pixelDistance(native.bytes, idx0, browser.bytes, anchorAIdx)
+                < pixelDistance(native.bytes, idx0, browser.bytes, anchorBIdx)
+            for y in (r.y0 + 1)..<r.y1 {
+                let idx = (y * w + mx) * 4
+                let on =
+                    pixelDistance(native.bytes, idx, browser.bytes, anchorAIdx)
+                    < pixelDistance(native.bytes, idx, browser.bytes, anchorBIdx)
+                if on != prevOn {
+                    transitions += 1
+                    prevOn = on
+                }
+            }
+        }
+        if transitions < 2 {
+            return (false, "insufficient dash transitions (\(transitions)) on rect \(rectIdx)")
+        }
+    }
+
     return (true, "ok")
 }
 

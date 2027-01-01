@@ -176,11 +176,13 @@ struct VisualParityTests {
                 let colors = parseThemeColors(visualCase.theme)
                 let containers = parseThemePrefixLengths(visualCase.theme, prefix: "--container-")
                 let breakpoints = parseThemePrefixLengths(visualCase.theme, prefix: "--breakpoint-")
+                let twTheme = TW.Theme(
+                    colors: colors, breakpoints: breakpoints, containers: containers, lengths: lengths)
                 let direction: LayoutDirection = visualCase.direction == "rtl" ? .rightToLeft : .leftToRight
                 let scheme: ColorScheme = visualCase.colorScheme == "dark" ? .dark : .light
                 let isPrint = visualCase.media == "print"
                 let rootView = try buildNode(
-                    visualCase.root, theme: visualCase.theme, viewport: visualCase.viewportSize
+                    visualCase.root, theme: visualCase.theme, twTheme: twTheme, viewport: visualCase.viewportSize
                 )
                 .font(.custom("Noto Sans", size: 16))
                 .foregroundStyle(TW.Palette.black)
@@ -283,8 +285,18 @@ private func hasTextOrSoftEffect(_ node: ElementNode) -> Bool {
     }
     let classes = node.classes ?? []
     if classes.contains(where: { cls in
-        cls.contains("blur") || cls.contains("shadow") || cls.contains("backdrop-") || cls.contains("drop-shadow")
-            || cls.contains("rotate-") || cls.contains("skew-") || cls.contains("mask-")
+        if cls == "shadow-none" || cls == "inset-shadow-none" || cls == "drop-shadow-none"
+            || cls == "blur-none" || cls == "backdrop-blur-none" || cls == "backdrop-filter-none"
+            || cls == "mask-none" || cls == "text-shadow-none"
+            || cls == "rotate-0" || cls == "-rotate-0"
+            || cls == "rotate-x-0" || cls == "rotate-y-0" || cls == "rotate-z-0"
+            || cls == "skew-0" || cls == "skew-x-0" || cls == "skew-y-0"
+        {
+            return false
+        }
+        return cls.contains("blur") || cls.contains("shadow") || cls.contains("backdrop-")
+            || cls.contains("drop-shadow") || cls.contains("rotate-") || cls.contains("skew-")
+            || cls.contains("mask-")
     }) {
         return true
     }
@@ -444,6 +456,9 @@ private func renderImageRendererReliably<V: View>(_ content: V, scale: Double, c
     let renderer = ImageRenderer(content: content)
     renderer.scale = scale
     let image = try await captureImageRendererReliably(renderer, caseId: caseId)
+    // Playwright's element.screenshot() rounds clip bounds to integer CSS pixels (always multiples of `scale`
+    // in device pixels), whereas SwiftUI ImageRenderer preserves sub-point heights (e.g. text-sm leading-relaxed
+    // = 14pt * 1.625 = 22.75pt -> 529.5pt = 1059px at 2x vs Playwright's 530 * 2 = 1060px).
     let scaleInt = Int(scale.rounded())
     if scaleInt > 1 && (image.width % scaleInt != 0 || image.height % scaleInt != 0) {
         let snappedWidth = ceil(Double(image.width) / scale)
@@ -492,7 +507,7 @@ private func renderViaNSHostingView<V: View>(_ content: V, scale: Double, caseId
         let pixelW = max(1, Int(round(Double(fw) * scale)))
         let pixelH = max(1, Int(round(Double(fh) * scale)))
         guard
-            let rep = NSBitmapImageRep(
+            let baseRep = NSBitmapImageRep(
                 bitmapDataPlanes: nil,
                 pixelsWide: pixelW,
                 pixelsHigh: pixelH,
@@ -500,12 +515,13 @@ private func renderViaNSHostingView<V: View>(_ content: V, scale: Double, caseId
                 samplesPerPixel: 4,
                 hasAlpha: true,
                 isPlanar: false,
-                colorSpaceName: .deviceRGB,
+                colorSpaceName: .calibratedRGB,
                 bytesPerRow: 0,
                 bitsPerPixel: 0
-            )
+            ),
+            let rep = baseRep.retagging(with: .sRGB)
         else {
-            throw VisualRenderError(message: "Failed to allocate bitmap rep for case \(caseId)")
+            throw VisualRenderError(message: "Failed to allocate sRGB bitmap rep for case \(caseId)")
         }
         rep.size = NSSize(width: fw, height: fh)
         hostingView.cacheDisplay(in: hostingView.bounds, to: rep)
@@ -627,6 +643,11 @@ private func parseAlphaPercent(_ raw: String) throws -> Double {
     return v
 }
 
+/// Deliberately wrong sentinel values ensure tests verify TailwindSwiftUI's TWTheme lookup
+/// rather than silently passing via baked-in expected fallbacks.
+private let sentinelThemeColor = Color(.sRGB, red: 0.99, green: 0.01, blue: 0.99, opacity: 1)
+private let sentinelThemeLength: Double = 9999
+
 private enum ColorValue {
     case direct(Color)
     case theme(TW.ThemeColor)
@@ -656,12 +677,12 @@ private func parseColorToken(_ raw: String, namespace: String, theme: [String: S
     }
 
     let nsKey = "--\(namespace)-\(base)"
-    if let val = theme[nsKey], let fallback = try? parseHexColor(val) {
-        return .theme(TW.ThemeColor("\(namespace)-\(base)", fallback: fallback, opacityPercent: alphaPercent))
+    if let val = theme[nsKey], (try? parseHexColor(val)) != nil {
+        return .theme(TW.ThemeColor("\(namespace)-\(base)", fallback: sentinelThemeColor, opacityPercent: alphaPercent))
     }
     let colorKey = "--color-\(base)"
-    if let val = theme[colorKey], let fallback = try? parseHexColor(val) {
-        return .theme(TW.ThemeColor("color-\(base)", fallback: fallback, opacityPercent: alphaPercent))
+    if let val = theme[colorKey], (try? parseHexColor(val)) != nil {
+        return .theme(TW.ThemeColor("color-\(base)", fallback: sentinelThemeColor, opacityPercent: alphaPercent))
     }
     if let palette = visualParityPaletteColors[base] {
         return .direct(alphaPercent < 100.0 ? palette.opacity(alphaPercent / 100.0) : palette)
@@ -687,8 +708,8 @@ private func parseUtilityLength(
         return .theme(TW.ThemeLength("arbitrary-\(px)", fallback: px))
     }
     if let num = Double(arg) {
-        if let override = theme["--spacing-\(arg)"], let px = parseCSSLengthPx(override) {
-            return .theme(TW.ThemeLength("spacing-\(arg)", fallback: px))
+        if let override = theme["--spacing-\(arg)"], parseCSSLengthPx(override) != nil {
+            return .theme(TW.ThemeLength("spacing-\(arg)", fallback: sentinelThemeLength))
         }
         if let baseRaw = theme["--spacing"], let basePx = parseCSSLengthPx(baseRaw), basePx != 4 {
             return .theme(TW.ThemeLength("scaled-\(num * basePx)", fallback: num * basePx))
@@ -696,8 +717,8 @@ private func parseUtilityLength(
         return .scale(num)
     }
     for ns in ["spacing"] + extraNamespaces {
-        if let raw = theme["--\(ns)-\(arg)"], let px = parseCSSLengthPx(raw) {
-            return .theme(TW.ThemeLength("\(ns)-\(arg)", fallback: px))
+        if let raw = theme["--\(ns)-\(arg)"], parseCSSLengthPx(raw) != nil {
+            return .theme(TW.ThemeLength("\(ns)-\(arg)", fallback: sentinelThemeLength))
         }
     }
     throw VisualRenderError(message: "Unsupported length token: \(arg)")
@@ -727,10 +748,10 @@ private func parseAspect(_ arg: String, theme: [String: String]) throws -> CGFlo
     return CGFloat(num / den)
 }
 
-private func resolvePoints(_ value: LengthValue) -> Double {
+private func resolvePoints(_ value: LengthValue, twTheme: TW.Theme) -> Double {
     switch value {
     case .scale(let n): return n * TW.spacingUnit
-    case .theme(let token): return token.fallback
+    case .theme(let token): return twTheme.length(token)
     }
 }
 
@@ -944,10 +965,10 @@ private enum ElementModifierOp {
     case queryContainerOp(name: String?)
 }
 
-private func resolveDirectColor(_ cv: ColorValue) -> Color {
+private func resolveDirectColor(_ cv: ColorValue, twTheme: TW.Theme) -> Color {
     switch cv {
     case .direct(let c): return c
-    case .theme(let t): return TW.Theme().color(t)
+    case .theme(let t): return twTheme.color(t)
     }
 }
 
@@ -1003,7 +1024,8 @@ private func parseTableBorderStyle(_ raw: String) -> TW.TableBorderStyle? {
 
 private func extractTableCellProps(
     _ cell: ElementNode,
-    theme: [String: String]
+    theme: [String: String],
+    twTheme: TW.Theme
 ) throws -> (ElementNode, TW.TableCellBorders, Alignment, CGFloat?) {
     var remaining: [String] = []
     var edgeWidths: [TW.Edge: CGFloat] = [:]
@@ -1033,7 +1055,7 @@ private func extractTableCellProps(
                 && parseViewportWidthFraction(arg) == nil && parseFraction(arg) == nil,
                 let len = try? parseUtilityLength(arg, theme: theme, extraNamespaces: ["width", "container"])
             {
-                cellWidth = CGFloat(resolvePoints(len))
+                cellWidth = CGFloat(resolvePoints(len, twTheme: twTheme))
                 continue
             }
         }
@@ -1054,7 +1076,7 @@ private func extractTableCellProps(
     func borderFor(_ edges: [TW.Edge]) -> TW.TableBorder {
         for e in edges {
             if let w = edgeWidths[e] {
-                let c = resolveDirectColor(edgeColors[e] ?? defaultColor)
+                let c = resolveDirectColor(edgeColors[e] ?? defaultColor, twTheme: twTheme)
                 return TW.TableBorder(c, width: w, style: style)
             }
         }
@@ -1149,6 +1171,7 @@ private func parseDivideSpec(_ classes: [String], theme: [String: String]) throw
 private func collectModifierOps(
     node: ElementNode,
     theme: [String: String],
+    twTheme: TW.Theme,
     viewport: ViewportSpec? = nil,
     divide: (DivideSpec, Int, Int)? = nil,
     space: (SpaceSpec, Int, Int)? = nil,
@@ -1159,7 +1182,6 @@ private func collectModifierOps(
 ) throws -> [ElementModifierOp] {
     var innerOps: [ElementModifierOp] = []
     var outerOps: [ElementModifierOp] = []
-    var deferredRoundedOps: [ElementModifierOp] = []
 
     var inferredBoxW: Double = 0
     var inferredBoxH: Double = 0
@@ -1167,17 +1189,17 @@ private func collectModifierOps(
         if cls.hasPrefix("w-") {
             let arg = String(cls.dropFirst(2))
             if let len = try? parseUtilityLength(arg, theme: theme, extraNamespaces: ["width", "container"]) {
-                inferredBoxW = resolvePoints(len)
+                inferredBoxW = resolvePoints(len, twTheme: twTheme)
             }
         } else if cls.hasPrefix("h-") {
             let arg = String(cls.dropFirst(2))
             if let len = try? parseUtilityLength(arg, theme: theme, extraNamespaces: ["height"]) {
-                inferredBoxH = resolvePoints(len)
+                inferredBoxH = resolvePoints(len, twTheme: twTheme)
             }
         } else if cls.hasPrefix("size-") {
             let arg = String(cls.dropFirst(5))
             if let len = try? parseUtilityLength(arg, theme: theme) {
-                let pts = resolvePoints(len)
+                let pts = resolvePoints(len, twTheme: twTheme)
                 inferredBoxW = pts
                 inferredBoxH = pts
             }
@@ -1243,12 +1265,14 @@ private func collectModifierOps(
 
     let resolveColorClosure: (String, String?) throws -> Color = { raw, ns in
         let cv = try parseColorToken(raw, namespace: ns ?? "color", theme: theme)
-        return resolveDirectColor(cv)
+        return resolveDirectColor(cv, twTheme: twTheme)
     }
-    let filterOps = try parseFilterClasses(node.classes ?? [], theme: theme, resolveColor: resolveColorClosure)
-    let backdropOps = parseBackdropFilterClasses(node.classes ?? [], theme: theme)
+    var consumedEffects: Set<String> = []
+    let filterOps = try parseFilterClasses(
+        node.classes ?? [], theme: theme, resolveColor: resolveColorClosure, consumed: &consumedEffects)
+    let backdropOps = parseBackdropFilterClasses(node.classes ?? [], theme: theme, consumed: &consumedEffects)
     let transformSpec = parseTransformSpec(
-        node.classes ?? [], theme: theme, boxW: inferredBoxW, boxH: inferredBoxH)
+        node.classes ?? [], theme: theme, boxW: inferredBoxW, boxH: inferredBoxH, consumed: &consumedEffects)
     let hasTransform =
         transformSpec.translateX != nil || transformSpec.translateY != nil
         || transformSpec.rotateZ != nil || transformSpec.rotateX != nil || transformSpec.rotateY != nil
@@ -1482,12 +1506,16 @@ private func collectModifierOps(
             blendModeVal = bm
             continue
         }
+        if cls == "bg-clip-text" {
+            continue
+        }
         if cls.hasPrefix("bg-clip-") {
             if let b = parseBackgroundBox(String(cls.dropFirst(8))) {
                 gradSpec.clip = b
                 hasBgClip = true
+                continue
             }
-            continue
+            throw VisualRenderError(message: "Unsupported bg-clip class: \(cls)")
         }
         if try parseGradientClass(cls, spec: &gradSpec, resolveColor: resolveColorClosure) { continue }
         if try parseShadowClass(
@@ -1500,7 +1528,7 @@ private func collectModifierOps(
         {
             continue
         }
-        if isEffectsClass(cls) { continue }
+        if consumedEffects.contains(cls) { continue }
 
         // Display / visibility / isolation / overflow
         if cls == "block" || cls == "isolation-auto" || cls == "overflow-visible" || cls == "overflow-x-visible"
@@ -1559,7 +1587,7 @@ private func collectModifierOps(
             continue
         }
         if cls == "fixed" { continue }
-        if try applyInsetClass(cls, to: &posSpec, theme: theme) {
+        if try applyInsetClass(cls, to: &posSpec, theme: theme, twTheme: twTheme) {
             hasInsetProp = true
             continue
         }
@@ -1652,7 +1680,7 @@ private func collectModifierOps(
                 continue
             }
             let len = try parseUtilityLength(arg, theme: theme, extraNamespaces: ["container"])
-            outerOps.append(.basis(.spacing(resolvePoints(len) / TW.spacingUnit)))
+            outerOps.append(.basis(.spacing(resolvePoints(len, twTheme: twTheme) / TW.spacingUnit)))
             continue
         }
 
@@ -1660,7 +1688,7 @@ private func collectModifierOps(
         if gridParent != nil {
             if cls.hasPrefix("col-") || cls.hasPrefix("-col-") || cls.hasPrefix("row-") || cls.hasPrefix("-row-") {
                 if var spec = gridSpec {
-                    applyGridPlacementClass(cls, to: &spec, theme: theme)
+                    try applyGridPlacementClass(cls, to: &spec, theme: theme)
                     gridSpec = spec
                     continue
                 }
@@ -1714,11 +1742,7 @@ private func collectModifierOps(
 
         // Rounded
         if let rOp = try parseRoundedOp(cls, theme: theme) {
-            if !backdropOps.isEmpty {
-                deferredRoundedOps.append(rOp)
-            } else {
-                innerOps.append(rOp)
-            }
+            innerOps.append(rOp)
             continue
         }
 
@@ -1808,7 +1832,7 @@ private func collectModifierOps(
 
         // Aspect ratio
         if cls.hasPrefix("aspect-") {
-            innerOps.insert(.aspect(try parseAspect(String(cls.dropFirst(7)), theme: theme)), at: 0)
+            innerOps.append(.aspect(try parseAspect(String(cls.dropFirst(7)), theme: theme)))
             continue
         }
 
@@ -1941,7 +1965,7 @@ private func collectModifierOps(
             let token = String(cls.dropFirst(3))
             let colorVal = try parseColorToken(token, namespace: "background-color", theme: theme)
             if hasBgClip || (node.classes ?? []).contains(where: { $0.hasPrefix("bg-clip-") }) {
-                clippedBgColor = resolveDirectColor(colorVal)
+                clippedBgColor = resolveDirectColor(colorVal, twTheme: twTheme)
             } else {
                 innerOps.append(.bg(colorVal))
             }
@@ -2187,7 +2211,6 @@ private func collectModifierOps(
     }
     if !backdropOps.isEmpty {
         innerOps.append(.backdropFilters(backdropOps))
-        innerOps.append(contentsOf: deferredRoundedOps)
     }
     for fop in filterOps {
         innerOps.append(.filterOp(fop))
@@ -2236,7 +2259,9 @@ private func collectModifierOps(
     return innerOps + outerOps
 }
 
-private func applyInsetClass(_ cls: String, to spec: inout PositionSpec, theme: [String: String]) throws -> Bool {
+private func applyInsetClass(
+    _ cls: String, to spec: inout PositionSpec, theme: [String: String], twTheme: TW.Theme
+) throws -> Bool {
     let neg = cls.hasPrefix("-")
     let body = neg ? String(cls.dropFirst()) : cls
     if body == "inset-ring" || body.hasPrefix("inset-ring-") || body == "inset-shadow"
@@ -2253,7 +2278,7 @@ private func applyInsetClass(_ cls: String, to spec: inout PositionSpec, theme: 
             let arg = String(body.dropFirst(prefix.count))
             if arg == "auto" { return true }
             let len = try parseUtilityLength(arg, theme: theme)
-            let units = (neg ? -1.0 : 1.0) * resolvePoints(len) / TW.spacingUnit
+            let units = (neg ? -1.0 : 1.0) * resolvePoints(len, twTheme: twTheme) / TW.spacingUnit
             switch prefix {
             case "inset-":
                 spec.top = units
@@ -2280,7 +2305,7 @@ private func applyInsetClass(_ cls: String, to spec: inout PositionSpec, theme: 
     return false
 }
 
-private func applyGridPlacementClass(_ cls: String, to spec: inout GridItemSpec, theme: [String: String]) {
+private func applyGridPlacementClass(_ cls: String, to spec: inout GridItemSpec, theme: [String: String]) throws {
     let neg = cls.hasPrefix("-")
     let body = neg ? String(cls.dropFirst()) : cls
     if body == "col-auto" {
@@ -2371,6 +2396,7 @@ private func applyGridPlacementClass(_ cls: String, to spec: inout GridItemSpec,
         spec.row = neg ? -n : n
         return
     }
+    throw VisualRenderError(message: "Unsupported grid placement class: \(cls)")
 }
 
 private func parseMarginOp(_ cls: String, negative: Bool, theme: [String: String]) throws -> ElementModifierOp? {
@@ -2725,6 +2751,8 @@ private func applyOps<V: View>(_ view: V, _ ops: ArraySlice<ElementModifierOp>) 
         case .sepia(let pct): return applyOps(view.sepia(pct), rest)
         case .dropShadow(let c, let b, let x, let y):
             return applyOps(view.dropShadow(color: c, blur: b, x: x, y: y), rest)
+        case .dropShadowToken(let token, let color):
+            return applyOps(view.dropShadow(token, color: color), rest)
         }
     case .backdropFilters(let bops):
         return applyOps(applyBackdropFilters(view, bops), rest)
@@ -2843,8 +2871,8 @@ private func plainText(of node: ElementNode) -> String {
 private func applyTypographyFontModifiers<V: View>(_ view: V, classes: [String]) -> AnyView {
     var result = AnyView(view)
     var textSize: TW.TextSize? = nil
-    var fontFamily: String? = nil
-    var fontWeight: Font.Weight? = nil
+    var fontFamilyName: String? = nil
+    var fontWeight: TW.Weight? = nil
     var isItalic: Bool? = nil
 
     for cls in classes {
@@ -2855,9 +2883,9 @@ private func applyTypographyFontModifiers<V: View>(_ view: V, classes: [String])
         case "text-lg": textSize = .lg
         case "text-xl": textSize = .xl
         case "text-2xl": textSize = .xxl
-        case "font-sans": fontFamily = "Noto Sans"
-        case "font-serif": fontFamily = "Noto Serif"
-        case "font-mono": fontFamily = "Noto Sans Mono"
+        case "font-sans": fontFamilyName = "Noto Sans"
+        case "font-serif": fontFamilyName = "Noto Serif"
+        case "font-mono": fontFamilyName = "Noto Sans Mono"
         case "font-light": fontWeight = .light
         case "font-medium": fontWeight = .medium
         case "font-semibold": fontWeight = .semibold
@@ -2868,20 +2896,21 @@ private func applyTypographyFontModifiers<V: View>(_ view: V, classes: [String])
         }
     }
 
+    if let isItalic {
+        result = AnyView(isItalic ? AnyView(result.italicText()) : AnyView(result.notItalic()))
+    }
     if let textSize {
         result = AnyView(result.text(textSize))
     }
-    if let fontFamily {
-        let size = textSize?.rawValue ?? 16
-        var customFont = Font.custom(fontFamily, size: size)
-        if let fontWeight { customFont = customFont.weight(fontWeight) }
-        if isItalic == true { customFont = customFont.italic() }
-        result = AnyView(result.font(customFont))
-    } else {
-        if let fontWeight { result = AnyView(result.fontWeight(fontWeight)) }
-        if let isItalic {
-            result = AnyView(isItalic ? AnyView(result.italicText()) : AnyView(result.notItalic()))
-        }
+    if let fontWeight {
+        result = AnyView(result.font(fontWeight))
+    }
+    if let fontFamilyName {
+        // Browser reference PNGs render with bundled Noto faces; SwiftUI's .fontSans()/.fontSerif()/.fontMono()
+        // set .fontDesign(...) which selects Apple system fonts (SF/New York/SF Mono) and overrides Font.custom.
+        // Set the bundled Noto face in the outer environment so TWTextSizeModifier (.text(size)),
+        // .font(TW.Weight), and TWFontStyle (.italicText()) all resolve through TailwindSwiftUI.
+        result = AnyView(result.font(.custom(fontFamilyName, size: 16)))
     }
     return result
 }
@@ -2890,7 +2919,8 @@ private func applyTypographyFontModifiers<V: View>(_ view: V, classes: [String])
     private func buildParagraphAttributedString(
         from children: [NodeChild],
         parentClasses: [String],
-        theme: [String: String]
+        theme: [String: String],
+        twTheme: TW.Theme
     ) throws -> NSAttributedString {
         var baseSize: CGFloat = 16
         var baseFamily = "Noto Sans"
@@ -2928,7 +2958,7 @@ private func applyTypographyFontModifiers<V: View>(_ view: V, classes: [String])
                         && !["text-xs", "text-sm", "text-base", "text-lg", "text-xl", "text-2xl"].contains(cls)
                     {
                         if let cv = try? parseColorToken(String(cls.dropFirst(5)), namespace: "color", theme: theme) {
-                            spanColor = resolveDirectColor(cv)
+                            spanColor = resolveDirectColor(cv, twTheme: twTheme)
                         }
                     }
                 }
@@ -2973,6 +3003,7 @@ private func applyTypographyFontModifiers<V: View>(_ view: V, classes: [String])
 private func buildNode(
     _ node: ElementNode,
     theme: [String: String],
+    twTheme: TW.Theme,
     viewport: ViewportSpec? = nil,
     divide: (DivideSpec, Int, Int)? = nil,
     space: (SpaceSpec, Int, Int)? = nil,
@@ -2985,11 +3016,12 @@ private func buildNode(
     let rawChildren = node.children ?? []
     let children = node.elementChildren
     let ops = try collectModifierOps(
-        node: node, theme: theme, viewport: viewport, divide: divide, space: space, gridParent: gridParent,
+        node: node, theme: theme, twTheme: twTheme, viewport: viewport, divide: divide, space: space,
+        gridParent: gridParent,
         parentPerspective: parentPerspective, siblingIndex: siblingIndex, siblingCount: siblingCount)
     let childDivide = try parseDivideSpec(classes, theme: theme)
     let childSpace = parseSpaceSpec(classes, theme: theme) { raw in
-        (try? parseUtilityLength(raw, theme: theme)).map(resolvePoints)
+        (try? parseUtilityLength(raw, theme: theme)).map { resolvePoints($0, twTheme: twTheme) }
     }
     let ownPerspective = parsePerspectivePx(classes, theme: theme)
 
@@ -3064,7 +3096,7 @@ private func buildNode(
 
         let builtChildren = try children.enumerated().map { idx, child in
             try buildNode(
-                child, theme: theme, viewport: viewport,
+                child, theme: theme, twTheme: twTheme, viewport: viewport,
                 divide: childDivide.map { ($0, idx, children.count) },
                 space: childSpace.map { ($0, idx, children.count) },
                 siblingIndex: idx,
@@ -3098,16 +3130,16 @@ private func buildNode(
             default:
                 if cls.hasPrefix("gap-x-") {
                     let v = try parseUtilityLength(String(cls.dropFirst(6)), theme: theme)
-                    spacing = CGFloat(resolvePoints(v))
+                    spacing = CGFloat(resolvePoints(v, twTheme: twTheme))
                 } else if cls.hasPrefix("gap-") && !cls.hasPrefix("gap-y-") {
                     let v = try parseUtilityLength(String(cls.dropFirst(4)), theme: theme)
-                    spacing = CGFloat(resolvePoints(v))
+                    spacing = CGFloat(resolvePoints(v, twTheme: twTheme))
                 }
             }
         }
         let builtChildren = try children.enumerated().map { idx, child in
             try buildNode(
-                child, theme: theme, viewport: viewport,
+                child, theme: theme, twTheme: twTheme, viewport: viewport,
                 divide: childDivide.map { ($0, idx, children.count) },
                 space: childSpace.map { ($0, idx, children.count) },
                 parentPerspective: ownPerspective,
@@ -3132,16 +3164,16 @@ private func buildNode(
             default:
                 if cls.hasPrefix("gap-y-") {
                     let v = try parseUtilityLength(String(cls.dropFirst(6)), theme: theme)
-                    spacing = CGFloat(resolvePoints(v))
+                    spacing = CGFloat(resolvePoints(v, twTheme: twTheme))
                 } else if cls.hasPrefix("gap-") && !cls.hasPrefix("gap-x-") {
                     let v = try parseUtilityLength(String(cls.dropFirst(4)), theme: theme)
-                    spacing = CGFloat(resolvePoints(v))
+                    spacing = CGFloat(resolvePoints(v, twTheme: twTheme))
                 }
             }
         }
         let builtChildren = try children.enumerated().map { idx, child in
             try buildNode(
-                child, theme: theme, viewport: viewport,
+                child, theme: theme, twTheme: twTheme, viewport: viewport,
                 divide: childDivide.map { ($0, idx, children.count) },
                 space: childSpace.map { ($0, idx, children.count) },
                 parentPerspective: ownPerspective,
@@ -3180,7 +3212,7 @@ private func buildNode(
         }
         let builtChildren = try children.enumerated().map { idx, child in
             try buildNode(
-                child, theme: theme, viewport: viewport,
+                child, theme: theme, twTheme: twTheme, viewport: viewport,
                 parentPerspective: ownPerspective,
                 siblingIndex: idx,
                 siblingCount: children.count
@@ -3239,13 +3271,13 @@ private func buildNode(
                 }
             } else if cls.hasPrefix("gap-x-") {
                 let v = try parseUtilityLength(String(cls.dropFirst(6)), theme: theme)
-                gapX = resolvePoints(v) / TW.spacingUnit
+                gapX = resolvePoints(v, twTheme: twTheme) / TW.spacingUnit
             } else if cls.hasPrefix("gap-y-") {
                 let v = try parseUtilityLength(String(cls.dropFirst(6)), theme: theme)
-                gapY = resolvePoints(v) / TW.spacingUnit
+                gapY = resolvePoints(v, twTheme: twTheme) / TW.spacingUnit
             } else if cls.hasPrefix("gap-") {
                 let v = try parseUtilityLength(String(cls.dropFirst(4)), theme: theme)
-                let u = resolvePoints(v) / TW.spacingUnit
+                let u = resolvePoints(v, twTheme: twTheme) / TW.spacingUnit
                 gapX = u
                 gapY = u
             } else if cls.hasPrefix("place-content-") {
@@ -3285,10 +3317,13 @@ private func buildNode(
 
         let builtChildren = try children.enumerated().map { idx, child in
             try buildNode(
-                child, theme: theme, viewport: viewport,
+                child, theme: theme, twTheme: twTheme, viewport: viewport,
                 divide: childDivide.map { ($0, idx, children.count) },
                 space: childSpace.map { ($0, idx, children.count) },
-                gridParent: defaults
+                gridParent: defaults,
+                parentPerspective: ownPerspective,
+                siblingIndex: idx,
+                siblingCount: children.count
             )
         }
         let gridLayout = TWGridLayout(
@@ -3322,13 +3357,13 @@ private func buildNode(
                 borderModel = .separate
             } else if cls.hasPrefix("border-spacing-x-") {
                 let v = try parseUtilityLength(String(cls.dropFirst(17)), theme: theme)
-                spacingX = resolvePoints(v) / TW.spacingUnit
+                spacingX = resolvePoints(v, twTheme: twTheme) / TW.spacingUnit
             } else if cls.hasPrefix("border-spacing-y-") {
                 let v = try parseUtilityLength(String(cls.dropFirst(17)), theme: theme)
-                spacingY = resolvePoints(v) / TW.spacingUnit
+                spacingY = resolvePoints(v, twTheme: twTheme) / TW.spacingUnit
             } else if cls.hasPrefix("border-spacing-") {
                 let v = try parseUtilityLength(String(cls.dropFirst(15)), theme: theme)
-                let u = resolvePoints(v) / TW.spacingUnit
+                let u = resolvePoints(v, twTheme: twTheme) / TW.spacingUnit
                 spacingX = u
                 spacingY = u
             } else if let (edges, arg) = parseBorderEdges(cls), edges.count == 4 {
@@ -3343,7 +3378,8 @@ private func buildNode(
         }
         let tableBorder: TW.TableBorder =
             tableBorderWidth.map {
-                TW.TableBorder(resolveDirectColor(tableBorderColor), width: $0, style: tableBorderStyle)
+                TW.TableBorder(
+                    resolveDirectColor(tableBorderColor, twTheme: twTheme), width: $0, style: tableBorderStyle)
             } ?? .none
 
         let rowNodes = children.filter { $0.kind == "tr" }
@@ -3375,8 +3411,9 @@ private func buildNode(
             tableBorder: tableBorder
         )
         let builtCells: [AnyView] = try cellNodes.map { cell in
-            let (strippedCell, borders, alignment, cellWidth) = try extractTableCellProps(cell, theme: theme)
-            let v = try buildNode(strippedCell, theme: theme, viewport: viewport)
+            let (strippedCell, borders, alignment, cellWidth) = try extractTableCellProps(
+                cell, theme: theme, twTheme: twTheme)
+            let v = try buildNode(strippedCell, theme: theme, twTheme: twTheme, viewport: viewport)
                 .tableCell(
                     rowSpan: cell.rowSpan ?? 1,
                     columnSpan: cell.colSpan ?? 1,
@@ -3412,14 +3449,14 @@ private func buildNode(
                 count = n
             } else if cls.hasPrefix("gap-x-") {
                 let v = try parseUtilityLength(String(cls.dropFirst(6)), theme: theme)
-                columnGap = CGFloat(resolvePoints(v))
+                columnGap = CGFloat(resolvePoints(v, twTheme: twTheme))
             } else if cls.hasPrefix("gap-") {
                 let v = try parseUtilityLength(String(cls.dropFirst(4)), theme: theme)
-                columnGap = CGFloat(resolvePoints(v))
+                columnGap = CGFloat(resolvePoints(v, twTheme: twTheme))
             }
         }
         let builtChildren = try children.map { child -> AnyView in
-            let v = try buildNode(child, theme: theme, viewport: viewport)
+            let v = try buildNode(child, theme: theme, twTheme: twTheme, viewport: viewport)
             if (child.classes ?? []).contains("[column-span:all]") {
                 return AnyView(v.columnSpanAll())
             }
@@ -3457,13 +3494,13 @@ private func buildNode(
                     count = n
                 } else if cls.hasPrefix("gap-x-") {
                     let v = try parseUtilityLength(String(cls.dropFirst(6)), theme: theme)
-                    columnGap = CGFloat(resolvePoints(v))
+                    columnGap = CGFloat(resolvePoints(v, twTheme: twTheme))
                 } else if cls.hasPrefix("gap-") {
                     let v = try parseUtilityLength(String(cls.dropFirst(4)), theme: theme)
-                    columnGap = CGFloat(resolvePoints(v))
+                    columnGap = CGFloat(resolvePoints(v, twTheme: twTheme))
                 } else if cls.hasPrefix("indent-") {
                     let v = try parseUtilityLength(String(cls.dropFirst(7)), theme: theme)
-                    indentUnits = resolvePoints(v) / TW.spacingUnit
+                    indentUnits = resolvePoints(v, twTheme: twTheme) / TW.spacingUnit
                 } else {
                     switch cls {
                     case "whitespace-normal": ws = .normal
@@ -3481,10 +3518,10 @@ private func buildNode(
             }
 
             let attributed = try buildParagraphAttributedString(
-                from: rawChildren, parentClasses: classes, theme: theme)
+                from: rawChildren, parentClasses: classes, theme: theme, twTheme: twTheme)
             let floatElements = children.filter { $0.kind != "span" }
             let builtFloats: [AnyView] = try floatElements.map { child in
-                var v = try buildNode(child, theme: theme, viewport: viewport)
+                var v = try buildNode(child, theme: theme, twTheme: twTheme, viewport: viewport)
                 for cls in child.classes ?? [] {
                     switch cls {
                     case "float-left": v = AnyView(v.floatLeft())
@@ -3596,14 +3633,14 @@ private func buildNode(
                 strokeColor = nil
             } else if cls.hasPrefix("fill-") {
                 let cv = try parseColorToken(String(cls.dropFirst(5)), namespace: "fill", theme: theme)
-                fillColor = resolveDirectColor(cv)
+                fillColor = resolveDirectColor(cv, twTheme: twTheme)
             } else if cls.hasPrefix("stroke-") {
                 let arg = String(cls.dropFirst(7))
                 if let w = parseLineWidth(arg, theme: theme, defaultVar: "--default-stroke-width") {
                     strokeWidth = w
                 } else {
                     let cv = try parseColorToken(arg, namespace: "stroke", theme: theme)
-                    strokeColor = resolveDirectColor(cv)
+                    strokeColor = resolveDirectColor(cv, twTheme: twTheme)
                 }
             }
         }
@@ -3673,17 +3710,42 @@ private func buildNode(
         var textView: AnyView
         if classes.contains("bg-clip-text") {
             var textGradSpec = GradientSpec()
+            var solidBgColor: Color? = nil
             let resolveColorClosure: (String, String?) throws -> Color = { raw, ns in
                 let cv = try parseColorToken(raw, namespace: ns ?? "color", theme: theme)
-                return resolveDirectColor(cv)
+                return resolveDirectColor(cv, twTheme: twTheme)
             }
             for cls in classes {
-                _ = try parseGradientClass(cls, spec: &textGradSpec, resolveColor: resolveColorClosure)
+                if try parseGradientClass(cls, spec: &textGradSpec, resolveColor: resolveColorClosure) {
+                    continue
+                }
+                if cls.hasPrefix("bg-") && !cls.hasPrefix("bg-clip-") && !cls.hasPrefix("bg-origin-") {
+                    let cv = try parseColorToken(
+                        String(cls.dropFirst(3)), namespace: "background-color", theme: theme)
+                    solidBgColor = resolveDirectColor(cv, twTheme: twTheme)
+                }
             }
-            if textGradSpec.kind != nil {
+            if let kind = textGradSpec.kind {
                 let stops = buildGradientStops(textGradSpec)
-                let gradient = LinearGradient(stops: stops, startPoint: .leading, endPoint: .trailing)
-                textView = AnyView(TW.bgClipText(textStr, background: gradient))
+                switch kind {
+                case .linear(let deg):
+                    let rad = deg * .pi / 180.0
+                    let dx = sin(rad) * 0.5
+                    let dy = -cos(rad) * 0.5
+                    let gradient = LinearGradient(
+                        stops: stops,
+                        startPoint: UnitPoint(x: 0.5 - dx, y: 0.5 - dy),
+                        endPoint: UnitPoint(x: 0.5 + dx, y: 0.5 + dy))
+                    textView = AnyView(TW.bgClipText(textStr, background: gradient))
+                case .radial(let center, _):
+                    let gradient = EllipticalGradient(stops: stops, center: center)
+                    textView = AnyView(TW.bgClipText(textStr, background: gradient))
+                case .conic(let center, let deg):
+                    let gradient = AngularGradient(stops: stops, center: center, angle: .degrees(deg - 90))
+                    textView = AnyView(TW.bgClipText(textStr, background: gradient))
+                }
+            } else if let solidBgColor {
+                textView = AnyView(TW.bgClipText(textStr, background: solidBgColor))
             } else {
                 textView = AnyView(Text(textStr))
             }
@@ -3700,47 +3762,58 @@ private func buildNode(
                         combined.append(AttributedString(s))
                     case .element(let span) where span.kind == "span":
                         var piece = AttributedString(plainText(of: span))
-                        var spanSize: CGFloat? = nil
-                        var spanWeight: Font.Weight? = nil
+                        var spanSize: TW.TextSize? = nil
+                        var spanWeight: TW.Weight? = nil
                         var spanColor: Color? = nil
+                        var darkSpanColor: Color? = nil
                         for scls in span.classes ?? [] {
                             switch scls {
                             case "align-sub": piece = piece.alignSub(parentFontSize: parentFontSize)
                             case "align-super": piece = piece.alignSuper(parentFontSize: parentFontSize)
                             case "align-baseline": piece = piece.alignBaseline()
-                            case "text-xs": spanSize = 12
-                            case "text-sm": spanSize = 14
-                            case "text-base": spanSize = 16
-                            case "text-lg": spanSize = 18
-                            case "text-xl": spanSize = 20
-                            case "text-2xl": spanSize = 24
+                            case "underline": piece = piece.underlineText()
+                            case "line-through": piece = piece.lineThrough()
+                            case "no-underline": piece = piece.noUnderline()
+                            case "text-xs": spanSize = .xs
+                            case "text-sm": spanSize = .sm
+                            case "text-base": spanSize = .base
+                            case "text-lg": spanSize = .lg
+                            case "text-xl": spanSize = .xl
+                            case "text-2xl": spanSize = .xxl
                             case "font-light": spanWeight = .light
                             case "font-medium": spanWeight = .medium
                             case "font-semibold": spanWeight = .semibold
                             case "font-bold": spanWeight = .bold
                             default:
                                 if scls.hasPrefix("dark:text-") {
-                                    if isDark {
-                                        let cv = try parseColorToken(
-                                            String(scls.dropFirst(10)), namespace: "color", theme: theme)
-                                        spanColor = resolveDirectColor(cv)
-                                    }
+                                    let cv = try parseColorToken(
+                                        String(scls.dropFirst(10)), namespace: "color", theme: theme)
+                                    darkSpanColor = resolveDirectColor(cv, twTheme: twTheme)
                                 } else if scls.hasPrefix("text-")
                                     && !["text-left", "text-center", "text-right", "text-start", "text-end"]
                                         .contains(scls)
                                 {
                                     let cv = try parseColorToken(
                                         String(scls.dropFirst(5)), namespace: "color", theme: theme)
-                                    spanColor = resolveDirectColor(cv)
+                                    spanColor = resolveDirectColor(cv, twTheme: twTheme)
+                                } else {
+                                    throw VisualRenderError(message: "Unsupported inline span class: \(scls)")
                                 }
                             }
                         }
                         if spanSize != nil || spanWeight != nil {
-                            var font = Font.custom(parentFamily, size: spanSize ?? parentFontSize)
-                            if let spanWeight { font = font.weight(spanWeight) }
+                            var font = Font.custom(parentFamily, size: spanSize?.rawValue ?? parentFontSize)
+                            if let spanWeight { font = font.weight(spanWeight.native) }
                             piece.font = font
                         }
                         if let spanColor { piece.foregroundColor = spanColor }
+                        if let darkSpanColor {
+                            piece = piece.variant(isDark) { attr, active in
+                                var copy = attr
+                                if active { copy.foregroundColor = darkSpanColor }
+                                return copy
+                            }
+                        }
                         combined.append(piece)
                     case .element(let el):
                         combined.append(AttributedString(plainText(of: el)))
@@ -3750,7 +3823,10 @@ private func buildNode(
             }
             let lightAttr = try buildInlineAttributed(isDark: false)
             let darkAttr = try buildInlineAttributed(isDark: true)
-            textView = AnyView(VPInlineSpanText(light: lightAttr, dark: darkAttr))
+            textView = AnyView(
+                Color.clear.dark { _, isDark in
+                    Text(isDark ? darkAttr : lightAttr)
+                })
         } else if classes.contains("capitalize") {
             textView = AnyView(TW.capitalize(textStr))
         } else {
@@ -3832,7 +3908,7 @@ private func buildNode(
     } else if let variantCls = classes.first(where: { $0.hasSuffix(":flex") }) {
         let builtChildren = try children.enumerated().map { idx, child in
             try buildNode(
-                child, theme: theme, viewport: viewport,
+                child, theme: theme, twTheme: twTheme, viewport: viewport,
                 divide: childDivide.map { ($0, idx, children.count) },
                 space: childSpace.map { ($0, idx, children.count) },
                 parentPerspective: ownPerspective,
@@ -3864,9 +3940,11 @@ private func buildNode(
         if flowChildren.isEmpty {
             result = applyOps(Color.clear.frame(width: 0, height: 0), ops[...])
         } else if hasAbsoluteChild {
+            // TailwindSwiftUI's .absolute(...) communicates via TWAbsoluteKey (LayoutValueKey),
+            // which is read by TWFlex and TWGridLayout (SwiftUI's built-in VStack ignores custom LayoutValueKeys).
             let builtChildren = try flowChildren.enumerated().map { idx, child in
                 try buildNode(
-                    child, theme: theme, viewport: viewport,
+                    child, theme: theme, twTheme: twTheme, viewport: viewport,
                     divide: childDivide.map { ($0, idx, flowChildren.count) },
                     space: childSpace.map { ($0, idx, flowChildren.count) },
                     parentPerspective: ownPerspective,
@@ -3882,19 +3960,23 @@ private func buildNode(
             result = applyOps(flexContainer, ops[...])
         } else if flowChildren.count == 1 {
             let child = try buildNode(
-                flowChildren[0], theme: theme, viewport: viewport,
+                flowChildren[0], theme: theme, twTheme: twTheme, viewport: viewport,
                 divide: childDivide.map { ($0, 0, 1) },
                 space: childSpace.map { ($0, 0, 1) },
-                parentPerspective: ownPerspective
+                parentPerspective: ownPerspective,
+                siblingIndex: 0,
+                siblingCount: 1
             )
             result = applyOps(child, ops[...])
         } else {
             let builtChildren = try flowChildren.enumerated().map { idx, child in
                 try buildNode(
-                    child, theme: theme, viewport: viewport,
+                    child, theme: theme, twTheme: twTheme, viewport: viewport,
                     divide: childDivide.map { ($0, idx, flowChildren.count) },
                     space: childSpace.map { ($0, idx, flowChildren.count) },
-                    parentPerspective: ownPerspective
+                    parentPerspective: ownPerspective,
+                    siblingIndex: idx,
+                    siblingCount: flowChildren.count
                 )
             }
             let stack = VStack(alignment: .leading, spacing: 0) {
@@ -3907,10 +3989,10 @@ private func buildNode(
         for fixedChild in fixedChildren {
             var fPos = PositionSpec()
             for fCls in fixedChild.classes ?? [] {
-                _ = try applyInsetClass(fCls, to: &fPos, theme: theme)
+                _ = try applyInsetClass(fCls, to: &fPos, theme: theme, twTheme: twTheme)
             }
             let fixedView = try buildNode(
-                fixedChild, theme: theme, viewport: viewport, parentPerspective: ownPerspective)
+                fixedChild, theme: theme, twTheme: twTheme, viewport: viewport, parentPerspective: ownPerspective)
             result = AnyView(
                 result.fixed(
                     top: fPos.top, right: fPos.right, bottom: fPos.bottom, left: fPos.left, start: fPos.start,
@@ -3994,16 +4076,6 @@ private func makeTestImage(_ name: String) throws -> Image {
         throw VisualRenderError(message: "Failed to build test CGImage: \(name)")
     }
     return Image(decorative: cgImage, scale: 1)
-}
-
-private struct VPInlineSpanText: View {
-    let light: AttributedString
-    let dark: AttributedString
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        Text(colorScheme == .dark ? dark : light)
-    }
 }
 
 private enum ComparisonOutcome: Sendable {

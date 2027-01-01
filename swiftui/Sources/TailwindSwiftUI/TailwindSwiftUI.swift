@@ -97,7 +97,7 @@ extension View {
     public func translateY(_ value: Double) -> some View { offset(y: TW.signedSpacing(value)) }
     public func aspect(_ ratio: CGFloat) -> some View {
         precondition(ratio.isFinite && ratio > 0, "Aspect ratio must be finite and positive")
-        return aspectRatio(ratio, contentMode: .fit)
+        return TWElementDeclaration(content: self, own: [.aspectRatio(ratio)])
     }
     /// Removes framework control decoration. Does not remove accessibility or interaction.
     /// For lists, apply this to the List and to each row and Section to reset
