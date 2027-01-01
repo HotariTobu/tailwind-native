@@ -1,4 +1,4 @@
-#if os(macOS) || os(iOS) || os(visionOS)
+#if os(macOS) || os(iOS) || os(tvOS) || os(visionOS)
     import SwiftUI
     import Combine
     #if os(macOS)
@@ -13,115 +13,132 @@
         private typealias TWParagraphResolverView = UIView
     #endif
 
-    @MainActor private final class TWEditorParagraphResolverState: ObservableObject {
-        @Published var value = AttributedString("x")
-        @Published var font = Font.system(size: 24)
-        @Published var height: AttributedString.LineHeight?
-    }
-    private struct TWEditorParagraphResolverScene: View {
-        @ObservedObject var state: TWEditorParagraphResolverState
-        var body: some View {
-            TextEditor(text: $state.value).font(state.font).lineHeight(state.height).frame(width: 220, height: 100)
+    #if !os(tvOS)
+        @MainActor private final class TWEditorParagraphResolverState: ObservableObject {
+            @Published var value = AttributedString("x")
+            @Published var font = Font.system(size: 24)
+            @Published var height: AttributedString.LineHeight?
         }
-    }
+        private struct TWEditorParagraphResolverScene: View {
+            @ObservedObject var state: TWEditorParagraphResolverState
+            var body: some View {
+                TextEditor(text: $state.value).font(state.font).lineHeight(state.height).frame(width: 220, height: 100)
+            }
+        }
+    #endif
     // Ask the native rich editor to resolve SwiftUI’s public LineHeight. Legacy min/max
     // paragraph heights have different baseline placement. Only this fixed sample is hosted.
     @MainActor final class TWEditorParagraphResolver {
-        private let state = TWEditorParagraphResolverState()
-        #if os(macOS)
-            private let host: NSHostingView<TWEditorParagraphResolverScene>
-        #else
-            private let controller: UIHostingController<TWEditorParagraphResolverScene>
-            private var referenceWindow: UIWindow?
-        #endif
-        init() {
-            #if os(macOS)
-                host = NSHostingView(rootView: TWEditorParagraphResolverScene(state: state))
-                host.frame = CGRect(x: 0, y: 0, width: 220, height: 100)
-            #else
-                controller = UIHostingController(rootView: TWEditorParagraphResolverScene(state: state))
-                controller.loadViewIfNeeded()
-                controller.view.frame = CGRect(x: 0, y: 0, width: 220, height: 100)
-            #endif
-        }
-        #if !os(macOS)
-            private func detachReferenceWindow() {
-                referenceWindow?.isHidden = true
-                controller.viewIfLoaded?.removeFromSuperview()
-                referenceWindow?.rootViewController = nil
-                referenceWindow?.windowScene = nil
-                referenceWindow = nil
+        #if os(tvOS)
+            func resolve(
+                _ paragraph: NSParagraphStyle, font: TWNativeParagraphFont, height: AttributedString.LineHeight?
+            )
+                -> NSParagraphStyle?
+            {
+                nil
             }
-            isolated deinit { detachReferenceWindow() }
+        #else
+            private let state = TWEditorParagraphResolverState()
+            #if os(macOS)
+                private let host: NSHostingView<TWEditorParagraphResolverScene>
+            #else
+                private let controller: UIHostingController<TWEditorParagraphResolverScene>
+                private var referenceWindow: UIWindow?
+            #endif
+            init() {
+                #if os(macOS)
+                    host = NSHostingView(rootView: TWEditorParagraphResolverScene(state: state))
+                    host.frame = CGRect(x: 0, y: 0, width: 220, height: 100)
+                #else
+                    controller = UIHostingController(rootView: TWEditorParagraphResolverScene(state: state))
+                    controller.loadViewIfNeeded()
+                    controller.view.frame = CGRect(x: 0, y: 0, width: 220, height: 100)
+                #endif
+            }
+            #if !os(macOS)
+                private func detachReferenceWindow() {
+                    referenceWindow?.isHidden = true
+                    controller.viewIfLoaded?.removeFromSuperview()
+                    referenceWindow?.rootViewController = nil
+                    referenceWindow?.windowScene = nil
+                    referenceWindow = nil
+                }
+                isolated deinit { detachReferenceWindow() }
 
-            private func attachReferenceWindow() -> Bool {
-                let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-                if let current = referenceWindow?.windowScene, scenes.contains(where: { $0 === current }) {
+                private func attachReferenceWindow() -> Bool {
+                    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+                    if let current = referenceWindow?.windowScene, scenes.contains(where: { $0 === current }) {
+                        return true
+                    }
+                    detachReferenceWindow()
+                    guard
+                        let scene = scenes.first(where: { $0.activationState == .foregroundActive })
+                            ?? scenes.first(where: { $0.activationState == .foregroundInactive })
+                    else { return false }
+                    let window = UIWindow(windowScene: scene)
+                    window.frame = CGRect(x: 0, y: 0, width: 220, height: 100)
+                    window.isHidden = true
+                    window.isUserInteractionEnabled = false
+                    window.accessibilityElementsHidden = true
+                    window.rootViewController = controller
+                    controller.view.isUserInteractionEnabled = false
+                    controller.view.accessibilityElementsHidden = true
+                    // Window attachment materializes UIKit's rich editor even while hidden.
+                    window.addSubview(controller.view)
+                    controller.view.frame = window.bounds
+                    referenceWindow = window
                     return true
                 }
-                detachReferenceWindow()
-                guard
-                    let scene = scenes.first(where: { $0.activationState == .foregroundActive })
-                        ?? scenes.first(where: { $0.activationState == .foregroundInactive })
-                else { return false }
-                let window = UIWindow(windowScene: scene)
-                window.frame = CGRect(x: 0, y: 0, width: 220, height: 100)
-                window.isHidden = true
-                window.isUserInteractionEnabled = false
-                window.accessibilityElementsHidden = true
-                window.rootViewController = controller
-                controller.view.isUserInteractionEnabled = false
-                controller.view.accessibilityElementsHidden = true
-                // Window attachment materializes UIKit's rich editor even while hidden.
-                window.addSubview(controller.view)
-                controller.view.frame = window.bounds
-                referenceWindow = window
-                return true
+            #endif
+
+            func resolve(
+                _ paragraph: NSParagraphStyle, font: TWNativeParagraphFont, height: AttributedString.LineHeight?
+            )
+                -> NSParagraphStyle?
+            {
+                let input = NSAttributedString(string: "x", attributes: [.paragraphStyle: paragraph, .font: font])
+                #if os(macOS)
+                    guard var value = try? AttributedString(input, including: \.appKit) else { return nil }
+                #else
+                    guard var value = try? AttributedString(input, including: \.uiKit) else { return nil }
+                #endif
+                value.font = Font(font)
+                value.lineHeight = height
+                state.value = value
+                state.font = Font(font)
+                state.height = height
+                #if os(macOS)
+                    host.needsLayout = true
+                    host.layoutSubtreeIfNeeded()
+                    let editors = twParagraphResolverDescendants(host).compactMap { $0 as? NSTextView }
+                    guard editors.count == 1, let editor = editors.first, editor.window == nil, editor.isRichText,
+                        let resolved = editor.textStorage?.attribute(.paragraphStyle, at: 0, effectiveRange: nil)
+                            as? NSParagraphStyle
+                    else { return nil }
+                #else
+                    guard attachReferenceWindow() else { return nil }
+                    controller.view.setNeedsLayout()
+                    controller.view.layoutIfNeeded()
+                    let editors = twParagraphResolverDescendants(controller.view).compactMap { $0 as? UITextView }
+                    guard editors.count == 1, let editor = editors.first, editor.window === referenceWindow,
+                        referenceWindow?.isHidden == true, referenceWindow?.isKeyWindow == false,
+                        editor.textLayoutManager != nil, let attributed = editor.attributedText, attributed.length > 0,
+                        let resolved = attributed.attribute(.paragraphStyle, at: 0, effectiveRange: nil)
+                            as? NSParagraphStyle
+                    else { return nil }
+                #endif
+                return resolved.copy() as? NSParagraphStyle
             }
         #endif
+    }
 
-        func resolve(_ paragraph: NSParagraphStyle, font: TWNativeParagraphFont, height: AttributedString.LineHeight?)
-            -> NSParagraphStyle?
+    #if !os(tvOS)
+        @MainActor private func twParagraphResolverDescendants(_ view: TWParagraphResolverView)
+            -> [TWParagraphResolverView]
         {
-            let input = NSAttributedString(string: "x", attributes: [.paragraphStyle: paragraph, .font: font])
-            #if os(macOS)
-                guard var value = try? AttributedString(input, including: \.appKit) else { return nil }
-            #else
-                guard var value = try? AttributedString(input, including: \.uiKit) else { return nil }
-            #endif
-            value.font = Font(font)
-            value.lineHeight = height
-            state.value = value
-            state.font = Font(font)
-            state.height = height
-            #if os(macOS)
-                host.needsLayout = true
-                host.layoutSubtreeIfNeeded()
-                let editors = twParagraphResolverDescendants(host).compactMap { $0 as? NSTextView }
-                guard editors.count == 1, let editor = editors.first, editor.window == nil, editor.isRichText,
-                    let resolved = editor.textStorage?.attribute(.paragraphStyle, at: 0, effectiveRange: nil)
-                        as? NSParagraphStyle
-                else { return nil }
-            #else
-                guard attachReferenceWindow() else { return nil }
-                controller.view.setNeedsLayout()
-                controller.view.layoutIfNeeded()
-                let editors = twParagraphResolverDescendants(controller.view).compactMap { $0 as? UITextView }
-                guard editors.count == 1, let editor = editors.first, editor.window === referenceWindow,
-                    referenceWindow?.isHidden == true, referenceWindow?.isKeyWindow == false,
-                    editor.textLayoutManager != nil, let attributed = editor.attributedText, attributed.length > 0,
-                    let resolved = attributed.attribute(.paragraphStyle, at: 0, effectiveRange: nil)
-                        as? NSParagraphStyle
-                else { return nil }
-            #endif
-            return resolved.copy() as? NSParagraphStyle
+            [view] + view.subviews.flatMap(twParagraphResolverDescendants)
         }
-    }
-
-    @MainActor private func twParagraphResolverDescendants(_ view: TWParagraphResolverView) -> [TWParagraphResolverView]
-    {
-        [view] + view.subviews.flatMap(twParagraphResolverDescendants)
-    }
+    #endif
 
     /// Resolve only fixed sample metrics; never mount or duplicate the caller's content.
     @MainActor final class TWNativeParagraphDefaults: ObservableObject {

@@ -1,4 +1,4 @@
-#if os(iOS) || os(visionOS)
+#if os(iOS) || os(tvOS) || os(visionOS)
     import UIKit
 
     /// UIKit owns caret sizing and pixel alignment; only the column origin is projected.
@@ -21,7 +21,9 @@
             let view = Measurer(usingTextLayoutManager: true)
             view.textContainerInset = .zero
             view.textContainer.lineFragmentPadding = 0
-            view.isEditable = false
+            #if !os(tvOS)
+                view.isEditable = false
+            #endif
             view.isSelectable = true
             view.isUserInteractionEnabled = false
             view.isAccessibilityElement = false

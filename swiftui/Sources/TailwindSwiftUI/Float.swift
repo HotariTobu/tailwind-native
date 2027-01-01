@@ -38,7 +38,7 @@ extension View {
     public func clearNone() -> some View { layoutValue(key: TWFloatClearKey.self, value: .none) }
 }
 
-#if os(macOS) || os(iOS) || os(visionOS)
+#if os(macOS) || os(iOS) || os(tvOS) || os(visionOS)
     #if os(macOS)
         import AppKit
     #else

@@ -213,7 +213,7 @@ public struct TWColumnsLayout: Layout {
     }
 }
 
-#if os(macOS) || os(iOS) || os(visionOS)
+#if os(macOS) || os(iOS) || os(tvOS) || os(visionOS)
     extension TW {
         /// Flow an explicit native attributed paragraph through linked, selectable text views.
         /// `tabSize` sets preserved tab stops in `.pre`; omitted values keep native tab settings.

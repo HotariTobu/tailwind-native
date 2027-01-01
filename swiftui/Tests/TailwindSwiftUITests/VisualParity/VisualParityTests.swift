@@ -9,7 +9,7 @@ import UniformTypeIdentifiers
 
 #if os(macOS)
     import AppKit
-#elseif os(iOS) || os(visionOS)
+#elseif os(iOS) || os(tvOS) || os(visionOS)
     import UIKit
 #endif
 
@@ -160,7 +160,7 @@ struct VisualParityTests {
             var inFlightBytes = 0
 
             for visualCase in manifest.cases {
-                #if !(os(macOS) || os(iOS) || os(visionOS))
+                #if !(os(macOS) || os(iOS) || os(tvOS) || os(visionOS))
                     if hasNativeParagraphColumns(visualCase.root) {
                         continue
                     }
@@ -2915,7 +2915,7 @@ private func applyTypographyFontModifiers<V: View>(_ view: V, classes: [String])
     return result
 }
 
-#if os(macOS) || os(iOS) || os(visionOS)
+#if os(macOS) || os(iOS) || os(tvOS) || os(visionOS)
     private func buildParagraphAttributedString(
         from children: [NodeChild],
         parentClasses: [String],
@@ -3469,7 +3469,7 @@ private func buildNode(
         }
         return applyOps(colView, ops[...])
     } else if node.kind == "paragraph" {
-        #if os(macOS) || os(iOS) || os(visionOS)
+        #if os(macOS) || os(iOS) || os(tvOS) || os(visionOS)
             var count: Int? = nil
             var colWidth: CGFloat? = nil
             var columnGap: CGFloat? = nil
