@@ -429,4 +429,66 @@ class VariantsTest {
             1f,
         )
     }
+
+    @Test
+    fun reducedContrastModeEvaluatesContrastLessVariant() {
+        composeRule.setContent {
+            Column {
+                TWReducedContrastMode(enabled = true) {
+                    Box(
+                        modifier =
+                            Modifier.height(20.dp)
+                                .contrastLess { width(100.dp) }
+                                .width(40.dp)
+                                .testTag("contrast-less-active"),
+                    )
+                }
+                TWReducedContrastMode(enabled = false) {
+                    Box(
+                        modifier =
+                            Modifier.height(20.dp)
+                                .contrastLess { width(100.dp) }
+                                .width(40.dp)
+                                .testTag("contrast-less-disabled"),
+                    )
+                }
+                Box(
+                    modifier =
+                        Modifier.height(20.dp)
+                            .contrastLess { width(100.dp) }
+                            .width(40.dp)
+                            .testTag("contrast-less-default"),
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(
+            100f,
+            composeRule
+                .onNodeWithTag("contrast-less-active")
+                .getUnclippedBoundsInRoot()
+                .width
+                .value,
+            1f,
+        )
+        assertEquals(
+            40f,
+            composeRule
+                .onNodeWithTag("contrast-less-disabled")
+                .getUnclippedBoundsInRoot()
+                .width
+                .value,
+            1f,
+        )
+        assertEquals(
+            40f,
+            composeRule
+                .onNodeWithTag("contrast-less-default")
+                .getUnclippedBoundsInRoot()
+                .width
+                .value,
+            1f,
+        )
+    }
 }

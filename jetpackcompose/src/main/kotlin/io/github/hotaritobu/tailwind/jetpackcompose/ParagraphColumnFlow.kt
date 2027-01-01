@@ -8,6 +8,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -110,12 +111,16 @@ internal fun paragraphColumnFlow(
     whitespace: TW.ParagraphWhitespace? = null,
     fragmentation: TW.ParagraphFragmentation = TW.ParagraphFragmentation(),
     fragmentationRanges: List<TW.ParagraphFragmentationRange> = emptyList(),
+    tabSize: TW.TabSize? = null,
+    density: Density = Density(1f),
 ): TWParagraphColumnFlow {
     require(width >= 0 && gap >= 0 && (count == null || count > 0))
     require(preferredWidth == null || preferredWidth >= 0)
     val geometry = columnGeometry(width, count, preferredWidth, gap)
     val display = paragraphWhitespaceText(text, whitespace)
     val mapping = TWParagraphWhitespaceMapping(text, whitespace)
+    val placeholders =
+        paragraphTabPlaceholders(measurer, display, style, direction, density, whitespace, tabSize)
     val layout =
         measurer.measure(
             display,
@@ -126,6 +131,7 @@ internal fun paragraphColumnFlow(
                 else androidx.compose.ui.text.style.TextOverflow.Visible,
             constraints = Constraints(minWidth = geometry.width, maxWidth = geometry.width),
             layoutDirection = direction,
+            placeholders = placeholders,
         )
     val blocks =
         (0 until layout.lineCount).map { line ->

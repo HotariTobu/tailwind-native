@@ -72,6 +72,7 @@ public fun TW.Columns(
     whitespace: TW.ParagraphWhitespace? = null,
     fragmentation: TW.ParagraphFragmentation = TW.ParagraphFragmentation(),
     fragmentationRanges: List<TW.ParagraphFragmentationRange> = emptyList(),
+    tabSize: TW.TabSize? = null,
 ) {
     require(count == null || count > 0)
     require(columnWidth == null || (columnWidth.value.isFinite() && columnWidth.value >= 0))
@@ -109,6 +110,16 @@ public fun TW.Columns(
                                         if (whitespace == null)
                                             androidx.compose.ui.text.style.TextOverflow.Clip
                                         else androidx.compose.ui.text.style.TextOverflow.Visible,
+                                    placeholders =
+                                        paragraphTabPlaceholders(
+                                            measurer,
+                                            displayText,
+                                            textStyle,
+                                            direction,
+                                            density,
+                                            whitespace,
+                                            tabSize,
+                                        ),
                                 )
                                 .size
                                 .width
@@ -130,6 +141,8 @@ public fun TW.Columns(
                 whitespace,
                 fragmentation,
                 fragmentationRanges,
+                tabSize,
+                density,
             )
         }
         val flow =

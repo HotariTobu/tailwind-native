@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.ScaleFactor
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
@@ -1099,6 +1100,50 @@ public object TW {
 
         internal val wraps: Boolean
             get() = this == Normal || this == PreLine
+    }
+
+    /** Tab stop spacing for an explicit native paragraph in [ParagraphWhitespace.Pre] mode. */
+    @Immutable
+    public sealed interface TabSize {
+        public data class Spaces(public val count: Float) : TabSize {
+            init {
+                require(count.isFinite() && count >= 0f) {
+                    "Tab size must be finite and nonnegative"
+                }
+            }
+        }
+
+        public data class Points(public val value: Float) : TabSize {
+            init {
+                require(value.isFinite() && value >= 0f) {
+                    "Tab size must be finite and nonnegative"
+                }
+            }
+        }
+
+        public companion object {
+            /** Eight space advances in the paragraph's block font. */
+            public val Default: TabSize = Spaces(8f)
+        }
+    }
+
+    /** Hyphenation modes matching Tailwind `hyphens-none`, `hyphens-manual`, and `hyphens-auto`. */
+    public enum class Hyphens(public val native: androidx.compose.ui.text.style.Hyphens) {
+        None(androidx.compose.ui.text.style.Hyphens.None),
+        Manual(androidx.compose.ui.text.style.Hyphens.None),
+        Auto(androidx.compose.ui.text.style.Hyphens.Auto),
+    }
+
+    /** Native BasicText parameters for Tailwind `truncate` and `line-clamp-*`. */
+    @Immutable
+    public data class TextClamp(
+        public val maxLines: Int = Int.MAX_VALUE,
+        public val overflow: TextOverflow = TextOverflow.Clip,
+        public val softWrap: Boolean = true,
+    ) {
+        init {
+            require(maxLines > 0) { "Max lines must be positive" }
+        }
     }
 
     /** The CSS table-layout algorithms. Fixed needs an explicit table width. */

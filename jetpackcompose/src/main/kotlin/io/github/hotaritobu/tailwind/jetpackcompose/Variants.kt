@@ -147,6 +147,23 @@ public fun ParagraphStyle.disabled(
     transform: @Composable ParagraphStyle.() -> ParagraphStyle,
 ): ParagraphStyle = variant(!enabled) { transform() }
 
+private val LocalTWReducedContrast = compositionLocalOf { false }
+
+/**
+ * Supplies the app's reduced-contrast preference for [content]. It defaults to no preference
+ * outside the scope and matches `contrastLess` unless the system requests increased contrast.
+ */
+@Composable
+public fun TWReducedContrastMode(enabled: Boolean = true, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalTWReducedContrast provides enabled, content = content)
+}
+
+@Composable
+private fun isContrastLess(): Boolean {
+    val contrast = systemContrast()
+    return contrast < 0f || (LocalTWReducedContrast.current && contrast <= 0f)
+}
+
 @Composable
 public fun Modifier.contrastMore(transform: @Composable Modifier.() -> Modifier): Modifier =
     variant(systemContrast() > 0f) { transform() }
@@ -467,11 +484,11 @@ public inline fun androidx.compose.ui.text.ParagraphStyle.variant(
 
 @Composable
 public fun Modifier.contrastLess(transform: @Composable Modifier.() -> Modifier): Modifier =
-    variant(systemContrast() < 0f) { transform() }
+    variant(isContrastLess()) { transform() }
 
 @Composable
 public fun TextStyle.contrastLess(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
-    variant(systemContrast() < 0f) { transform() }
+    variant(isContrastLess()) { transform() }
 
 @Composable
 public fun androidx.compose.ui.text.SpanStyle.contrastMore(
@@ -485,7 +502,7 @@ public fun androidx.compose.ui.text.SpanStyle.contrastLess(
     transform:
         @Composable
         androidx.compose.ui.text.SpanStyle.() -> androidx.compose.ui.text.SpanStyle,
-): androidx.compose.ui.text.SpanStyle = variant(systemContrast() < 0f) { transform() }
+): androidx.compose.ui.text.SpanStyle = variant(isContrastLess()) { transform() }
 
 @Composable
 public fun androidx.compose.ui.text.ParagraphStyle.contrastMore(
@@ -499,7 +516,7 @@ public fun androidx.compose.ui.text.ParagraphStyle.contrastLess(
     transform:
         @Composable
         androidx.compose.ui.text.ParagraphStyle.() -> androidx.compose.ui.text.ParagraphStyle,
-): androidx.compose.ui.text.ParagraphStyle = variant(systemContrast() < 0f) { transform() }
+): androidx.compose.ui.text.ParagraphStyle = variant(isContrastLess()) { transform() }
 
 @Composable
 public fun androidx.compose.ui.text.SpanStyle.dark(

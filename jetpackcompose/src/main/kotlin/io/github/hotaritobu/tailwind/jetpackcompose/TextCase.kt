@@ -24,6 +24,9 @@ public fun TW.capitalize(text: String, active: Boolean = true): String =
         CaseMap.toTitle().noLowercase().apply(LocalLocale.current.platformLocale, null, text)
     else text
 
+/** Leaves text casing unchanged, matching CSS `text-transform: none` (`normal-case`). */
+public fun TW.normalCase(text: String, active: Boolean = true): String = if (active) text else text
+
 /** Display-only case conversion for the standard BasicTextField outputTransformation. */
 @Composable
 public fun TW.uppercase(active: Boolean = true): OutputTransformation =
@@ -36,6 +39,13 @@ public fun TW.lowercase(active: Boolean = true): OutputTransformation =
 @Composable
 public fun TW.capitalize(active: Boolean = true): OutputTransformation =
     caseOutput(TextCase.Title, active)
+
+/** Display-only identity case transform for the standard BasicTextField outputTransformation. */
+@Composable
+public fun TW.normalCase(active: Boolean = true): OutputTransformation {
+    val activeState = rememberUpdatedState(active)
+    return remember { OutputTransformation { if (activeState.value) return@OutputTransformation } }
+}
 
 private enum class TextCase {
     Upper,

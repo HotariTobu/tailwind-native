@@ -1,18 +1,21 @@
 package io.github.hotaritobu.tailwind.jetpackcompose
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextIndent
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -131,7 +134,11 @@ public fun TextStyle.textStart(): TextStyle = copy(textAlign = TextAlign.Start)
 
 public fun TextStyle.textEnd(): TextStyle = copy(textAlign = TextAlign.End)
 
+public fun TextStyle.hyphens(mode: TW.Hyphens): TextStyle = copy(hyphens = mode.native)
+
 public fun TextStyle.hyphensAuto(): TextStyle = copy(hyphens = Hyphens.Auto)
+
+public fun TextStyle.hyphensManual(): TextStyle = hyphens(TW.Hyphens.Manual)
 
 public fun TextStyle.hyphensNone(): TextStyle = copy(hyphens = Hyphens.None)
 
@@ -269,6 +276,107 @@ public fun ParagraphStyle.textStart(): ParagraphStyle = copy(textAlign = TextAli
 
 public fun ParagraphStyle.textEnd(): ParagraphStyle = copy(textAlign = TextAlign.End)
 
+public fun ParagraphStyle.hyphens(mode: TW.Hyphens): ParagraphStyle = copy(hyphens = mode.native)
+
 public fun ParagraphStyle.hyphensAuto(): ParagraphStyle = copy(hyphens = Hyphens.Auto)
 
+public fun ParagraphStyle.hyphensManual(): ParagraphStyle = hyphens(TW.Hyphens.Manual)
+
 public fun ParagraphStyle.hyphensNone(): ParagraphStyle = copy(hyphens = Hyphens.None)
+
+/** Raises positive shifts and lowers negative shifts relative to the native baseline. */
+public fun SpanStyle.verticalAlign(shift: Float, active: Boolean = true): SpanStyle {
+    if (!active) return this
+    require(shift.isFinite()) { "Baseline shift must be finite" }
+    return copy(baselineShift = BaselineShift(shift))
+}
+
+/**
+ * Shifts the baseline by a percentage of the line height relative to [fontSize]. For example, 25
+ * shifts the baseline by one quarter of the line height.
+ */
+public fun SpanStyle.verticalAlign(
+    percent: Float,
+    lineHeight: Float,
+    fontSize: Float = this.fontSize.let { if (it.isSp) it.value else 16f },
+    active: Boolean = true,
+): SpanStyle {
+    if (!active) return this
+    require(percent.isFinite()) { "Baseline percentage must be finite" }
+    require(lineHeight.isFinite() && lineHeight >= 0f) {
+        "Line height must be finite and nonnegative"
+    }
+    require(fontSize.isFinite() && fontSize > 0f) { "Font size must be finite and positive" }
+    return verticalAlign(((percent / 100f) * lineHeight) / fontSize)
+}
+
+public fun SpanStyle.alignBaseline(active: Boolean = true): SpanStyle =
+    verticalAlign(0f, active = active)
+
+/** Uses the CSS default of lowering by one fifth of the parent's font size. */
+public fun SpanStyle.alignSub(active: Boolean = true): SpanStyle =
+    verticalAlign(-1f / 5f, active = active)
+
+/** Uses the CSS default of raising by one third of the parent's font size. */
+public fun SpanStyle.alignSuper(active: Boolean = true): SpanStyle =
+    verticalAlign(1f / 3f, active = active)
+
+private fun AnnotatedString.withSpanStyle(style: SpanStyle): AnnotatedString =
+    if (isEmpty()) this
+    else AnnotatedString.Builder(this).apply { addStyle(style, 0, length) }.toAnnotatedString()
+
+/** Raises positive shifts and lowers negative shifts relative to the native baseline. */
+public fun AnnotatedString.verticalAlign(shift: Float, active: Boolean = true): AnnotatedString =
+    if (active) withSpanStyle(SpanStyle().verticalAlign(shift)) else this
+
+/**
+ * Shifts the baseline by a percentage of the line height relative to [fontSize]. For example, 25
+ * shifts the baseline by one quarter of the line height.
+ */
+public fun AnnotatedString.verticalAlign(
+    percent: Float,
+    lineHeight: Float,
+    fontSize: Float = 16f,
+    active: Boolean = true,
+): AnnotatedString =
+    if (active) {
+        withSpanStyle(
+            SpanStyle()
+                .verticalAlign(percent = percent, lineHeight = lineHeight, fontSize = fontSize),
+        )
+    } else {
+        this
+    }
+
+public fun AnnotatedString.alignBaseline(active: Boolean = true): AnnotatedString =
+    verticalAlign(0f, active = active)
+
+/** Uses the CSS default of lowering by one fifth of the parent's font size. */
+public fun AnnotatedString.alignSub(active: Boolean = true): AnnotatedString =
+    verticalAlign(-1f / 5f, active = active)
+
+/** Uses the CSS default of raising by one third of the parent's font size. */
+public fun AnnotatedString.alignSuper(active: Boolean = true): AnnotatedString =
+    verticalAlign(1f / 3f, active = active)
+
+/**
+ * Native BasicText parameters for Tailwind `truncate` (`maxLines = 1`, `overflow = Ellipsis`,
+ * `softWrap = false`).
+ */
+public fun TW.truncate(): TW.TextClamp =
+    TW.TextClamp(maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
+
+/**
+ * Native BasicText parameters for Tailwind `line-clamp-*` (`maxLines = lines`, `overflow =
+ * Ellipsis`, `softWrap = true`).
+ */
+public fun TW.lineClamp(lines: Int): TW.TextClamp {
+    require(lines > 0) { "Line clamp must be positive" }
+    return TW.TextClamp(maxLines = lines, overflow = TextOverflow.Ellipsis, softWrap = true)
+}
+
+/**
+ * Native BasicText parameters for Tailwind `line-clamp-none` (`maxLines = Int.MAX_VALUE`, `overflow
+ * = Clip`, `softWrap = true`).
+ */
+public fun TW.lineClampNone(): TW.TextClamp = TW.TextClamp()
