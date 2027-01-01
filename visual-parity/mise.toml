@@ -1,7 +1,7 @@
 [tools]
 biome = "2.6.12"
 
-[tasks.setup]
+[tasks.install]
 hide = true
 sources = ["pnpm-lock.yaml"]
 outputs = ["node_modules/.modules.yaml"]
@@ -14,7 +14,7 @@ run = [
 run = "biome check --write ."
 
 [tasks.lint]
-depends = ["setup"]
+depends = ["install"]
 run = [
   "biome check .",
   "pnpm exec tsc --noEmit",

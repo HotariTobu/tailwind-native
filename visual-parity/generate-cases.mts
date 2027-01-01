@@ -8,6 +8,7 @@ import {
   type ElementNode,
   type VisualCase as ExpandedVisualCase,
 } from './case-schema.mts'
+import { FONT_MANIFEST_DIGEST } from './download-fonts.mts'
 import { collectTailwindRecords, type TailwindCompile } from './generate-cases.collect.mts'
 import {
   buildEffectsCases,
@@ -25,12 +26,7 @@ const tailwindRepoRoot = process.env.VISUAL_PARITY_TAILWIND_DIR
 const tailwindPkgRoot = path.resolve(tailwindRepoRoot, 'packages/tailwindcss')
 const extraCasesDir = path.resolve(__dirname, 'extra-cases')
 
-const RENDERER_DIGEST = crypto
-  .createHash('sha256')
-  .update(fs.readFileSync(path.join(__dirname, 'render-browser.mts')))
-  .update(fs.readFileSync(path.join(__dirname, 'download-fonts.mts')))
-  .digest('hex')
-  .slice(0, 16)
+const RENDERER_VERSION = 'v2'
 
 interface CollectedRecord {
   kind: 'run' | 'compileCss' | 'build'
@@ -244,7 +240,8 @@ function computeBrowserRefKey(
   const usesDark = [...allClasses].some((c) => c.includes('dark:'))
   const usesPrint = [...allClasses].some((c) => c.includes('print:'))
   const payload = JSON.stringify({
-    renderer: RENDERER_DIGEST,
+    renderer: RENDERER_VERSION,
+    fonts: FONT_MANIFEST_DIGEST,
     root: normalizeForBrowserKey(root),
     direction,
     colorScheme: usesDark ? colorScheme : 'light',

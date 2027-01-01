@@ -1,6 +1,7 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 const NOTO_COMMIT = 'e0ddd89f2ace818daaa29029b6f19374b8ce4d77'
 const BASE_URL = `https://raw.githubusercontent.com/notofonts/notofonts.github.io/${NOTO_COMMIT}/fonts`
@@ -83,6 +84,12 @@ const MAX_ATTEMPTS = 3
 const INITIAL_BACKOFF_MS = 500
 const CONCURRENCY_LIMIT = 4
 
+export const FONT_MANIFEST_DIGEST = crypto
+  .createHash('sha256')
+  .update(JSON.stringify({ commit: NOTO_COMMIT, fonts: FONTS }))
+  .digest('hex')
+  .slice(0, 16)
+
 function sha256Hex(buf: Buffer): string {
   return crypto.createHash('sha256').update(buf).digest('hex')
 }
@@ -163,7 +170,9 @@ async function main(): Promise<void> {
   await Promise.all(Array.from({ length: workerCount }, () => worker()))
 }
 
-main().catch((err) => {
-  console.error(err)
-  process.exit(1)
-})
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  main().catch((err) => {
+    console.error(err)
+    process.exit(1)
+  })
+}
