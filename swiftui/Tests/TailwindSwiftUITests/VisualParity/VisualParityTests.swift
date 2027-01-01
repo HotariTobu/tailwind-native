@@ -15,13 +15,20 @@ import UniformTypeIdentifiers
 
 private enum BundledFonts {
     static let registerOnce: Void = {
-        let fontsDir = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()  // VisualParity
-            .deletingLastPathComponent()  // TailwindSwiftUITests
-            .deletingLastPathComponent()  // Tests
-            .deletingLastPathComponent()  // swiftui
-            .deletingLastPathComponent()  // repo root
-            .appendingPathComponent(".visual-parity/fonts", isDirectory: true)
+        let env = ProcessInfo.processInfo.environment
+        let refDir: URL
+        if let refDirPath = env["VISUAL_PARITY_DIR"], !refDirPath.isEmpty {
+            refDir = URL(fileURLWithPath: refDirPath, isDirectory: true)
+        } else {
+            refDir = URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()  // VisualParity
+                .deletingLastPathComponent()  // TailwindSwiftUITests
+                .deletingLastPathComponent()  // Tests
+                .deletingLastPathComponent()  // swiftui
+                .deletingLastPathComponent()  // repo root
+                .appendingPathComponent(".visual-parity", isDirectory: true)
+        }
+        let fontsDir = refDir.appendingPathComponent("fonts", isDirectory: true)
         guard
             let entries = try? FileManager.default.contentsOfDirectory(
                 at: fontsDir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
