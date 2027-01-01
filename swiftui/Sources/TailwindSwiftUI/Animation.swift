@@ -389,14 +389,31 @@ private struct TWKeyframeLoopConfiguration: Hashable {
     let fillMode: TW.AnimationFillMode
 }
 
-private struct TWKeyframeLoopSample {
-    let configuration: TWKeyframeLoopConfiguration
-    let value: Double
-}
+private struct TWMonotonicAnimationTime: Sendable {
+    let start: ContinuousClock.Instant
+    private var pauseStarted: ContinuousClock.Instant?
+    private var pausedDuration: Duration = .zero
 
-private struct TWKeyframeProgressKey: PreferenceKey {
-    static var defaultValue: Double? { nil }
-    static func reduce(value: inout Double?, nextValue: () -> Double?) { value = nextValue() ?? value }
+    init(start: ContinuousClock.Instant = ContinuousClock.now, paused: Bool = false) {
+        self.start = start
+        pauseStarted = paused ? start : nil
+    }
+
+    func elapsed(at instant: ContinuousClock.Instant = ContinuousClock.now) -> Double {
+        let total = start.duration(to: pauseStarted ?? instant) - pausedDuration
+        let seconds = Double(total.components.seconds) + Double(total.components.attoseconds) / 1e18
+        return max(0, seconds)
+    }
+
+    mutating func setPaused(_ paused: Bool, at instant: ContinuousClock.Instant = ContinuousClock.now) {
+        if paused {
+            if pauseStarted == nil { pauseStarted = instant }
+        } else if let since = pauseStarted {
+            let delta = since.duration(to: instant)
+            if delta > .zero { pausedDuration += delta }
+            pauseStarted = nil
+        }
+    }
 }
 
 func twKeyframeLoopTime(elapsed: Double, duration: Double, delay: Double) -> Double {
@@ -426,54 +443,41 @@ struct TWAnimationTime: Sendable {
 }
 
 @MainActor private final class TWKeyframeLoopClock: ObservableObject {
-    private let sampler: TWKeyframeSampler
-    private var timing: TWAnimationTime
-    private let configuration: TWKeyframeLoopConfiguration
-    let duration: Double
-    let delay: Double
-    init(configuration: TWKeyframeLoopConfiguration, paused: Bool) {
-        self.configuration = configuration
-        timing = TWAnimationTime(paused: paused)
-        sampler = TWKeyframeSampler(
-            initialValue: configuration.initialValue, frames: configuration.frames,
-            iterations: configuration.direction.alternates ? 2 : 1, direction: configuration.direction)
-        duration = sampler.duration
-        delay = configuration.delay
-    }
-    func value(at date: Date) -> Double {
-        sampler.loopValue(
-            elapsed: elapsed(at: date), delay: delay,
-            fillMode: configuration.fillMode, underlying: configuration.initialValue)
-    }
-    func elapsed(at date: Date) -> Double { timing.elapsed(at: date) }
-    func setPaused(_ paused: Bool) { timing.setPaused(paused, at: Date()) }
-}
+    private var configuration: TWKeyframeLoopConfiguration?
+    private var sampler: TWKeyframeSampler?
+    private var timing = TWMonotonicAnimationTime()
+    private var currentPaused = false
+    private(set) var duration: Double = 0
+    private(set) var delay: Double = 0
 
-private struct TWRepeatingKeyframeClock: View {
-    let configuration: TWKeyframeLoopConfiguration
-    let paused: Bool
-    @StateObject private var clock: TWKeyframeLoopClock
-    @State private var instantaneousEndReached = false
-    init(configuration: TWKeyframeLoopConfiguration, paused: Bool) {
-        self.configuration = configuration
-        self.paused = paused
-        _clock = StateObject(wrappedValue: TWKeyframeLoopClock(configuration: configuration, paused: paused))
-    }
-    var body: some View {
-        TimelineView(
-            .animation(
-                paused: !configuration.active || paused
-                    || (clock.duration == 0 && (clock.delay <= 0 || instantaneousEndReached)))
-        ) { context in
-            Color.clear.frame(width: 0, height: 0)
-                .preference(key: TWKeyframeProgressKey.self, value: clock.value(at: context.date))
-                .onChange(of: context.date, initial: true) { _, date in
-                    if clock.duration == 0 && clock.elapsed(at: date) >= clock.delay / 1000 {
-                        instantaneousEndReached = true
-                    }
-                }
+    func sync(configuration: TWKeyframeLoopConfiguration, paused: Bool) {
+        if self.configuration != configuration {
+            self.configuration = configuration
+            let nextSampler = TWKeyframeSampler(
+                initialValue: configuration.initialValue, frames: configuration.frames,
+                iterations: configuration.direction.alternates ? 2 : 1, direction: configuration.direction)
+            sampler = nextSampler
+            duration = nextSampler.duration
+            delay = configuration.delay
+            timing = TWMonotonicAnimationTime(paused: paused)
+            currentPaused = paused
+        } else if currentPaused != paused {
+            currentPaused = paused
+            timing.setPaused(paused)
         }
-        .onChange(of: paused, initial: true) { _, paused in clock.setPaused(paused) }
+    }
+
+    var isStatic: Bool { duration == 0 && delay <= 0 }
+
+    func isInstantaneousFinished() -> Bool {
+        duration == 0 && timing.elapsed() >= delay / 1000
+    }
+
+    func value() -> Double {
+        guard let configuration, let sampler else { return 0 }
+        return sampler.loopValue(
+            elapsed: timing.elapsed(), delay: delay,
+            fillMode: configuration.fillMode, underlying: configuration.initialValue)
     }
 }
 
@@ -489,39 +493,28 @@ private struct TWRepeatingKeyframes<Base: View, AnimatedContent: View>: View {
     let paused: Bool
     let content: @Sendable (Base, Double) -> AnimatedContent
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var sample: TWKeyframeLoopSample?
+    @StateObject private var clock = TWKeyframeLoopClock()
+    @State private var instantaneousEndReached = false
 
     var body: some View {
         let active = enabled && !reduceMotion
         let configuration = TWKeyframeLoopConfiguration(
             initialValue: underlyingValue, frames: frames, direction: direction, active: active, delay: delay,
             fillMode: fillMode)
-        let progress: Double
-        if sample?.configuration == configuration {
-            progress = sample!.value
-        } else if delay > 0 && !fillMode.fillsBefore {
-            progress = underlyingValue
-        } else if frames.last!.time == 0 && delay <= 0 && !fillMode.fillsAfter {
-            progress = underlyingValue
-        } else if delay < 0 {
-            let timeline = TW.keyframes(
-                initialValue: initialValue, frames: frames, iterations: direction.alternates ? 2 : 1,
-                direction: direction)
-            progress = timeline.value(time: twKeyframeLoopTime(elapsed: 0, duration: timeline.duration, delay: delay))
-        } else {
-            progress = direction.reverses(0) ? frames.last!.value : initialValue
-        }
-        // The rendered native content keeps a stable identity. Only the invisible
-        // native clock restarts when its track configuration changes.
-        return content(base, active ? progress : underlyingValue)
-            .background {
-                TWRepeatingKeyframeClock(configuration: configuration, paused: paused)
-                    .onPreferenceChange(TWKeyframeProgressKey.self) { value in
-                        sample = TWKeyframeLoopSample(configuration: configuration, value: value ?? progress)
+        let _ = clock.sync(configuration: configuration, paused: paused)
+        TimelineView(
+            .animation(paused: !active || paused || clock.isStatic || (clock.duration == 0 && instantaneousEndReached))
+        ) { context in
+            content(base, active ? clock.value() : underlyingValue)
+                .onChange(of: context.date, initial: true) { _, _ in
+                    if clock.isInstantaneousFinished() && !instantaneousEndReached {
+                        instantaneousEndReached = true
                     }
-                    .id(configuration)
-                    .allowsHitTesting(false).accessibilityHidden(true)
-            }
+                }
+        }
+        .onChange(of: configuration) { _, _ in
+            if instantaneousEndReached { instantaneousEndReached = false }
+        }
     }
 }
 
@@ -591,53 +584,23 @@ final class TWKeyframeSampler: Sendable {
 }
 
 @MainActor private final class TWTriggeredKeyframeTime: ObservableObject {
-    private var timing: TWAnimationTime
-    let end: Double
-    init(duration: Double, delay: Double, paused: Bool) {
-        timing = TWAnimationTime(paused: paused)
+    private var timing = TWMonotonicAnimationTime()
+    private var currentPaused = false
+    private(set) var end: Double = 0
+
+    func start(duration: Double, delay: Double, paused: Bool) {
+        timing = TWMonotonicAnimationTime(paused: paused)
+        currentPaused = paused
         end = max(0, duration + delay / 1000)
     }
-    func elapsed(at date: Date) -> Double { timing.elapsed(at: date) }
-    func setPaused(_ paused: Bool) { timing.setPaused(paused, at: Date()) }
-}
 
-private struct TWTriggeredKeyframeClock: View {
-    let sampler: TWKeyframeSampler
-    let delay: Double
-    let fillMode: TW.AnimationFillMode
-    let underlying: Double
-    let paused: Bool
-    @StateObject private var clock: TWTriggeredKeyframeTime
-    @State private var finished = false
-    init(sampler: TWKeyframeSampler, delay: Double, fillMode: TW.AnimationFillMode, underlying: Double, paused: Bool) {
-        self.sampler = sampler
-        self.delay = delay
-        self.fillMode = fillMode
-        self.underlying = underlying
-        self.paused = paused
-        _clock = StateObject(
-            wrappedValue: TWTriggeredKeyframeTime(duration: sampler.duration, delay: delay, paused: paused))
-    }
-    var body: some View {
-        TimelineView(.animation(paused: paused || finished)) { context in
-            let elapsed = clock.elapsed(at: context.date)
-            Color.clear.frame(width: 0, height: 0)
-                .preference(
-                    key: TWKeyframeProgressKey.self,
-                    value: sampler.displayedValue(
-                        elapsed: elapsed, delay: delay, fillMode: fillMode, underlying: underlying)
-                )
-                .onChange(of: context.date, initial: true) { _, date in
-                    if clock.elapsed(at: date) >= clock.end { finished = true }
-                }
-        }
-        .onChange(of: paused, initial: true) { _, paused in clock.setPaused(paused) }
-    }
-}
+    func elapsed() -> Double { timing.elapsed() }
 
-private struct TWTriggeredKeyframeSample<Trigger: Equatable> {
-    let run: TWKeyframeRunKey<Trigger>
-    let value: Double
+    func setPaused(_ paused: Bool) {
+        guard currentPaused != paused else { return }
+        currentPaused = paused
+        timing.setPaused(paused)
+    }
 }
 
 private struct TWTriggeredKeyframes<Base: View, Trigger: Equatable, AnimatedContent: View>: View {
@@ -654,37 +617,35 @@ private struct TWTriggeredKeyframes<Base: View, Trigger: Equatable, AnimatedCont
     let sampler: TWKeyframeSampler
     let content: @Sendable (Base, Double) -> AnimatedContent
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @StateObject private var clock = TWTriggeredKeyframeTime()
     @State private var started = false
-    @State private var generation = 0
-    @State private var sample: TWTriggeredKeyframeSample<Trigger>?
+    @State private var finished = false
+
     var body: some View {
         let active = enabled && !reduceMotion
         let run = TWKeyframeRunKey(
             value: trigger, initialValue: initialValue, frames: frames, active: active,
             iterations: iterations, direction: direction, delay: delay, fillMode: fillMode)
-        let progress =
-            sample?.run == run
-            ? sample!.value
-            : sampler.displayedValue(elapsed: -1, delay: delay, fillMode: fillMode, underlying: initialValue)
-        content(base, active ? progress : initialValue)
-            .background {
-                if started && active {
-                    TWTriggeredKeyframeClock(
-                        sampler: sampler, delay: delay, fillMode: fillMode,
-                        underlying: initialValue, paused: paused
-                    )
-                    .id(generation)
-                    .onPreferenceChange(TWKeyframeProgressKey.self) { next in
-                        if let next { sample = TWTriggeredKeyframeSample(run: run, value: next) }
+        let _ = clock.setPaused(paused)
+        TimelineView(.animation(paused: !started || !active || paused || finished)) { context in
+            let progress: Double = {
+                guard active else { return initialValue }
+                let elapsed = started ? clock.elapsed() : -1
+                return sampler.displayedValue(
+                    elapsed: elapsed, delay: delay, fillMode: fillMode, underlying: initialValue)
+            }()
+            content(base, progress)
+                .onChange(of: context.date, initial: true) { _, _ in
+                    if started && active && !finished && clock.elapsed() >= clock.end {
+                        finished = true
                     }
-                    .allowsHitTesting(false).accessibilityHidden(true)
                 }
-            }
-            .onChange(of: run) { _, _ in
-                sample = nil
-                generation += 1
-                started = true
-            }
+        }
+        .onChange(of: run) { _, _ in
+            clock.start(duration: sampler.duration, delay: delay, paused: paused)
+            started = true
+            finished = false
+        }
     }
 }
 

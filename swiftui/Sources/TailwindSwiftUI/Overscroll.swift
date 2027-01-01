@@ -199,4 +199,19 @@ import SwiftUI
             proposal.replacingUnspecifiedDimensions(by: .zero)
         }
     }
+#else
+    extension View {
+        /// No-op on platforms without UIKit scroll-view overscroll policies.
+        public func overscrollAuto(_ active: Bool = true, axes: Axis.Set = [.horizontal, .vertical]) -> some View {
+            self
+        }
+        /// No-op on platforms without UIKit scroll-view overscroll policies.
+        public func overscrollContain(_ active: Bool = true, axes: Axis.Set = [.horizontal, .vertical]) -> some View {
+            self
+        }
+        /// No-op on platforms without UIKit scroll-view overscroll policies.
+        public func overscrollNone(_ active: Bool = true, axes: Axis.Set = [.horizontal, .vertical]) -> some View {
+            self
+        }
+    }
 #endif

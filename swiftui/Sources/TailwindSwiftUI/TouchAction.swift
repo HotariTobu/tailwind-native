@@ -185,4 +185,11 @@ import SwiftUI
             proposal.replacingUnspecifiedDimensions(by: .zero)
         }
     }
+#else
+    extension View {
+        /// No-op on platforms without UIKit direct-touch scroll policies.
+        public func touchAuto(_ active: Bool = true) -> some View { self }
+        /// No-op on platforms without UIKit direct-touch scroll policies.
+        public func touchNone(_ active: Bool = true) -> some View { self }
+    }
 #endif

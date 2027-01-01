@@ -70,7 +70,7 @@ private struct HoverVariant<Base: View, Content: View>: View, TWVariantDeclarati
     var twVariantDeclarations = TWVariantDeclarations()
     let transform: (Base, Bool) -> Content
     var body: some View {
-        #if os(macOS) || os(iOS)
+        #if os(macOS) || os(iOS) || os(visionOS)
             TWVariantContent(content: transform(base, hovered), declarations: twVariantDeclarations).onHover {
                 hovered = $0
             }

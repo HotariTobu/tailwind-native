@@ -26,12 +26,23 @@ protocol TWMarginSource: View {
     func twNeutralizingMargin() -> Self
 }
 
-struct TWMarginView<Content: View>: View, TWMarginSource {
+struct TWMarginView<Content: View>: View, TWMarginSource, TWElementDeclarationSource, TWStaticElementDeclarationSource {
     @Environment(\.layoutDirection) private var direction
     @Environment(\.twTheme) private var theme
+    @Environment(\.twInheritedElementRecords) private var inherited
     let content: Content
     let ownEntry: TWMarginEntry
     var active = true
+    var laterRecords: [TWResolvedElementRecord] = []
+
+    static var twStaticallyHasElementScope: Bool { true }
+    var twHasElementScope: Bool { true }
+
+    func twAppendingElementRecords(_ records: [TWResolvedElementRecord]) -> Self {
+        var copy = self
+        copy.laterRecords += records
+        return copy
+    }
 
     var twMarginEntries: [TWMarginEntry] {
         let inherited = (content as? any TWMarginSource)?.twMarginEntries ?? []
@@ -81,12 +92,42 @@ struct TWMarginView<Content: View>: View, TWMarginSource {
         return EdgeInsets(top: top, leading: leading, bottom: bottom, trailing: trailing)
     }
 
-    var body: some View {
-        let inner = (content as? any TWMarginSource)?.twNeutralizingMargin() as? Content ?? content
-        if !active {
+    private static func partitionRecords(_ records: [TWResolvedElementRecord]) -> (
+        inner: [TWResolvedElementRecord], ownZ: Int?
+    ) {
+        var inner: [TWResolvedElementRecord] = []
+        var ownZ: Int? = nil
+        for record in records {
+            if case .z(let value) = record {
+                ownZ = value
+            } else {
+                inner.append(record)
+            }
+        }
+        return (inner, ownZ)
+    }
+
+    @ViewBuilder private func forwardedInner(_ inner: Content, records: [TWResolvedElementRecord]) -> some View {
+        if records.isEmpty {
             inner
         } else {
-            inner.padding(resolvedInsets)
+            twElementForward(content: inner, records: records)
+        }
+    }
+
+    @ViewBuilder var body: some View {
+        let inner = (content as? any TWMarginSource)?.twNeutralizingMargin() as? Content ?? content
+        let allRecords = laterRecords + inherited
+        if !active {
+            forwardedInner(inner, records: allRecords)
+        } else {
+            let (innerRecords, ownZ) = Self.partitionRecords(allRecords)
+            let padded = forwardedInner(inner, records: innerRecords).padding(resolvedInsets)
+            if let ownZ {
+                padded.zIndex(Double(ownZ))
+            } else {
+                padded
+            }
         }
     }
 }

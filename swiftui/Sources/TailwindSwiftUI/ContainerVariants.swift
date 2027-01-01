@@ -31,16 +31,99 @@ extension EnvironmentValues {
         return CGSize(width: width, height: height)
     }
 }
-private struct TWQueryContainer: ViewModifier {
+/// Enforces CSS size containment (`inline-size` or `size`) so container-query
+/// descendants cannot feed their own size back into the container and oscillate.
+private struct TWContainerContainmentLayout: Layout {
+    let containsHeight: Bool
+
+    private func clamp(_ value: CGFloat, minimum: CGFloat?, maximum: CGFloat?) -> CGFloat {
+        let low = max(0, minimum ?? 0)
+        let high = max(low, maximum ?? .infinity)
+        return min(high, max(low, value))
+    }
+
+    private func containedWidth(proposal: ProposedViewSize, traits: TWSizingTraits) -> CGFloat {
+        let offered = proposal.width.flatMap { $0.isFinite ? max(0, $0) : nil }
+        let base: CGFloat
+        if let explicit = traits.width {
+            base = explicit
+        } else if let fraction = traits.widthFraction, let offered {
+            base = max(0, offered * fraction)
+        } else {
+            base = offered ?? 0
+        }
+        return clamp(base, minimum: traits.minWidth, maximum: traits.maxWidth)
+    }
+
+    private func containedHeight(
+        proposal: ProposedViewSize, child: LayoutSubview, traits: TWSizingTraits,
+        metadata: TWElementSizingMetadata?
+    ) -> CGFloat {
+        let offered = proposal.height.flatMap { $0.isFinite ? max(0, $0) : nil }
+        let base: CGFloat
+        if let explicit = metadata?.value.height {
+            base = explicit
+        } else if let fraction = traits.heightFraction, let offered {
+            base = max(0, offered * fraction)
+        } else if traits.hasHeight {
+            base = child.sizeThatFits(ProposedViewSize(width: 0, height: offered)).height
+        } else {
+            base = offered ?? 0
+        }
+        return clamp(base, minimum: traits.minHeight, maximum: traits.maxHeight)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let child = subviews.first else {
+            return CGSize(
+                width: proposal.width.flatMap { $0.isFinite ? max(0, $0) : nil } ?? 0,
+                height: containsHeight ? (proposal.height.flatMap { $0.isFinite ? max(0, $0) : nil } ?? 0) : 0
+            )
+        }
+        let metadata = child[TWElementSizingMetadataKey.self]
+        var traits = metadata?.applying(to: TWSizingTraits(child)) ?? TWSizingTraits(child)
+        // Warm cold TWElementScope/TWPreferredSize traits when a type-erased sizing
+        // modifier sits inside the container's own element scope.
+        if traits.width == nil && child[TWFractionContextKey.self] != nil {
+            _ = child.sizeThatFits(ProposedViewSize(width: 0, height: nil))
+            traits = metadata?.applying(to: TWSizingTraits(child)) ?? TWSizingTraits(child)
+        }
+        let width = containedWidth(proposal: proposal, traits: traits)
+        if containsHeight {
+            return CGSize(
+                width: width,
+                height: containedHeight(proposal: proposal, child: child, traits: traits, metadata: metadata)
+            )
+        }
+        let childSize = child.sizeThatFits(ProposedViewSize(width: width, height: proposal.height))
+        return CGSize(width: width, height: childSize.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let child = subviews.first else { return }
+        child.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
+private struct TWQueryContainer<Content: View>: View {
     @Environment(\.twContainers) private var inherited
     @Environment(\.twViewportSpace) private var inheritedViewport
     @State private var viewportSpace = UUID()
     @State private var measured: CGSize? = nil
+    let content: Content
     let name: String?
     let size: Bool
     var viewport = false
-    func body(content: Content) -> some View {
-        content.coordinateSpace(name: viewportSpace)
+    @ViewBuilder private var contained: some View {
+        if viewport {
+            content
+        } else {
+            TWContainerContainmentLayout(containsHeight: size) { content }
+        }
+    }
+    var body: some View {
+        contained
+            .coordinateSpace(name: viewportSpace)
             .environment(\.twViewportSpace, viewport ? viewportSpace : inheritedViewport)
             .environment(
                 \.twContainers,
@@ -101,7 +184,7 @@ private struct TWContainerVariant<Base: View, Content: View>: View, TWVariantDec
 extension View {
     /// Measures this native view and makes its width available to descendants.
     public func queryContainer(name: String? = nil, size: Bool = false) -> some View {
-        modifier(TWQueryContainer(name: name, size: size))
+        TWQueryContainer(content: self, name: name, size: size)
     }
     public func atContainer<Content: View>(
         _ minimum: TW.Container, until maximum: TW.Container? = nil, name: String? = nil,
@@ -122,7 +205,7 @@ extension View {
 
 extension View {
     /// Mark the native root whose measured bounds define responsive viewport queries.
-    public func queryViewport() -> some View { modifier(TWQueryContainer(name: nil, size: true, viewport: true)) }
+    public func queryViewport() -> some View { TWQueryContainer(content: self, name: nil, size: true, viewport: true) }
     public func at<Content: View>(
         minWidth: Double? = nil, maxWidth: Double? = nil, minHeight: Double? = nil, maxHeight: Double? = nil,
         orientation: TW.Orientation? = nil, @ViewBuilder _ transform: @escaping (Self, Bool) -> Content

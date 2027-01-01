@@ -314,8 +314,10 @@ struct TWFlexLayout: Layout {
         var cross: CGFloat
     }
 
-    private func plan(_ proposed: ProposedViewSize, subviews: Subviews, reference: ProposedViewSize? = nil) -> Plan {
-        let expandsHeight = allocation?.expandsHeightToProposal ?? false
+    private func plan(
+        _ proposed: ProposedViewSize, subviews: Subviews, reference: ProposedViewSize? = nil,
+        expandsHeight: Bool = false
+    ) -> Plan {
         let effectiveProposed = ProposedViewSize(
             width: proposed.width,
             height: expandsHeight ? proposed.height : nil
@@ -511,21 +513,32 @@ struct TWFlexLayout: Layout {
             let expandsHeight: Bool
         }
         var sizes: [SizeKey: CGSize] = [:]
+        var sawVerticalFlexibilityProbe = false
     }
     func makeCache(subviews: Subviews) -> Cache { Cache() }
     func updateCache(_ cache: inout Cache, subviews: Subviews) {
-        cache = Cache()
+        cache.sizes.removeAll(keepingCapacity: true)
+    }
+
+    private func shouldExpandHeight(for proposal: ProposedViewSize, cache: Cache) -> Bool {
+        if allocation?.expandsHeightToProposal == true { return true }
+        guard !cache.sawVerticalFlexibilityProbe else { return false }
+        return proposal.height.map { $0.isFinite && $0 > 0 } == true
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews allSubviews: Subviews, cache: inout Cache) -> CGSize {
+        if let height = proposal.height, height == 0 || height == .infinity {
+            cache.sawVerticalFlexibilityProbe = true
+        }
+        let expandsHeight = shouldExpandHeight(for: proposal, cache: cache)
         let key = Cache.SizeKey(
             proposal: TWProposalKey(proposal),
             rtl: allSubviews.layoutDirection == .rightToLeft,
-            expandsHeight: allocation?.expandsHeightToProposal ?? false
+            expandsHeight: expandsHeight
         )
         if let cached = cache.sizes[key] { return cached }
         let subviews = twDisplayedSubviews(allSubviews)
-        let result = plan(proposal, subviews: subviews)
+        let result = plan(proposal, subviews: subviews, expandsHeight: expandsHeight)
         let measured = size(result.main, result.cross)
         cache.sizes[key] = measured
         return measured
@@ -539,7 +552,9 @@ struct TWFlexLayout: Layout {
         let reference = ProposedViewSize(
             width: proposed.width.flatMap { $0.isFinite ? bounds.width : nil },
             height: proposed.height.flatMap { $0.isFinite ? bounds.height : nil })
-        let result = plan(ProposedViewSize(bounds.size), subviews: subviews, reference: reference)
+        let expandsHeight = shouldExpandHeight(for: proposed, cache: cache)
+        let result = plan(
+            ProposedViewSize(bounds.size), subviews: subviews, reference: reference, expandsHeight: expandsHeight)
         let crossMode: TW.Justify
         switch contentAlignment {
         case .start, .stretch: crossMode = .start

@@ -606,6 +606,61 @@ extension View {
             ) -> some View {
                 TWTypedFloatContent(text: text, selectable: selectable, content: content())
             }
+        #else
+            /// Fallback stacking layout on platforms without AppKit immutable Text float extraction.
+            @MainActor public static func float<Content: View>(
+                _ text: Text, selectable: Bool = true,
+                @ViewBuilder content: () -> Content
+            ) -> some View {
+                VStack(alignment: .leading, spacing: 0) {
+                    content()
+                    text
+                }
+            }
         #endif
+    }
+#else
+    extension TW {
+        /// Fallback stacking layout on platforms without native text-exclusion float flow.
+        @MainActor public static func float<Content: View>(
+            _ source: NSAttributedString, selectable: Bool = true,
+            @ViewBuilder content: () -> Content
+        ) -> some View {
+            VStack(alignment: .leading, spacing: 0) {
+                content()
+                Text(AttributedString(source))
+            }
+        }
+
+        /// Fallback stacking layout on platforms without native multi-column float flow.
+        @MainActor public static func float<Content: View>(
+            _ source: NSAttributedString, count: Int?,
+            columnWidth: CGFloat? = nil, columnGap: CGFloat? = nil, fill: ColumnFill = .balance,
+            selectable: Bool = true, fragmentation: ParagraphFragmentation = .init(),
+            fragmentationRanges: [ParagraphFragmentationRange] = [], @ViewBuilder content: () -> Content
+        ) -> some View {
+            precondition(count == nil || count! > 0, "Column count must be positive")
+            precondition(
+                columnWidth == nil || (columnWidth!.isFinite && columnWidth! >= 0),
+                "Column width must be finite and nonnegative")
+            precondition(
+                columnGap == nil || (columnGap!.isFinite && columnGap! >= 0),
+                "Column gap must be finite and nonnegative")
+            return VStack(alignment: .leading, spacing: 0) {
+                content()
+                Text(AttributedString(source))
+            }
+        }
+
+        /// Fallback stacking layout on platforms without native text-exclusion float flow.
+        @MainActor public static func float<Content: View>(
+            _ text: Text, selectable: Bool = true,
+            @ViewBuilder content: () -> Content
+        ) -> some View {
+            VStack(alignment: .leading, spacing: 0) {
+                content()
+                text
+            }
+        }
     }
 #endif
