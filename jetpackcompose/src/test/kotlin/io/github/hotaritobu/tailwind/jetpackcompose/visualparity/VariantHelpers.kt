@@ -26,6 +26,16 @@ internal fun parseChildConditionKt(prefix: String): TW.ChildCondition? =
         else -> null
     }
 
+internal fun parseBreakpointTokenKt(token: String): TW.Breakpoint? =
+    when (token) {
+        "sm" -> TW.Breakpoint.Sm
+        "md" -> TW.Breakpoint.Md
+        "lg" -> TW.Breakpoint.Lg
+        "xl" -> TW.Breakpoint.Xl
+        "2xl" -> TW.Breakpoint.Xxl
+        else -> null
+    }
+
 internal fun parseContainerTokenKt(token: String): TW.Container? =
     when (token) {
         "3xs" -> TW.Container.Xxxs
@@ -100,24 +110,23 @@ internal fun Modifier.applyVariantProbe(
                 this
             }
     }
-    val bpMap = mapOf("sm" to 640f, "md" to 768f, "lg" to 1024f, "xl" to 1280f, "2xl" to 1536f)
-    bpMap[prefix]?.let { minW ->
-        return at(minWidth = minW) {
+    parseBreakpointTokenKt(prefix)?.let { bp ->
+        return at(bp) {
             SideEffect { onAsyncMatch() }
             this
         }
     }
     if (prefix.startsWith("min-")) {
-        bpMap[prefix.removePrefix("min-")]?.let { minW ->
-            return at(minWidth = minW) {
+        parseBreakpointTokenKt(prefix.removePrefix("min-"))?.let { bp ->
+            return at(bp) {
                 SideEffect { onAsyncMatch() }
                 this
             }
         }
     }
     if (prefix.startsWith("max-")) {
-        bpMap[prefix.removePrefix("max-")]?.let { maxW ->
-            return at(maxWidth = maxW) {
+        parseBreakpointTokenKt(prefix.removePrefix("max-"))?.let { bp ->
+            return below(bp) {
                 SideEffect { onAsyncMatch() }
                 this
             }
@@ -127,30 +136,33 @@ internal fun Modifier.applyVariantProbe(
         val parts = prefix.substring(1).split("/", limit = 2)
         val condStr = parts[0]
         val name = if (parts.size == 2) parts[1] else null
-        when {
-            condStr == "lg" ->
-                return atContainer(TW.Container.Lg, name = name) {
-                    SideEffect { onAsyncMatch() }
-                    this
-                }
-            condStr == "max-lg" -> {
-                val maxW =
-                    theme["--container-lg"]?.let(::parseCSSLengthSimple)?.toFloat()
-                        ?: TW.Container.Lg.points.toFloat()
+        parseContainerTokenKt(condStr)?.let { container ->
+            return atContainer(container, name = name) {
+                SideEffect { onAsyncMatch() }
+                this
+            }
+        }
+        if (condStr.startsWith("max-")) {
+            val containerKey = condStr.removePrefix("max-")
+            parseContainerTokenKt(containerKey)?.let { container ->
+                val fallback =
+                    if (theme.containsKey("--container-$containerKey")) 317f
+                    else container.points.toFloat()
+                val maxW = LocalTWTheme.current.container(TW.ThemeContainer(containerKey, fallback))
                 return atContainer(maxWidth = maxW, name = name) {
                     SideEffect { onAsyncMatch() }
                     this
                 }
             }
-            condStr.startsWith("[") && condStr.endsWith("]") -> {
-                parseCSSLengthSimple(condStr.substring(1, condStr.length - 1))?.let { px ->
-                    return atContainer(minWidth = px.toFloat(), name = name) {
-                        SideEffect { onAsyncMatch() }
-                        this
-                    }
+        }
+        if (condStr.startsWith("[") && condStr.endsWith("]")) {
+            parseCSSLengthSimple(condStr.substring(1, condStr.length - 1))?.let { px ->
+                return atContainer(minWidth = px.toFloat(), name = name) {
+                    SideEffect { onAsyncMatch() }
+                    this
                 }
             }
         }
     }
-    return this
+    error("Unsupported variant class in Compose renderer: $variantClass")
 }
