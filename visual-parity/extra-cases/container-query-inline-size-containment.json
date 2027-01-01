@@ -1,0 +1,60 @@
+{
+  "root": {
+    "kind": "flex",
+    "classes": ["flex-col", "gap-3", "p-4", "bg-slate-100", "w-96"],
+    "children": [
+      {
+        "kind": "block",
+        "classes": ["@container", "w-full", "bg-white", "p-2"],
+        "children": [
+          {
+            "kind": "block",
+            "classes": ["w-full", "bg-slate-600", "@xs:bg-blue-500", "p-2"],
+            "children": [
+              {
+                "kind": "block",
+                "classes": ["@[320px]:flex"],
+                "children": [
+                  {
+                    "kind": "block",
+                    "classes": ["w-16", "h-8", "bg-amber-400"]
+                  },
+                  {
+                    "kind": "block",
+                    "classes": ["w-16", "h-8", "bg-emerald-400"]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "block",
+        "classes": ["@container", "w-48", "bg-white", "p-2"],
+        "children": [
+          {
+            "kind": "block",
+            "classes": ["w-full", "bg-slate-600", "@xs:bg-blue-500", "p-2"],
+            "children": [
+              {
+                "kind": "block",
+                "classes": ["@[320px]:flex"],
+                "children": [
+                  {
+                    "kind": "block",
+                    "classes": ["w-16", "h-8", "bg-amber-400"]
+                  },
+                  {
+                    "kind": "block",
+                    "classes": ["w-16", "h-8", "bg-emerald-400"]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

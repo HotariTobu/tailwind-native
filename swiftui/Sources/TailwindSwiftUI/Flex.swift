@@ -415,12 +415,19 @@ struct TWFlexLayout: Layout {
             ? Dictionary(
                 uniqueKeysWithValues: indices.compactMap { index in
                     let child = subviews[index]
-                    guard
-                        let content = twTextIntrinsicContentMinimum(child)
-                            ?? twTextIntrinsicMinimum(child, includeAutomatic: true)
-                    else { return nil }
                     let declared = TWSizingTraits(child)
-                    guard declared.minWidth == nil else { return nil }
+                    guard declared.minWidth == nil, !declared.overflowHidden else { return nil }
+                    let content: CGFloat? =
+                        twTextIntrinsicContentMinimum(child)
+                        ?? twTextIntrinsicMinimum(child, includeAutomatic: true)
+                        ?? ((declared.width != nil || declared.widthFraction != nil)
+                            ? nil
+                            : (declared.intrinsicMinimum
+                                ?? {
+                                    let floor = main(child.sizeThatFits(proposal(0, crossLimit)))
+                                    return floor.isFinite && floor > 0 ? floor : nil
+                                }()))
+                    guard let content else { return nil }
                     let specified =
                         declared.width
                         ?? declared.widthFraction.flatMap { fraction in referenceWidth.map { $0 * fraction } }

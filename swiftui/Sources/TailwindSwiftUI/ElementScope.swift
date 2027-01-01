@@ -531,6 +531,7 @@ private struct TWElementLayoutState: Sendable {
     let usesNativeTextBlockSize: Bool
     let nativeFieldMaxContentWidth: CGFloat?
     let outerNativePadding: CGSize
+    let overflowHidden: Bool
     var parentSizing: TWResolvedSizeOptions { borderSizing.enclosingNativePadding(outerNativePadding) }
     #if DEBUG
         let declarationContextID: ObjectIdentifier?
@@ -557,6 +558,7 @@ private struct TWElementLayoutState: Sendable {
             && state.sizingFields.intersection([.height, .minHeight, .maxHeight]).isEmpty
         nativeFieldMaxContentWidth = state.sizing.widthMaxContent ? state.nativeFieldMaxContentWidth : nil
         outerNativePadding = state.outerNativePadding
+        overflowHidden = state.decoration.overflowHidden
         #if DEBUG
             declarationContextID = state.preferredContext.map(ObjectIdentifier.init)
         #endif
@@ -1019,6 +1021,7 @@ private struct TWElementLayout: Layout {
         inherited.intrinsicMinimum = minimum > 0 ? minimum : nil
         inherited.intrinsicEnvelopeMinimum = minimum > 0 ? minimum : nil
         inherited.intrinsicContentMinimum = contentMinimum.flatMap { $0 > 0 ? $0 + horizontal : nil }
+        inherited.overflowHidden = state.overflowHidden
         // A caller-native observer can erase LayoutValue visibility while
         // preserving this mounted controller. The measured result carries
         // the same owned roles as the direct first-measurement snapshot.
