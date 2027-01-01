@@ -1,4 +1,6 @@
 import fs from 'node:fs'
+import http from 'node:http'
+import type { AddressInfo } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -12,44 +14,86 @@ const { chromium } = await import(
   pathToFileURL(path.resolve(tailwindRepoRoot, 'node_modules/@playwright/test/index.mjs')).href
 )
 
-function buildEmbeddedFontCss(fontsDir: string): string {
-  const faces: Array<{
-    family: string
-    weight: number
-    style: string
-    stretch?: string
-    file: string
-  }> = [
-    { family: 'VP Sans', weight: 300, style: 'normal', file: 'NotoSans-Light.ttf' },
-    { family: 'VP Sans', weight: 400, style: 'normal', file: 'NotoSans-Regular.ttf' },
-    { family: 'VP Sans', weight: 400, style: 'italic', file: 'NotoSans-Italic.ttf' },
-    { family: 'VP Sans', weight: 500, style: 'normal', file: 'NotoSans-Medium.ttf' },
-    { family: 'VP Sans', weight: 600, style: 'normal', file: 'NotoSans-SemiBold.ttf' },
-    { family: 'VP Sans', weight: 700, style: 'normal', file: 'NotoSans-Bold.ttf' },
-    {
-      family: 'VP Sans',
-      weight: 400,
-      style: 'normal',
-      stretch: 'condensed',
-      file: 'NotoSans-Condensed.ttf',
-    },
-    { family: 'VP Serif', weight: 400, style: 'normal', file: 'NotoSerif-Regular.ttf' },
-    { family: 'VP Serif', weight: 400, style: 'italic', file: 'NotoSerif-Italic.ttf' },
-    { family: 'VP Serif', weight: 700, style: 'normal', file: 'NotoSerif-Bold.ttf' },
-    { family: 'VP Mono', weight: 400, style: 'normal', file: 'NotoSansMono-Regular.ttf' },
-    { family: 'VP Mono', weight: 500, style: 'normal', file: 'NotoSansMono-Medium.ttf' },
-    { family: 'VP Mono', weight: 600, style: 'normal', file: 'NotoSansMono-SemiBold.ttf' },
-    { family: 'VP Mono', weight: 700, style: 'normal', file: 'NotoSansMono-Bold.ttf' },
-  ]
-  const rules = faces.map((f) => {
-    const b64 = fs.readFileSync(path.join(fontsDir, f.file)).toString('base64')
-    const stretchRule = f.stretch ? ` font-stretch: ${f.stretch};` : ''
-    return `@font-face { font-family: '${f.family}'; font-weight: ${f.weight}; font-style: ${f.style};${stretchRule} src: url('data:font/ttf;base64,${b64}') format('truetype'); }`
+const FONT_FACES: Array<{
+  family: string
+  weight: number
+  style: string
+  stretch?: string
+  file: string
+}> = [
+  { family: 'VP Sans', weight: 300, style: 'normal', file: 'NotoSans-Light.ttf' },
+  { family: 'VP Sans', weight: 400, style: 'normal', file: 'NotoSans-Regular.ttf' },
+  { family: 'VP Sans', weight: 400, style: 'italic', file: 'NotoSans-Italic.ttf' },
+  { family: 'VP Sans', weight: 500, style: 'normal', file: 'NotoSans-Medium.ttf' },
+  { family: 'VP Sans', weight: 600, style: 'normal', file: 'NotoSans-SemiBold.ttf' },
+  { family: 'VP Sans', weight: 700, style: 'normal', file: 'NotoSans-Bold.ttf' },
+  {
+    family: 'VP Sans',
+    weight: 400,
+    style: 'normal',
+    stretch: 'condensed',
+    file: 'NotoSans-Condensed.ttf',
+  },
+  { family: 'VP Serif', weight: 400, style: 'normal', file: 'NotoSerif-Regular.ttf' },
+  { family: 'VP Serif', weight: 400, style: 'italic', file: 'NotoSerif-Italic.ttf' },
+  { family: 'VP Serif', weight: 700, style: 'normal', file: 'NotoSerif-Bold.ttf' },
+  { family: 'VP Mono', weight: 400, style: 'normal', file: 'NotoSansMono-Regular.ttf' },
+  { family: 'VP Mono', weight: 500, style: 'normal', file: 'NotoSansMono-Medium.ttf' },
+  { family: 'VP Mono', weight: 600, style: 'normal', file: 'NotoSansMono-SemiBold.ttf' },
+  { family: 'VP Mono', weight: 700, style: 'normal', file: 'NotoSansMono-Bold.ttf' },
+]
+
+async function startFontServer(fontsDir: string): Promise<{
+  fontFaceCss: string
+  close: () => Promise<void>
+}> {
+  const fontBuffers = new Map<string, Buffer>()
+  for (const face of FONT_FACES) {
+    if (!fontBuffers.has(face.file)) {
+      fontBuffers.set(face.file, fs.readFileSync(path.join(fontsDir, face.file)))
+    }
+  }
+
+  const server = http.createServer((req, res) => {
+    const reqPath = (req.url ?? '/').split('?')[0].replace(/^\/+/, '')
+    const buf = fontBuffers.get(reqPath)
+    if (!buf) {
+      res.writeHead(404)
+      res.end()
+      return
+    }
+    res.writeHead(200, {
+      'Content-Type': 'font/ttf',
+      'Content-Length': buf.length,
+      'Cache-Control': 'public, max-age=31536000, immutable',
+      'Access-Control-Allow-Origin': '*',
+    })
+    res.end(buf)
   })
-  return rules.join('\n')
+
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', () => {
+      server.off('error', reject)
+      resolve()
+    })
+  })
+
+  const { port } = server.address() as AddressInfo
+  const rules = FONT_FACES.map((f) => {
+    const stretchRule = f.stretch ? ` font-stretch: ${f.stretch};` : ''
+    return `@font-face { font-family: '${f.family}'; font-weight: ${f.weight}; font-style: ${f.style};${stretchRule} src: url('http://127.0.0.1:${port}/${f.file}') format('truetype'); }`
+  })
+  return {
+    fontFaceCss: rules.join('\n'),
+    close: () =>
+      new Promise<void>((resolve, reject) => {
+        server.close((err) => (err ? reject(err) : resolve()))
+      }),
+  }
 }
 
-let embeddedFontCss = ''
+let fontFaceCss = ''
 const fontOverrideCss = `:root, :host { --font-sans: 'VP Sans', sans-serif !important; --font-serif: 'VP Serif', serif !important; --font-mono: 'VP Mono', monospace !important; }`
 
 function escapeHtml(value: string): string {
@@ -126,14 +170,6 @@ function renderNode(node: ElementNode, isRoot = false, injectedClasses: string[]
   ]
   const styleParts: string[] = []
 
-  if (isRoot) {
-    const hasWidthClass = ownClasses.some(
-      (c) => c.startsWith('w-') || c.startsWith('inline-') || c.startsWith('size-'),
-    )
-    if (!hasWidthClass) {
-      styleParts.push('width: fit-content')
-    }
-  }
   if ('bgImage' in node && node.bgImage !== undefined) {
     styleParts.push(`background-image: url('${getTestImageDataUri(node.bgImage)}')`)
   }
@@ -222,11 +258,13 @@ function buildDocument(visualCase: VisualCase, css: string): string {
 <head>
 <meta charset="utf-8">
 <style>
-${useFonts ? embeddedFontCss : ''}
+@layer theme, base, components, utilities;
+${useFonts ? fontFaceCss : ''}
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; background: transparent; color: #000000; font-family: var(--font-sans); }
 ol, ul { margin: 0; padding: 0; }
 img { display: block; }
+@layer base { :where(#case-root) { width: fit-content; } }
 ${css}
 ${useFonts ? fontOverrideCss : ''}
 </style>
@@ -245,7 +283,6 @@ async function main(): Promise<void> {
   const [casesPath, outputDir] = args
   fs.mkdirSync(outputDir, { recursive: true })
   const vpDir = path.dirname(path.resolve(casesPath))
-  embeddedFontCss = buildEmbeddedFontCss(path.join(vpDir, 'fonts'))
 
   const manifest = JSON.parse(fs.readFileSync(casesPath, 'utf8')) as {
     version: number
@@ -279,6 +316,20 @@ async function main(): Promise<void> {
     return
   }
 
+  // Group by scale and viewport so workers minimize BrowserContext recreations and resizes.
+  uniqueRenderTargets.sort((a, b) => {
+    if (a.scale !== b.scale) return a.scale - b.scale
+    const aw = a.viewportSize?.width ?? 4096
+    const bw = b.viewportSize?.width ?? 4096
+    if (aw !== bw) return aw - bw
+    const ah = a.viewportSize?.height ?? 4096
+    const bh = b.viewportSize?.height ?? 4096
+    return ah - bh
+  })
+
+  const fontServer = await startFontServer(path.join(vpDir, 'fonts'))
+  fontFaceCss = fontServer.fontFaceCss
+
   const concurrency = Math.max(1, Math.min(4, os.cpus().length, uniqueRenderTargets.length))
   const browser = await chromium.launch()
   try {
@@ -297,6 +348,11 @@ async function main(): Promise<void> {
           const idx = cursor++
           if (idx >= uniqueRenderTargets.length) break
           const visualCase = uniqueRenderTargets[idx]
+          if (!Object.hasOwn(cssByRefKey, visualCase.browserRefKey)) {
+            throw new Error(
+              `Missing CSS for browserRefKey "${visualCase.browserRefKey}" (case "${visualCase.id}")`,
+            )
+          }
           const vp = visualCase.viewportSize ?? { width: 4096, height: 4096 }
           const scale = visualCase.scale
 
@@ -318,16 +374,28 @@ async function main(): Promise<void> {
             colorScheme: visualCase.colorScheme,
             media: visualCase.media,
           })
-          await page.setContent(
-            buildDocument(visualCase, cssByRefKey[visualCase.browserRefKey] ?? ''),
-            { waitUntil: 'load' },
-          )
-          await page.evaluate(() => document.fonts.ready)
-          await page.locator('#case-root').screenshot({
-            path: path.join(outputDir, `${visualCase.browserRefKey}.png`),
-            omitBackground: true,
-            animations: 'disabled',
+          await page.setContent(buildDocument(visualCase, cssByRefKey[visualCase.browserRefKey]), {
+            waitUntil: 'load',
           })
+          await page.evaluate(() => document.fonts.ready)
+          const outFile = path.join(outputDir, `${visualCase.browserRefKey}.png`)
+          const tmpFile = `${outFile}.tmp.${process.pid}`
+          try {
+            await page.locator('#case-root').screenshot({
+              path: tmpFile,
+              type: 'png',
+              omitBackground: true,
+              animations: 'disabled',
+            })
+            fs.renameSync(tmpFile, outFile)
+          } catch (err) {
+            try {
+              fs.unlinkSync(tmpFile)
+            } catch {
+              // ignore cleanup errors
+            }
+            throw err
+          }
         }
       } finally {
         await context.close()
@@ -337,6 +405,7 @@ async function main(): Promise<void> {
     await Promise.all(Array.from({ length: concurrency }, () => worker()))
   } finally {
     await browser.close()
+    await fontServer.close()
   }
 }
 

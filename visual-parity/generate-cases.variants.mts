@@ -6,11 +6,6 @@ export interface VariantsBuildHelpers {
   cssContainsCandidate: (css: string, candidate: string) => boolean
 }
 
-export interface ExtendedVisualCase extends VisualCase {
-  colorScheme?: 'light' | 'dark'
-  media?: 'screen' | 'print'
-}
-
 function twoBoxItem(classes: string[] = []): ElementNode {
   return {
     kind: 'block',
@@ -26,8 +21,8 @@ export function buildVariantsCases(
   rec: CollectedRecord,
   theme: Record<string, string>,
   h: VariantsBuildHelpers,
-): ExtendedVisualCase[] {
-  const cases: ExtendedVisualCase[] = []
+): VisualCase[] {
+  const cases: VisualCase[] = []
 
   // 1. Child variants: first, last, only, odd, even, nth, not
   if (['first', 'last', 'only', 'odd', 'even'].includes(rec.test)) {
@@ -89,54 +84,46 @@ export function buildVariantsCases(
       })
     }
   }
-  // 2. Direction variants: rtl, ltr
+  // 2. Direction variants: rtl, ltr (expandCase expands across ltr/rtl axes)
   else if (rec.test === 'rtl' || rec.test === 'ltr') {
     const candidate = `${rec.test}:flex`
     if (h.cssContainsCandidate(rec.css, candidate)) {
-      for (const dir of ['ltr', 'rtl'] as const) {
-        cases.push({
-          id: h.nextId(`tw-var-${rec.test}-${dir}`),
-          source: { kind: 'tailwind', file: rec.file, test: rec.test, candidate },
-          direction: dir,
-          theme,
-          css: rec.css,
-          root: twoBoxItem([candidate]),
-        })
-      }
+      cases.push({
+        id: h.nextId(`tw-var-${rec.test}`),
+        source: { kind: 'tailwind', file: rec.file, test: rec.test, candidate },
+        direction: 'ltr',
+        theme,
+        css: rec.css,
+        root: twoBoxItem([candidate]),
+      })
     }
   }
-  // 3. Dark mode variant
+  // 3. Dark mode variant (expandCase expands across light/dark axes)
   else if (rec.test === 'dark') {
     const candidate = 'dark:flex'
     if (h.cssContainsCandidate(rec.css, candidate)) {
-      for (const scheme of ['light', 'dark'] as const) {
-        cases.push({
-          id: h.nextId(`tw-var-dark-${scheme}`),
-          source: { kind: 'tailwind', file: rec.file, test: rec.test, candidate },
-          direction: 'ltr',
-          colorScheme: scheme,
-          theme,
-          css: rec.css,
-          root: twoBoxItem([candidate]),
-        })
-      }
+      cases.push({
+        id: h.nextId('tw-var-dark'),
+        source: { kind: 'tailwind', file: rec.file, test: rec.test, candidate },
+        direction: 'ltr',
+        theme,
+        css: rec.css,
+        root: twoBoxItem([candidate]),
+      })
     }
   }
-  // 4. Print mode variant
+  // 4. Print mode variant (expandCase expands across screen/print axes)
   else if (rec.test === 'print') {
     const candidate = 'print:flex'
     if (h.cssContainsCandidate(rec.css, candidate)) {
-      for (const media of ['screen', 'print'] as const) {
-        cases.push({
-          id: h.nextId(`tw-var-print-${media}`),
-          source: { kind: 'tailwind', file: rec.file, test: rec.test, candidate },
-          direction: 'ltr',
-          media,
-          theme,
-          css: rec.css,
-          root: twoBoxItem([candidate]),
-        })
-      }
+      cases.push({
+        id: h.nextId('tw-var-print'),
+        source: { kind: 'tailwind', file: rec.file, test: rec.test, candidate },
+        direction: 'ltr',
+        theme,
+        css: rec.css,
+        root: twoBoxItem([candidate]),
+      })
     }
   }
   // 5. Orientation variants: portrait, landscape

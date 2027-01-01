@@ -260,7 +260,7 @@ function isZStackContainerClass(base: string): boolean {
 }
 
 function isColumnsContainerClass(base: string): boolean {
-  return base.startsWith('columns-') || base.startsWith('gap-') || base === 'col-gap-16'
+  return base.startsWith('columns-') || base.startsWith('gap-')
 }
 
 const TYPOGRAPHY_EXACT = new Set([
@@ -671,7 +671,7 @@ export const ElementNodeSchema: z.ZodType<ElementNode> = z.lazy(() =>
         kind: z.literal('paragraph'),
         classes: makeClassesSchema(),
         fragmentation: FragmentationSchema.optional(),
-        children: z.array(z.union([z.string(), ElementNodeSchema])).min(1),
+        children: z.array(z.union([z.string(), SpanNodeSchema, ElementNodeSchema])).min(1),
       })
       .strict(),
     z

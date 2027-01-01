@@ -25,6 +25,13 @@ const tailwindRepoRoot = process.env.VISUAL_PARITY_TAILWIND_DIR
 const tailwindPkgRoot = path.resolve(tailwindRepoRoot, 'packages/tailwindcss')
 const extraCasesDir = path.resolve(__dirname, 'extra-cases')
 
+const RENDERER_DIGEST = crypto
+  .createHash('sha256')
+  .update(fs.readFileSync(path.join(__dirname, 'render-browser.mts')))
+  .update(fs.readFileSync(path.join(__dirname, 'download-fonts.mts')))
+  .digest('hex')
+  .slice(0, 16)
+
 interface CollectedRecord {
   kind: 'run' | 'compileCss' | 'build'
   file: string
@@ -34,10 +41,7 @@ interface CollectedRecord {
   css: string
 }
 
-interface VisualCase extends RawVisualCase {
-  colorScheme?: 'light' | 'dark'
-  media?: 'screen' | 'print'
-}
+type VisualCase = RawVisualCase
 
 const FLEX_DISQUALIFYING_PREFIXES = ['justify-', 'content-', 'place-']
 
@@ -240,7 +244,7 @@ function computeBrowserRefKey(
   const usesDark = [...allClasses].some((c) => c.includes('dark:'))
   const usesPrint = [...allClasses].some((c) => c.includes('print:'))
   const payload = JSON.stringify({
-    font: 'noto-e0ddd89f',
+    renderer: RENDERER_DIGEST,
     root: normalizeForBrowserKey(root),
     direction,
     colorScheme: usesDark ? colorScheme : 'light',
@@ -289,6 +293,7 @@ function expandCase(
   css: string,
   maxAeRatio: number | undefined,
   uaDashBandRects: number[][] | undefined,
+  defaultScale?: number,
 ): ExpandedVisualCase[] {
   const out: ExpandedVisualCase[] = []
   const derived = deriveStackVariantTree(root)
@@ -296,6 +301,10 @@ function expandCase(
     { tag: '', tree: root },
     ...(derived.changed ? [{ tag: '-stack', tree: derived.root }] : []),
   ]
+  const axesForBaseline =
+    defaultScale !== undefined && defaultScale >= 2
+      ? ORTHOGONAL_AXES.filter((axis) => axis.suffix !== '-2x')
+      : ORTHOGONAL_AXES
   const viewportEntries: Array<{
     suffix: string
     viewportSize: { width: number; height: number } | undefined
@@ -305,26 +314,28 @@ function expandCase(
       ? RESPONSIVE_VIEWPORTS.map((vp) => ({
           suffix: vp.suffix,
           viewportSize: vp.viewportSize,
-          axes: vp.isBaseline ? ORTHOGONAL_AXES : [ORTHOGONAL_AXES[0]],
+          axes: vp.isBaseline ? axesForBaseline : [ORTHOGONAL_AXES[0]],
         }))
-      : [{ suffix: '', viewportSize, axes: ORTHOGONAL_AXES }]
+      : [{ suffix: '', viewportSize, axes: axesForBaseline }]
 
   for (const variant of variants) {
     for (const vpEntry of viewportEntries) {
       for (const axis of vpEntry.axes) {
+        const effectiveScale =
+          defaultScale !== undefined ? Math.max(axis.scale, defaultScale) : axis.scale
         const browserRefKey = computeBrowserRefKey(
           variant.tree,
           axis.direction,
           axis.colorScheme,
           axis.media,
-          axis.scale,
+          effectiveScale,
           vpEntry.viewportSize,
           theme,
           css,
         )
         const scaledDashRects =
-          uaDashBandRects && axis.scale !== 1
-            ? uaDashBandRects.map((rect) => rect.map((v) => v * axis.scale))
+          uaDashBandRects && effectiveScale !== 1
+            ? uaDashBandRects.map((rect) => rect.map((v) => v * effectiveScale))
             : uaDashBandRects
         out.push({
           id: `${baseId}${variant.tag}${vpEntry.suffix}${axis.suffix}`,
@@ -333,7 +344,7 @@ function expandCase(
           direction: axis.direction,
           colorScheme: axis.colorScheme,
           media: axis.media,
-          scale: axis.scale,
+          scale: effectiveScale,
           ...(vpEntry.viewportSize ? { viewportSize: vpEntry.viewportSize } : {}),
           ...(maxAeRatio !== undefined ? { maxAeRatio } : {}),
           ...(scaledDashRects ? { uaDashBandRects: scaledDashRects } : {}),
@@ -573,8 +584,7 @@ const MARGIN_TESTS = new Set([
 const MARGIN_CANDIDATE_RE = /^(-?)(m|mx|my|mt|mr|mb|ml|ms|me|mbs|mbe)-(.+)$/
 
 const FLEX_WRAP_CANDIDATES = new Set(['flex-nowrap', 'flex-wrap', 'flex-wrap-reverse'])
-const GAP_TESTS = new Set(['gap', 'gap-x', 'gap-y'])
-const GAP_CANDIDATE_RE = /^(gap|gap-x|gap-y)-(.+)$/
+const GAP_CANDIDATE_RE = /^gap-(.+)$/
 
 const WIDTH_TESTS = new Set(['width', 'inline-size'])
 const HEIGHT_TESTS = new Set(['height', 'block-size'])
@@ -1537,12 +1547,12 @@ function buildTailwindCases(records: CollectedRecord[]): {
           mappedAny = true
         }
       }
-      // 16. Gap
-      else if (GAP_TESTS.has(rec.test)) {
+      // 16. Gap (gap-x / gap-y are handled by buildEffectsCases)
+      else if (rec.test === 'gap') {
         for (const candidate of rec.candidates) {
           const match = GAP_CANDIDATE_RE.exec(candidate)
           if (!match) continue
-          const px = parseLengthPx(match[2], theme)
+          const px = parseLengthPx(match[1], theme)
           if (px === null || !Number.isFinite(px) || px < 0) continue
 
           cases.push({
@@ -1868,19 +1878,10 @@ function buildTailwindCases(records: CollectedRecord[]): {
             }
           }
           baseClasses.push(candidate)
-          const isUaDash =
-            rec.test === 'divide-style' &&
-            (candidate === 'divide-dashed' || candidate === 'divide-dotted')
           cases.push({
             id: nextId(`tw-${rec.test}-${candidate}`),
             source: { kind: 'tailwind', file: rec.file, test: rec.test, candidate },
             direction: 'ltr',
-            uaDashBandRects: isUaDash
-              ? [
-                  [26, 0, 32, cellH],
-                  [58, 0, 64, cellH],
-                ]
-              : undefined,
             theme,
             css: `${baseCss}\n${rec.css}`,
             root: {
@@ -2297,11 +2298,7 @@ function buildTailwindCases(records: CollectedRecord[]): {
           })
           mappedAny = true
         }
-      } else if (
-        rec.test === 'overflow' ||
-        rec.test === 'overflow-x' ||
-        rec.test === 'overflow-y'
-      ) {
+      } else if (rec.test === 'overflow') {
         for (const candidate of rec.candidates) {
           if (
             !candidate.endsWith('-hidden') &&
@@ -2309,7 +2306,6 @@ function buildTailwindCases(records: CollectedRecord[]): {
             !candidate.endsWith('-visible')
           )
             continue
-          if (rec.test !== 'overflow') continue // Native overflowHidden clips both axes uniformly
           cases.push({
             id: nextId(`tw-${rec.test}-${candidate}`),
             source: { kind: 'tailwind', file: rec.file, test: rec.test, candidate },
@@ -2491,9 +2487,59 @@ function buildTailwindCases(records: CollectedRecord[]): {
   return { cases, unmapped }
 }
 
+type IsolatedCssBuilder = (
+  candidates: Iterable<string>,
+  theme?: Record<string, string>,
+) => Promise<string>
+
+function createIsolatedCssBuilder(compile: TailwindCompile): IsolatedCssBuilder {
+  const stylesheetCache = new Map<string, string>()
+  const cssCache = new Map<string, string>()
+
+  const loadStylesheet = async (id: string, base: string) => {
+    const clean = id.startsWith('tailwindcss/') ? id.slice('tailwindcss/'.length) : id
+    const target = path.resolve(base, clean)
+    let content = stylesheetCache.get(target)
+    if (content === undefined) {
+      content = fs.readFileSync(target, 'utf8')
+      stylesheetCache.set(target, content)
+    }
+    return {
+      path: target,
+      base: path.dirname(target),
+      content,
+    }
+  }
+
+  return async (candidates: Iterable<string>, theme: Record<string, string> = {}) => {
+    const sortedCandidates = [...new Set(candidates)].sort()
+    const sortedThemeEntries = Object.entries(theme).sort(([a], [b]) => a.localeCompare(b))
+    const cacheKey = JSON.stringify([sortedThemeEntries, sortedCandidates])
+    const cached = cssCache.get(cacheKey)
+    if (cached !== undefined) return cached
+
+    const themeEntries = sortedThemeEntries.map(([k, v]) => `  ${k}: ${v};`).join('\n')
+    const inputCss = [
+      '@import "tailwindcss/theme.css";',
+      '@import "tailwindcss/utilities.css";',
+      themeEntries ? `@theme {\n${themeEntries}\n}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n')
+
+    const compiled = await compile(inputCss, {
+      base: tailwindPkgRoot,
+      loadStylesheet,
+    })
+    const css = compiled.build(sortedCandidates)
+    cssCache.set(cacheKey, css)
+    return css
+  }
+}
+
 async function buildExtraCases(
   startSeq: number,
-  compile: TailwindCompile,
+  buildCss: IsolatedCssBuilder,
 ): Promise<ExpandedVisualCase[]> {
   if (!fs.existsSync(extraCasesDir)) return []
   const files = fs
@@ -2518,31 +2564,7 @@ async function buildExtraCases(
     const candidates = new Set<string>()
     collectClasses(spec.root, candidates)
 
-    const themeEntries = Object.entries(spec.theme ?? {})
-      .map(([k, v]) => `  ${k}: ${v};`)
-      .join('\n')
-    const inputCss = [
-      '@import "tailwindcss/theme.css";',
-      '@import "tailwindcss/utilities.css";',
-      themeEntries ? `@theme {\n${themeEntries}\n}` : '',
-    ]
-      .filter(Boolean)
-      .join('\n')
-
-    const compiled = await compile(inputCss, {
-      base: tailwindPkgRoot,
-      async loadStylesheet(id, base) {
-        const clean = id.startsWith('tailwindcss/') ? id.slice('tailwindcss/'.length) : id
-        const target = path.resolve(base, clean)
-        return {
-          path: target,
-          base: path.dirname(target),
-          content: fs.readFileSync(target, 'utf8'),
-        }
-      },
-    })
-
-    const css = compiled.build([...candidates])
+    const css = await buildCss(candidates, spec.theme ?? {})
     const baseName = file.replace(/\.json$/, '')
     const baseId = `${String(seq++).padStart(4, '0')}-${sanitizeId(`extra-${baseName}`)}`
     const expanded = expandCase(
@@ -2577,26 +2599,12 @@ async function main() {
     const { cases: rawTailwindCases, unmapped: unmappedRecords } = buildTailwindCases(
       session.records,
     )
-    const baseCompiler = await session.compile(
-      '@import "tailwindcss/theme.css";\n@import "tailwindcss/utilities.css";',
-      {
-        base: tailwindPkgRoot,
-        async loadStylesheet(id, base) {
-          const clean = id.startsWith('tailwindcss/') ? id.slice('tailwindcss/'.length) : id
-          const target = path.resolve(base, clean)
-          return {
-            path: target,
-            base: path.dirname(target),
-            content: fs.readFileSync(target, 'utf8'),
-          }
-        },
-      },
-    )
+    const buildCss = createIsolatedCssBuilder(session.compile)
     const tailwindCases: ExpandedVisualCase[] = []
     for (const tc of rawTailwindCases) {
       const candidates = new Set<string>()
       collectClasses(tc.root, candidates)
-      const helperCss = baseCompiler.build([...candidates])
+      const helperCss = await buildCss(candidates)
       const combinedCss = `${helperCss}\n${tc.css}`
       const expanded = expandCase(
         tc.id,
@@ -2607,10 +2615,11 @@ async function main() {
         combinedCss,
         tc.maxAeRatio,
         tc.uaDashBandRects,
+        tc.scale,
       )
       tailwindCases.push(...expanded)
     }
-    const extraCases = await buildExtraCases(rawTailwindCases.length + 1, session.compile)
+    const extraCases = await buildExtraCases(rawTailwindCases.length + 1, buildCss)
     allCases = [...tailwindCases, ...extraCases]
     tailwindCasesCount = tailwindCases.length
     extraCasesCount = extraCases.length
