@@ -79,6 +79,7 @@ enum TWResolvedElementRecord {
     case nativeFieldMaxContentWidth(CGFloat)
     case padding([TWResolvedPadding])
     case boxSizing(TW.BoxSizing)
+    case aspectRatio(CGFloat)
     case borderInsets(TWBoxInsets)
     case background(Color)
     case backgroundConsumer(UUID, Color)
@@ -101,6 +102,7 @@ struct TWElementState {
     var scopedPaddingEdges: Set<TWPaddingSide> = []
     var border = TWBoxInsets()
     var boxSizing = TW.BoxSizing.border
+    var aspectRatio: CGFloat? = nil
     var background: Color?
     var decoration = TWElementDecorationState()
     var backgroundRelays: [UUID] = []
@@ -149,6 +151,7 @@ struct TWElementState {
                     }
                 }
             case .boxSizing(let value): boxSizing = value
+            case .aspectRatio(let value): aspectRatio = value
             case .borderInsets(let value): border = value
             case .background(let value): background = value
             case .backgroundConsumer(_, let color): decoration.apply(.background(color))
@@ -515,6 +518,7 @@ private struct TWElementLayoutState: Sendable {
     let sizingFields: TWElementSizeFields
     let padding, border: TWBoxInsets
     let boxSizing: TW.BoxSizing
+    let aspectRatio: CGFloat?
     let runtimeResize: TWRuntimeResizeSize
     let intrinsicText: Bool
     let originalNativeTextDeclaration: Bool
@@ -538,6 +542,7 @@ private struct TWElementLayoutState: Sendable {
         padding = state.padding
         border = state.border
         boxSizing = state.boxSizing
+        aspectRatio = state.aspectRatio
         intrinsicText = state.intrinsicText
         originalNativeTextDeclaration = state.originalNativeTextDeclaration
         usesNativeTextBlockSize =
@@ -674,6 +679,7 @@ private struct TWElementLayout: Layout {
                 && configuration.fractionReference(horizontal: true, proposal: width) != nil)
             || options.widthMinContent || options.widthMaxContent
             || options.minWidth != nil || options.maxWidth != nil
+            || state.aspectRatio != nil
         let ownsHeight =
             (configuration.axes.contains(.vertical) && height != nil)
             || options.height != nil || state.runtimeResize.height != nil
@@ -681,6 +687,7 @@ private struct TWElementLayout: Layout {
                 && configuration.fractionReference(horizontal: false, proposal: height) != nil)
             || options.heightMaxContent
             || options.minHeight != nil || options.maxHeight != nil
+            || state.aspectRatio != nil
         return ProposedViewSize(
             width: ownsWidth ? resolved.width : width.map { max(0, $0 - horizontal) },
             height: ownsHeight ? resolved.height : height.map { max(0, $0 - vertical) })
@@ -825,12 +832,70 @@ private struct TWElementLayout: Layout {
         } else {
             intrinsicX = state.nativeFieldMaxContentWidth ?? native.width
         }
-        let finalX = axis(width, horizontal: true, intrinsic: intrinsicX, configuration: config)
+        var finalX = axis(width, horizontal: true, intrinsic: intrinsicX, configuration: config)
         let finalProposal = contentProposal(
             proposal,
             resolved: ProposedViewSize(width: finalX.content, height: offered.height), configuration: config)
         let wrapped = finalProposal == offered ? native : child.sizeThatFits(finalProposal)
-        let finalY = axis(height, horizontal: false, intrinsic: wrapped.height, configuration: config)
+        var finalY = axis(height, horizontal: false, intrinsic: wrapped.height, configuration: config)
+        if let ratio = state.aspectRatio {
+            if definiteX && !definiteY {
+                let derived = state.boxSizing == .border ? finalX.borderBox / ratio : finalX.content / ratio
+                finalY = TWBoxAxis.resolve(
+                    declared: derived,
+                    minimum: options.minHeight,
+                    maximum: options.maxHeight,
+                    intrinsicContent: wrapped.height,
+                    padding: padding.vertical,
+                    border: state.border.vertical,
+                    sizing: state.boxSizing,
+                    intrinsicKeyword: false)
+            } else if definiteY && !definiteX {
+                let derived = state.boxSizing == .border ? finalY.borderBox * ratio : finalY.content * ratio
+                finalX = TWBoxAxis.resolve(
+                    declared: derived,
+                    minimum: options.minWidth,
+                    maximum: options.maxWidth,
+                    intrinsicContent: intrinsicX,
+                    padding: padding.horizontal,
+                    border: state.border.horizontal,
+                    sizing: state.boxSizing,
+                    intrinsicKeyword: false)
+            } else if !definiteX && !definiteY {
+                if let w = width, height == nil {
+                    finalX = TWBoxAxis.resolve(
+                        declared: w, minimum: options.minWidth, maximum: options.maxWidth,
+                        intrinsicContent: intrinsicX, padding: padding.horizontal, border: state.border.horizontal,
+                        sizing: .border, intrinsicKeyword: false)
+                    let derived = state.boxSizing == .border ? finalX.borderBox / ratio : finalX.content / ratio
+                    finalY = TWBoxAxis.resolve(
+                        declared: derived, minimum: options.minHeight, maximum: options.maxHeight,
+                        intrinsicContent: wrapped.height, padding: padding.vertical, border: state.border.vertical,
+                        sizing: state.boxSizing, intrinsicKeyword: false)
+                } else if let h = height, width == nil {
+                    finalY = TWBoxAxis.resolve(
+                        declared: h, minimum: options.minHeight, maximum: options.maxHeight,
+                        intrinsicContent: wrapped.height, padding: padding.vertical, border: state.border.vertical,
+                        sizing: .border, intrinsicKeyword: false)
+                    let derived = state.boxSizing == .border ? finalY.borderBox * ratio : finalY.content * ratio
+                    finalX = TWBoxAxis.resolve(
+                        declared: derived, minimum: options.minWidth, maximum: options.maxWidth,
+                        intrinsicContent: intrinsicX, padding: padding.horizontal, border: state.border.horizontal,
+                        sizing: state.boxSizing, intrinsicKeyword: false)
+                } else if let w = width, let h = height {
+                    let fitW = min(w, h * ratio)
+                    let fitH = min(h, w / ratio)
+                    finalX = TWBoxAxis.resolve(
+                        declared: fitW, minimum: options.minWidth, maximum: options.maxWidth,
+                        intrinsicContent: intrinsicX, padding: padding.horizontal, border: state.border.horizontal,
+                        sizing: .border, intrinsicKeyword: false)
+                    finalY = TWBoxAxis.resolve(
+                        declared: fitH, minimum: options.minHeight, maximum: options.maxHeight,
+                        intrinsicContent: wrapped.height, padding: padding.vertical, border: state.border.vertical,
+                        sizing: .border, intrinsicKeyword: false)
+                }
+            }
+        }
         let metadataKey = publishMetadata(
             child, minContentWidth: options.widthMinContent ? intrinsicX : nil,
             configuration: config, offered: offered, native: native, canCache: canCache, cache: &cache)
