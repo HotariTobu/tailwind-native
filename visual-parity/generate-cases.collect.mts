@@ -75,7 +75,12 @@ function createExpectProxy(asyncMatcher: boolean): unknown {
   return proxy
 }
 
-async function createViteServer(plugins: unknown[]) {
+interface ViteDevServerLike {
+  ssrLoadModule: (url: string) => Promise<unknown>
+  close: () => Promise<void>
+}
+
+async function createViteServer(plugins: unknown[]): Promise<ViteDevServerLike> {
   const vitestPkg = fs.realpathSync(
     path.resolve(tailwindRepoRoot, 'node_modules/vitest/package.json'),
   )
@@ -87,7 +92,9 @@ async function createViteServer(plugins: unknown[]) {
   }
   const viteRel = vitePkgJson.exports?.['.']?.import ?? vitePkgJson.main ?? 'dist/node/index.js'
   const viteEntry = pathToFileURL(path.resolve(path.dirname(vitePkg), viteRel)).href
-  const { createServer } = (await import(viteEntry)) as typeof import('vite')
+  const { createServer } = (await import(viteEntry)) as {
+    createServer: (config: Record<string, unknown>) => Promise<ViteDevServerLike>
+  }
   return createServer({
     root: tailwindPkgRoot,
     logLevel: 'silent',

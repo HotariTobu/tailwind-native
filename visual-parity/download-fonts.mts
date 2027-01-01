@@ -1,6 +1,7 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 const NOTO_COMMIT = 'e0ddd89f2ace818daaa29029b6f19374b8ce4d77'
 const BASE_URL = `https://raw.githubusercontent.com/notofonts/notofonts.github.io/${NOTO_COMMIT}/fonts`
@@ -78,8 +79,76 @@ const FONTS: Array<{ dir: string; file: string; sha256: string }> = [
   },
 ]
 
+const REQUEST_TIMEOUT_MS = 30_000
+const MAX_ATTEMPTS = 3
+const INITIAL_BACKOFF_MS = 500
+const CONCURRENCY_LIMIT = 4
+
+export const FONT_MANIFEST_DIGEST = crypto
+  .createHash('sha256')
+  .update(JSON.stringify({ commit: NOTO_COMMIT, fonts: FONTS }))
+  .digest('hex')
+  .slice(0, 16)
+
 function sha256Hex(buf: Buffer): string {
   return crypto.createHash('sha256').update(buf).digest('hex')
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+async function fetchWithRetry(url: string): Promise<Buffer> {
+  let lastError: unknown
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
+      if (!res.ok) {
+        const err = new Error(`Failed to download ${url}: HTTP ${res.status}`)
+        if (res.status >= 400 && res.status < 500 && res.status !== 429) {
+          throw err
+        }
+        lastError = err
+      } else {
+        return Buffer.from(await res.arrayBuffer())
+      }
+    } catch (err) {
+      if (err instanceof Error && err.message.startsWith('Failed to download ')) {
+        throw err
+      }
+      lastError = err
+    }
+    if (attempt < MAX_ATTEMPTS) {
+      await sleep(INITIAL_BACKOFF_MS * 2 ** (attempt - 1))
+    }
+  }
+  throw lastError
+}
+
+async function downloadFont(
+  outDir: string,
+  { dir, file, sha256 }: (typeof FONTS)[number],
+): Promise<void> {
+  const dest = path.join(outDir, file)
+  if (fs.existsSync(dest) && sha256Hex(fs.readFileSync(dest)) === sha256) return
+  const url = `${BASE_URL}/${dir}/${file}`
+  const buf = await fetchWithRetry(url)
+  const actual = sha256Hex(buf)
+  if (actual !== sha256) {
+    throw new Error(`SHA-256 mismatch for ${file}: expected ${sha256}, got ${actual}`)
+  }
+  const tmpDest = `${dest}.tmp.${process.pid}`
+  try {
+    fs.writeFileSync(tmpDest, buf)
+    fs.renameSync(tmpDest, dest)
+  } catch (err) {
+    try {
+      fs.unlinkSync(tmpDest)
+    } catch {
+      // ignore cleanup errors
+    }
+    throw err
+  }
 }
 
 async function main(): Promise<void> {
@@ -89,26 +158,21 @@ async function main(): Promise<void> {
     process.exit(1)
   }
   fs.mkdirSync(outDir, { recursive: true })
-  await Promise.all(
-    FONTS.map(async ({ dir, file, sha256 }) => {
-      const dest = path.join(outDir, file)
-      if (fs.existsSync(dest) && sha256Hex(fs.readFileSync(dest)) === sha256) return
-      const url = `${BASE_URL}/${dir}/${file}`
-      const res = await fetch(url)
-      if (!res.ok) {
-        throw new Error(`Failed to download ${url}: HTTP ${res.status}`)
-      }
-      const buf = Buffer.from(await res.arrayBuffer())
-      const actual = sha256Hex(buf)
-      if (actual !== sha256) {
-        throw new Error(`SHA-256 mismatch for ${file}: expected ${sha256}, got ${actual}`)
-      }
-      fs.writeFileSync(dest, buf)
-    }),
-  )
+  let cursor = 0
+  const workerCount = Math.min(CONCURRENCY_LIMIT, FONTS.length)
+  const worker = async () => {
+    while (true) {
+      const idx = cursor++
+      if (idx >= FONTS.length) break
+      await downloadFont(outDir, FONTS[idx])
+    }
+  }
+  await Promise.all(Array.from({ length: workerCount }, () => worker()))
 }
 
-main().catch((err) => {
-  console.error(err)
-  process.exit(1)
-})
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  main().catch((err) => {
+    console.error(err)
+    process.exit(1)
+  })
+}

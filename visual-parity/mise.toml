@@ -1,8 +1,21 @@
 [tools]
 biome = "2.6.12"
 
+[tasks.install]
+hide = true
+sources = ["pnpm-lock.yaml"]
+outputs = ["node_modules/.modules.yaml"]
+run = [
+  "pnpm install --frozen-lockfile",
+  "touch node_modules/.modules.yaml",
+]
+
 [tasks.fmt]
 run = "biome check --write ."
 
 [tasks.lint]
-run = "biome check ."
+depends = ["install"]
+run = [
+  "biome check .",
+  "pnpm exec tsc --noEmit",
+]
