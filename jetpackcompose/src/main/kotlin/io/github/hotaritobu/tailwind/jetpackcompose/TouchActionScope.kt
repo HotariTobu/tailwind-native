@@ -14,7 +14,8 @@ import androidx.compose.ui.unit.IntSize
  * Restricts direct-touch starts on this content within an enclosing touch-aware viewport. Stock
  * Foundation viewports do not consume this metadata. Child gestures remain native.
  */
-fun Modifier.touchAction(action: TW.TouchAction): Modifier = then(TWTouchPolicyElement(action))
+public fun Modifier.touchAction(action: TW.TouchAction): Modifier =
+    then(TWTouchPolicyElement(action))
 
 internal object TWTouchOwnerKey
 

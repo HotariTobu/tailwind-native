@@ -4,7 +4,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
 
 /** Collection indices are zero-based; an+b uses one-based positions and n >= 0. */
-fun TW.matchesChild(condition: TW.ChildCondition, index: Int, count: Int): Boolean {
+public fun TW.matchesChild(condition: TW.ChildCondition, index: Int, count: Int): Boolean {
     require(index >= 0 && index < count) { "Child index must belong to the collection" }
     fun nth(ordinal: Int, a: Int, b: Int): Boolean {
         val difference = ordinal.toLong() - b.toLong()
@@ -27,14 +27,14 @@ fun TW.matchesChild(condition: TW.ChildCondition, index: Int, count: Int): Boole
 }
 
 /** Supply the position from the native collection; no layout or control is added. */
-inline fun Modifier.atChild(
+public inline fun Modifier.atChild(
     condition: TW.ChildCondition,
     index: Int,
     count: Int,
     transform: Modifier.() -> Modifier,
 ): Modifier = variant(TW.matchesChild(condition, index, count), transform)
 
-inline fun TextStyle.atChild(
+public inline fun TextStyle.atChild(
     condition: TW.ChildCondition,
     index: Int,
     count: Int,

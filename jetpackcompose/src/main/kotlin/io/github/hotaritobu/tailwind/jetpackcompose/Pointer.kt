@@ -44,5 +44,5 @@ private val TW.Cursor.native: PointerIcon
 /**
  * Uses native mouse-hover icons. Child cursor styles take precedence unless explicitly overridden.
  */
-fun Modifier.cursor(style: TW.Cursor, overrideDescendants: Boolean = false): Modifier =
+public fun Modifier.cursor(style: TW.Cursor, overrideDescendants: Boolean = false): Modifier =
     pointerHoverIcon(style.native, overrideDescendants)

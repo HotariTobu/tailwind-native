@@ -16,14 +16,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
-object TW {
+public object TW {
     /** Offsets and CSS text-shadow blur radius are in dp. */
     @Immutable
-    data class TextShadow(
+    public data class TextShadow(
         val color: Color,
         val blur: Number = 0,
         val x: Number = 0,
@@ -39,7 +40,7 @@ object TW {
 
     /** A sequential drop-shadow filter; blur is a Gaussian standard deviation in dp. */
     @Immutable
-    data class DropShadowLayer(
+    public data class DropShadowLayer(
         val color: Color,
         val blur: Number = 0,
         val x: Number = 0,
@@ -53,7 +54,11 @@ object TW {
         }
     }
 
-    enum class DropShadow(val y: Float, val blur: Float, val opacity: Float) {
+    public enum class DropShadow(
+        public val y: Float,
+        public val blur: Float,
+        public val opacity: Float,
+    ) {
         None(0f, 0f, 0f),
         Xs(1f, 1f, .05f),
         Sm(1f, 2f, .15f),
@@ -63,36 +68,36 @@ object TW {
         Xxl(25f, 25f, .15f),
     }
 
-    enum class BackgroundAttachment {
+    public enum class BackgroundAttachment {
         Scroll,
         Fixed,
     }
 
     @Immutable
-    sealed interface ChildCondition {
-        data object First : ChildCondition
+    public sealed interface ChildCondition {
+        public data object First : ChildCondition
 
-        data object Last : ChildCondition
+        public data object Last : ChildCondition
 
-        data object Only : ChildCondition
+        public data object Only : ChildCondition
 
-        data object Odd : ChildCondition
+        public data object Odd : ChildCondition
 
-        data object Even : ChildCondition
+        public data object Even : ChildCondition
 
-        data class Nth(val a: Int, val b: Int) : ChildCondition
+        public data class Nth(val a: Int, val b: Int) : ChildCondition
 
-        data class NthLast(val a: Int, val b: Int) : ChildCondition
+        public data class NthLast(val a: Int, val b: Int) : ChildCondition
 
-        data class Not(val condition: ChildCondition) : ChildCondition
+        public data class Not(val condition: ChildCondition) : ChildCondition
 
-        data class All(val conditions: List<ChildCondition>) : ChildCondition
+        public data class All(val conditions: List<ChildCondition>) : ChildCondition
 
-        data class Any(val conditions: List<ChildCondition>) : ChildCondition
+        public data class Any(val conditions: List<ChildCondition>) : ChildCondition
     }
 
     @Immutable
-    data class Ease(val x1: Float, val y1: Float, val x2: Float, val y2: Float) {
+    public data class Ease(val x1: Float, val y1: Float, val x2: Float, val y2: Float) {
         init {
             require(listOf(x1, y1, x2, y2).all { it.isFinite() } && x1 in 0f..1f && x2 in 0f..1f) {
                 "Bezier control points must be finite; x must be between zero and one"
@@ -102,22 +107,22 @@ object TW {
         val native: androidx.compose.animation.core.Easing
             get() = androidx.compose.animation.core.CubicBezierEasing(x1, y1, x2, y2)
 
-        companion object {
-            val Linear = Ease(0f, 0f, 1f, 1f)
-            val In = Ease(.4f, 0f, 1f, 1f)
-            val Out = Ease(0f, 0f, .2f, 1f)
-            val InOut = Ease(.4f, 0f, .2f, 1f)
+        public companion object {
+            public val Linear: Ease = Ease(0f, 0f, 1f, 1f)
+            public val In: Ease = Ease(.4f, 0f, 1f, 1f)
+            public val Out: Ease = Ease(0f, 0f, .2f, 1f)
+            public val InOut: Ease = Ease(.4f, 0f, .2f, 1f)
         }
     }
 
-    enum class FontFamily(val native: androidx.compose.ui.text.font.FontFamily) {
+    public enum class FontFamily(public val native: androidx.compose.ui.text.font.FontFamily) {
         Sans(androidx.compose.ui.text.font.FontFamily.SansSerif),
         Serif(androidx.compose.ui.text.font.FontFamily.Serif),
         Mono(androidx.compose.ui.text.font.FontFamily.Monospace),
     }
 
     /** Pass directly to the standard Image composable's contentScale parameter. */
-    enum class ObjectFit : ContentScale {
+    public enum class ObjectFit : ContentScale {
         Contain,
         Cover,
         Fill,
@@ -134,7 +139,7 @@ object TW {
             }.computeScaleFactor(srcSize, dstSize)
     }
 
-    enum class Edge {
+    public enum class Edge {
         Top,
         Bottom,
         Left,
@@ -144,10 +149,10 @@ object TW {
     }
 
     @Immutable
-    sealed interface BackgroundDimension {
-        data object Auto : BackgroundDimension
+    public sealed interface BackgroundDimension {
+        public data object Auto : BackgroundDimension
 
-        data class Points(val value: Float) : BackgroundDimension {
+        public data class Points(val value: Float) : BackgroundDimension {
             init {
                 require(value.isFinite() && value >= 0) {
                     "Background dimension must be finite and nonnegative"
@@ -155,7 +160,7 @@ object TW {
             }
         }
 
-        data class Fraction(val value: Float) : BackgroundDimension {
+        public data class Fraction(val value: Float) : BackgroundDimension {
             init {
                 require(value.isFinite() && value >= 0) {
                     "Background dimension must be finite and nonnegative"
@@ -165,19 +170,20 @@ object TW {
     }
 
     @Immutable
-    sealed interface BackgroundSize {
-        data object Auto : BackgroundSize
+    public sealed interface BackgroundSize {
+        public data object Auto : BackgroundSize
 
-        data object Contain : BackgroundSize
+        public data object Contain : BackgroundSize
 
-        data object Cover : BackgroundSize
+        public data object Cover : BackgroundSize
 
-        data class Dimensions(
+        public data class Dimensions(
             val width: BackgroundDimension = BackgroundDimension.Auto,
             val height: BackgroundDimension = BackgroundDimension.Auto,
         ) : BackgroundSize
 
-        data class Points(val width: Float? = null, val height: Float? = null) : BackgroundSize {
+        public data class Points(val width: Float? = null, val height: Float? = null) :
+            BackgroundSize {
             init {
                 require(listOfNotNull(width, height).all { it.isFinite() && it >= 0 }) {
                     "Background image dimensions must be finite and nonnegative"
@@ -185,7 +191,8 @@ object TW {
             }
         }
 
-        data class Fraction(val width: Float? = null, val height: Float? = null) : BackgroundSize {
+        public data class Fraction(val width: Float? = null, val height: Float? = null) :
+            BackgroundSize {
             init {
                 require(listOfNotNull(width, height).all { it.isFinite() && it >= 0 }) {
                     "Background image dimensions must be finite and nonnegative"
@@ -194,14 +201,14 @@ object TW {
         }
     }
 
-    enum class BackgroundAxisRepeat {
+    public enum class BackgroundAxisRepeat {
         Repeat,
         NoRepeat,
         Space,
         Round,
     }
 
-    enum class BackgroundRepeat {
+    public enum class BackgroundRepeat {
         Repeat,
         RepeatX,
         RepeatY,
@@ -210,29 +217,29 @@ object TW {
         Round,
     }
 
-    enum class Backface {
+    public enum class Backface {
         Visible,
         Hidden,
     }
 
-    enum class ScrollbarWidth {
+    public enum class ScrollbarWidth {
         Auto,
         Thin,
         None,
     }
 
-    enum class SnapAlign {
+    public enum class SnapAlign {
         Start,
         Center,
         End,
     }
 
-    enum class SnapStrictness {
+    public enum class SnapStrictness {
         Mandatory,
         Proximity,
     }
 
-    enum class Resize {
+    public enum class Resize {
         None,
         Both,
         X,
@@ -241,7 +248,7 @@ object TW {
         Block,
     }
 
-    enum class Cursor {
+    public enum class Cursor {
         Default,
         Pointer,
         Text,
@@ -273,7 +280,7 @@ object TW {
         NwseResize,
     }
 
-    enum class AnimationFillMode {
+    public enum class AnimationFillMode {
         None,
         Forwards,
         Backwards,
@@ -286,7 +293,7 @@ object TW {
             get() = this == Forwards || this == Both
     }
 
-    enum class AnimationDirection {
+    public enum class AnimationDirection {
         Normal,
         Reverse,
         Alternate,
@@ -306,7 +313,7 @@ object TW {
 
     /** Absolute milliseconds; ease applies to the segment ending at this frame. */
     @Immutable
-    data class Keyframe(val value: Float, val time: Int, val ease: Ease = Ease.InOut) {
+    public data class Keyframe(val value: Float, val time: Int, val ease: Ease = Ease.InOut) {
         init {
             require(value.isFinite() && time >= 0) {
                 "Keyframe values must be finite and times nonnegative"
@@ -314,7 +321,7 @@ object TW {
         }
     }
 
-    enum class LineStyle {
+    public enum class LineStyle {
         Solid,
         Dashed,
         Dotted,
@@ -322,23 +329,23 @@ object TW {
         None,
     }
 
-    enum class GradientInterpolation {
+    public enum class GradientInterpolation {
         Oklab,
         Srgb,
         LinearRgb,
     }
 
-    enum class RadialShape {
+    public enum class RadialShape {
         Ellipse,
         Circle,
     }
 
-    enum class MaskMode {
+    public enum class MaskMode {
         Alpha,
         Luminance,
     }
 
-    enum class MaskComposite {
+    public enum class MaskComposite {
         Add,
         Subtract,
         Intersect,
@@ -347,8 +354,8 @@ object TW {
 
     /** Flexible tracks use a zero minimum, matching Tailwind numbered grid tracks. */
     @Immutable
-    sealed interface GridMinimum {
-        data class Points(val value: Float) : GridMinimum {
+    public sealed interface GridMinimum {
+        public data class Points(val value: Float) : GridMinimum {
             init {
                 require(value.isFinite() && value >= 0) {
                     "Grid track values must be finite and nonnegative"
@@ -356,7 +363,7 @@ object TW {
             }
         }
 
-        data class Percent(val value: Float) : GridMinimum {
+        public data class Percent(val value: Float) : GridMinimum {
             init {
                 require(value.isFinite() && value >= 0) {
                     "Grid percentages must be finite and nonnegative"
@@ -364,18 +371,18 @@ object TW {
             }
         }
 
-        data object Auto : GridMinimum
+        public data object Auto : GridMinimum
 
-        data object MinContent : GridMinimum
+        public data object MinContent : GridMinimum
 
-        data object MaxContent : GridMinimum
+        public data object MaxContent : GridMinimum
     }
 
     @Immutable
-    sealed interface GridMaximum {
-        data class Points(val value: Float) : GridMaximum
+    public sealed interface GridMaximum {
+        public data class Points(val value: Float) : GridMaximum
 
-        data class Percent(val value: Float) : GridMaximum {
+        public data class Percent(val value: Float) : GridMaximum {
             init {
                 require(value.isFinite() && value >= 0) {
                     "Grid percentages must be finite and nonnegative"
@@ -383,21 +390,21 @@ object TW {
             }
         }
 
-        data class Fr(val value: Float) : GridMaximum
+        public data class Fr(val value: Float) : GridMaximum
 
-        data object Auto : GridMaximum
+        public data object Auto : GridMaximum
 
-        data object MinContent : GridMaximum
+        public data object MinContent : GridMaximum
 
-        data object MaxContent : GridMaximum
+        public data object MaxContent : GridMaximum
     }
 
     @Immutable
-    sealed interface GridTrack {
-        data object MinContent : GridTrack
+    public sealed interface GridTrack {
+        public data object MinContent : GridTrack
 
         /** Content-sized track capped in dp, without reducing its automatic minimum. */
-        data class FitContent(val value: Float) : GridTrack {
+        public data class FitContent(val value: Float) : GridTrack {
             init {
                 require(value.isFinite() && value >= 0) {
                     "Grid track values must be finite and nonnegative"
@@ -406,7 +413,7 @@ object TW {
         }
 
         /** Content-sized track capped by a percentage of the container axis before gaps. */
-        data class FitContentPercent(val value: Float) : GridTrack {
+        public data class FitContentPercent(val value: Float) : GridTrack {
             init {
                 require(value.isFinite() && value >= 0) {
                     "Grid percentages must be finite and nonnegative"
@@ -414,12 +421,12 @@ object TW {
             }
         }
 
-        data object MaxContent : GridTrack
+        public data object MaxContent : GridTrack
 
-        data object Auto : GridTrack
+        public data object Auto : GridTrack
 
         /** Percentage of the container axis before gaps; 100 means the full axis. */
-        data class Percent(val value: Float) : GridTrack {
+        public data class Percent(val value: Float) : GridTrack {
             init {
                 require(value.isFinite() && value >= 0) {
                     "Grid percentages must be finite and nonnegative"
@@ -427,7 +434,7 @@ object TW {
             }
         }
 
-        data class Points(val value: Float) : GridTrack {
+        public data class Points(val value: Float) : GridTrack {
             init {
                 require(value.isFinite() && value >= 0) {
                     "Grid track values must be finite and nonnegative"
@@ -435,18 +442,18 @@ object TW {
             }
         }
 
-        data class MinMax(val minimum: GridMinimum, val maximum: GridMaximum) : GridTrack {
-            constructor(
+        public data class MinMax(val minimum: GridMinimum, val maximum: GridMaximum) : GridTrack {
+            public constructor(
                 minimum: Float,
                 maximum: GridMaximum,
             ) : this(GridMinimum.Points(minimum), maximum)
 
-            constructor(
+            public constructor(
                 minimum: Float,
                 fr: Float,
             ) : this(GridMinimum.Points(minimum), GridMaximum.Fr(fr))
 
-            constructor(minimum: GridMinimum, fr: Float) : this(minimum, GridMaximum.Fr(fr))
+            public constructor(minimum: GridMinimum, fr: Float) : this(minimum, GridMaximum.Fr(fr))
 
             val fr: Float
                 get() = (maximum as? GridMaximum.Fr)?.value ?: 0f
@@ -467,7 +474,7 @@ object TW {
             }
         }
 
-        data class Fr(val value: Float) : GridTrack {
+        public data class Fr(val value: Float) : GridTrack {
             init {
                 require(value.isFinite() && value >= 0) {
                     "Grid track values must be finite and nonnegative"
@@ -477,18 +484,22 @@ object TW {
     }
 
     @Immutable
-    data class ThemeColor(val name: String, val fallback: Color, val opacityPercent: Float = 100f) {
+    public data class ThemeColor(
+        val name: String,
+        val fallback: Color,
+        val opacityPercent: Float = 100f,
+    ) {
         init {
             require(opacityPercent.isFinite() && opacityPercent in 0f..100f) {
                 "Opacity must be between zero and one hundred"
             }
         }
 
-        fun opacityPercent(value: Float) = copy(opacityPercent = value)
+        public fun opacityPercent(value: Float): ThemeColor = copy(opacityPercent = value)
     }
 
     @Immutable
-    data class ThemeBreakpoint(val name: String, val fallback: Float) {
+    public data class ThemeBreakpoint(val name: String, val fallback: Float) {
         init {
             require(fallback.isFinite() && fallback >= 0) {
                 "Breakpoint must be finite and nonnegative"
@@ -497,7 +508,7 @@ object TW {
     }
 
     @Immutable
-    data class ThemeContainer(val name: String, val fallback: Float) {
+    public data class ThemeContainer(val name: String, val fallback: Float) {
         init {
             require(fallback.isFinite() && fallback >= 0) {
                 "Container threshold must be finite and nonnegative"
@@ -506,7 +517,7 @@ object TW {
     }
 
     @Immutable
-    data class ThemeLength(val name: String, val fallback: Float) {
+    public data class ThemeLength(val name: String, val fallback: Float) {
         init {
             require(fallback.isFinite() && fallback >= 0) {
                 "Length must be finite and nonnegative"
@@ -515,7 +526,7 @@ object TW {
     }
 
     @Immutable
-    data class Theme(
+    public data class Theme(
         val colors: Map<String, Color> = emptyMap(),
         val breakpoints: Map<String, Float> = emptyMap(),
         val containers: Map<String, Float> = emptyMap(),
@@ -533,79 +544,81 @@ object TW {
             }
         }
 
-        fun color(token: ThemeColor): Color {
+        public fun color(token: ThemeColor): Color {
             val resolved = colors[token.name] ?: token.fallback
             return resolved.copy(alpha = resolved.alpha * token.opacityPercent / 100)
         }
 
-        fun length(token: ThemeLength): Float = lengths[token.name] ?: token.fallback
+        public fun length(token: ThemeLength): Float = lengths[token.name] ?: token.fallback
 
-        fun container(token: ThemeContainer): Float = containers[token.name] ?: token.fallback
+        public fun container(token: ThemeContainer): Float =
+            containers[token.name] ?: token.fallback
 
-        fun breakpoint(token: ThemeBreakpoint): Float = breakpoints[token.name] ?: token.fallback
+        public fun breakpoint(token: ThemeBreakpoint): Float =
+            breakpoints[token.name] ?: token.fallback
     }
 
     @Immutable
-    sealed interface PeerCondition {
-        data object Hover : PeerCondition
+    public sealed interface PeerCondition {
+        public data object Hover : PeerCondition
 
-        data object Pressed : PeerCondition
+        public data object Pressed : PeerCondition
 
-        data object Focus : PeerCondition
+        public data object Focus : PeerCondition
 
-        data object Disabled : PeerCondition
+        public data object Disabled : PeerCondition
 
-        data object Checked : PeerCondition
+        public data object Checked : PeerCondition
 
-        data object Selected : PeerCondition
+        public data object Selected : PeerCondition
 
-        data object Invalid : PeerCondition
+        public data object Invalid : PeerCondition
 
-        data object Valid : PeerCondition
+        public data object Valid : PeerCondition
 
-        data object Empty : PeerCondition
+        public data object Empty : PeerCondition
 
-        data object PlaceholderShown : PeerCondition
+        public data object PlaceholderShown : PeerCondition
 
-        data object ReadOnly : PeerCondition
+        public data object ReadOnly : PeerCondition
 
-        data object Required : PeerCondition
+        public data object Required : PeerCondition
 
-        data class Not(val condition: PeerCondition) : PeerCondition
+        public data class Not(val condition: PeerCondition) : PeerCondition
 
-        data class All(val conditions: List<PeerCondition>) : PeerCondition
+        public data class All(val conditions: List<PeerCondition>) : PeerCondition
 
-        data class Any(val conditions: List<PeerCondition>) : PeerCondition
+        public data class Any(val conditions: List<PeerCondition>) : PeerCondition
     }
 
     @Immutable
-    sealed interface GroupCondition {
-        data object Hover : GroupCondition
+    public sealed interface GroupCondition {
+        public data object Hover : GroupCondition
 
-        data object Pressed : GroupCondition
+        public data object Pressed : GroupCondition
 
-        data object Focus : GroupCondition
+        public data object Focus : GroupCondition
 
-        data object Disabled : GroupCondition
+        public data object Disabled : GroupCondition
 
-        data object Checked : GroupCondition
+        public data object Checked : GroupCondition
 
-        data object Selected : GroupCondition
+        public data object Selected : GroupCondition
 
-        data object Invalid : GroupCondition
+        public data object Invalid : GroupCondition
 
-        data class Not(val condition: GroupCondition) : GroupCondition
+        public data class Not(val condition: GroupCondition) : GroupCondition
 
-        data class All(val conditions: List<GroupCondition>) : GroupCondition
+        public data class All(val conditions: List<GroupCondition>) : GroupCondition
 
-        data class Any(val conditions: List<GroupCondition>) : GroupCondition
+        public data class Any(val conditions: List<GroupCondition>) : GroupCondition
     }
 
-    enum class Orientation {
+    public enum class Orientation {
         Portrait,
         Landscape;
 
-        fun matches(width: Float, height: Float): Boolean {
+        public fun matches(width: Float, height: Float): Boolean {
             require(width.isFinite() && height.isFinite() && width >= 0 && height >= 0) {
                 "Size must be finite and nonnegative"
             }
@@ -613,27 +626,27 @@ object TW {
         }
     }
 
-    enum class GridFlow {
+    public enum class GridFlow {
         Row,
         Column,
         RowDense,
         ColumnDense,
     }
 
-    enum class FlexDirection {
+    public enum class FlexDirection {
         Row,
         RowReverse,
         Column,
         ColumnReverse,
     }
 
-    enum class FlexWrap {
+    public enum class FlexWrap {
         NoWrap,
         Wrap,
         WrapReverse,
     }
 
-    enum class Justify {
+    public enum class Justify {
         Start,
         End,
         Center,
@@ -643,7 +656,7 @@ object TW {
         Stretch,
     }
 
-    enum class Align {
+    public enum class Align {
         Start,
         End,
         Center,
@@ -651,7 +664,7 @@ object TW {
         Baseline,
     }
 
-    enum class AlignContent {
+    public enum class AlignContent {
         Start,
         End,
         Center,
@@ -662,37 +675,37 @@ object TW {
     }
 
     @Immutable
-    sealed interface FlexBasis {
-        data object Auto : FlexBasis
+    public sealed interface FlexBasis {
+        public data object Auto : FlexBasis
 
-        data class Spacing(val value: Double) : FlexBasis {
+        public data class Spacing(val value: Double) : FlexBasis {
             init {
                 spacing(value)
             }
         }
 
-        data class Fraction(val value: Double) : FlexBasis {
+        public data class Fraction(val value: Double) : FlexBasis {
             init {
                 require(value.isFinite() && value >= 0)
             }
         }
     }
 
-    const val spacingUnit: Double = 4.0
+    public const val spacingUnit: Double = 4.0
 
-    fun spacing(value: Number): androidx.compose.ui.unit.Dp {
+    public fun spacing(value: Number): androidx.compose.ui.unit.Dp {
         require(value.toDouble() >= 0) { "Spacing must be nonnegative" }
         return signedSpacing(value)
     }
 
-    fun signedSpacing(value: Number): androidx.compose.ui.unit.Dp {
+    public fun signedSpacing(value: Number): androidx.compose.ui.unit.Dp {
         val points = finiteNumber(value) * spacingUnit
         return nativeFloat(points).dp
     }
 
     @Immutable
-    class Radius(points: Number) {
-        val points: Float
+    public class Radius(points: Number) {
+        public val points: Float
 
         init {
             val value = points.toDouble()
@@ -708,22 +721,23 @@ object TW {
 
         override fun toString(): String = "Radius($points)"
 
-        companion object {
-            val None = Radius(0)
-            val Xs = Radius(2)
-            val Sm = Radius(4)
-            val Md = Radius(6)
-            val Lg = Radius(8)
-            val Xl = Radius(12)
-            val Xxl = Radius(16)
-            val Xxxl = Radius(24)
-            val X4l = Radius(32)
-            val Full = Radius(Float.POSITIVE_INFINITY)
-            val presets = listOf(None, Xs, Sm, Md, Lg, Xl, Xxl, Xxxl, X4l, Full)
+        public companion object {
+            public val None: Radius = Radius(0)
+            public val Xs: Radius = Radius(2)
+            public val Sm: Radius = Radius(4)
+            public val Md: Radius = Radius(6)
+            public val Lg: Radius = Radius(8)
+            public val Xl: Radius = Radius(12)
+            public val Xxl: Radius = Radius(16)
+            public val Xxxl: Radius = Radius(24)
+            public val X4l: Radius = Radius(32)
+            public val Full: Radius = Radius(Float.POSITIVE_INFINITY)
+            public val presets: List<Radius> =
+                listOf(None, Xs, Sm, Md, Lg, Xl, Xxl, Xxxl, X4l, Full)
         }
     }
 
-    enum class TextSize(val points: Int) {
+    public enum class TextSize(public val points: Int) {
         Xs(12),
         Sm(14),
         Base(16),
@@ -738,10 +752,10 @@ object TW {
         X8l(96),
         X9l(128);
 
-        val native
+        public val native: TextUnit
             get() = points.sp
 
-        val lineHeight: Int
+        public val lineHeight: Int
             get() =
                 when (this) {
                     Xs -> 16
@@ -760,7 +774,7 @@ object TW {
                 }
     }
 
-    enum class Weight(val points: Int) {
+    public enum class Weight(public val points: Int) {
         Thin(100),
         Extralight(200),
         Light(300),
@@ -771,11 +785,11 @@ object TW {
         Extrabold(800),
         Black(900);
 
-        val native
+        public val native: FontWeight
             get() = FontWeight(points)
     }
 
-    enum class Tracking(val em: Float) {
+    public enum class Tracking(public val em: Float) {
         Tighter(-0.05f),
         Tight(-0.025f),
         Normal(0f),
@@ -784,7 +798,7 @@ object TW {
         Widest(0.1f),
     }
 
-    enum class Leading(val em: Float) {
+    public enum class Leading(public val em: Float) {
         None(1f),
         Tight(1.25f),
         Snug(1.375f),
@@ -793,7 +807,7 @@ object TW {
         Loose(2f),
     }
 
-    enum class Container(val points: Int) {
+    public enum class Container(public val points: Int) {
         Xxxs(256),
         Xxs(288),
         Xs(320),
@@ -809,17 +823,17 @@ object TW {
         X7l(1280),
     }
 
-    enum class Breakpoint(val points: Int) {
+    public enum class Breakpoint(public val points: Int) {
         Sm(640),
         Md(768),
         Lg(1024),
         Xl(1280),
         Xxl(1536);
 
-        fun matches(width: Float) = width >= points
+        public fun matches(width: Float): Boolean = width >= points
     }
 
-    enum class Blur(val points: Int) {
+    public enum class Blur(public val points: Int) {
         None(0),
         Xs(4),
         Sm(8),
@@ -831,7 +845,7 @@ object TW {
     }
 
     @Immutable
-    data class ShadowLayer(
+    public data class ShadowLayer(
         val x: Float,
         val y: Float,
         val blur: Float,
@@ -849,14 +863,14 @@ object TW {
         }
     }
 
-    enum class InsetShadow(val layers: List<ShadowLayer>) {
+    public enum class InsetShadow(public val layers: List<ShadowLayer>) {
         None(emptyList()),
         Xxs(listOf(ShadowLayer(0f, 1f, 0f, 0f, .05f))),
         Xs(listOf(ShadowLayer(0f, 1f, 1f, 0f, .05f))),
         Sm(listOf(ShadowLayer(0f, 2f, 4f, 0f, .05f))),
     }
 
-    enum class Shadow(val layers: List<ShadowLayer>) {
+    public enum class Shadow(public val layers: List<ShadowLayer>) {
         None(listOf()),
         Xxs(listOf(ShadowLayer(0f, 1f, 0f, 0f, 0.05f))),
         Xs(listOf(ShadowLayer(0f, 1f, 2f, 0f, 0.05f))),
@@ -868,14 +882,14 @@ object TW {
     }
 
     /** The native layout's background positioning or painting box. */
-    enum class BackgroundBox {
+    public enum class BackgroundBox {
         Border,
         Padding,
         Content,
     }
 
     /** The nine CSS font-width classes, as percentages of the normal design width. */
-    enum class FontStretch(val percent: Float) {
+    public enum class FontStretch(public val percent: Float) {
         UltraCondensed(50f),
         ExtraCondensed(62.5f),
         Condensed(75f),
@@ -887,12 +901,12 @@ object TW {
         UltraExpanded(200f),
     }
 
-    class MaskLayer(
-        val composite: MaskComposite = MaskComposite.Add,
-        val mode: MaskMode = MaskMode.Alpha,
+    public class MaskLayer(
+        public val composite: MaskComposite = MaskComposite.Add,
+        public val mode: MaskMode = MaskMode.Alpha,
         internal val draw: DrawScope.() -> Unit,
     ) {
-        constructor(
+        public constructor(
             shape: Shape,
             composite: MaskComposite = MaskComposite.Add,
         ) : this(
@@ -903,7 +917,7 @@ object TW {
             },
         )
 
-        constructor(
+        public constructor(
             painter: Painter,
             composite: MaskComposite = MaskComposite.Add,
             mode: MaskMode = MaskMode.Alpha,
@@ -915,7 +929,7 @@ object TW {
             },
         )
 
-        constructor(
+        public constructor(
             brush: Brush,
             composite: MaskComposite = MaskComposite.Add,
             mode: MaskMode = MaskMode.Alpha,
@@ -925,14 +939,14 @@ object TW {
     /** Physical alignment for the standard Image composable's alignment parameter. */
     @Immutable
     @ConsistentCopyVisibility
-    data class ObjectPosition
+    public data class ObjectPosition
     private constructor(
         val x: Float,
         val y: Float,
         internal val offsetXPx: Float,
         internal val offsetYPx: Float,
     ) : Alignment {
-        constructor(x: Float = .5f, y: Float = .5f) : this(x, y, 0f, 0f)
+        public constructor(x: Float = .5f, y: Float = .5f) : this(x, y, 0f, 0f)
 
         internal fun offsetPixels(x: Float, y: Float) = copy(offsetXPx = x, offsetYPx = y)
 
@@ -952,21 +966,21 @@ object TW {
                 ((space.height - size.height) * y + offsetYPx).roundToInt(),
             )
 
-        companion object {
-            val TopLeft = ObjectPosition(0f, 0f)
-            val Top = ObjectPosition(.5f, 0f)
-            val TopRight = ObjectPosition(1f, 0f)
-            val Left = ObjectPosition(0f, .5f)
-            val Center = ObjectPosition()
-            val Right = ObjectPosition(1f, .5f)
-            val BottomLeft = ObjectPosition(0f, 1f)
-            val Bottom = ObjectPosition(.5f, 1f)
-            val BottomRight = ObjectPosition(1f, 1f)
+        public companion object {
+            public val TopLeft: ObjectPosition = ObjectPosition(0f, 0f)
+            public val Top: ObjectPosition = ObjectPosition(.5f, 0f)
+            public val TopRight: ObjectPosition = ObjectPosition(1f, 0f)
+            public val Left: ObjectPosition = ObjectPosition(0f, .5f)
+            public val Center: ObjectPosition = ObjectPosition()
+            public val Right: ObjectPosition = ObjectPosition(1f, .5f)
+            public val BottomLeft: ObjectPosition = ObjectPosition(0f, 1f)
+            public val Bottom: ObjectPosition = ObjectPosition(.5f, 1f)
+            public val BottomRight: ObjectPosition = ObjectPosition(1f, 1f)
         }
     }
 
     /** Scroll chaining and edge feedback for a standard native scrolling container. */
-    enum class OverscrollBehavior {
+    public enum class OverscrollBehavior {
         Auto,
         Contain,
         None,
@@ -979,7 +993,10 @@ object TW {
      * independently of layout direction; an admitted gesture may reverse. These viewports do not
      * provide default pinch or double-tap zoom.
      */
-    enum class TouchAction(internal val horizontal: Boolean, internal val vertical: Boolean) {
+    public enum class TouchAction(
+        internal val horizontal: Boolean,
+        internal val vertical: Boolean,
+    ) {
         Auto(true, true),
         None(false, false),
         PanX(true, false),
@@ -994,12 +1011,12 @@ object TW {
     }
 
     /** The box to which authored width, height and their bounds apply. */
-    enum class BoxSizing {
+    public enum class BoxSizing {
         Border,
         Content,
     }
 
-    enum class FloatSide {
+    public enum class FloatSide {
         None,
         Left,
         Right,
@@ -1007,7 +1024,7 @@ object TW {
         End,
     }
 
-    enum class ClearSide {
+    public enum class ClearSide {
         None,
         Left,
         Right,
@@ -1017,7 +1034,7 @@ object TW {
     }
 
     /** Flow is across atomic native children; a paragraph inside a child is not fragmented. */
-    enum class ColumnFill {
+    public enum class ColumnFill {
         Auto,
         Balance,
     }
@@ -1025,13 +1042,13 @@ object TW {
     /**
      * Whether a native editor retains its default preference or sizes from its displayed content.
      */
-    enum class FieldSizing {
+    public enum class FieldSizing {
         Fixed,
         Content,
     }
 
     /** Emergency wrapping and intrinsic sizing are separate parts of this policy. */
-    enum class OverflowWrap {
+    public enum class OverflowWrap {
         Normal,
         BreakWord,
         Anywhere,
@@ -1042,7 +1059,7 @@ object TW {
      * minima when no legal break can make progress in an empty column.
      */
     @Immutable
-    data class ParagraphFragmentation(
+    public data class ParagraphFragmentation(
         val avoidInside: Boolean = false,
         val widows: Int = 2,
         val orphans: Int = 2,
@@ -1057,7 +1074,7 @@ object TW {
      * do nothing; later entries override earlier entries and the global policy.
      */
     @Immutable
-    data class ParagraphFragmentationRange(
+    public data class ParagraphFragmentationRange(
         val start: Int,
         val end: Int,
         val policy: ParagraphFragmentation,
@@ -1068,7 +1085,7 @@ object TW {
     }
 
     /** Whitespace modes supported by the explicit read-only native paragraph factory. */
-    enum class ParagraphWhitespace {
+    public enum class ParagraphWhitespace {
         Normal,
         PreLine,
         Pre,
@@ -1085,17 +1102,17 @@ object TW {
     }
 
     /** The CSS table-layout algorithms. Fixed needs an explicit table width. */
-    enum class TableLayoutMode {
+    public enum class TableLayoutMode {
         Auto,
         Fixed,
     }
 
-    enum class TableBorderModel {
+    public enum class TableBorderModel {
         Collapse,
         Separate,
     }
 
-    enum class TableBorderStyle {
+    public enum class TableBorderStyle {
         None,
         Hidden,
         Dotted,
@@ -1105,17 +1122,17 @@ object TW {
     }
 
     @Immutable
-    sealed interface TableColumn {
-        data object Auto : TableColumn
+    public sealed interface TableColumn {
+        public data object Auto : TableColumn
 
-        data class Points(val value: Float) : TableColumn {
+        public data class Points(val value: Float) : TableColumn {
             init {
                 require(value.isFinite() && value >= 0)
             }
         }
 
         /** A percentage of the assignable table width; indefinite percentages act as auto. */
-        data class Percent(val value: Float) : TableColumn {
+        public data class Percent(val value: Float) : TableColumn {
             init {
                 require(value.isFinite() && value >= 0)
             }
@@ -1123,7 +1140,7 @@ object TW {
     }
 
     @Immutable
-    data class TableBorder(
+    public data class TableBorder(
         val width: Float = 1f,
         val color: Color = Color.Black,
         val style: TableBorderStyle = TableBorderStyle.Solid,
@@ -1132,8 +1149,8 @@ object TW {
             require(width.isFinite() && width >= 0)
         }
 
-        companion object {
-            val None = TableBorder(0f, style = TableBorderStyle.None)
+        public companion object {
+            public val None: TableBorder = TableBorder(0f, style = TableBorderStyle.None)
         }
 
         internal val effectiveWidth: Float
@@ -1143,318 +1160,318 @@ object TW {
     }
 
     @Immutable
-    data class TableCellBorders(
+    public data class TableCellBorders(
         val top: TableBorder = TableBorder.None,
         val end: TableBorder = TableBorder.None,
         val bottom: TableBorder = TableBorder.None,
         val start: TableBorder = TableBorder.None,
     ) {
-        constructor(all: TableBorder) : this(all, all, all, all)
+        public constructor(all: TableBorder) : this(all, all, all, all)
     }
 
     /** Native Unicode line opportunities, or no optional line opportunities. */
-    enum class TextIntrinsicWrap {
+    public enum class TextIntrinsicWrap {
         Normal,
         NoWrap,
         Anywhere,
     }
 
     /** Explicit discretionary hyphens only; dictionary hyphenation is not implemented. */
-    enum class TextIntrinsicHyphens {
+    public enum class TextIntrinsicHyphens {
         None,
         Manual,
     }
 
-    object Palette {
-        val red50 = paletteColor(0.971, 0.013, 17.38)
-        val red100 = paletteColor(0.936, 0.032, 17.717)
-        val red200 = paletteColor(0.885, 0.062, 18.334)
-        val red300 = paletteColor(0.808, 0.114, 19.571)
-        val red400 = paletteColor(0.704, 0.191, 22.216)
-        val red500 = paletteColor(0.637, 0.237, 25.331)
-        val red600 = paletteColor(0.577, 0.245, 27.325)
-        val red700 = paletteColor(0.505, 0.213, 27.518)
-        val red800 = paletteColor(0.444, 0.177, 26.899)
-        val red900 = paletteColor(0.396, 0.141, 25.723)
-        val red950 = paletteColor(0.258, 0.092, 26.042)
-        val orange50 = paletteColor(0.98, 0.016, 73.684)
-        val orange100 = paletteColor(0.954, 0.038, 75.164)
-        val orange200 = paletteColor(0.901, 0.076, 70.697)
-        val orange300 = paletteColor(0.837, 0.128, 66.29)
-        val orange400 = paletteColor(0.75, 0.183, 55.934)
-        val orange500 = paletteColor(0.705, 0.213, 47.604)
-        val orange600 = paletteColor(0.646, 0.222, 41.116)
-        val orange700 = paletteColor(0.553, 0.195, 38.402)
-        val orange800 = paletteColor(0.47, 0.157, 37.304)
-        val orange900 = paletteColor(0.408, 0.123, 38.172)
-        val orange950 = paletteColor(0.266, 0.079, 36.259)
-        val amber50 = paletteColor(0.987, 0.022, 95.277)
-        val amber100 = paletteColor(0.962, 0.059, 95.617)
-        val amber200 = paletteColor(0.924, 0.12, 95.746)
-        val amber300 = paletteColor(0.879, 0.169, 91.605)
-        val amber400 = paletteColor(0.828, 0.189, 84.429)
-        val amber500 = paletteColor(0.769, 0.188, 70.08)
-        val amber600 = paletteColor(0.666, 0.179, 58.318)
-        val amber700 = paletteColor(0.555, 0.163, 48.998)
-        val amber800 = paletteColor(0.473, 0.137, 46.201)
-        val amber900 = paletteColor(0.414, 0.112, 45.904)
-        val amber950 = paletteColor(0.279, 0.077, 45.635)
-        val yellow50 = paletteColor(0.987, 0.026, 102.212)
-        val yellow100 = paletteColor(0.973, 0.071, 103.193)
-        val yellow200 = paletteColor(0.945, 0.129, 101.54)
-        val yellow300 = paletteColor(0.905, 0.182, 98.111)
-        val yellow400 = paletteColor(0.852, 0.199, 91.936)
-        val yellow500 = paletteColor(0.795, 0.184, 86.047)
-        val yellow600 = paletteColor(0.681, 0.162, 75.834)
-        val yellow700 = paletteColor(0.554, 0.135, 66.442)
-        val yellow800 = paletteColor(0.476, 0.114, 61.907)
-        val yellow900 = paletteColor(0.421, 0.095, 57.708)
-        val yellow950 = paletteColor(0.286, 0.066, 53.813)
-        val lime50 = paletteColor(0.986, 0.031, 120.757)
-        val lime100 = paletteColor(0.967, 0.067, 122.328)
-        val lime200 = paletteColor(0.938, 0.127, 124.321)
-        val lime300 = paletteColor(0.897, 0.196, 126.665)
-        val lime400 = paletteColor(0.841, 0.238, 128.85)
-        val lime500 = paletteColor(0.768, 0.233, 130.85)
-        val lime600 = paletteColor(0.648, 0.2, 131.684)
-        val lime700 = paletteColor(0.532, 0.157, 131.589)
-        val lime800 = paletteColor(0.453, 0.124, 130.933)
-        val lime900 = paletteColor(0.405, 0.101, 131.063)
-        val lime950 = paletteColor(0.274, 0.072, 132.109)
-        val green50 = paletteColor(0.982, 0.018, 155.826)
-        val green100 = paletteColor(0.962, 0.044, 156.743)
-        val green200 = paletteColor(0.925, 0.084, 155.995)
-        val green300 = paletteColor(0.871, 0.15, 154.449)
-        val green400 = paletteColor(0.792, 0.209, 151.711)
-        val green500 = paletteColor(0.723, 0.219, 149.579)
-        val green600 = paletteColor(0.627, 0.194, 149.214)
-        val green700 = paletteColor(0.527, 0.154, 150.069)
-        val green800 = paletteColor(0.448, 0.119, 151.328)
-        val green900 = paletteColor(0.393, 0.095, 152.535)
-        val green950 = paletteColor(0.266, 0.065, 152.934)
-        val emerald50 = paletteColor(0.979, 0.021, 166.113)
-        val emerald100 = paletteColor(0.95, 0.052, 163.051)
-        val emerald200 = paletteColor(0.905, 0.093, 164.15)
-        val emerald300 = paletteColor(0.845, 0.143, 164.978)
-        val emerald400 = paletteColor(0.765, 0.177, 163.223)
-        val emerald500 = paletteColor(0.696, 0.17, 162.48)
-        val emerald600 = paletteColor(0.596, 0.145, 163.225)
-        val emerald700 = paletteColor(0.508, 0.118, 165.612)
-        val emerald800 = paletteColor(0.432, 0.095, 166.913)
-        val emerald900 = paletteColor(0.378, 0.077, 168.94)
-        val emerald950 = paletteColor(0.262, 0.051, 172.552)
-        val teal50 = paletteColor(0.984, 0.014, 180.72)
-        val teal100 = paletteColor(0.953, 0.051, 180.801)
-        val teal200 = paletteColor(0.91, 0.096, 180.426)
-        val teal300 = paletteColor(0.855, 0.138, 181.071)
-        val teal400 = paletteColor(0.777, 0.152, 181.912)
-        val teal500 = paletteColor(0.704, 0.14, 182.503)
-        val teal600 = paletteColor(0.6, 0.118, 184.704)
-        val teal700 = paletteColor(0.511, 0.096, 186.391)
-        val teal800 = paletteColor(0.437, 0.078, 188.216)
-        val teal900 = paletteColor(0.386, 0.063, 188.416)
-        val teal950 = paletteColor(0.277, 0.046, 192.524)
-        val cyan50 = paletteColor(0.984, 0.019, 200.873)
-        val cyan100 = paletteColor(0.956, 0.045, 203.388)
-        val cyan200 = paletteColor(0.917, 0.08, 205.041)
-        val cyan300 = paletteColor(0.865, 0.127, 207.078)
-        val cyan400 = paletteColor(0.789, 0.154, 211.53)
-        val cyan500 = paletteColor(0.715, 0.143, 215.221)
-        val cyan600 = paletteColor(0.609, 0.126, 221.723)
-        val cyan700 = paletteColor(0.52, 0.105, 223.128)
-        val cyan800 = paletteColor(0.45, 0.085, 224.283)
-        val cyan900 = paletteColor(0.398, 0.07, 227.392)
-        val cyan950 = paletteColor(0.302, 0.056, 229.695)
-        val sky50 = paletteColor(0.977, 0.013, 236.62)
-        val sky100 = paletteColor(0.951, 0.026, 236.824)
-        val sky200 = paletteColor(0.901, 0.058, 230.902)
-        val sky300 = paletteColor(0.828, 0.111, 230.318)
-        val sky400 = paletteColor(0.746, 0.16, 232.661)
-        val sky500 = paletteColor(0.685, 0.169, 237.323)
-        val sky600 = paletteColor(0.588, 0.158, 241.966)
-        val sky700 = paletteColor(0.5, 0.134, 242.749)
-        val sky800 = paletteColor(0.443, 0.11, 240.79)
-        val sky900 = paletteColor(0.391, 0.09, 240.876)
-        val sky950 = paletteColor(0.293, 0.066, 243.157)
-        val blue50 = paletteColor(0.97, 0.014, 254.604)
-        val blue100 = paletteColor(0.932, 0.032, 255.585)
-        val blue200 = paletteColor(0.882, 0.059, 254.128)
-        val blue300 = paletteColor(0.809, 0.105, 251.813)
-        val blue400 = paletteColor(0.707, 0.165, 254.624)
-        val blue500 = paletteColor(0.623, 0.214, 259.815)
-        val blue600 = paletteColor(0.546, 0.245, 262.881)
-        val blue700 = paletteColor(0.488, 0.243, 264.376)
-        val blue800 = paletteColor(0.424, 0.199, 265.638)
-        val blue900 = paletteColor(0.379, 0.146, 265.522)
-        val blue950 = paletteColor(0.282, 0.091, 267.935)
-        val indigo50 = paletteColor(0.962, 0.018, 272.314)
-        val indigo100 = paletteColor(0.93, 0.034, 272.788)
-        val indigo200 = paletteColor(0.87, 0.065, 274.039)
-        val indigo300 = paletteColor(0.785, 0.115, 274.713)
-        val indigo400 = paletteColor(0.673, 0.182, 276.935)
-        val indigo500 = paletteColor(0.585, 0.233, 277.117)
-        val indigo600 = paletteColor(0.511, 0.262, 276.966)
-        val indigo700 = paletteColor(0.457, 0.24, 277.023)
-        val indigo800 = paletteColor(0.398, 0.195, 277.366)
-        val indigo900 = paletteColor(0.359, 0.144, 278.697)
-        val indigo950 = paletteColor(0.257, 0.09, 281.288)
-        val violet50 = paletteColor(0.969, 0.016, 293.756)
-        val violet100 = paletteColor(0.943, 0.029, 294.588)
-        val violet200 = paletteColor(0.894, 0.057, 293.283)
-        val violet300 = paletteColor(0.811, 0.111, 293.571)
-        val violet400 = paletteColor(0.702, 0.183, 293.541)
-        val violet500 = paletteColor(0.606, 0.25, 292.717)
-        val violet600 = paletteColor(0.541, 0.281, 293.009)
-        val violet700 = paletteColor(0.491, 0.27, 292.581)
-        val violet800 = paletteColor(0.432, 0.232, 292.759)
-        val violet900 = paletteColor(0.38, 0.189, 293.745)
-        val violet950 = paletteColor(0.283, 0.141, 291.089)
-        val purple50 = paletteColor(0.977, 0.014, 308.299)
-        val purple100 = paletteColor(0.946, 0.033, 307.174)
-        val purple200 = paletteColor(0.902, 0.063, 306.703)
-        val purple300 = paletteColor(0.827, 0.119, 306.383)
-        val purple400 = paletteColor(0.714, 0.203, 305.504)
-        val purple500 = paletteColor(0.627, 0.265, 303.9)
-        val purple600 = paletteColor(0.558, 0.288, 302.321)
-        val purple700 = paletteColor(0.496, 0.265, 301.924)
-        val purple800 = paletteColor(0.438, 0.218, 303.724)
-        val purple900 = paletteColor(0.381, 0.176, 304.987)
-        val purple950 = paletteColor(0.291, 0.149, 302.717)
-        val fuchsia50 = paletteColor(0.977, 0.017, 320.058)
-        val fuchsia100 = paletteColor(0.952, 0.037, 318.852)
-        val fuchsia200 = paletteColor(0.903, 0.076, 319.62)
-        val fuchsia300 = paletteColor(0.833, 0.145, 321.434)
-        val fuchsia400 = paletteColor(0.74, 0.238, 322.16)
-        val fuchsia500 = paletteColor(0.667, 0.295, 322.15)
-        val fuchsia600 = paletteColor(0.591, 0.293, 322.896)
-        val fuchsia700 = paletteColor(0.518, 0.253, 323.949)
-        val fuchsia800 = paletteColor(0.452, 0.211, 324.591)
-        val fuchsia900 = paletteColor(0.401, 0.17, 325.612)
-        val fuchsia950 = paletteColor(0.293, 0.136, 325.661)
-        val pink50 = paletteColor(0.971, 0.014, 343.198)
-        val pink100 = paletteColor(0.948, 0.028, 342.258)
-        val pink200 = paletteColor(0.899, 0.061, 343.231)
-        val pink300 = paletteColor(0.823, 0.12, 346.018)
-        val pink400 = paletteColor(0.718, 0.202, 349.761)
-        val pink500 = paletteColor(0.656, 0.241, 354.308)
-        val pink600 = paletteColor(0.592, 0.249, 0.584)
-        val pink700 = paletteColor(0.525, 0.223, 3.958)
-        val pink800 = paletteColor(0.459, 0.187, 3.815)
-        val pink900 = paletteColor(0.408, 0.153, 2.432)
-        val pink950 = paletteColor(0.284, 0.109, 3.907)
-        val rose50 = paletteColor(0.969, 0.015, 12.422)
-        val rose100 = paletteColor(0.941, 0.03, 12.58)
-        val rose200 = paletteColor(0.892, 0.058, 10.001)
-        val rose300 = paletteColor(0.81, 0.117, 11.638)
-        val rose400 = paletteColor(0.712, 0.194, 13.428)
-        val rose500 = paletteColor(0.645, 0.246, 16.439)
-        val rose600 = paletteColor(0.586, 0.253, 17.585)
-        val rose700 = paletteColor(0.514, 0.222, 16.935)
-        val rose800 = paletteColor(0.455, 0.188, 13.697)
-        val rose900 = paletteColor(0.41, 0.159, 10.272)
-        val rose950 = paletteColor(0.271, 0.105, 12.094)
-        val slate50 = paletteColor(0.984, 0.003, 247.858)
-        val slate100 = paletteColor(0.968, 0.007, 247.896)
-        val slate200 = paletteColor(0.929, 0.013, 255.508)
-        val slate300 = paletteColor(0.869, 0.022, 252.894)
-        val slate400 = paletteColor(0.704, 0.04, 256.788)
-        val slate500 = paletteColor(0.554, 0.046, 257.417)
-        val slate600 = paletteColor(0.446, 0.043, 257.281)
-        val slate700 = paletteColor(0.372, 0.044, 257.287)
-        val slate800 = paletteColor(0.279, 0.041, 260.031)
-        val slate900 = paletteColor(0.208, 0.042, 265.755)
-        val slate950 = paletteColor(0.129, 0.042, 264.695)
-        val gray50 = paletteColor(0.985, 0.002, 247.839)
-        val gray100 = paletteColor(0.967, 0.003, 264.542)
-        val gray200 = paletteColor(0.928, 0.006, 264.531)
-        val gray300 = paletteColor(0.872, 0.01, 258.338)
-        val gray400 = paletteColor(0.707, 0.022, 261.325)
-        val gray500 = paletteColor(0.551, 0.027, 264.364)
-        val gray600 = paletteColor(0.446, 0.03, 256.802)
-        val gray700 = paletteColor(0.373, 0.034, 259.733)
-        val gray800 = paletteColor(0.278, 0.033, 256.848)
-        val gray900 = paletteColor(0.21, 0.034, 264.665)
-        val gray950 = paletteColor(0.13, 0.028, 261.692)
-        val zinc50 = paletteColor(0.985, 0.0, 0.0)
-        val zinc100 = paletteColor(0.967, 0.001, 286.375)
-        val zinc200 = paletteColor(0.92, 0.004, 286.32)
-        val zinc300 = paletteColor(0.871, 0.006, 286.286)
-        val zinc400 = paletteColor(0.705, 0.015, 286.067)
-        val zinc500 = paletteColor(0.552, 0.016, 285.938)
-        val zinc600 = paletteColor(0.442, 0.017, 285.786)
-        val zinc700 = paletteColor(0.37, 0.013, 285.805)
-        val zinc800 = paletteColor(0.274, 0.006, 286.033)
-        val zinc900 = paletteColor(0.21, 0.006, 285.885)
-        val zinc950 = paletteColor(0.141, 0.005, 285.823)
-        val neutral50 = paletteColor(0.985, 0.0, 0.0)
-        val neutral100 = paletteColor(0.97, 0.0, 0.0)
-        val neutral200 = paletteColor(0.922, 0.0, 0.0)
-        val neutral300 = paletteColor(0.87, 0.0, 0.0)
-        val neutral400 = paletteColor(0.708, 0.0, 0.0)
-        val neutral500 = paletteColor(0.556, 0.0, 0.0)
-        val neutral600 = paletteColor(0.439, 0.0, 0.0)
-        val neutral700 = paletteColor(0.371, 0.0, 0.0)
-        val neutral800 = paletteColor(0.269, 0.0, 0.0)
-        val neutral900 = paletteColor(0.205, 0.0, 0.0)
-        val neutral950 = paletteColor(0.145, 0.0, 0.0)
-        val stone50 = paletteColor(0.985, 0.001, 106.423)
-        val stone100 = paletteColor(0.97, 0.001, 106.424)
-        val stone200 = paletteColor(0.923, 0.003, 48.717)
-        val stone300 = paletteColor(0.869, 0.005, 56.366)
-        val stone400 = paletteColor(0.709, 0.01, 56.259)
-        val stone500 = paletteColor(0.553, 0.013, 58.071)
-        val stone600 = paletteColor(0.444, 0.011, 73.639)
-        val stone700 = paletteColor(0.374, 0.01, 67.558)
-        val stone800 = paletteColor(0.268, 0.007, 34.298)
-        val stone900 = paletteColor(0.216, 0.006, 56.043)
-        val stone950 = paletteColor(0.147, 0.004, 49.25)
-        val mauve50 = paletteColor(0.985, 0.0, 0.0)
-        val mauve100 = paletteColor(0.96, 0.003, 325.6)
-        val mauve200 = paletteColor(0.922, 0.005, 325.62)
-        val mauve300 = paletteColor(0.865, 0.012, 325.68)
-        val mauve400 = paletteColor(0.711, 0.019, 323.02)
-        val mauve500 = paletteColor(0.542, 0.034, 322.5)
-        val mauve600 = paletteColor(0.435, 0.029, 321.78)
-        val mauve700 = paletteColor(0.364, 0.029, 323.89)
-        val mauve800 = paletteColor(0.263, 0.024, 320.12)
-        val mauve900 = paletteColor(0.212, 0.019, 322.12)
-        val mauve950 = paletteColor(0.145, 0.008, 326.0)
-        val olive50 = paletteColor(0.988, 0.003, 106.5)
-        val olive100 = paletteColor(0.966, 0.005, 106.5)
-        val olive200 = paletteColor(0.93, 0.007, 106.5)
-        val olive300 = paletteColor(0.88, 0.011, 106.6)
-        val olive400 = paletteColor(0.737, 0.021, 106.9)
-        val olive500 = paletteColor(0.58, 0.031, 107.3)
-        val olive600 = paletteColor(0.466, 0.025, 107.3)
-        val olive700 = paletteColor(0.394, 0.023, 107.4)
-        val olive800 = paletteColor(0.286, 0.016, 107.4)
-        val olive900 = paletteColor(0.228, 0.013, 107.4)
-        val olive950 = paletteColor(0.153, 0.006, 107.1)
-        val mist50 = paletteColor(0.987, 0.002, 197.1)
-        val mist100 = paletteColor(0.963, 0.002, 197.1)
-        val mist200 = paletteColor(0.925, 0.005, 214.3)
-        val mist300 = paletteColor(0.872, 0.007, 219.6)
-        val mist400 = paletteColor(0.723, 0.014, 214.4)
-        val mist500 = paletteColor(0.56, 0.021, 213.5)
-        val mist600 = paletteColor(0.45, 0.017, 213.2)
-        val mist700 = paletteColor(0.378, 0.015, 216.0)
-        val mist800 = paletteColor(0.275, 0.011, 216.9)
-        val mist900 = paletteColor(0.218, 0.008, 223.9)
-        val mist950 = paletteColor(0.148, 0.004, 228.8)
-        val taupe50 = paletteColor(0.986, 0.002, 67.8)
-        val taupe100 = paletteColor(0.96, 0.002, 17.2)
-        val taupe200 = paletteColor(0.922, 0.005, 34.3)
-        val taupe300 = paletteColor(0.868, 0.007, 39.5)
-        val taupe400 = paletteColor(0.714, 0.014, 41.2)
-        val taupe500 = paletteColor(0.547, 0.021, 43.1)
-        val taupe600 = paletteColor(0.438, 0.017, 39.3)
-        val taupe700 = paletteColor(0.367, 0.016, 35.7)
-        val taupe800 = paletteColor(0.268, 0.011, 36.5)
-        val taupe900 = paletteColor(0.214, 0.009, 43.1)
-        val taupe950 = paletteColor(0.147, 0.004, 49.3)
-        val black = Color(0xFF000000)
-        val white = Color(0xFFFFFFFF)
-        val transparent = Color.Transparent
+    public object Palette {
+        public val red50: Color = paletteColor(0.971, 0.013, 17.38)
+        public val red100: Color = paletteColor(0.936, 0.032, 17.717)
+        public val red200: Color = paletteColor(0.885, 0.062, 18.334)
+        public val red300: Color = paletteColor(0.808, 0.114, 19.571)
+        public val red400: Color = paletteColor(0.704, 0.191, 22.216)
+        public val red500: Color = paletteColor(0.637, 0.237, 25.331)
+        public val red600: Color = paletteColor(0.577, 0.245, 27.325)
+        public val red700: Color = paletteColor(0.505, 0.213, 27.518)
+        public val red800: Color = paletteColor(0.444, 0.177, 26.899)
+        public val red900: Color = paletteColor(0.396, 0.141, 25.723)
+        public val red950: Color = paletteColor(0.258, 0.092, 26.042)
+        public val orange50: Color = paletteColor(0.98, 0.016, 73.684)
+        public val orange100: Color = paletteColor(0.954, 0.038, 75.164)
+        public val orange200: Color = paletteColor(0.901, 0.076, 70.697)
+        public val orange300: Color = paletteColor(0.837, 0.128, 66.29)
+        public val orange400: Color = paletteColor(0.75, 0.183, 55.934)
+        public val orange500: Color = paletteColor(0.705, 0.213, 47.604)
+        public val orange600: Color = paletteColor(0.646, 0.222, 41.116)
+        public val orange700: Color = paletteColor(0.553, 0.195, 38.402)
+        public val orange800: Color = paletteColor(0.47, 0.157, 37.304)
+        public val orange900: Color = paletteColor(0.408, 0.123, 38.172)
+        public val orange950: Color = paletteColor(0.266, 0.079, 36.259)
+        public val amber50: Color = paletteColor(0.987, 0.022, 95.277)
+        public val amber100: Color = paletteColor(0.962, 0.059, 95.617)
+        public val amber200: Color = paletteColor(0.924, 0.12, 95.746)
+        public val amber300: Color = paletteColor(0.879, 0.169, 91.605)
+        public val amber400: Color = paletteColor(0.828, 0.189, 84.429)
+        public val amber500: Color = paletteColor(0.769, 0.188, 70.08)
+        public val amber600: Color = paletteColor(0.666, 0.179, 58.318)
+        public val amber700: Color = paletteColor(0.555, 0.163, 48.998)
+        public val amber800: Color = paletteColor(0.473, 0.137, 46.201)
+        public val amber900: Color = paletteColor(0.414, 0.112, 45.904)
+        public val amber950: Color = paletteColor(0.279, 0.077, 45.635)
+        public val yellow50: Color = paletteColor(0.987, 0.026, 102.212)
+        public val yellow100: Color = paletteColor(0.973, 0.071, 103.193)
+        public val yellow200: Color = paletteColor(0.945, 0.129, 101.54)
+        public val yellow300: Color = paletteColor(0.905, 0.182, 98.111)
+        public val yellow400: Color = paletteColor(0.852, 0.199, 91.936)
+        public val yellow500: Color = paletteColor(0.795, 0.184, 86.047)
+        public val yellow600: Color = paletteColor(0.681, 0.162, 75.834)
+        public val yellow700: Color = paletteColor(0.554, 0.135, 66.442)
+        public val yellow800: Color = paletteColor(0.476, 0.114, 61.907)
+        public val yellow900: Color = paletteColor(0.421, 0.095, 57.708)
+        public val yellow950: Color = paletteColor(0.286, 0.066, 53.813)
+        public val lime50: Color = paletteColor(0.986, 0.031, 120.757)
+        public val lime100: Color = paletteColor(0.967, 0.067, 122.328)
+        public val lime200: Color = paletteColor(0.938, 0.127, 124.321)
+        public val lime300: Color = paletteColor(0.897, 0.196, 126.665)
+        public val lime400: Color = paletteColor(0.841, 0.238, 128.85)
+        public val lime500: Color = paletteColor(0.768, 0.233, 130.85)
+        public val lime600: Color = paletteColor(0.648, 0.2, 131.684)
+        public val lime700: Color = paletteColor(0.532, 0.157, 131.589)
+        public val lime800: Color = paletteColor(0.453, 0.124, 130.933)
+        public val lime900: Color = paletteColor(0.405, 0.101, 131.063)
+        public val lime950: Color = paletteColor(0.274, 0.072, 132.109)
+        public val green50: Color = paletteColor(0.982, 0.018, 155.826)
+        public val green100: Color = paletteColor(0.962, 0.044, 156.743)
+        public val green200: Color = paletteColor(0.925, 0.084, 155.995)
+        public val green300: Color = paletteColor(0.871, 0.15, 154.449)
+        public val green400: Color = paletteColor(0.792, 0.209, 151.711)
+        public val green500: Color = paletteColor(0.723, 0.219, 149.579)
+        public val green600: Color = paletteColor(0.627, 0.194, 149.214)
+        public val green700: Color = paletteColor(0.527, 0.154, 150.069)
+        public val green800: Color = paletteColor(0.448, 0.119, 151.328)
+        public val green900: Color = paletteColor(0.393, 0.095, 152.535)
+        public val green950: Color = paletteColor(0.266, 0.065, 152.934)
+        public val emerald50: Color = paletteColor(0.979, 0.021, 166.113)
+        public val emerald100: Color = paletteColor(0.95, 0.052, 163.051)
+        public val emerald200: Color = paletteColor(0.905, 0.093, 164.15)
+        public val emerald300: Color = paletteColor(0.845, 0.143, 164.978)
+        public val emerald400: Color = paletteColor(0.765, 0.177, 163.223)
+        public val emerald500: Color = paletteColor(0.696, 0.17, 162.48)
+        public val emerald600: Color = paletteColor(0.596, 0.145, 163.225)
+        public val emerald700: Color = paletteColor(0.508, 0.118, 165.612)
+        public val emerald800: Color = paletteColor(0.432, 0.095, 166.913)
+        public val emerald900: Color = paletteColor(0.378, 0.077, 168.94)
+        public val emerald950: Color = paletteColor(0.262, 0.051, 172.552)
+        public val teal50: Color = paletteColor(0.984, 0.014, 180.72)
+        public val teal100: Color = paletteColor(0.953, 0.051, 180.801)
+        public val teal200: Color = paletteColor(0.91, 0.096, 180.426)
+        public val teal300: Color = paletteColor(0.855, 0.138, 181.071)
+        public val teal400: Color = paletteColor(0.777, 0.152, 181.912)
+        public val teal500: Color = paletteColor(0.704, 0.14, 182.503)
+        public val teal600: Color = paletteColor(0.6, 0.118, 184.704)
+        public val teal700: Color = paletteColor(0.511, 0.096, 186.391)
+        public val teal800: Color = paletteColor(0.437, 0.078, 188.216)
+        public val teal900: Color = paletteColor(0.386, 0.063, 188.416)
+        public val teal950: Color = paletteColor(0.277, 0.046, 192.524)
+        public val cyan50: Color = paletteColor(0.984, 0.019, 200.873)
+        public val cyan100: Color = paletteColor(0.956, 0.045, 203.388)
+        public val cyan200: Color = paletteColor(0.917, 0.08, 205.041)
+        public val cyan300: Color = paletteColor(0.865, 0.127, 207.078)
+        public val cyan400: Color = paletteColor(0.789, 0.154, 211.53)
+        public val cyan500: Color = paletteColor(0.715, 0.143, 215.221)
+        public val cyan600: Color = paletteColor(0.609, 0.126, 221.723)
+        public val cyan700: Color = paletteColor(0.52, 0.105, 223.128)
+        public val cyan800: Color = paletteColor(0.45, 0.085, 224.283)
+        public val cyan900: Color = paletteColor(0.398, 0.07, 227.392)
+        public val cyan950: Color = paletteColor(0.302, 0.056, 229.695)
+        public val sky50: Color = paletteColor(0.977, 0.013, 236.62)
+        public val sky100: Color = paletteColor(0.951, 0.026, 236.824)
+        public val sky200: Color = paletteColor(0.901, 0.058, 230.902)
+        public val sky300: Color = paletteColor(0.828, 0.111, 230.318)
+        public val sky400: Color = paletteColor(0.746, 0.16, 232.661)
+        public val sky500: Color = paletteColor(0.685, 0.169, 237.323)
+        public val sky600: Color = paletteColor(0.588, 0.158, 241.966)
+        public val sky700: Color = paletteColor(0.5, 0.134, 242.749)
+        public val sky800: Color = paletteColor(0.443, 0.11, 240.79)
+        public val sky900: Color = paletteColor(0.391, 0.09, 240.876)
+        public val sky950: Color = paletteColor(0.293, 0.066, 243.157)
+        public val blue50: Color = paletteColor(0.97, 0.014, 254.604)
+        public val blue100: Color = paletteColor(0.932, 0.032, 255.585)
+        public val blue200: Color = paletteColor(0.882, 0.059, 254.128)
+        public val blue300: Color = paletteColor(0.809, 0.105, 251.813)
+        public val blue400: Color = paletteColor(0.707, 0.165, 254.624)
+        public val blue500: Color = paletteColor(0.623, 0.214, 259.815)
+        public val blue600: Color = paletteColor(0.546, 0.245, 262.881)
+        public val blue700: Color = paletteColor(0.488, 0.243, 264.376)
+        public val blue800: Color = paletteColor(0.424, 0.199, 265.638)
+        public val blue900: Color = paletteColor(0.379, 0.146, 265.522)
+        public val blue950: Color = paletteColor(0.282, 0.091, 267.935)
+        public val indigo50: Color = paletteColor(0.962, 0.018, 272.314)
+        public val indigo100: Color = paletteColor(0.93, 0.034, 272.788)
+        public val indigo200: Color = paletteColor(0.87, 0.065, 274.039)
+        public val indigo300: Color = paletteColor(0.785, 0.115, 274.713)
+        public val indigo400: Color = paletteColor(0.673, 0.182, 276.935)
+        public val indigo500: Color = paletteColor(0.585, 0.233, 277.117)
+        public val indigo600: Color = paletteColor(0.511, 0.262, 276.966)
+        public val indigo700: Color = paletteColor(0.457, 0.24, 277.023)
+        public val indigo800: Color = paletteColor(0.398, 0.195, 277.366)
+        public val indigo900: Color = paletteColor(0.359, 0.144, 278.697)
+        public val indigo950: Color = paletteColor(0.257, 0.09, 281.288)
+        public val violet50: Color = paletteColor(0.969, 0.016, 293.756)
+        public val violet100: Color = paletteColor(0.943, 0.029, 294.588)
+        public val violet200: Color = paletteColor(0.894, 0.057, 293.283)
+        public val violet300: Color = paletteColor(0.811, 0.111, 293.571)
+        public val violet400: Color = paletteColor(0.702, 0.183, 293.541)
+        public val violet500: Color = paletteColor(0.606, 0.25, 292.717)
+        public val violet600: Color = paletteColor(0.541, 0.281, 293.009)
+        public val violet700: Color = paletteColor(0.491, 0.27, 292.581)
+        public val violet800: Color = paletteColor(0.432, 0.232, 292.759)
+        public val violet900: Color = paletteColor(0.38, 0.189, 293.745)
+        public val violet950: Color = paletteColor(0.283, 0.141, 291.089)
+        public val purple50: Color = paletteColor(0.977, 0.014, 308.299)
+        public val purple100: Color = paletteColor(0.946, 0.033, 307.174)
+        public val purple200: Color = paletteColor(0.902, 0.063, 306.703)
+        public val purple300: Color = paletteColor(0.827, 0.119, 306.383)
+        public val purple400: Color = paletteColor(0.714, 0.203, 305.504)
+        public val purple500: Color = paletteColor(0.627, 0.265, 303.9)
+        public val purple600: Color = paletteColor(0.558, 0.288, 302.321)
+        public val purple700: Color = paletteColor(0.496, 0.265, 301.924)
+        public val purple800: Color = paletteColor(0.438, 0.218, 303.724)
+        public val purple900: Color = paletteColor(0.381, 0.176, 304.987)
+        public val purple950: Color = paletteColor(0.291, 0.149, 302.717)
+        public val fuchsia50: Color = paletteColor(0.977, 0.017, 320.058)
+        public val fuchsia100: Color = paletteColor(0.952, 0.037, 318.852)
+        public val fuchsia200: Color = paletteColor(0.903, 0.076, 319.62)
+        public val fuchsia300: Color = paletteColor(0.833, 0.145, 321.434)
+        public val fuchsia400: Color = paletteColor(0.74, 0.238, 322.16)
+        public val fuchsia500: Color = paletteColor(0.667, 0.295, 322.15)
+        public val fuchsia600: Color = paletteColor(0.591, 0.293, 322.896)
+        public val fuchsia700: Color = paletteColor(0.518, 0.253, 323.949)
+        public val fuchsia800: Color = paletteColor(0.452, 0.211, 324.591)
+        public val fuchsia900: Color = paletteColor(0.401, 0.17, 325.612)
+        public val fuchsia950: Color = paletteColor(0.293, 0.136, 325.661)
+        public val pink50: Color = paletteColor(0.971, 0.014, 343.198)
+        public val pink100: Color = paletteColor(0.948, 0.028, 342.258)
+        public val pink200: Color = paletteColor(0.899, 0.061, 343.231)
+        public val pink300: Color = paletteColor(0.823, 0.12, 346.018)
+        public val pink400: Color = paletteColor(0.718, 0.202, 349.761)
+        public val pink500: Color = paletteColor(0.656, 0.241, 354.308)
+        public val pink600: Color = paletteColor(0.592, 0.249, 0.584)
+        public val pink700: Color = paletteColor(0.525, 0.223, 3.958)
+        public val pink800: Color = paletteColor(0.459, 0.187, 3.815)
+        public val pink900: Color = paletteColor(0.408, 0.153, 2.432)
+        public val pink950: Color = paletteColor(0.284, 0.109, 3.907)
+        public val rose50: Color = paletteColor(0.969, 0.015, 12.422)
+        public val rose100: Color = paletteColor(0.941, 0.03, 12.58)
+        public val rose200: Color = paletteColor(0.892, 0.058, 10.001)
+        public val rose300: Color = paletteColor(0.81, 0.117, 11.638)
+        public val rose400: Color = paletteColor(0.712, 0.194, 13.428)
+        public val rose500: Color = paletteColor(0.645, 0.246, 16.439)
+        public val rose600: Color = paletteColor(0.586, 0.253, 17.585)
+        public val rose700: Color = paletteColor(0.514, 0.222, 16.935)
+        public val rose800: Color = paletteColor(0.455, 0.188, 13.697)
+        public val rose900: Color = paletteColor(0.41, 0.159, 10.272)
+        public val rose950: Color = paletteColor(0.271, 0.105, 12.094)
+        public val slate50: Color = paletteColor(0.984, 0.003, 247.858)
+        public val slate100: Color = paletteColor(0.968, 0.007, 247.896)
+        public val slate200: Color = paletteColor(0.929, 0.013, 255.508)
+        public val slate300: Color = paletteColor(0.869, 0.022, 252.894)
+        public val slate400: Color = paletteColor(0.704, 0.04, 256.788)
+        public val slate500: Color = paletteColor(0.554, 0.046, 257.417)
+        public val slate600: Color = paletteColor(0.446, 0.043, 257.281)
+        public val slate700: Color = paletteColor(0.372, 0.044, 257.287)
+        public val slate800: Color = paletteColor(0.279, 0.041, 260.031)
+        public val slate900: Color = paletteColor(0.208, 0.042, 265.755)
+        public val slate950: Color = paletteColor(0.129, 0.042, 264.695)
+        public val gray50: Color = paletteColor(0.985, 0.002, 247.839)
+        public val gray100: Color = paletteColor(0.967, 0.003, 264.542)
+        public val gray200: Color = paletteColor(0.928, 0.006, 264.531)
+        public val gray300: Color = paletteColor(0.872, 0.01, 258.338)
+        public val gray400: Color = paletteColor(0.707, 0.022, 261.325)
+        public val gray500: Color = paletteColor(0.551, 0.027, 264.364)
+        public val gray600: Color = paletteColor(0.446, 0.03, 256.802)
+        public val gray700: Color = paletteColor(0.373, 0.034, 259.733)
+        public val gray800: Color = paletteColor(0.278, 0.033, 256.848)
+        public val gray900: Color = paletteColor(0.21, 0.034, 264.665)
+        public val gray950: Color = paletteColor(0.13, 0.028, 261.692)
+        public val zinc50: Color = paletteColor(0.985, 0.0, 0.0)
+        public val zinc100: Color = paletteColor(0.967, 0.001, 286.375)
+        public val zinc200: Color = paletteColor(0.92, 0.004, 286.32)
+        public val zinc300: Color = paletteColor(0.871, 0.006, 286.286)
+        public val zinc400: Color = paletteColor(0.705, 0.015, 286.067)
+        public val zinc500: Color = paletteColor(0.552, 0.016, 285.938)
+        public val zinc600: Color = paletteColor(0.442, 0.017, 285.786)
+        public val zinc700: Color = paletteColor(0.37, 0.013, 285.805)
+        public val zinc800: Color = paletteColor(0.274, 0.006, 286.033)
+        public val zinc900: Color = paletteColor(0.21, 0.006, 285.885)
+        public val zinc950: Color = paletteColor(0.141, 0.005, 285.823)
+        public val neutral50: Color = paletteColor(0.985, 0.0, 0.0)
+        public val neutral100: Color = paletteColor(0.97, 0.0, 0.0)
+        public val neutral200: Color = paletteColor(0.922, 0.0, 0.0)
+        public val neutral300: Color = paletteColor(0.87, 0.0, 0.0)
+        public val neutral400: Color = paletteColor(0.708, 0.0, 0.0)
+        public val neutral500: Color = paletteColor(0.556, 0.0, 0.0)
+        public val neutral600: Color = paletteColor(0.439, 0.0, 0.0)
+        public val neutral700: Color = paletteColor(0.371, 0.0, 0.0)
+        public val neutral800: Color = paletteColor(0.269, 0.0, 0.0)
+        public val neutral900: Color = paletteColor(0.205, 0.0, 0.0)
+        public val neutral950: Color = paletteColor(0.145, 0.0, 0.0)
+        public val stone50: Color = paletteColor(0.985, 0.001, 106.423)
+        public val stone100: Color = paletteColor(0.97, 0.001, 106.424)
+        public val stone200: Color = paletteColor(0.923, 0.003, 48.717)
+        public val stone300: Color = paletteColor(0.869, 0.005, 56.366)
+        public val stone400: Color = paletteColor(0.709, 0.01, 56.259)
+        public val stone500: Color = paletteColor(0.553, 0.013, 58.071)
+        public val stone600: Color = paletteColor(0.444, 0.011, 73.639)
+        public val stone700: Color = paletteColor(0.374, 0.01, 67.558)
+        public val stone800: Color = paletteColor(0.268, 0.007, 34.298)
+        public val stone900: Color = paletteColor(0.216, 0.006, 56.043)
+        public val stone950: Color = paletteColor(0.147, 0.004, 49.25)
+        public val mauve50: Color = paletteColor(0.985, 0.0, 0.0)
+        public val mauve100: Color = paletteColor(0.96, 0.003, 325.6)
+        public val mauve200: Color = paletteColor(0.922, 0.005, 325.62)
+        public val mauve300: Color = paletteColor(0.865, 0.012, 325.68)
+        public val mauve400: Color = paletteColor(0.711, 0.019, 323.02)
+        public val mauve500: Color = paletteColor(0.542, 0.034, 322.5)
+        public val mauve600: Color = paletteColor(0.435, 0.029, 321.78)
+        public val mauve700: Color = paletteColor(0.364, 0.029, 323.89)
+        public val mauve800: Color = paletteColor(0.263, 0.024, 320.12)
+        public val mauve900: Color = paletteColor(0.212, 0.019, 322.12)
+        public val mauve950: Color = paletteColor(0.145, 0.008, 326.0)
+        public val olive50: Color = paletteColor(0.988, 0.003, 106.5)
+        public val olive100: Color = paletteColor(0.966, 0.005, 106.5)
+        public val olive200: Color = paletteColor(0.93, 0.007, 106.5)
+        public val olive300: Color = paletteColor(0.88, 0.011, 106.6)
+        public val olive400: Color = paletteColor(0.737, 0.021, 106.9)
+        public val olive500: Color = paletteColor(0.58, 0.031, 107.3)
+        public val olive600: Color = paletteColor(0.466, 0.025, 107.3)
+        public val olive700: Color = paletteColor(0.394, 0.023, 107.4)
+        public val olive800: Color = paletteColor(0.286, 0.016, 107.4)
+        public val olive900: Color = paletteColor(0.228, 0.013, 107.4)
+        public val olive950: Color = paletteColor(0.153, 0.006, 107.1)
+        public val mist50: Color = paletteColor(0.987, 0.002, 197.1)
+        public val mist100: Color = paletteColor(0.963, 0.002, 197.1)
+        public val mist200: Color = paletteColor(0.925, 0.005, 214.3)
+        public val mist300: Color = paletteColor(0.872, 0.007, 219.6)
+        public val mist400: Color = paletteColor(0.723, 0.014, 214.4)
+        public val mist500: Color = paletteColor(0.56, 0.021, 213.5)
+        public val mist600: Color = paletteColor(0.45, 0.017, 213.2)
+        public val mist700: Color = paletteColor(0.378, 0.015, 216.0)
+        public val mist800: Color = paletteColor(0.275, 0.011, 216.9)
+        public val mist900: Color = paletteColor(0.218, 0.008, 223.9)
+        public val mist950: Color = paletteColor(0.148, 0.004, 228.8)
+        public val taupe50: Color = paletteColor(0.986, 0.002, 67.8)
+        public val taupe100: Color = paletteColor(0.96, 0.002, 17.2)
+        public val taupe200: Color = paletteColor(0.922, 0.005, 34.3)
+        public val taupe300: Color = paletteColor(0.868, 0.007, 39.5)
+        public val taupe400: Color = paletteColor(0.714, 0.014, 41.2)
+        public val taupe500: Color = paletteColor(0.547, 0.021, 43.1)
+        public val taupe600: Color = paletteColor(0.438, 0.017, 39.3)
+        public val taupe700: Color = paletteColor(0.367, 0.016, 35.7)
+        public val taupe800: Color = paletteColor(0.268, 0.011, 36.5)
+        public val taupe900: Color = paletteColor(0.214, 0.009, 43.1)
+        public val taupe950: Color = paletteColor(0.147, 0.004, 49.3)
+        public val black: Color = Color(0xFF000000)
+        public val white: Color = Color(0xFFFFFFFF)
+        public val transparent: Color = Color.Transparent
     }
 }
 

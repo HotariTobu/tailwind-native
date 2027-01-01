@@ -10,7 +10,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /** Pass the result to the standard Font constructor's variationSettings parameter. */
-fun FontVariation.Settings.fontStretch(
+public fun FontVariation.Settings.fontStretch(
     percent: Number,
     active: Boolean = true,
 ): FontVariation.Settings {
@@ -22,7 +22,7 @@ fun FontVariation.Settings.fontStretch(
     )
 }
 
-fun FontVariation.Settings.fontStretch(
+public fun FontVariation.Settings.fontStretch(
     stretch: TW.FontStretch,
     active: Boolean = true,
 ): FontVariation.Settings = fontStretch(stretch.percent, active)
@@ -137,7 +137,7 @@ private fun NativeFontFamily.withWidth(
  * Selects width faces for a Compose text style. Alternative faces carry explicit width percentages,
  * as in CSS font-face.
  */
-fun TW.fontStretch(
+public fun TW.fontStretch(
     family: NativeFontFamily,
     percent: Number,
     active: Boolean = true,
@@ -151,7 +151,7 @@ fun TW.fontStretch(
     )
 }
 
-fun TW.fontStretch(
+public fun TW.fontStretch(
     family: NativeFontFamily,
     stretch: TW.FontStretch,
     active: Boolean = true,

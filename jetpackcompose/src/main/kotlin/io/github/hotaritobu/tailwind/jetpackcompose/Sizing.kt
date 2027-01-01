@@ -10,14 +10,12 @@ import androidx.compose.ui.layout.IntrinsicMeasureScope
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.node.LayoutModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.ParentDataModifierNode
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import kotlin.math.roundToInt
@@ -420,16 +418,16 @@ internal fun Modifier.sizing(value: TWSizing): Modifier {
     return if (metadataInserted) chain else chain.then(TWElementSizingMetadataElement(combined))
 }
 
-// Measure the sizing declaration's own reference box, retaining native padding
-// on either side of it instead of treating all padding as content-box insets.
-internal fun Modifier.recordSizingBox(callback: (IntSize) -> Unit): Modifier {
+internal fun Modifier.insertSizingBoxMarker(marker: Modifier): Modifier {
     var inserted = false
-    return foldIn<Modifier>(Modifier) { chain, element ->
-        if ((element is TWSizingElement || element is TWElementRecordElement) && !inserted) {
-            inserted = true
-            chain.onSizeChanged(callback).then(element)
-        } else chain.then(element)
-    }
+    val result =
+        foldIn<Modifier>(Modifier) { chain, element ->
+            if ((element is TWSizingElement || element is TWElementRecordElement) && !inserted) {
+                inserted = true
+                chain.then(marker).then(element)
+            } else chain.then(element)
+        }
+    return if (inserted) result else result.then(marker)
 }
 
 internal data class TWIntrinsic(
@@ -487,42 +485,50 @@ internal class TWFractionContext {
 }
 
 // Native horizontal text flow uses width for the inline axis and height for the block axis.
-fun Modifier.inlineSize(value: Number) = w(value)
+public fun Modifier.inlineSize(value: Number): Modifier = w(value)
 
-fun Modifier.blockSize(value: Number) = h(value)
+public fun Modifier.blockSize(value: Number): Modifier = h(value)
 
-fun Modifier.minInlineSize(value: Number) = minW(value)
+public fun Modifier.minInlineSize(value: Number): Modifier = minW(value)
 
-fun Modifier.maxInlineSize(value: Number) = maxW(value)
+public fun Modifier.maxInlineSize(value: Number): Modifier = maxW(value)
 
-fun Modifier.minBlockSize(value: Number) = minH(value)
+public fun Modifier.minBlockSize(value: Number): Modifier = minH(value)
 
-fun Modifier.maxBlockSize(value: Number) = maxH(value)
+public fun Modifier.maxBlockSize(value: Number): Modifier = maxH(value)
 
-fun Modifier.inlineFraction(fraction: Float) = wFraction(fraction)
+public fun Modifier.inlineFraction(fraction: Float): Modifier = wFraction(fraction)
 
-fun Modifier.blockFraction(fraction: Float) = hFraction(fraction)
+public fun Modifier.blockFraction(fraction: Float): Modifier = hFraction(fraction)
 
-fun Modifier.inlineFull() = wFull()
+public fun Modifier.inlineFull(): Modifier = wFull()
 
-fun Modifier.blockFull() = hFull()
+public fun Modifier.blockFull(): Modifier = hFull()
 
-@androidx.compose.runtime.Composable fun Modifier.inlineSize(token: TW.ThemeLength) = w(token)
+@androidx.compose.runtime.Composable
+public fun Modifier.inlineSize(token: TW.ThemeLength): Modifier = w(token)
 
-@androidx.compose.runtime.Composable fun Modifier.blockSize(token: TW.ThemeLength) = h(token)
+@androidx.compose.runtime.Composable
+public fun Modifier.blockSize(token: TW.ThemeLength): Modifier = h(token)
 
-@androidx.compose.runtime.Composable fun Modifier.minInlineSize(token: TW.ThemeLength) = minW(token)
+@androidx.compose.runtime.Composable
+public fun Modifier.minInlineSize(token: TW.ThemeLength): Modifier = minW(token)
 
-@androidx.compose.runtime.Composable fun Modifier.maxInlineSize(token: TW.ThemeLength) = maxW(token)
+@androidx.compose.runtime.Composable
+public fun Modifier.maxInlineSize(token: TW.ThemeLength): Modifier = maxW(token)
 
-@androidx.compose.runtime.Composable fun Modifier.minBlockSize(token: TW.ThemeLength) = minH(token)
+@androidx.compose.runtime.Composable
+public fun Modifier.minBlockSize(token: TW.ThemeLength): Modifier = minH(token)
 
-@androidx.compose.runtime.Composable fun Modifier.maxBlockSize(token: TW.ThemeLength) = maxH(token)
+@androidx.compose.runtime.Composable
+public fun Modifier.maxBlockSize(token: TW.ThemeLength): Modifier = maxH(token)
 
-fun Modifier.wAuto() = sizing(TWSizing(declared = setOf(TWSizeProperty.Width)))
+public fun Modifier.wAuto(): Modifier = sizing(TWSizing(declared = setOf(TWSizeProperty.Width)))
 
-fun Modifier.hAuto() = sizing(TWSizing(declared = setOf(TWSizeProperty.Height)))
+public fun Modifier.hAuto(): Modifier = sizing(TWSizing(declared = setOf(TWSizeProperty.Height)))
 
-fun Modifier.maxWNone() = sizing(TWSizing(declared = setOf(TWSizeProperty.MaxWidth)))
+public fun Modifier.maxWNone(): Modifier =
+    sizing(TWSizing(declared = setOf(TWSizeProperty.MaxWidth)))
 
-fun Modifier.maxHNone() = sizing(TWSizing(declared = setOf(TWSizeProperty.MaxHeight)))
+public fun Modifier.maxHNone(): Modifier =
+    sizing(TWSizing(declared = setOf(TWSizeProperty.MaxHeight)))

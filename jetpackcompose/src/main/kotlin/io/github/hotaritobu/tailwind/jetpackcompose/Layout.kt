@@ -17,27 +17,28 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
-fun TW.gap(value: Number): Arrangement.HorizontalOrVertical = Arrangement.spacedBy(spacing(value))
+public fun TW.gap(value: Number): Arrangement.HorizontalOrVertical =
+    Arrangement.spacedBy(spacing(value))
 
-fun GridConfigurationScope.gridCols(count: Int) {
+public fun GridConfigurationScope.gridCols(count: Int) {
     require(count > 0) { "Grid columns must be positive" }
     repeat(count) { column(minmax(0.dp, 1.fr)) }
 }
 
-fun GridConfigurationScope.gridRows(count: Int) {
+public fun GridConfigurationScope.gridRows(count: Int) {
     require(count > 0) { "Grid rows must be positive" }
     repeat(count) { row(minmax(0.dp, 1.fr)) }
 }
 
-fun GridConfigurationScope.gap(value: Number) {
+public fun GridConfigurationScope.gap(value: Number) {
     gap(TW.spacing(value))
 }
 
-fun GridConfigurationScope.gapX(value: Number) {
+public fun GridConfigurationScope.gapX(value: Number) {
     columnGap(TW.spacing(value))
 }
 
-fun GridConfigurationScope.gapY(value: Number) {
+public fun GridConfigurationScope.gapY(value: Number) {
     rowGap(TW.spacing(value))
 }
 
@@ -45,7 +46,7 @@ fun GridConfigurationScope.gapY(value: Number) {
  * Signed spacing units; keeps the original layout slot. Logical edges override their physical
  * counterparts.
  */
-fun Modifier.relativeInset(
+public fun Modifier.relativeInset(
     top: Number? = null,
     right: Number? = null,
     bottom: Number? = null,

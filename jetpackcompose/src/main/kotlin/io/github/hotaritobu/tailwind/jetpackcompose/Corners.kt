@@ -54,14 +54,14 @@ private data class TWRoundedCorners(
     }
 }
 
-fun TW.roundedShape(
+public fun TW.roundedShape(
     topLeft: TW.Radius = TW.Radius.None,
     topRight: TW.Radius = TW.Radius.None,
     bottomRight: TW.Radius = TW.Radius.None,
     bottomLeft: TW.Radius = TW.Radius.None,
 ): Shape = TWRoundedCorners(topLeft, topRight, bottomRight, bottomLeft, logical = false)
 
-fun TW.logicalRoundedShape(
+public fun TW.logicalRoundedShape(
     topStart: TW.Radius = TW.Radius.None,
     topEnd: TW.Radius = TW.Radius.None,
     bottomEnd: TW.Radius = TW.Radius.None,
@@ -71,75 +71,75 @@ fun TW.logicalRoundedShape(
 internal fun TW.Radius.resolved(size: Size, density: Float): Float =
     minOf(points.toDouble() * density, maxOf(0.0, size.minDimension.toDouble() / 2)).toFloat()
 
-fun Modifier.roundedTL(radius: TW.Radius = TW.Radius.Sm): Modifier =
+public fun Modifier.roundedTL(radius: TW.Radius = TW.Radius.Sm): Modifier =
     roundedDeclaration(radius, setOf(TWCorner.TL))
 
-fun Modifier.roundedTL(points: Number): Modifier = roundedTL(cornerRadius(points))
+public fun Modifier.roundedTL(points: Number): Modifier = roundedTL(cornerRadius(points))
 
-fun Modifier.roundedTR(radius: TW.Radius = TW.Radius.Sm): Modifier =
+public fun Modifier.roundedTR(radius: TW.Radius = TW.Radius.Sm): Modifier =
     roundedDeclaration(radius, setOf(TWCorner.TR))
 
-fun Modifier.roundedTR(points: Number): Modifier = roundedTR(cornerRadius(points))
+public fun Modifier.roundedTR(points: Number): Modifier = roundedTR(cornerRadius(points))
 
-fun Modifier.roundedBL(radius: TW.Radius = TW.Radius.Sm): Modifier =
+public fun Modifier.roundedBL(radius: TW.Radius = TW.Radius.Sm): Modifier =
     roundedDeclaration(radius, setOf(TWCorner.BL))
 
-fun Modifier.roundedBL(points: Number): Modifier = roundedBL(cornerRadius(points))
+public fun Modifier.roundedBL(points: Number): Modifier = roundedBL(cornerRadius(points))
 
-fun Modifier.roundedBR(radius: TW.Radius = TW.Radius.Sm): Modifier =
+public fun Modifier.roundedBR(radius: TW.Radius = TW.Radius.Sm): Modifier =
     roundedDeclaration(radius, setOf(TWCorner.BR))
 
-fun Modifier.roundedBR(points: Number): Modifier = roundedBR(cornerRadius(points))
+public fun Modifier.roundedBR(points: Number): Modifier = roundedBR(cornerRadius(points))
 
-fun Modifier.roundedSS(radius: TW.Radius = TW.Radius.Sm): Modifier =
+public fun Modifier.roundedSS(radius: TW.Radius = TW.Radius.Sm): Modifier =
     roundedDeclaration(radius, setOf(TWCorner.SS))
 
-fun Modifier.roundedSS(points: Number): Modifier = roundedSS(cornerRadius(points))
+public fun Modifier.roundedSS(points: Number): Modifier = roundedSS(cornerRadius(points))
 
-fun Modifier.roundedSE(radius: TW.Radius = TW.Radius.Sm): Modifier =
+public fun Modifier.roundedSE(radius: TW.Radius = TW.Radius.Sm): Modifier =
     roundedDeclaration(radius, setOf(TWCorner.SE))
 
-fun Modifier.roundedSE(points: Number): Modifier = roundedSE(cornerRadius(points))
+public fun Modifier.roundedSE(points: Number): Modifier = roundedSE(cornerRadius(points))
 
-fun Modifier.roundedES(radius: TW.Radius = TW.Radius.Sm): Modifier =
+public fun Modifier.roundedES(radius: TW.Radius = TW.Radius.Sm): Modifier =
     roundedDeclaration(radius, setOf(TWCorner.ES))
 
-fun Modifier.roundedES(points: Number): Modifier = roundedES(cornerRadius(points))
+public fun Modifier.roundedES(points: Number): Modifier = roundedES(cornerRadius(points))
 
-fun Modifier.roundedEE(radius: TW.Radius = TW.Radius.Sm): Modifier =
+public fun Modifier.roundedEE(radius: TW.Radius = TW.Radius.Sm): Modifier =
     roundedDeclaration(radius, setOf(TWCorner.EE))
 
-fun Modifier.roundedEE(points: Number): Modifier = roundedEE(cornerRadius(points))
+public fun Modifier.roundedEE(points: Number): Modifier = roundedEE(cornerRadius(points))
 
-fun Modifier.roundedT(radius: TW.Radius = TW.Radius.Sm): Modifier =
+public fun Modifier.roundedT(radius: TW.Radius = TW.Radius.Sm): Modifier =
     roundedDeclaration(radius, setOf(TWCorner.TL, TWCorner.TR))
 
-fun Modifier.roundedT(points: Number): Modifier = roundedT(cornerRadius(points))
+public fun Modifier.roundedT(points: Number): Modifier = roundedT(cornerRadius(points))
 
-fun Modifier.roundedB(radius: TW.Radius = TW.Radius.Sm): Modifier =
+public fun Modifier.roundedB(radius: TW.Radius = TW.Radius.Sm): Modifier =
     roundedDeclaration(radius, setOf(TWCorner.BL, TWCorner.BR))
 
-fun Modifier.roundedB(points: Number): Modifier = roundedB(cornerRadius(points))
+public fun Modifier.roundedB(points: Number): Modifier = roundedB(cornerRadius(points))
 
-fun Modifier.roundedL(radius: TW.Radius = TW.Radius.Sm): Modifier =
+public fun Modifier.roundedL(radius: TW.Radius = TW.Radius.Sm): Modifier =
     roundedDeclaration(radius, setOf(TWCorner.TL, TWCorner.BL))
 
-fun Modifier.roundedL(points: Number): Modifier = roundedL(cornerRadius(points))
+public fun Modifier.roundedL(points: Number): Modifier = roundedL(cornerRadius(points))
 
-fun Modifier.roundedR(radius: TW.Radius = TW.Radius.Sm): Modifier =
+public fun Modifier.roundedR(radius: TW.Radius = TW.Radius.Sm): Modifier =
     roundedDeclaration(radius, setOf(TWCorner.TR, TWCorner.BR))
 
-fun Modifier.roundedR(points: Number): Modifier = roundedR(cornerRadius(points))
+public fun Modifier.roundedR(points: Number): Modifier = roundedR(cornerRadius(points))
 
-fun Modifier.roundedS(radius: TW.Radius = TW.Radius.Sm): Modifier =
+public fun Modifier.roundedS(radius: TW.Radius = TW.Radius.Sm): Modifier =
     roundedDeclaration(radius, setOf(TWCorner.SS, TWCorner.ES))
 
-fun Modifier.roundedS(points: Number): Modifier = roundedS(cornerRadius(points))
+public fun Modifier.roundedS(points: Number): Modifier = roundedS(cornerRadius(points))
 
-fun Modifier.roundedE(radius: TW.Radius = TW.Radius.Sm): Modifier =
+public fun Modifier.roundedE(radius: TW.Radius = TW.Radius.Sm): Modifier =
     roundedDeclaration(radius, setOf(TWCorner.SE, TWCorner.EE))
 
-fun Modifier.roundedE(points: Number): Modifier = roundedE(cornerRadius(points))
+public fun Modifier.roundedE(points: Number): Modifier = roundedE(cornerRadius(points))
 
 private fun cornerRadius(points: Number): TW.Radius {
     val value = finiteNumber(points)

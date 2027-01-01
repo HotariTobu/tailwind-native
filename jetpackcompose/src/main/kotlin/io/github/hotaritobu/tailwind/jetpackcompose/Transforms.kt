@@ -4,25 +4,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
 import kotlin.math.*
 
-fun Modifier.rotateX(
+public fun Modifier.rotateX(
     degrees: Number,
     perspective: Number? = null,
     origin: TransformOrigin = TransformOrigin.Center,
     backface: TW.Backface = TW.Backface.Visible,
 ): Modifier = rotate3D(x = degrees, perspective = perspective, origin = origin, backface = backface)
 
-fun Modifier.rotateY(
+public fun Modifier.rotateY(
     degrees: Number,
     perspective: Number? = null,
     origin: TransformOrigin = TransformOrigin.Center,
     backface: TW.Backface = TW.Backface.Visible,
 ): Modifier = rotate3D(y = degrees, perspective = perspective, origin = origin, backface = backface)
 
-fun Modifier.rotateZ(degrees: Number, origin: TransformOrigin = TransformOrigin.Center): Modifier =
-    appendTransform(TWTransformOperation(z = finiteNumber(degrees), origin = origin))
+public fun Modifier.rotateZ(
+    degrees: Number,
+    origin: TransformOrigin = TransformOrigin.Center,
+): Modifier = appendTransform(TWTransformOperation(z = finiteNumber(degrees), origin = origin))
 
 /** Translates this element's retained Z axis in signed spacing units. */
-fun Modifier.translateZ(
+public fun Modifier.translateZ(
     value: Number,
     perspective: Number? = null,
     origin: TransformOrigin = TransformOrigin.Center,
@@ -35,11 +37,15 @@ fun Modifier.translateZ(
         ),
     )
 
-fun Modifier.skewX(degrees: Number, origin: TransformOrigin = TransformOrigin.Center): Modifier =
-    skew(finiteNumber(degrees), horizontal = true, origin)
+public fun Modifier.skewX(
+    degrees: Number,
+    origin: TransformOrigin = TransformOrigin.Center,
+): Modifier = skew(finiteNumber(degrees), horizontal = true, origin)
 
-fun Modifier.skewY(degrees: Number, origin: TransformOrigin = TransformOrigin.Center): Modifier =
-    skew(finiteNumber(degrees), horizontal = false, origin)
+public fun Modifier.skewY(
+    degrees: Number,
+    origin: TransformOrigin = TransformOrigin.Center,
+): Modifier = skew(finiteNumber(degrees), horizontal = false, origin)
 
 // SVD expresses the shear as native layer transforms. Native inverse transforms
 // then apply to pointer input and semantics as well as drawing.
@@ -57,7 +63,7 @@ private fun Modifier.skew(degrees: Double, horizontal: Boolean, origin: Transfor
 }
 
 /** Composes physical X, Y and Z rotations in CSS transform order, using degrees. */
-fun Modifier.rotate3D(
+public fun Modifier.rotate3D(
     x: Number = 0,
     y: Number = 0,
     z: Number = 0,

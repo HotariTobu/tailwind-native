@@ -22,7 +22,7 @@ import kotlin.math.roundToInt
  * offset.
  */
 @Composable
-fun Modifier.scrollbar(
+public fun Modifier.scrollbar(
     state: ScrollableState,
     orientation: Orientation,
     width: TW.ScrollbarWidth = TW.ScrollbarWidth.Auto,

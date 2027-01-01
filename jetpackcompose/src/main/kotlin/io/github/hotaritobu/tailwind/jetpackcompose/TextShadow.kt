@@ -51,18 +51,26 @@ private fun textShadowValue(color: Color, blur: Number, x: Number, y: Number): S
 
 /** Text-only shadow; offsets and CSS blur radius use dp and do not change text layout. */
 @Composable
-fun TextStyle.textShadow(color: Color, blur: Number = 0, x: Number = 0, y: Number = 0): TextStyle =
-    copy(shadow = textShadowValue(color, blur, x, y))
+public fun TextStyle.textShadow(
+    color: Color,
+    blur: Number = 0,
+    x: Number = 0,
+    y: Number = 0,
+): TextStyle = copy(shadow = textShadowValue(color, blur, x, y))
 
 @Composable
-fun SpanStyle.textShadow(color: Color, blur: Number = 0, x: Number = 0, y: Number = 0): SpanStyle =
-    copy(shadow = textShadowValue(color, blur, x, y))
+public fun SpanStyle.textShadow(
+    color: Color,
+    blur: Number = 0,
+    x: Number = 0,
+    y: Number = 0,
+): SpanStyle = copy(shadow = textShadowValue(color, blur, x, y))
 
-fun TextStyle.textShadowNone(): TextStyle = copy(shadow = Shadow.None)
+public fun TextStyle.textShadowNone(): TextStyle = copy(shadow = Shadow.None)
 
 // Native span shadows are applied directly to TextPaint; transparent clears
 // inherited shadows without turning Shadow.None's black origin into a visible shadow.
-fun SpanStyle.textShadowNone(): SpanStyle = copy(shadow = Shadow(Color.Transparent))
+public fun SpanStyle.textShadowNone(): SpanStyle = copy(shadow = Shadow(Color.Transparent))
 
 /**
  * Appends glyph shadows inside the complete native modifier chain. Supply the native onTextLayout

@@ -22,10 +22,13 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** Tailwind outer box-shadow masks are cached per size/token. */
-fun Modifier.shadow(token: TW.Shadow, color: Color = Color.Black, radius: TW.Radius? = null) =
-    shadow(layers = token.layers, color = color, radius = radius)
+public fun Modifier.shadow(
+    token: TW.Shadow,
+    color: Color = Color.Black,
+    radius: TW.Radius? = null,
+): Modifier = shadow(layers = token.layers, color = color, radius = radius)
 
-fun Modifier.shadow(
+public fun Modifier.shadow(
     layers: List<TW.ShadowLayer>,
     color: Color = Color.Black,
     radius: TW.Radius? = null,

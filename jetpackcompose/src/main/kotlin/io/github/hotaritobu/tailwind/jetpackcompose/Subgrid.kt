@@ -31,7 +31,7 @@ internal data class SubgridContribution(
 
 /** Resolved parent tracks shared with a native Layout using TW.grid. */
 @Stable
-class TWSubgridState internal constructor(internal val enabled: Boolean) {
+public class TWSubgridState internal constructor(internal val enabled: Boolean) {
     private val columns = mutableStateOf<SubgridTracksConfiguration?>(null)
     private val rows = mutableStateOf<SubgridTracksConfiguration?>(null)
     internal val columnsConfiguration: SubgridTracksConfiguration?
@@ -145,13 +145,14 @@ class TWSubgridState internal constructor(internal val enabled: Boolean) {
 }
 
 @Composable
-fun TW.rememberSubgridState(enabled: Boolean = true): TWSubgridState =
+public fun TW.rememberSubgridState(enabled: Boolean = true): TWSubgridState =
     remember(enabled) { TWSubgridState(enabled) }
 
 /** Attach the same state passed to the child grid's native measure policy. */
-fun Modifier.subgridColumns(state: TWSubgridState): Modifier = then(SubgridColumnsData(state))
+public fun Modifier.subgridColumns(state: TWSubgridState): Modifier =
+    then(SubgridColumnsData(state))
 
-fun Modifier.subgridRows(state: TWSubgridState): Modifier = then(SubgridRowsData(state))
+public fun Modifier.subgridRows(state: TWSubgridState): Modifier = then(SubgridRowsData(state))
 
 private data class SubgridRowsData(val state: TWSubgridState) : ParentDataModifier {
     override fun Density.modifyParentData(parentData: Any?): Any {

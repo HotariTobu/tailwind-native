@@ -70,105 +70,105 @@ private fun systemPointerCapabilities(): TWPointerCapabilities {
 
 /** Matches a fine primary pointer. A touchscreen takes precedence when both are available. */
 @Composable
-fun Modifier.pointerFine(transform: @Composable Modifier.() -> Modifier): Modifier =
+public fun Modifier.pointerFine(transform: @Composable Modifier.() -> Modifier): Modifier =
     variant(systemPointerCapabilities().primaryFine) { transform() }
 
 @Composable
-fun Modifier.pointerCoarse(transform: @Composable Modifier.() -> Modifier): Modifier =
+public fun Modifier.pointerCoarse(transform: @Composable Modifier.() -> Modifier): Modifier =
     variant(systemPointerCapabilities().coarse) { transform() }
 
 @Composable
-fun Modifier.pointerNone(transform: @Composable Modifier.() -> Modifier): Modifier =
+public fun Modifier.pointerNone(transform: @Composable Modifier.() -> Modifier): Modifier =
     variant(systemPointerCapabilities().none) { transform() }
 
 @Composable
-fun TextStyle.pointerFine(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
+public fun TextStyle.pointerFine(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
     variant(systemPointerCapabilities().primaryFine) { transform() }
 
 @Composable
-fun TextStyle.pointerCoarse(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
+public fun TextStyle.pointerCoarse(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
     variant(systemPointerCapabilities().coarse) { transform() }
 
 @Composable
-fun TextStyle.pointerNone(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
+public fun TextStyle.pointerNone(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
     variant(systemPointerCapabilities().none) { transform() }
 
 @Composable
-fun SpanStyle.pointerFine(transform: @Composable SpanStyle.() -> SpanStyle): SpanStyle =
+public fun SpanStyle.pointerFine(transform: @Composable SpanStyle.() -> SpanStyle): SpanStyle =
     variant(systemPointerCapabilities().primaryFine) { transform() }
 
 @Composable
-fun SpanStyle.pointerCoarse(transform: @Composable SpanStyle.() -> SpanStyle): SpanStyle =
+public fun SpanStyle.pointerCoarse(transform: @Composable SpanStyle.() -> SpanStyle): SpanStyle =
     variant(systemPointerCapabilities().coarse) { transform() }
 
 @Composable
-fun SpanStyle.pointerNone(transform: @Composable SpanStyle.() -> SpanStyle): SpanStyle =
+public fun SpanStyle.pointerNone(transform: @Composable SpanStyle.() -> SpanStyle): SpanStyle =
     variant(systemPointerCapabilities().none) { transform() }
 
 @Composable
-fun ParagraphStyle.pointerFine(
+public fun ParagraphStyle.pointerFine(
     transform: @Composable ParagraphStyle.() -> ParagraphStyle,
 ): ParagraphStyle = variant(systemPointerCapabilities().primaryFine) { transform() }
 
 @Composable
-fun ParagraphStyle.pointerCoarse(
+public fun ParagraphStyle.pointerCoarse(
     transform: @Composable ParagraphStyle.() -> ParagraphStyle,
 ): ParagraphStyle = variant(systemPointerCapabilities().coarse) { transform() }
 
 @Composable
-fun ParagraphStyle.pointerNone(
+public fun ParagraphStyle.pointerNone(
     transform: @Composable ParagraphStyle.() -> ParagraphStyle,
 ): ParagraphStyle = variant(systemPointerCapabilities().none) { transform() }
 
 /** Matches any available accurate pointing device, independently of keyboard input mode. */
 @Composable
-fun Modifier.anyPointerFine(transform: @Composable Modifier.() -> Modifier): Modifier =
+public fun Modifier.anyPointerFine(transform: @Composable Modifier.() -> Modifier): Modifier =
     variant(systemPointerCapabilities().fine) { transform() }
 
 /** Fine and coarse may both match when, for example, a touchscreen and mouse are available. */
 @Composable
-fun Modifier.anyPointerCoarse(transform: @Composable Modifier.() -> Modifier): Modifier =
+public fun Modifier.anyPointerCoarse(transform: @Composable Modifier.() -> Modifier): Modifier =
     variant(systemPointerCapabilities().coarse) { transform() }
 
 @Composable
-fun Modifier.anyPointerNone(transform: @Composable Modifier.() -> Modifier): Modifier =
+public fun Modifier.anyPointerNone(transform: @Composable Modifier.() -> Modifier): Modifier =
     variant(systemPointerCapabilities().none) { transform() }
 
 @Composable
-fun TextStyle.anyPointerFine(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
+public fun TextStyle.anyPointerFine(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
     variant(systemPointerCapabilities().fine) { transform() }
 
 @Composable
-fun TextStyle.anyPointerCoarse(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
+public fun TextStyle.anyPointerCoarse(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
     variant(systemPointerCapabilities().coarse) { transform() }
 
 @Composable
-fun TextStyle.anyPointerNone(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
+public fun TextStyle.anyPointerNone(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
     variant(systemPointerCapabilities().none) { transform() }
 
 @Composable
-fun SpanStyle.anyPointerFine(transform: @Composable SpanStyle.() -> SpanStyle): SpanStyle =
+public fun SpanStyle.anyPointerFine(transform: @Composable SpanStyle.() -> SpanStyle): SpanStyle =
     variant(systemPointerCapabilities().fine) { transform() }
 
 @Composable
-fun SpanStyle.anyPointerCoarse(transform: @Composable SpanStyle.() -> SpanStyle): SpanStyle =
+public fun SpanStyle.anyPointerCoarse(transform: @Composable SpanStyle.() -> SpanStyle): SpanStyle =
     variant(systemPointerCapabilities().coarse) { transform() }
 
 @Composable
-fun SpanStyle.anyPointerNone(transform: @Composable SpanStyle.() -> SpanStyle): SpanStyle =
+public fun SpanStyle.anyPointerNone(transform: @Composable SpanStyle.() -> SpanStyle): SpanStyle =
     variant(systemPointerCapabilities().none) { transform() }
 
 @Composable
-fun ParagraphStyle.anyPointerFine(
+public fun ParagraphStyle.anyPointerFine(
     transform: @Composable ParagraphStyle.() -> ParagraphStyle,
 ): ParagraphStyle = variant(systemPointerCapabilities().fine) { transform() }
 
 @Composable
-fun ParagraphStyle.anyPointerCoarse(
+public fun ParagraphStyle.anyPointerCoarse(
     transform: @Composable ParagraphStyle.() -> ParagraphStyle,
 ): ParagraphStyle = variant(systemPointerCapabilities().coarse) { transform() }
 
 @Composable
-fun ParagraphStyle.anyPointerNone(
+public fun ParagraphStyle.anyPointerNone(
     transform: @Composable ParagraphStyle.() -> ParagraphStyle,
 ): ParagraphStyle = variant(systemPointerCapabilities().none) { transform() }

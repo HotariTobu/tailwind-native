@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.constrainWidth
  * TW.flexLayout, TW.grid, and TW.columns honor this automatically; in standard containers
  * (Row/Column/Box) hidden items measure 0×0 without allocating a graphics layer when visible.
  */
-fun Modifier.displayNone(hidden: Boolean = true): Modifier =
+public fun Modifier.displayNone(hidden: Boolean = true): Modifier =
     foldIn<Modifier>(Modifier) { result, element ->
             if (element is TWDisplayElement) result else result.then(element)
         }
@@ -104,7 +104,7 @@ private class TWDisplayNode(var hidden: Boolean) :
  * Filters retained children before measurement, intrinsics, baseline alignment, gaps and
  * auto-placement.
  */
-fun MeasurePolicy.displayAware(): MeasurePolicy = DisplayAwareMeasurePolicy(this)
+public fun MeasurePolicy.displayAware(): MeasurePolicy = DisplayAwareMeasurePolicy(this)
 
 private data class DisplayAwareMeasurePolicy(private val base: MeasurePolicy) : MeasurePolicy {
     override fun MeasureScope.measure(

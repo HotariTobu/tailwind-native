@@ -3,16 +3,20 @@ package io.github.hotaritobu.tailwind.jetpackcompose
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.text.TextStyle
 
-val LocalTWDarkTheme = staticCompositionLocalOf<Boolean?> { null }
+public val LocalTWDarkTheme: ProvidableCompositionLocal<Boolean?> =
+    staticCompositionLocalOf<Boolean?> { null }
 private val preflightTextStyle = TextStyle.Default.text(TW.TextSize.Base)
-val LocalTWTextStyle = staticCompositionLocalOf { preflightTextStyle }
+public val LocalTWTextStyle: ProvidableCompositionLocal<TextStyle> = staticCompositionLocalOf {
+    preflightTextStyle
+}
 
 /** Supplies inherited text defaults for TextStyle.preflight and environment variants. */
 @Composable
-fun TWPreflight(
+public fun TWPreflight(
     dark: Boolean = LocalTWDarkTheme.current ?: isSystemInDarkTheme(),
     content: @Composable () -> Unit,
 ) {
@@ -26,5 +30,5 @@ fun TWPreflight(
 }
 
 @Composable
-fun TextStyle.preflight(): TextStyle =
+public fun TextStyle.preflight(): TextStyle =
     preflightTextStyle.merge(LocalTWTextStyle.current).merge(this)

@@ -21,7 +21,7 @@ internal val bounceFrames =
  * disabled.
  */
 @Composable
-fun Modifier.animateBounce(enabled: Boolean = true, paused: Boolean = false): Modifier {
+public fun Modifier.animateBounce(enabled: Boolean = true, paused: Boolean = false): Modifier {
     val fraction =
         TW.animateKeyframes(
             0f,
@@ -40,7 +40,7 @@ internal val pingFrames =
  * disabled.
  */
 @Composable
-fun Modifier.animatePing(enabled: Boolean = true, paused: Boolean = false): Modifier {
+public fun Modifier.animatePing(enabled: Boolean = true, paused: Boolean = false): Modifier {
     val progress =
         TW.animateKeyframes(
             0f,
@@ -65,7 +65,7 @@ internal val pulseFrames =
  * Fades to half opacity and back over two seconds, suppressed when native animations are disabled.
  */
 @Composable
-fun Modifier.animatePulse(enabled: Boolean = true, paused: Boolean = false): Modifier {
+public fun Modifier.animatePulse(enabled: Boolean = true, paused: Boolean = false): Modifier {
     val opacity =
         TW.animateKeyframes(
             1f,
@@ -78,7 +78,7 @@ fun Modifier.animatePulse(enabled: Boolean = true, paused: Boolean = false): Mod
 
 /** A clockwise turn each second, suppressed when native animations are disabled. */
 @Composable
-fun Modifier.animateSpin(enabled: Boolean = true, paused: Boolean = false): Modifier {
+public fun Modifier.animateSpin(enabled: Boolean = true, paused: Boolean = false): Modifier {
     val rotation =
         TW.animateKeyframes(
             0f,
@@ -90,7 +90,7 @@ fun Modifier.animateSpin(enabled: Boolean = true, paused: Boolean = false): Modi
 }
 
 /** Milliseconds, matching Tailwind duration and delay values. */
-fun <T> TW.transition(
+public fun <T> TW.transition(
     duration: Int = 150,
     delay: Int = 0,
     ease: TW.Ease = TW.Ease.InOut,
@@ -101,7 +101,7 @@ fun <T> TW.transition(
 
 /** Animates only the selected native property value; other modifier values remain independent. */
 @Composable
-fun <T, V : androidx.compose.animation.core.AnimationVector> TW.transition(
+public fun <T, V : androidx.compose.animation.core.AnimationVector> TW.transition(
     targetValue: T,
     typeConverter: androidx.compose.animation.core.TwoWayConverter<T, V>,
     duration: Int = 150,
@@ -122,7 +122,7 @@ fun <T, V : androidx.compose.animation.core.AnimationVector> TW.transition(
 }
 
 /** Use with native animateFloat, Animatable, or TargetBasedAnimation. */
-fun TW.keyframes(
+public fun TW.keyframes(
     initialValue: Float,
     frames: List<TW.Keyframe>,
 ): androidx.compose.animation.core.KeyframesSpec<Float> {
@@ -172,7 +172,7 @@ private fun TW.directionalKeyframes(
 }
 
 /** A positive number of native repeat cycles, following the requested playback direction. */
-fun TW.keyframes(
+public fun TW.keyframes(
     initialValue: Float,
     frames: List<TW.Keyframe>,
     iterations: Int,
@@ -192,7 +192,7 @@ fun TW.keyframes(
  * milliseconds, applies once, and seeks forward when negative.
  */
 @Composable
-fun TW.animateKeyframes(
+public fun TW.animateKeyframes(
     initialValue: Float,
     frames: List<TW.Keyframe>,
     enabled: Boolean = true,
@@ -300,7 +300,7 @@ private data class KeyframeRunKey(
  * any remaining delay. Delay is in milliseconds, applies once, and seeks forward when negative.
  */
 @Composable
-fun <Trigger> TW.animateKeyframes(
+public fun <Trigger> TW.animateKeyframes(
     initialValue: Float,
     frames: List<TW.Keyframe>,
     trigger: Trigger,

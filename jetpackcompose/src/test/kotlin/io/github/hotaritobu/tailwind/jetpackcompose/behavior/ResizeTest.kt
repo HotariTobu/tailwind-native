@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -105,5 +107,45 @@ class ResizeTest {
         val bounds = composeRule.onNodeWithTag("resizable-x").getUnclippedBoundsInRoot()
         assertEquals(240f, bounds.width.value, 1f)
         assertEquals(80f, bounds.height.value, 1f)
+    }
+
+    @Test
+    fun resizeAccessibilityActionsAdjustSize() {
+        composeRule.setContent {
+            Box(modifier = Modifier.size(400.dp)) {
+                Box(
+                    modifier =
+                        Modifier.w(40)
+                            .h(20)
+                            .resize(
+                                TW.Resize.Both,
+                                minSize = DpSize(120.dp, 60.dp),
+                                maxSize = DpSize(300.dp, 180.dp),
+                            )
+                            .testTag("resizable-a11y"),
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val actions =
+            composeRule
+                .onNodeWithTag("resizable-a11y")
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsActions.CustomActions)
+                .orEmpty()
+        val increaseWidth = actions.first { it.label == "Increase width" }
+        val increaseHeight = actions.first { it.label == "Increase height" }
+
+        composeRule.runOnIdle {
+            increaseWidth.action()
+            increaseHeight.action()
+        }
+        composeRule.waitForIdle()
+
+        val resized = composeRule.onNodeWithTag("resizable-a11y").getUnclippedBoundsInRoot()
+        assertEquals(170f, resized.width.value, 1f)
+        assertEquals(90f, resized.height.value, 1f)
     }
 }

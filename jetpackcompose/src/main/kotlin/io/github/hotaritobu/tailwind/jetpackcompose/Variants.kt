@@ -29,24 +29,24 @@ private val LocalTWPrintMode = staticCompositionLocalOf { false }
 
 /** Marks the content rendered by the app's print host. */
 @Composable
-fun TWPrintMode(enabled: Boolean = true, content: @Composable () -> Unit) {
+public fun TWPrintMode(enabled: Boolean = true, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalTWPrintMode provides enabled, content = content)
 }
 
 @Composable
-fun Modifier.print(transform: @Composable Modifier.() -> Modifier): Modifier =
+public fun Modifier.print(transform: @Composable Modifier.() -> Modifier): Modifier =
     variant(LocalTWPrintMode.current) { transform() }
 
 @Composable
-fun TextStyle.print(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
+public fun TextStyle.print(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
     variant(LocalTWPrintMode.current) { transform() }
 
 @Composable
-fun SpanStyle.print(transform: @Composable SpanStyle.() -> SpanStyle): SpanStyle =
+public fun SpanStyle.print(transform: @Composable SpanStyle.() -> SpanStyle): SpanStyle =
     variant(LocalTWPrintMode.current) { transform() }
 
 @Composable
-fun ParagraphStyle.print(
+public fun ParagraphStyle.print(
     transform: @Composable ParagraphStyle.() -> ParagraphStyle,
 ): ParagraphStyle = variant(LocalTWPrintMode.current) { transform() }
 
@@ -57,92 +57,98 @@ private val LocalTWReduceTransparency = compositionLocalOf { false }
  * outside the scope. Android window blur availability is separate from this app preference.
  */
 @Composable
-fun TWTransparencyMode(reduced: Boolean = true, content: @Composable () -> Unit) {
+public fun TWTransparencyMode(reduced: Boolean = true, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalTWReduceTransparency provides reduced, content = content)
 }
 
 @Composable
-fun Modifier.transparencyReduce(transform: @Composable Modifier.() -> Modifier): Modifier =
+public fun Modifier.transparencyReduce(transform: @Composable Modifier.() -> Modifier): Modifier =
     variant(LocalTWReduceTransparency.current) { transform() }
 
 @Composable
-fun Modifier.transparencySafe(transform: @Composable Modifier.() -> Modifier): Modifier =
+public fun Modifier.transparencySafe(transform: @Composable Modifier.() -> Modifier): Modifier =
     variant(!LocalTWReduceTransparency.current) { transform() }
 
 @Composable
-fun TextStyle.transparencyReduce(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
-    variant(LocalTWReduceTransparency.current) { transform() }
+public fun TextStyle.transparencyReduce(
+    transform: @Composable TextStyle.() -> TextStyle,
+): TextStyle = variant(LocalTWReduceTransparency.current) { transform() }
 
 @Composable
-fun TextStyle.transparencySafe(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
+public fun TextStyle.transparencySafe(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
     variant(!LocalTWReduceTransparency.current) { transform() }
 
 @Composable
-fun SpanStyle.transparencyReduce(transform: @Composable SpanStyle.() -> SpanStyle): SpanStyle =
-    variant(LocalTWReduceTransparency.current) { transform() }
+public fun SpanStyle.transparencyReduce(
+    transform: @Composable SpanStyle.() -> SpanStyle,
+): SpanStyle = variant(LocalTWReduceTransparency.current) { transform() }
 
 @Composable
-fun SpanStyle.transparencySafe(transform: @Composable SpanStyle.() -> SpanStyle): SpanStyle =
+public fun SpanStyle.transparencySafe(transform: @Composable SpanStyle.() -> SpanStyle): SpanStyle =
     variant(!LocalTWReduceTransparency.current) { transform() }
 
 @Composable
-fun ParagraphStyle.transparencyReduce(
+public fun ParagraphStyle.transparencyReduce(
     transform: @Composable ParagraphStyle.() -> ParagraphStyle,
 ): ParagraphStyle = variant(LocalTWReduceTransparency.current) { transform() }
 
 @Composable
-fun ParagraphStyle.transparencySafe(
+public fun ParagraphStyle.transparencySafe(
     transform: @Composable ParagraphStyle.() -> ParagraphStyle,
 ): ParagraphStyle = variant(!LocalTWReduceTransparency.current) { transform() }
 
 /** Supply the same enabled state as the native control; this variant does not disable it. */
 @Composable
-fun Modifier.enabled(enabled: Boolean, transform: @Composable Modifier.() -> Modifier): Modifier =
-    variant(enabled) { transform() }
+public fun Modifier.enabled(
+    enabled: Boolean,
+    transform: @Composable Modifier.() -> Modifier,
+): Modifier = variant(enabled) { transform() }
 
 /** Supply the same enabled state as the native control; this variant does not disable it. */
 @Composable
-fun Modifier.disabled(enabled: Boolean, transform: @Composable Modifier.() -> Modifier): Modifier =
-    variant(!enabled) { transform() }
+public fun Modifier.disabled(
+    enabled: Boolean,
+    transform: @Composable Modifier.() -> Modifier,
+): Modifier = variant(!enabled) { transform() }
 
 @Composable
-fun TextStyle.enabled(
+public fun TextStyle.enabled(
     enabled: Boolean,
     transform: @Composable TextStyle.() -> TextStyle,
 ): TextStyle = variant(enabled) { transform() }
 
 @Composable
-fun TextStyle.disabled(
+public fun TextStyle.disabled(
     enabled: Boolean,
     transform: @Composable TextStyle.() -> TextStyle,
 ): TextStyle = variant(!enabled) { transform() }
 
 @Composable
-fun SpanStyle.enabled(
+public fun SpanStyle.enabled(
     enabled: Boolean,
     transform: @Composable SpanStyle.() -> SpanStyle,
 ): SpanStyle = variant(enabled) { transform() }
 
 @Composable
-fun SpanStyle.disabled(
+public fun SpanStyle.disabled(
     enabled: Boolean,
     transform: @Composable SpanStyle.() -> SpanStyle,
 ): SpanStyle = variant(!enabled) { transform() }
 
 @Composable
-fun ParagraphStyle.enabled(
+public fun ParagraphStyle.enabled(
     enabled: Boolean,
     transform: @Composable ParagraphStyle.() -> ParagraphStyle,
 ): ParagraphStyle = variant(enabled) { transform() }
 
 @Composable
-fun ParagraphStyle.disabled(
+public fun ParagraphStyle.disabled(
     enabled: Boolean,
     transform: @Composable ParagraphStyle.() -> ParagraphStyle,
 ): ParagraphStyle = variant(!enabled) { transform() }
 
 @Composable
-fun Modifier.contrastMore(transform: @Composable Modifier.() -> Modifier): Modifier =
+public fun Modifier.contrastMore(transform: @Composable Modifier.() -> Modifier): Modifier =
     variant(systemContrast() > 0f) { transform() }
 
 @Composable
@@ -186,11 +192,11 @@ private fun observedSystemContrast(): Float {
 }
 
 @Composable
-fun Modifier.rtl(transform: @Composable Modifier.() -> Modifier): Modifier =
+public fun Modifier.rtl(transform: @Composable Modifier.() -> Modifier): Modifier =
     variant(LocalLayoutDirection.current == LayoutDirection.Rtl) { transform() }
 
 @Composable
-fun Modifier.ltr(transform: @Composable Modifier.() -> Modifier): Modifier =
+public fun Modifier.ltr(transform: @Composable Modifier.() -> Modifier): Modifier =
     variant(LocalLayoutDirection.current == LayoutDirection.Ltr) { transform() }
 
 @OptIn(InternalComposeApi::class)
@@ -199,19 +205,19 @@ internal fun motionDurationScale(): Float =
     currentComposer.applyCoroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
 
 @Composable
-fun Modifier.motionReduce(transform: @Composable Modifier.() -> Modifier): Modifier =
+public fun Modifier.motionReduce(transform: @Composable Modifier.() -> Modifier): Modifier =
     variant(motionDurationScale() == 0f) { transform() }
 
 @Composable
-fun Modifier.motionSafe(transform: @Composable Modifier.() -> Modifier): Modifier =
+public fun Modifier.motionSafe(transform: @Composable Modifier.() -> Modifier): Modifier =
     variant(motionDurationScale() != 0f) { transform() }
 
 @Composable
-inline fun Modifier.at(
+public inline fun Modifier.at(
     breakpoint: TW.Breakpoint,
     width: Float,
     transform: Modifier.() -> Modifier,
-) =
+): Modifier =
     variant(
         TW.matchesWidth(width, min = LocalTWTheme.current.breakpoint(breakpoint.themeReference())),
     ) {
@@ -219,35 +225,35 @@ inline fun Modifier.at(
     }
 
 @Composable
-fun Modifier.dark(transform: @Composable Modifier.() -> Modifier): Modifier =
+public fun Modifier.dark(transform: @Composable Modifier.() -> Modifier): Modifier =
     variant(LocalTWDarkTheme.current ?: isSystemInDarkTheme()) { transform() }
 
 /** Use the same interaction source on the native control and the variant. */
 @Composable
-fun Modifier.pressed(
+public fun Modifier.pressed(
     source: androidx.compose.foundation.interaction.InteractionSource,
     transform: @Composable Modifier.() -> Modifier,
 ): Modifier = variant(source.collectIsPressedAsState().value) { transform() }
 
 @Composable
-fun Modifier.focus(
+public fun Modifier.focus(
     source: androidx.compose.foundation.interaction.InteractionSource,
     transform: @Composable Modifier.() -> Modifier,
 ): Modifier = variant(source.collectIsFocusedAsState().value) { transform() }
 
 @Composable
-fun Modifier.hover(
+public fun Modifier.hover(
     source: androidx.compose.foundation.interaction.InteractionSource,
     transform: @Composable Modifier.() -> Modifier,
 ): Modifier = variant(source.collectIsHoveredAsState().value) { transform() }
 
 /** Tailwind max variants exclude the breakpoint itself. */
 @Composable
-inline fun Modifier.below(
+public inline fun Modifier.below(
     breakpoint: TW.Breakpoint,
     width: Float,
     transform: Modifier.() -> Modifier,
-) =
+): Modifier =
     variant(
         TW.matchesWidth(width, max = LocalTWTheme.current.breakpoint(breakpoint.themeReference())),
     ) {
@@ -256,12 +262,12 @@ inline fun Modifier.below(
 
 /** Includes the lower breakpoint and excludes the upper breakpoint. */
 @Composable
-inline fun Modifier.at(
+public inline fun Modifier.at(
     breakpoint: TW.Breakpoint,
     until: TW.Breakpoint,
     width: Float,
     transform: Modifier.() -> Modifier,
-) =
+): Modifier =
     variant(
         TW.matchesWidth(
             width,
@@ -273,14 +279,14 @@ inline fun Modifier.at(
     }
 
 /** Arbitrary point values support custom viewport or container breakpoints. */
-inline fun Modifier.at(
+public inline fun Modifier.at(
     minWidth: Float? = null,
     maxWidth: Float? = null,
     width: Float,
     transform: Modifier.() -> Modifier,
-) = variant(TW.matchesWidth(width, min = minWidth, max = maxWidth)) { transform() }
+): Modifier = variant(TW.matchesWidth(width, min = minWidth, max = maxWidth)) { transform() }
 
-fun TW.matchesWidth(width: Float, min: Float? = null, max: Float? = null): Boolean {
+public fun TW.matchesWidth(width: Float, min: Float? = null, max: Float? = null): Boolean {
     require(width.isFinite() && width >= 0) { "Width must be finite and nonnegative" }
     require(min == null || (min.isFinite() && min >= 0)) {
         "Minimum width must be finite and nonnegative"
@@ -291,41 +297,49 @@ fun TW.matchesWidth(width: Float, min: Float? = null, max: Float? = null): Boole
     return (min == null || width >= min) && (max == null || width < max)
 }
 
-inline fun Modifier.portrait(width: Float, height: Float, transform: Modifier.() -> Modifier) =
-    variant(TW.Orientation.Portrait.matches(width, height)) { transform() }
+public inline fun Modifier.portrait(
+    width: Float,
+    height: Float,
+    transform: Modifier.() -> Modifier,
+): Modifier = variant(TW.Orientation.Portrait.matches(width, height)) { transform() }
 
-inline fun Modifier.landscape(width: Float, height: Float, transform: Modifier.() -> Modifier) =
-    variant(TW.Orientation.Landscape.matches(width, height)) { transform() }
+public inline fun Modifier.landscape(
+    width: Float,
+    height: Float,
+    transform: Modifier.() -> Modifier,
+): Modifier = variant(TW.Orientation.Landscape.matches(width, height)) { transform() }
 
-inline fun TextStyle.variant(condition: Boolean, transform: TextStyle.() -> TextStyle): TextStyle =
-    if (condition) transform() else this
+public inline fun TextStyle.variant(
+    condition: Boolean,
+    transform: TextStyle.() -> TextStyle,
+): TextStyle = if (condition) transform() else this
 
 @Composable
-fun TextStyle.contrastMore(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
+public fun TextStyle.contrastMore(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
     variant(systemContrast() > 0f) { transform() }
 
 @Composable
-fun TextStyle.rtl(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
+public fun TextStyle.rtl(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
     variant(LocalLayoutDirection.current == LayoutDirection.Rtl) { transform() }
 
 @Composable
-fun TextStyle.ltr(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
+public fun TextStyle.ltr(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
     variant(LocalLayoutDirection.current == LayoutDirection.Ltr) { transform() }
 
 @Composable
-fun TextStyle.motionReduce(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
+public fun TextStyle.motionReduce(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
     variant(motionDurationScale() == 0f) { transform() }
 
 @Composable
-fun TextStyle.motionSafe(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
+public fun TextStyle.motionSafe(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
     variant(motionDurationScale() != 0f) { transform() }
 
 @Composable
-inline fun TextStyle.at(
+public inline fun TextStyle.at(
     breakpoint: TW.Breakpoint,
     width: Float,
     transform: TextStyle.() -> TextStyle,
-) =
+): TextStyle =
     variant(
         TW.matchesWidth(width, min = LocalTWTheme.current.breakpoint(breakpoint.themeReference())),
     ) {
@@ -333,33 +347,33 @@ inline fun TextStyle.at(
     }
 
 @Composable
-fun TextStyle.dark(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
+public fun TextStyle.dark(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
     variant(LocalTWDarkTheme.current ?: isSystemInDarkTheme()) { transform() }
 
 @Composable
-fun TextStyle.pressed(
+public fun TextStyle.pressed(
     source: androidx.compose.foundation.interaction.InteractionSource,
     transform: @Composable TextStyle.() -> TextStyle,
 ): TextStyle = variant(source.collectIsPressedAsState().value) { transform() }
 
 @Composable
-fun TextStyle.focus(
+public fun TextStyle.focus(
     source: androidx.compose.foundation.interaction.InteractionSource,
     transform: @Composable TextStyle.() -> TextStyle,
 ): TextStyle = variant(source.collectIsFocusedAsState().value) { transform() }
 
 @Composable
-fun TextStyle.hover(
+public fun TextStyle.hover(
     source: androidx.compose.foundation.interaction.InteractionSource,
     transform: @Composable TextStyle.() -> TextStyle,
 ): TextStyle = variant(source.collectIsHoveredAsState().value) { transform() }
 
 @Composable
-inline fun TextStyle.below(
+public inline fun TextStyle.below(
     breakpoint: TW.Breakpoint,
     width: Float,
     transform: TextStyle.() -> TextStyle,
-) =
+): TextStyle =
     variant(
         TW.matchesWidth(width, max = LocalTWTheme.current.breakpoint(breakpoint.themeReference())),
     ) {
@@ -367,12 +381,12 @@ inline fun TextStyle.below(
     }
 
 @Composable
-inline fun TextStyle.at(
+public inline fun TextStyle.at(
     breakpoint: TW.Breakpoint,
     until: TW.Breakpoint,
     width: Float,
     transform: TextStyle.() -> TextStyle,
-) =
+): TextStyle =
     variant(
         TW.matchesWidth(
             width,
@@ -383,100 +397,112 @@ inline fun TextStyle.at(
         transform()
     }
 
-inline fun TextStyle.at(
+public inline fun TextStyle.at(
     minWidth: Float? = null,
     maxWidth: Float? = null,
     width: Float,
     transform: TextStyle.() -> TextStyle,
-) = variant(TW.matchesWidth(width, min = minWidth, max = maxWidth)) { transform() }
+): TextStyle = variant(TW.matchesWidth(width, min = minWidth, max = maxWidth)) { transform() }
 
-inline fun TextStyle.portrait(width: Float, height: Float, transform: TextStyle.() -> TextStyle) =
-    variant(TW.Orientation.Portrait.matches(width, height)) { transform() }
+public inline fun TextStyle.portrait(
+    width: Float,
+    height: Float,
+    transform: TextStyle.() -> TextStyle,
+): TextStyle = variant(TW.Orientation.Portrait.matches(width, height)) { transform() }
 
-inline fun TextStyle.landscape(width: Float, height: Float, transform: TextStyle.() -> TextStyle) =
-    variant(TW.Orientation.Landscape.matches(width, height)) { transform() }
+public inline fun TextStyle.landscape(
+    width: Float,
+    height: Float,
+    transform: TextStyle.() -> TextStyle,
+): TextStyle = variant(TW.Orientation.Landscape.matches(width, height)) { transform() }
 
-inline fun SpanStyle.at(
+public inline fun SpanStyle.at(
     minWidth: Float? = null,
     maxWidth: Float? = null,
     width: Float,
     transform: SpanStyle.() -> SpanStyle,
-) = variant(TW.matchesWidth(width, min = minWidth, max = maxWidth)) { transform() }
+): SpanStyle = variant(TW.matchesWidth(width, min = minWidth, max = maxWidth)) { transform() }
 
-inline fun SpanStyle.portrait(width: Float, height: Float, transform: SpanStyle.() -> SpanStyle) =
-    variant(TW.Orientation.Portrait.matches(width, height)) { transform() }
+public inline fun SpanStyle.portrait(
+    width: Float,
+    height: Float,
+    transform: SpanStyle.() -> SpanStyle,
+): SpanStyle = variant(TW.Orientation.Portrait.matches(width, height)) { transform() }
 
-inline fun SpanStyle.landscape(width: Float, height: Float, transform: SpanStyle.() -> SpanStyle) =
-    variant(TW.Orientation.Landscape.matches(width, height)) { transform() }
+public inline fun SpanStyle.landscape(
+    width: Float,
+    height: Float,
+    transform: SpanStyle.() -> SpanStyle,
+): SpanStyle = variant(TW.Orientation.Landscape.matches(width, height)) { transform() }
 
-inline fun ParagraphStyle.at(
+public inline fun ParagraphStyle.at(
     minWidth: Float? = null,
     maxWidth: Float? = null,
     width: Float,
     transform: ParagraphStyle.() -> ParagraphStyle,
-) = variant(TW.matchesWidth(width, min = minWidth, max = maxWidth)) { transform() }
+): ParagraphStyle = variant(TW.matchesWidth(width, min = minWidth, max = maxWidth)) { transform() }
 
-inline fun ParagraphStyle.portrait(
+public inline fun ParagraphStyle.portrait(
     width: Float,
     height: Float,
     transform: ParagraphStyle.() -> ParagraphStyle,
-) = variant(TW.Orientation.Portrait.matches(width, height)) { transform() }
+): ParagraphStyle = variant(TW.Orientation.Portrait.matches(width, height)) { transform() }
 
-inline fun ParagraphStyle.landscape(
+public inline fun ParagraphStyle.landscape(
     width: Float,
     height: Float,
     transform: ParagraphStyle.() -> ParagraphStyle,
-) = variant(TW.Orientation.Landscape.matches(width, height)) { transform() }
+): ParagraphStyle = variant(TW.Orientation.Landscape.matches(width, height)) { transform() }
 
-inline fun androidx.compose.ui.text.SpanStyle.variant(
+public inline fun androidx.compose.ui.text.SpanStyle.variant(
     condition: Boolean,
     transform: androidx.compose.ui.text.SpanStyle.() -> androidx.compose.ui.text.SpanStyle,
 ): androidx.compose.ui.text.SpanStyle = if (condition) transform() else this
 
-inline fun androidx.compose.ui.text.ParagraphStyle.variant(
+public inline fun androidx.compose.ui.text.ParagraphStyle.variant(
     condition: Boolean,
     transform:
         androidx.compose.ui.text.ParagraphStyle.() -> androidx.compose.ui.text.ParagraphStyle,
 ): androidx.compose.ui.text.ParagraphStyle = if (condition) transform() else this
 
 @Composable
-fun Modifier.contrastLess(transform: @Composable Modifier.() -> Modifier): Modifier =
+public fun Modifier.contrastLess(transform: @Composable Modifier.() -> Modifier): Modifier =
     variant(systemContrast() < 0f) { transform() }
 
 @Composable
-fun TextStyle.contrastLess(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
+public fun TextStyle.contrastLess(transform: @Composable TextStyle.() -> TextStyle): TextStyle =
     variant(systemContrast() < 0f) { transform() }
 
 @Composable
-fun androidx.compose.ui.text.SpanStyle.contrastMore(
+public fun androidx.compose.ui.text.SpanStyle.contrastMore(
     transform:
         @Composable
         androidx.compose.ui.text.SpanStyle.() -> androidx.compose.ui.text.SpanStyle,
 ): androidx.compose.ui.text.SpanStyle = variant(systemContrast() > 0f) { transform() }
 
 @Composable
-fun androidx.compose.ui.text.SpanStyle.contrastLess(
+public fun androidx.compose.ui.text.SpanStyle.contrastLess(
     transform:
         @Composable
         androidx.compose.ui.text.SpanStyle.() -> androidx.compose.ui.text.SpanStyle,
 ): androidx.compose.ui.text.SpanStyle = variant(systemContrast() < 0f) { transform() }
 
 @Composable
-fun androidx.compose.ui.text.ParagraphStyle.contrastMore(
+public fun androidx.compose.ui.text.ParagraphStyle.contrastMore(
     transform:
         @Composable
         androidx.compose.ui.text.ParagraphStyle.() -> androidx.compose.ui.text.ParagraphStyle,
 ): androidx.compose.ui.text.ParagraphStyle = variant(systemContrast() > 0f) { transform() }
 
 @Composable
-fun androidx.compose.ui.text.ParagraphStyle.contrastLess(
+public fun androidx.compose.ui.text.ParagraphStyle.contrastLess(
     transform:
         @Composable
         androidx.compose.ui.text.ParagraphStyle.() -> androidx.compose.ui.text.ParagraphStyle,
 ): androidx.compose.ui.text.ParagraphStyle = variant(systemContrast() < 0f) { transform() }
 
 @Composable
-fun androidx.compose.ui.text.SpanStyle.dark(
+public fun androidx.compose.ui.text.SpanStyle.dark(
     transform:
         @Composable
         androidx.compose.ui.text.SpanStyle.() -> androidx.compose.ui.text.SpanStyle,
@@ -484,7 +510,7 @@ fun androidx.compose.ui.text.SpanStyle.dark(
     variant(LocalTWDarkTheme.current ?: isSystemInDarkTheme()) { transform() }
 
 @Composable
-fun androidx.compose.ui.text.SpanStyle.rtl(
+public fun androidx.compose.ui.text.SpanStyle.rtl(
     transform:
         @Composable
         androidx.compose.ui.text.SpanStyle.() -> androidx.compose.ui.text.SpanStyle,
@@ -492,7 +518,7 @@ fun androidx.compose.ui.text.SpanStyle.rtl(
     variant(LocalLayoutDirection.current == LayoutDirection.Rtl) { transform() }
 
 @Composable
-fun androidx.compose.ui.text.SpanStyle.ltr(
+public fun androidx.compose.ui.text.SpanStyle.ltr(
     transform:
         @Composable
         androidx.compose.ui.text.SpanStyle.() -> androidx.compose.ui.text.SpanStyle,
@@ -500,7 +526,7 @@ fun androidx.compose.ui.text.SpanStyle.ltr(
     variant(LocalLayoutDirection.current == LayoutDirection.Ltr) { transform() }
 
 @Composable
-fun androidx.compose.ui.text.SpanStyle.focus(
+public fun androidx.compose.ui.text.SpanStyle.focus(
     source: androidx.compose.foundation.interaction.InteractionSource,
     transform:
         @Composable
@@ -509,11 +535,11 @@ fun androidx.compose.ui.text.SpanStyle.focus(
     variant(source.collectIsFocusedAsState().value) { transform() }
 
 @Composable
-inline fun androidx.compose.ui.text.SpanStyle.at(
+public inline fun androidx.compose.ui.text.SpanStyle.at(
     breakpoint: TW.Breakpoint,
     width: Float,
     transform: androidx.compose.ui.text.SpanStyle.() -> androidx.compose.ui.text.SpanStyle,
-) =
+): androidx.compose.ui.text.SpanStyle =
     variant(
         TW.matchesWidth(width, min = LocalTWTheme.current.breakpoint(breakpoint.themeReference())),
     ) {
@@ -521,12 +547,12 @@ inline fun androidx.compose.ui.text.SpanStyle.at(
     }
 
 @Composable
-inline fun androidx.compose.ui.text.SpanStyle.at(
+public inline fun androidx.compose.ui.text.SpanStyle.at(
     breakpoint: TW.Breakpoint,
     until: TW.Breakpoint,
     width: Float,
     transform: androidx.compose.ui.text.SpanStyle.() -> androidx.compose.ui.text.SpanStyle,
-) =
+): androidx.compose.ui.text.SpanStyle =
     variant(
         TW.matchesWidth(
             width,
@@ -538,11 +564,11 @@ inline fun androidx.compose.ui.text.SpanStyle.at(
     }
 
 @Composable
-inline fun androidx.compose.ui.text.SpanStyle.below(
+public inline fun androidx.compose.ui.text.SpanStyle.below(
     breakpoint: TW.Breakpoint,
     width: Float,
     transform: androidx.compose.ui.text.SpanStyle.() -> androidx.compose.ui.text.SpanStyle,
-) =
+): androidx.compose.ui.text.SpanStyle =
     variant(
         TW.matchesWidth(width, max = LocalTWTheme.current.breakpoint(breakpoint.themeReference())),
     ) {
@@ -550,7 +576,7 @@ inline fun androidx.compose.ui.text.SpanStyle.below(
     }
 
 @Composable
-fun androidx.compose.ui.text.ParagraphStyle.dark(
+public fun androidx.compose.ui.text.ParagraphStyle.dark(
     transform:
         @Composable
         androidx.compose.ui.text.ParagraphStyle.() -> androidx.compose.ui.text.ParagraphStyle,
@@ -558,7 +584,7 @@ fun androidx.compose.ui.text.ParagraphStyle.dark(
     variant(LocalTWDarkTheme.current ?: isSystemInDarkTheme()) { transform() }
 
 @Composable
-fun androidx.compose.ui.text.ParagraphStyle.rtl(
+public fun androidx.compose.ui.text.ParagraphStyle.rtl(
     transform:
         @Composable
         androidx.compose.ui.text.ParagraphStyle.() -> androidx.compose.ui.text.ParagraphStyle,
@@ -566,7 +592,7 @@ fun androidx.compose.ui.text.ParagraphStyle.rtl(
     variant(LocalLayoutDirection.current == LayoutDirection.Rtl) { transform() }
 
 @Composable
-fun androidx.compose.ui.text.ParagraphStyle.ltr(
+public fun androidx.compose.ui.text.ParagraphStyle.ltr(
     transform:
         @Composable
         androidx.compose.ui.text.ParagraphStyle.() -> androidx.compose.ui.text.ParagraphStyle,
@@ -574,7 +600,7 @@ fun androidx.compose.ui.text.ParagraphStyle.ltr(
     variant(LocalLayoutDirection.current == LayoutDirection.Ltr) { transform() }
 
 @Composable
-fun androidx.compose.ui.text.ParagraphStyle.focus(
+public fun androidx.compose.ui.text.ParagraphStyle.focus(
     source: androidx.compose.foundation.interaction.InteractionSource,
     transform:
         @Composable
@@ -583,12 +609,12 @@ fun androidx.compose.ui.text.ParagraphStyle.focus(
     variant(source.collectIsFocusedAsState().value) { transform() }
 
 @Composable
-inline fun androidx.compose.ui.text.ParagraphStyle.at(
+public inline fun androidx.compose.ui.text.ParagraphStyle.at(
     breakpoint: TW.Breakpoint,
     width: Float,
     transform:
         androidx.compose.ui.text.ParagraphStyle.() -> androidx.compose.ui.text.ParagraphStyle,
-) =
+): androidx.compose.ui.text.ParagraphStyle =
     variant(
         TW.matchesWidth(width, min = LocalTWTheme.current.breakpoint(breakpoint.themeReference())),
     ) {
@@ -596,13 +622,13 @@ inline fun androidx.compose.ui.text.ParagraphStyle.at(
     }
 
 @Composable
-inline fun androidx.compose.ui.text.ParagraphStyle.at(
+public inline fun androidx.compose.ui.text.ParagraphStyle.at(
     breakpoint: TW.Breakpoint,
     until: TW.Breakpoint,
     width: Float,
     transform:
         androidx.compose.ui.text.ParagraphStyle.() -> androidx.compose.ui.text.ParagraphStyle,
-) =
+): androidx.compose.ui.text.ParagraphStyle =
     variant(
         TW.matchesWidth(
             width,
@@ -614,12 +640,12 @@ inline fun androidx.compose.ui.text.ParagraphStyle.at(
     }
 
 @Composable
-inline fun androidx.compose.ui.text.ParagraphStyle.below(
+public inline fun androidx.compose.ui.text.ParagraphStyle.below(
     breakpoint: TW.Breakpoint,
     width: Float,
     transform:
         androidx.compose.ui.text.ParagraphStyle.() -> androidx.compose.ui.text.ParagraphStyle,
-) =
+): androidx.compose.ui.text.ParagraphStyle =
     variant(
         TW.matchesWidth(width, max = LocalTWTheme.current.breakpoint(breakpoint.themeReference())),
     ) {
@@ -627,7 +653,7 @@ inline fun androidx.compose.ui.text.ParagraphStyle.below(
     }
 
 @Composable
-fun androidx.compose.ui.text.SpanStyle.pressed(
+public fun androidx.compose.ui.text.SpanStyle.pressed(
     source: androidx.compose.foundation.interaction.InteractionSource,
     transform:
         @Composable
@@ -636,7 +662,7 @@ fun androidx.compose.ui.text.SpanStyle.pressed(
     variant(source.collectIsPressedAsState().value) { transform() }
 
 @Composable
-fun androidx.compose.ui.text.SpanStyle.hover(
+public fun androidx.compose.ui.text.SpanStyle.hover(
     source: androidx.compose.foundation.interaction.InteractionSource,
     transform:
         @Composable
@@ -645,21 +671,21 @@ fun androidx.compose.ui.text.SpanStyle.hover(
     variant(source.collectIsHoveredAsState().value) { transform() }
 
 @Composable
-fun androidx.compose.ui.text.SpanStyle.motionReduce(
+public fun androidx.compose.ui.text.SpanStyle.motionReduce(
     transform:
         @Composable
         androidx.compose.ui.text.SpanStyle.() -> androidx.compose.ui.text.SpanStyle,
 ): androidx.compose.ui.text.SpanStyle = variant(motionDurationScale() == 0f) { transform() }
 
 @Composable
-fun androidx.compose.ui.text.SpanStyle.motionSafe(
+public fun androidx.compose.ui.text.SpanStyle.motionSafe(
     transform:
         @Composable
         androidx.compose.ui.text.SpanStyle.() -> androidx.compose.ui.text.SpanStyle,
 ): androidx.compose.ui.text.SpanStyle = variant(motionDurationScale() != 0f) { transform() }
 
 @Composable
-fun androidx.compose.ui.text.ParagraphStyle.pressed(
+public fun androidx.compose.ui.text.ParagraphStyle.pressed(
     source: androidx.compose.foundation.interaction.InteractionSource,
     transform:
         @Composable
@@ -668,7 +694,7 @@ fun androidx.compose.ui.text.ParagraphStyle.pressed(
     variant(source.collectIsPressedAsState().value) { transform() }
 
 @Composable
-fun androidx.compose.ui.text.ParagraphStyle.hover(
+public fun androidx.compose.ui.text.ParagraphStyle.hover(
     source: androidx.compose.foundation.interaction.InteractionSource,
     transform:
         @Composable
@@ -677,14 +703,14 @@ fun androidx.compose.ui.text.ParagraphStyle.hover(
     variant(source.collectIsHoveredAsState().value) { transform() }
 
 @Composable
-fun androidx.compose.ui.text.ParagraphStyle.motionReduce(
+public fun androidx.compose.ui.text.ParagraphStyle.motionReduce(
     transform:
         @Composable
         androidx.compose.ui.text.ParagraphStyle.() -> androidx.compose.ui.text.ParagraphStyle,
 ): androidx.compose.ui.text.ParagraphStyle = variant(motionDurationScale() == 0f) { transform() }
 
 @Composable
-fun androidx.compose.ui.text.ParagraphStyle.motionSafe(
+public fun androidx.compose.ui.text.ParagraphStyle.motionSafe(
     transform:
         @Composable
         androidx.compose.ui.text.ParagraphStyle.() -> androidx.compose.ui.text.ParagraphStyle,

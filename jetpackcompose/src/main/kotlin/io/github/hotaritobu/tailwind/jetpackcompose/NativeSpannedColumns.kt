@@ -23,7 +23,7 @@ import kotlin.math.floor
  * source's actual spans, glyph fonts, links, and attachment draw owners stay native.
  */
 @Composable
-fun TW.Columns(
+public fun TW.Columns(
     source: CharSequence,
     nativePaint: TextPaint,
     modifier: Modifier = Modifier,

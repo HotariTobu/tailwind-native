@@ -12,7 +12,7 @@ import androidx.compose.ui.text.AnnotatedString
  * line limits/wrapping remain the caller's configuration.
  */
 @Composable
-fun TW.whitespaceCollapse(
+public fun TW.whitespaceCollapse(
     preserveLineBreaks: Boolean = false,
     active: Boolean = true,
 ): OutputTransformation {
@@ -95,7 +95,7 @@ private fun TextFieldBuffer.collapseWhitespace(preserveBreaks: Boolean) {
  * Original source stays unchanged; selection/copy uses normalized display text. Native
  * wrapping/overflow remains the BasicText caller's configuration.
  */
-fun AnnotatedString.whitespaceCollapse(
+public fun AnnotatedString.whitespaceCollapse(
     preserveLineBreaks: Boolean = false,
     active: Boolean = true,
 ): AnnotatedString = if (active) whitespaceDisplay(preserveLineBreaks) else this

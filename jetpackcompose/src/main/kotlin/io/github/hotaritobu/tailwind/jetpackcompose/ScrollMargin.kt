@@ -20,7 +20,8 @@ import kotlinx.coroutines.job
  * `bringIntoViewRequester` in the modifier chain: native requests travel to ancestors. Descendants
  * do not inherit this target's margins.
  */
-fun Modifier.scrollMargin(margin: PaddingValues): Modifier = then(TWScrollMarginElement(margin))
+public fun Modifier.scrollMargin(margin: PaddingValues): Modifier =
+    then(TWScrollMarginElement(margin))
 
 private data class TWScrollMarginElement(val margin: PaddingValues) :
     ModifierNodeElement<TWScrollMarginNode>() {

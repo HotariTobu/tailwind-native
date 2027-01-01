@@ -9,8 +9,8 @@ internal fun Modifier.groupOpacity(alpha: () -> Float): Modifier = graphicsLayer
 }
 
 /** Blends this native layer with its backdrop, using Compose's blend modes. */
-fun Modifier.blendMode(mode: BlendMode): Modifier =
+public fun Modifier.blendMode(mode: BlendMode): Modifier =
     elementDeclaration(TWResolvedElementRecord.Blend(mode))
 
 /** Limits descendant blend modes to this group's own backdrop. */
-fun Modifier.isolate(): Modifier = elementDeclaration(TWResolvedElementRecord.Isolate)
+public fun Modifier.isolate(): Modifier = elementDeclaration(TWResolvedElementRecord.Isolate)

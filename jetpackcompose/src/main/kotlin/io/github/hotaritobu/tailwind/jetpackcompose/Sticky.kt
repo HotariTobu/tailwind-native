@@ -175,13 +175,13 @@ private class StickyNode(var position: TWAbsolutePosition?) :
 }
 
 /** Apply before the native scrolling modifier to mark its viewport bounds. */
-fun Modifier.scrollViewport(): Modifier = then(ScrollViewportElement)
+public fun Modifier.scrollViewport(): Modifier = then(ScrollViewportElement)
 
 /** Marks the parent bounds that constrain sticky descendants. */
-fun Modifier.positionContainer(): Modifier = then(PositionContainerElement)
+public fun Modifier.positionContainer(): Modifier = then(PositionContainerElement)
 
 /** Insets use signed spacing units; an unspecified axis keeps its normal position. */
-fun Modifier.sticky(
+public fun Modifier.sticky(
     top: Number? = null,
     right: Number? = null,
     bottom: Number? = null,

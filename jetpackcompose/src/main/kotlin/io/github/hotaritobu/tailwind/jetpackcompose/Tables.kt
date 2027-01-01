@@ -105,7 +105,7 @@ private class TWTableCellNode(initial: TWTableCellData) :
 }
 
 /** One-based cell coordinates; zero places the cell in the next free slot. */
-fun Modifier.tableCell(
+public fun Modifier.tableCell(
     row: Int = 0,
     column: Int = 0,
     rowSpan: Int = 1,
@@ -159,7 +159,7 @@ internal data class TWTableDrawing(
 
 /** Use with the standard Layout composable, and Modifier.tableBorders for border painting. */
 @Composable
-fun TW.table(
+public fun TW.table(
     columns: Int,
     mode: TW.TableLayoutMode = TW.TableLayoutMode.Auto,
     width: Float? = null,
@@ -202,7 +202,7 @@ fun TW.table(
  * Borders are painted over all native cells, so adjacent cell backgrounds cannot cover shared
  * edges.
  */
-fun Modifier.tableBorders(table: TWTableLayout): Modifier =
+public fun Modifier.tableBorders(table: TWTableLayout): Modifier =
     this.semantics {
             val geometry = table.drawing
             collectionInfo = CollectionInfo(geometry.rows, geometry.columns)
@@ -287,7 +287,7 @@ private fun DrawScope.paintTableStroke(
  * implementation.
  */
 @Stable
-class TWTableLayout
+public class TWTableLayout
 internal constructor(
     private val columns: Int,
     private val mode: TW.TableLayoutMode,
@@ -302,31 +302,35 @@ internal constructor(
         private set
 
     @Composable
-    fun tableAuto(active: Boolean = true): TWTableLayout =
+    public fun tableAuto(active: Boolean = true): TWTableLayout =
         remember(this, active) {
             if (active) configured(mode = TW.TableLayoutMode.Auto) else this
         }
 
     @Composable
-    fun tableFixed(active: Boolean = true): TWTableLayout =
+    public fun tableFixed(active: Boolean = true): TWTableLayout =
         remember(this, active) {
             if (active) configured(mode = TW.TableLayoutMode.Fixed) else this
         }
 
     @Composable
-    fun borderCollapse(active: Boolean = true): TWTableLayout =
+    public fun borderCollapse(active: Boolean = true): TWTableLayout =
         remember(this, active) {
             if (active) configured(borderModel = TW.TableBorderModel.Collapse) else this
         }
 
     @Composable
-    fun borderSeparate(active: Boolean = true): TWTableLayout =
+    public fun borderSeparate(active: Boolean = true): TWTableLayout =
         remember(this, active) {
             if (active) configured(borderModel = TW.TableBorderModel.Separate) else this
         }
 
     @Composable
-    fun borderSpacing(value: Number = 0, x: Number = value, y: Number = value): TWTableLayout {
+    public fun borderSpacing(
+        value: Number = 0,
+        x: Number = value,
+        y: Number = value,
+    ): TWTableLayout {
         val horizontal = TW.spacing(x).value
         val vertical = TW.spacing(y).value
         return remember(this, horizontal, vertical) {

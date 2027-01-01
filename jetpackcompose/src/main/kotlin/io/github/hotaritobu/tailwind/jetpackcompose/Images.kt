@@ -16,7 +16,7 @@ import androidx.compose.ui.platform.LocalDensity
 
 /** Physical fractions plus drawing-point offsets, resolved with the current native density. */
 @Composable
-fun TW.objectPosition(
+public fun TW.objectPosition(
     x: Float = .5f,
     y: Float = .5f,
     offsetX: Number = 0,
@@ -35,7 +35,7 @@ fun TW.objectPosition(
  * border-inset and RTL logical corners) without requiring `overflowHidden()`.
  */
 @Composable
-fun TW.Image(
+public fun TW.Image(
     painter: Painter,
     contentDescription: String?,
     modifier: Modifier = Modifier,
@@ -60,7 +60,7 @@ fun TW.Image(
  * border-inset and RTL logical corners) without requiring `overflowHidden()`.
  */
 @Composable
-fun TW.Image(
+public fun TW.Image(
     bitmap: ImageBitmap,
     contentDescription: String?,
     modifier: Modifier = Modifier,
@@ -87,7 +87,7 @@ fun TW.Image(
  * border-inset and RTL logical corners) without requiring `overflowHidden()`.
  */
 @Composable
-fun TW.Image(
+public fun TW.Image(
     imageVector: ImageVector,
     contentDescription: String?,
     modifier: Modifier = Modifier,

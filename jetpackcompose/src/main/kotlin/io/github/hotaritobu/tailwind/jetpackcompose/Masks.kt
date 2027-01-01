@@ -40,7 +40,7 @@ internal class TWElementMaskLayer(
 )
 
 /** Layers are listed from top to bottom, like CSS mask-image. */
-fun Modifier.maskLayers(layers: List<TW.MaskLayer>): Modifier =
+public fun Modifier.maskLayers(layers: List<TW.MaskLayer>): Modifier =
     elementDeclaration(
         TWResolvedElementRecord.Mask(
             layers.map { layer -> TWElementMaskLayer(layer.mode, layer.composite) { layer.draw } },
@@ -48,7 +48,7 @@ fun Modifier.maskLayers(layers: List<TW.MaskLayer>): Modifier =
     )
 
 /** Removes the mask image from this element. A native mask modifier remains independent. */
-fun Modifier.maskNone(): Modifier = maskLayers(emptyList())
+public fun Modifier.maskNone(): Modifier = maskLayers(emptyList())
 
 private fun Modifier.maskDeclaration(
     mode: TW.MaskMode,
@@ -60,27 +60,28 @@ private fun Modifier.maskDeclaration(
         ),
     )
 
-fun Modifier.mask(drawMask: DrawScope.() -> Unit): Modifier = mask(TW.MaskMode.Alpha, drawMask)
+public fun Modifier.mask(drawMask: DrawScope.() -> Unit): Modifier =
+    mask(TW.MaskMode.Alpha, drawMask)
 
-fun Modifier.mask(mode: TW.MaskMode, drawMask: DrawScope.() -> Unit): Modifier =
+public fun Modifier.mask(mode: TW.MaskMode, drawMask: DrawScope.() -> Unit): Modifier =
     maskDeclaration(mode) { drawMask }
 
-fun Modifier.mask(brush: Brush, mode: TW.MaskMode = TW.MaskMode.Alpha): Modifier =
+public fun Modifier.mask(brush: Brush, mode: TW.MaskMode = TW.MaskMode.Alpha): Modifier =
     mask(mode) { drawRect(brush) }
 
-fun Modifier.maskImage(painter: Painter, mode: TW.MaskMode = TW.MaskMode.Alpha): Modifier =
+public fun Modifier.maskImage(painter: Painter, mode: TW.MaskMode = TW.MaskMode.Alpha): Modifier =
     maskLayers(listOf(TW.MaskLayer(painter, mode = mode)))
 
-fun Modifier.mask(shape: Shape): Modifier = maskShape(shape)
+public fun Modifier.mask(shape: Shape): Modifier = maskShape(shape)
 
-fun Modifier.maskShape(shape: Shape): Modifier =
+public fun Modifier.maskShape(shape: Shape): Modifier =
     maskDeclaration(TW.MaskMode.Alpha) { box ->
         val outline = shape.createOutline(box, layoutDirection, this)
         val draw: DrawScope.() -> Unit = { drawOutline(outline, Color.White) }
         draw
     }
 
-fun Modifier.maskLinear(
+public fun Modifier.maskLinear(
     stops: List<Pair<Float, Color>>,
     degrees: Number = 180,
     interpolation: TW.GradientInterpolation = TW.GradientInterpolation.Oklab,
@@ -91,7 +92,7 @@ fun Modifier.maskLinear(
     return maskDeclaration(mode) { box -> linearGradientDraw(colors, angle, interpolation, box) }
 }
 
-fun Modifier.maskRadial(
+public fun Modifier.maskRadial(
     stops: List<Pair<Float, Color>>,
     center: Offset = Offset(.5f, .5f),
     shape: TW.RadialShape = TW.RadialShape.Ellipse,
@@ -105,7 +106,7 @@ fun Modifier.maskRadial(
     }
 }
 
-fun Modifier.maskConic(
+public fun Modifier.maskConic(
     stops: List<Pair<Float, Color>>,
     center: Offset = Offset(.5f, .5f),
     degrees: Number = 0,

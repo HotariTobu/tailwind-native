@@ -12,9 +12,9 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** Gaussian standard deviation in dp; preserves layout and includes visible overflow. */
-fun Modifier.blur(token: TW.Blur) = blur(token.points)
+public fun Modifier.blur(token: TW.Blur): Modifier = blur(token.points)
 
-fun Modifier.blur(points: Number): Modifier {
+public fun Modifier.blur(points: Number): Modifier {
     val sigma = nativeFloat(finiteNumber(points))
     require(sigma >= 0) { "Blur radius must be finite and nonnegative" }
     return elementDeclaration(
@@ -122,7 +122,7 @@ internal fun grayscaleMatrix(percent: Number = 100): FloatArray {
     )
 }
 
-fun Modifier.grayscalePercent(percent: Number = 100): Modifier =
+public fun Modifier.grayscalePercent(percent: Number = 100): Modifier =
     filterPercent(percent) { TWElementFilterDeclaration.Grayscale(it) }
 
 internal fun sepiaMatrix(percent: Number = 100): FloatArray {
@@ -234,22 +234,22 @@ internal fun hueRotateMatrix(degrees: Number): FloatArray {
     )
 }
 
-fun Modifier.saturate(percent: Number): Modifier =
+public fun Modifier.saturate(percent: Number): Modifier =
     filterPercent(percent) { TWElementFilterDeclaration.Saturate(it) }
 
-fun Modifier.brightnessPercent(percent: Number): Modifier =
+public fun Modifier.brightnessPercent(percent: Number): Modifier =
     filterPercent(percent) { TWElementFilterDeclaration.Brightness(it) }
 
-fun Modifier.sepia(percent: Number = 100): Modifier =
+public fun Modifier.sepia(percent: Number = 100): Modifier =
     filterPercent(percent) { TWElementFilterDeclaration.Sepia(it) }
 
-fun Modifier.contrastPercent(percent: Number): Modifier =
+public fun Modifier.contrastPercent(percent: Number): Modifier =
     filterPercent(percent) { TWElementFilterDeclaration.Contrast(it) }
 
-fun Modifier.invert(percent: Number = 100): Modifier =
+public fun Modifier.invert(percent: Number = 100): Modifier =
     filterPercent(percent) { TWElementFilterDeclaration.Invert(it) }
 
-fun Modifier.hueRotate(degrees: Number): Modifier =
+public fun Modifier.hueRotate(degrees: Number): Modifier =
     elementDeclaration(
         TWResolvedElementRecord.Filter(
             TWElementFilterDeclaration.Hue(finiteNumber(degrees) % 360),

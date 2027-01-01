@@ -897,12 +897,12 @@ private fun TWElementGeometry.translated(offset: Offset) =
         borderBox.translate(offset),
     )
 
-fun Modifier.boxSizing(value: TW.BoxSizing) =
+public fun Modifier.boxSizing(value: TW.BoxSizing): Modifier =
     elementDeclaration(TWResolvedElementRecord.BoxSizing(value))
 
-fun Modifier.boxBorder() = boxSizing(TW.BoxSizing.Border)
+public fun Modifier.boxBorder(): Modifier = boxSizing(TW.BoxSizing.Border)
 
-fun Modifier.boxContent() = boxSizing(TW.BoxSizing.Content)
+public fun Modifier.boxContent(): Modifier = boxSizing(TW.BoxSizing.Content)
 
 /** Scalar metadata reads the same common owner without owning layout or paint. */
 internal fun androidx.compose.ui.node.DelegatableNode.elementBorderSizing(

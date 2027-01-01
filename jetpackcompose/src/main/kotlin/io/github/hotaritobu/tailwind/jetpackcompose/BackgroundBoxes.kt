@@ -48,7 +48,7 @@ internal fun Density.backgroundRect(
 }
 
 /** Clips background paint only. Insets describe the native layout's border and padding. */
-fun Modifier.bg(
+public fun Modifier.bg(
     color: Color,
     clip: TW.BackgroundBox,
     border: PaddingValues? = null,

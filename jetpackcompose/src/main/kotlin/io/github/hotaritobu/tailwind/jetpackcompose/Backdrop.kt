@@ -37,7 +37,7 @@ import kotlin.math.max
 
 /** A separately drawn backdrop source. Receivers must not be descendants of this source. */
 @Stable
-class TWBackdrop internal constructor(internal val layer: GraphicsLayer) {
+public class TWBackdrop internal constructor(internal val layer: GraphicsLayer) {
     internal var geometry by mutableStateOf<BackdropGeometry?>(null)
 }
 
@@ -50,13 +50,13 @@ private fun LayoutCoordinates.backdropGeometry(): BackdropGeometry {
 }
 
 @Composable
-fun TW.rememberBackdrop(): TWBackdrop {
+public fun TW.rememberBackdrop(): TWBackdrop {
     val layer = rememberGraphicsLayer()
     return remember(layer) { TWBackdrop(layer) }
 }
 
 /** Records standard Compose content once and displays that same native layer normally. */
-fun Modifier.backdropSource(source: TWBackdrop): Modifier = onGloballyPositioned {
+public fun Modifier.backdropSource(source: TWBackdrop): Modifier = onGloballyPositioned {
     source.geometry = it.backdropGeometry()
 }
     .drawWithContent {
@@ -257,28 +257,28 @@ private fun Modifier.backdropColor(source: TWBackdrop, order: Int, matrix: Float
 /**
  * Backdrop color filters share the Tailwind filter order and leave foreground content unchanged.
  */
-fun Modifier.backdropBrightnessPercent(source: TWBackdrop, percent: Number) =
+public fun Modifier.backdropBrightnessPercent(source: TWBackdrop, percent: Number): Modifier =
     backdropColor(source, 1, brightnessPercentMatrix(percent))
 
-fun Modifier.backdropContrastPercent(source: TWBackdrop, percent: Number) =
+public fun Modifier.backdropContrastPercent(source: TWBackdrop, percent: Number): Modifier =
     backdropColor(source, 2, contrastPercentMatrix(percent))
 
-fun Modifier.backdropGrayscalePercent(source: TWBackdrop, percent: Number = 100) =
+public fun Modifier.backdropGrayscalePercent(source: TWBackdrop, percent: Number = 100): Modifier =
     backdropColor(source, 3, grayscaleMatrix(percent))
 
-fun Modifier.backdropHueRotate(source: TWBackdrop, degrees: Number) =
+public fun Modifier.backdropHueRotate(source: TWBackdrop, degrees: Number): Modifier =
     backdropColor(source, 4, hueRotateMatrix(degrees))
 
-fun Modifier.backdropInvert(source: TWBackdrop, percent: Number = 100) =
+public fun Modifier.backdropInvert(source: TWBackdrop, percent: Number = 100): Modifier =
     backdropColor(source, 5, invertMatrix(percent))
 
-fun Modifier.backdropSaturate(source: TWBackdrop, percent: Number) =
+public fun Modifier.backdropSaturate(source: TWBackdrop, percent: Number): Modifier =
     backdropColor(source, 7, saturateMatrix(percent))
 
-fun Modifier.backdropSepia(source: TWBackdrop, percent: Number = 100) =
+public fun Modifier.backdropSepia(source: TWBackdrop, percent: Number = 100): Modifier =
     backdropColor(source, 8, sepiaMatrix(percent))
 
-fun Modifier.backdropOpacity(source: TWBackdrop, percent: Number): Modifier {
+public fun Modifier.backdropOpacity(source: TWBackdrop, percent: Number): Modifier {
     val amount = filterAmount(percent).coerceAtMost(1f)
     return backdropColor(
         source,
@@ -309,7 +309,7 @@ fun Modifier.backdropOpacity(source: TWBackdrop, percent: Number): Modifier {
 }
 
 /** Gaussian standard deviation in dp, sampled beyond the receiver before clipping. */
-fun Modifier.backdropBlur(source: TWBackdrop, points: Number): Modifier {
+public fun Modifier.backdropBlur(source: TWBackdrop, points: Number): Modifier {
     val sigma = nativeFloat(finiteNumber(points))
     require(sigma >= 0) { "Blur radius must be nonnegative" }
     val previous =
@@ -322,4 +322,5 @@ fun Modifier.backdropBlur(source: TWBackdrop, points: Number): Modifier {
     }
 }
 
-fun Modifier.backdropBlur(source: TWBackdrop, token: TW.Blur) = backdropBlur(source, token.points)
+public fun Modifier.backdropBlur(source: TWBackdrop, token: TW.Blur): Modifier =
+    backdropBlur(source, token.points)

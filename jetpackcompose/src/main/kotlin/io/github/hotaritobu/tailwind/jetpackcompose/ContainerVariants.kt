@@ -205,13 +205,13 @@ private class QueryViewportNode :
 }
 
 /** Measures this native layout and makes its width available to descendants. */
-fun Modifier.queryContainer(name: String? = null, size: Boolean = false): Modifier =
+public fun Modifier.queryContainer(name: String? = null, size: Boolean = false): Modifier =
     then(QueryContainerElement(name, size))
 
 /** Mark the native root whose measured bounds define responsive viewport queries. */
-fun Modifier.queryViewport(): Modifier = then(QueryViewportElement)
+public fun Modifier.queryViewport(): Modifier = then(QueryViewportElement)
 
-fun Modifier.atContainer(
+public fun Modifier.atContainer(
     minimum: TW.Container,
     until: TW.Container? = null,
     name: String? = null,
@@ -224,7 +224,7 @@ fun Modifier.atContainer(
         transform = transform,
     )
 
-fun Modifier.atContainer(
+public fun Modifier.atContainer(
     minWidth: Float? = null,
     maxWidth: Float? = null,
     minHeight: Float? = null,
@@ -289,18 +289,18 @@ internal fun Modifier.boundsVariant(
     modifierLocalConsumer { scope = LocalTWContainerScope.current }.variant(matches) { transform() }
 }
 
-fun Modifier.at(
+public fun Modifier.at(
     minimum: TW.Breakpoint,
     until: TW.Breakpoint? = null,
     transform: @Composable Modifier.() -> Modifier,
 ): Modifier = at(minimum.themeReference(), until?.themeReference(), transform)
 
-fun Modifier.below(
+public fun Modifier.below(
     maximum: TW.Breakpoint,
     transform: @Composable Modifier.() -> Modifier,
 ): Modifier = below(maximum.themeReference(), transform)
 
-fun Modifier.at(
+public fun Modifier.at(
     minWidth: Float? = null,
     maxWidth: Float? = null,
     minHeight: Float? = null,
@@ -319,8 +319,8 @@ fun Modifier.at(
         transform = transform,
     )
 
-fun Modifier.portrait(transform: @Composable Modifier.() -> Modifier): Modifier =
+public fun Modifier.portrait(transform: @Composable Modifier.() -> Modifier): Modifier =
     at(orientation = TW.Orientation.Portrait, transform = transform)
 
-fun Modifier.landscape(transform: @Composable Modifier.() -> Modifier): Modifier =
+public fun Modifier.landscape(transform: @Composable Modifier.() -> Modifier): Modifier =
     at(orientation = TW.Orientation.Landscape, transform = transform)

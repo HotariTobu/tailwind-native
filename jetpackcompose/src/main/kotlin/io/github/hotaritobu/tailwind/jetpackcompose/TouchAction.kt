@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.IntSize
 /**
  * Native vertical scrolling with a gesture-start direct-touch policy; does not affect ancestors.
  */
-fun Modifier.verticalScroll(
+public fun Modifier.verticalScroll(
     state: ScrollState,
     touchAction: TW.TouchAction,
     enabled: Boolean = true,
@@ -46,7 +46,7 @@ fun Modifier.verticalScroll(
 /**
  * Native horizontal scrolling with a gesture-start direct-touch policy; does not affect ancestors.
  */
-fun Modifier.horizontalScroll(
+public fun Modifier.horizontalScroll(
     state: ScrollState,
     touchAction: TW.TouchAction,
     enabled: Boolean = true,

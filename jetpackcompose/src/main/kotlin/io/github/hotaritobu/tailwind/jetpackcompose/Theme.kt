@@ -2,6 +2,7 @@ package io.github.hotaritobu.tailwind.jetpackcompose
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -10,11 +11,11 @@ import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 
-val LocalTWTheme = compositionLocalOf { TW.Theme() }
+public val LocalTWTheme: ProvidableCompositionLocal<TW.Theme> = compositionLocalOf { TW.Theme() }
 
 /** A native composition environment; adds no layout or control. */
 @Composable
-fun TWTheme(
+public fun TWTheme(
     colors: Map<String, Color> = emptyMap(),
     replace: Boolean = false,
     breakpoints: Map<String, Float> = emptyMap(),
@@ -35,19 +36,19 @@ fun TWTheme(
     CompositionLocalProvider(LocalTWTheme provides theme, content = content)
 }
 
-@Composable fun TW.color(token: TW.ThemeColor): Color = LocalTWTheme.current.color(token)
+@Composable public fun TW.color(token: TW.ThemeColor): Color = LocalTWTheme.current.color(token)
 
-@Composable fun Modifier.bg(token: TW.ThemeColor): Modifier = bg(TW.color(token))
+@Composable public fun Modifier.bg(token: TW.ThemeColor): Modifier = bg(TW.color(token))
 
-@Composable fun TextStyle.text(token: TW.ThemeColor): TextStyle = text(TW.color(token))
+@Composable public fun TextStyle.text(token: TW.ThemeColor): TextStyle = text(TW.color(token))
 
-@Composable fun SpanStyle.text(token: TW.ThemeColor): SpanStyle = text(TW.color(token))
+@Composable public fun SpanStyle.text(token: TW.ThemeColor): SpanStyle = text(TW.color(token))
 
 @PublishedApi
-internal fun TW.Breakpoint.themeReference() =
+internal fun TW.Breakpoint.themeReference(): TW.ThemeBreakpoint =
     TW.ThemeBreakpoint(if (this == TW.Breakpoint.Xxl) "2xl" else name.lowercase(), points.toFloat())
 
-fun Modifier.at(
+public fun Modifier.at(
     minimum: TW.ThemeBreakpoint,
     until: TW.ThemeBreakpoint? = null,
     transform: @Composable Modifier.() -> Modifier,
@@ -59,7 +60,7 @@ fun Modifier.at(
         transform = transform,
     )
 
-fun Modifier.below(
+public fun Modifier.below(
     maximum: TW.ThemeBreakpoint,
     transform: @Composable Modifier.() -> Modifier,
 ): Modifier =
@@ -70,7 +71,7 @@ fun Modifier.below(
     )
 
 @Composable
-fun Modifier.at(
+public fun Modifier.at(
     minimum: TW.ThemeBreakpoint,
     until: TW.ThemeBreakpoint? = null,
     width: Float,
@@ -89,7 +90,7 @@ fun Modifier.at(
 }
 
 @Composable
-fun Modifier.below(
+public fun Modifier.below(
     maximum: TW.ThemeBreakpoint,
     width: Float,
     transform: @Composable Modifier.() -> Modifier,
@@ -112,7 +113,7 @@ internal fun TW.Container.themeReference(): TW.ThemeContainer {
     return TW.ThemeContainer(key, points.toFloat())
 }
 
-fun Modifier.atContainer(
+public fun Modifier.atContainer(
     minimum: TW.ThemeContainer,
     until: TW.ThemeContainer? = null,
     name: String? = null,
@@ -127,7 +128,7 @@ fun Modifier.atContainer(
     )
 
 @Composable
-fun Modifier.border(
+public fun Modifier.border(
     token: TW.ThemeColor,
     width: Float = 1f,
     radius: TW.Radius? = null,
@@ -135,7 +136,7 @@ fun Modifier.border(
 ): Modifier = border(TW.color(token), width, radius, style)
 
 @Composable
-fun Modifier.borderEdges(
+public fun Modifier.borderEdges(
     edges: Set<TW.Edge>,
     token: TW.ThemeColor,
     width: Float = 1f,
@@ -143,77 +144,77 @@ fun Modifier.borderEdges(
 ): Modifier = borderEdges(edges, TW.color(token), width, style)
 
 @Composable
-fun Modifier.borderBS(
+public fun Modifier.borderBS(
     token: TW.ThemeColor,
     width: Float = 1f,
     style: TW.LineStyle = TW.LineStyle.Solid,
 ): Modifier = borderT(token, width, style)
 
 @Composable
-fun Modifier.borderBE(
+public fun Modifier.borderBE(
     token: TW.ThemeColor,
     width: Float = 1f,
     style: TW.LineStyle = TW.LineStyle.Solid,
 ): Modifier = borderB(token, width, style)
 
 @Composable
-fun Modifier.borderT(
+public fun Modifier.borderT(
     token: TW.ThemeColor,
     width: Float = 1f,
     style: TW.LineStyle = TW.LineStyle.Solid,
 ): Modifier = borderEdges(setOf(TW.Edge.Top), token, width, style)
 
 @Composable
-fun Modifier.borderB(
+public fun Modifier.borderB(
     token: TW.ThemeColor,
     width: Float = 1f,
     style: TW.LineStyle = TW.LineStyle.Solid,
 ): Modifier = borderEdges(setOf(TW.Edge.Bottom), token, width, style)
 
 @Composable
-fun Modifier.borderL(
+public fun Modifier.borderL(
     token: TW.ThemeColor,
     width: Float = 1f,
     style: TW.LineStyle = TW.LineStyle.Solid,
 ): Modifier = borderEdges(setOf(TW.Edge.Left), token, width, style)
 
 @Composable
-fun Modifier.borderR(
+public fun Modifier.borderR(
     token: TW.ThemeColor,
     width: Float = 1f,
     style: TW.LineStyle = TW.LineStyle.Solid,
 ): Modifier = borderEdges(setOf(TW.Edge.Right), token, width, style)
 
 @Composable
-fun Modifier.borderS(
+public fun Modifier.borderS(
     token: TW.ThemeColor,
     width: Float = 1f,
     style: TW.LineStyle = TW.LineStyle.Solid,
 ): Modifier = borderEdges(setOf(TW.Edge.Start), token, width, style)
 
 @Composable
-fun Modifier.borderE(
+public fun Modifier.borderE(
     token: TW.ThemeColor,
     width: Float = 1f,
     style: TW.LineStyle = TW.LineStyle.Solid,
 ): Modifier = borderEdges(setOf(TW.Edge.End), token, width, style)
 
 @Composable
-fun Modifier.borderX(
+public fun Modifier.borderX(
     token: TW.ThemeColor,
     width: Float = 1f,
     style: TW.LineStyle = TW.LineStyle.Solid,
 ): Modifier = borderEdges(setOf(TW.Edge.Left, TW.Edge.Right), token, width, style)
 
 @Composable
-fun Modifier.borderY(
+public fun Modifier.borderY(
     token: TW.ThemeColor,
     width: Float = 1f,
     style: TW.LineStyle = TW.LineStyle.Solid,
 ): Modifier = borderEdges(setOf(TW.Edge.Top, TW.Edge.Bottom), token, width, style)
 
 @Composable
-fun Modifier.outline(
+public fun Modifier.outline(
     token: TW.ThemeColor,
     width: Float = 1f,
     offset: Float = 0f,
@@ -222,7 +223,7 @@ fun Modifier.outline(
 ): Modifier = outline(TW.color(token), width, offset, radius, style)
 
 @Composable
-fun Modifier.ring(
+public fun Modifier.ring(
     token: TW.ThemeColor,
     width: Float = 1f,
     inset: Boolean = false,
@@ -230,7 +231,7 @@ fun Modifier.ring(
 ): Modifier = ring(TW.color(token), width, inset, radius)
 
 @Composable
-fun TextStyle.at(
+public fun TextStyle.at(
     minimum: TW.ThemeBreakpoint,
     until: TW.ThemeBreakpoint? = null,
     width: Float,
@@ -249,7 +250,7 @@ fun TextStyle.at(
 }
 
 @Composable
-fun TextStyle.below(
+public fun TextStyle.below(
     maximum: TW.ThemeBreakpoint,
     width: Float,
     transform: @Composable TextStyle.() -> TextStyle,
@@ -257,7 +258,7 @@ fun TextStyle.below(
     variant(TW.matchesWidth(width, max = LocalTWTheme.current.breakpoint(maximum))) { transform() }
 
 @Composable
-fun SpanStyle.at(
+public fun SpanStyle.at(
     minimum: TW.ThemeBreakpoint,
     until: TW.ThemeBreakpoint? = null,
     width: Float,
@@ -276,7 +277,7 @@ fun SpanStyle.at(
 }
 
 @Composable
-fun SpanStyle.below(
+public fun SpanStyle.below(
     maximum: TW.ThemeBreakpoint,
     width: Float,
     transform: @Composable SpanStyle.() -> SpanStyle,
@@ -284,7 +285,7 @@ fun SpanStyle.below(
     variant(TW.matchesWidth(width, max = LocalTWTheme.current.breakpoint(maximum))) { transform() }
 
 @Composable
-fun ParagraphStyle.at(
+public fun ParagraphStyle.at(
     minimum: TW.ThemeBreakpoint,
     until: TW.ThemeBreakpoint? = null,
     width: Float,
@@ -303,7 +304,7 @@ fun ParagraphStyle.at(
 }
 
 @Composable
-fun ParagraphStyle.below(
+public fun ParagraphStyle.below(
     maximum: TW.ThemeBreakpoint,
     width: Float,
     transform: @Composable ParagraphStyle.() -> ParagraphStyle,
@@ -311,7 +312,7 @@ fun ParagraphStyle.below(
     variant(TW.matchesWidth(width, max = LocalTWTheme.current.breakpoint(maximum))) { transform() }
 
 @Composable
-fun Modifier.divideX(
+public fun Modifier.divideX(
     token: TW.ThemeColor,
     index: Int,
     count: Int,
@@ -321,7 +322,7 @@ fun Modifier.divideX(
 ): Modifier = borderEdges(dividerEdges(true, index, count, reverse), token, width, style)
 
 @Composable
-fun Modifier.divideY(
+public fun Modifier.divideY(
     token: TW.ThemeColor,
     index: Int,
     count: Int,
@@ -331,20 +332,20 @@ fun Modifier.divideY(
 ): Modifier = borderEdges(dividerEdges(false, index, count, reverse), token, width, style)
 
 @Composable
-fun Modifier.fill(
+public fun Modifier.fill(
     token: TW.ThemeColor,
     shape: androidx.compose.ui.graphics.Shape = androidx.compose.ui.graphics.RectangleShape,
 ): Modifier = fill(TW.color(token), shape)
 
 @Composable
-fun Modifier.fill(
+public fun Modifier.fill(
     token: TW.ThemeColor,
     shape: androidx.compose.ui.graphics.Shape = androidx.compose.ui.graphics.RectangleShape,
     evenOdd: Boolean,
 ): Modifier = fill(TW.color(token), shape, evenOdd)
 
 @Composable
-fun Modifier.stroke(
+public fun Modifier.stroke(
     token: TW.ThemeColor,
     width: Number = 1,
     shape: androidx.compose.ui.graphics.Shape = androidx.compose.ui.graphics.RectangleShape,

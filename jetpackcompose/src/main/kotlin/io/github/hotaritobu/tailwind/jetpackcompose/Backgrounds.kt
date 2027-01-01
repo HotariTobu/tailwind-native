@@ -28,7 +28,7 @@ internal fun checkedStops(stops: List<Pair<Float, Color>>): Array<Pair<Float, Co
         .toTypedArray()
 }
 
-fun Modifier.bgLinear(
+public fun Modifier.bgLinear(
     stops: List<Pair<Float, Color>>,
     degrees: Number = 180,
     interpolation: TW.GradientInterpolation = TW.GradientInterpolation.Oklab,
@@ -77,7 +77,7 @@ internal fun CacheDrawScope.linearGradientDraw(
     return { drawRect(brush, size = box) }
 }
 
-fun Modifier.bgRadial(
+public fun Modifier.bgRadial(
     stops: List<Pair<Float, Color>>,
     center: Offset = Offset(.5f, .5f),
     shape: TW.RadialShape = TW.RadialShape.Ellipse,
@@ -134,7 +134,7 @@ internal fun CacheDrawScope.radialGradientDraw(
     }
 }
 
-fun Modifier.bgConic(
+public fun Modifier.bgConic(
     stops: List<Pair<Float, Color>>,
     center: Offset = Offset(.5f, .5f),
     degrees: Number = 0,
