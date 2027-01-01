@@ -23,8 +23,8 @@ protocol TWForEachSizingRoot: View {
 
 extension ModifiedContent: TWForEachSizingRoot where Content: TWForEachSizingRoot, Modifier: ViewModifier {
     static var twCanProjectForEachSizing: Bool {
-        Content.twCanProjectForEachSizing && Modifier.Body.self == Never.self && Modifier.self != _FrameLayout.self
-            && Modifier.self != _FlexFrameLayout.self && Modifier.self != _PaddingLayout.self
+        Content.twCanProjectForEachSizing && Modifier.Body.self == Never.self
+            && !twIsNativeFrameOrPaddingModifier(Modifier.self)
     }
     func twProjectForEachSizing(_ token: UUID) -> Self {
         var copy = self

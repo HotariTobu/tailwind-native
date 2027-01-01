@@ -145,7 +145,7 @@ private protocol TWPaddingResizeBoundary: View {
 }
 extension ModifiedContent: TWPaddingResizeBoundary where Content: View, Modifier: ViewModifier {
     fileprivate var twPaddingWrapsNativeFixedFrame: Bool {
-        Modifier.self == _FrameLayout.self
+        twIsNativeFixedFrameModifier(Modifier.self)
             || (content as? any TWPaddingResizeBoundary)?.twPaddingWrapsNativeFixedFrame == true
     }
 }

@@ -253,7 +253,7 @@ private protocol TWNativeFrameAroundOwnedText: View {
 extension ModifiedContent: TWNativeFrameAroundOwnedText
 where Content: TWKnownImmutableTextCarrier, Modifier: ViewModifier {
     fileprivate var twHasNativeFrameAroundOwnedText: Bool {
-        (Modifier.self == _FrameLayout.self || Modifier.self == _FlexFrameLayout.self)
+        twIsNativeFrameModifier(Modifier.self)
             && content.twHasKnownImmutableText
             && (content as? any TWElementDeclarationSource)?.twHasElementScope == true
     }
@@ -287,7 +287,7 @@ private protocol TWGridAuthoredTextFrame: View {
 }
 extension ModifiedContent: TWGridAuthoredTextFrame where Content: View, Modifier: ViewModifier {
     fileprivate func twGridAuthoredTextFrameEnvelope() -> AnyView? {
-        guard Modifier.self == _FrameLayout.self || Modifier.self == _FlexFrameLayout.self,
+        guard twIsNativeFrameModifier(Modifier.self),
             (content as? any TWAdmittedAuthoredTextIntrinsic)?.twHasAuthoredTextIntrinsic == true
         else { return nil }
         return AnyView(

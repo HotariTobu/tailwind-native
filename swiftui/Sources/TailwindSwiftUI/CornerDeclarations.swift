@@ -74,13 +74,6 @@ private protocol TWCornerRecordModifier: TWCornerConsumerModifier {
 extension ModifiedContent: TWCornerDeclarationSource where Content: View, Modifier: ViewModifier {
     var twCornerDeclarations: [TWCornerDeclaration] {
         var result = (content as? any TWCornerDeclarationSource)?.twCornerDeclarations ?? []
-        if let environment = modifier as? _EnvironmentKeyWritingModifier<LayoutDirection>,
-            environment.keyPath == \.layoutDirection
-        {
-            for index in result.indices where result[index].direction == nil {
-                result[index].direction = environment.value
-            }
-        }
         if let own = modifier as? any TWCornerRecordModifier {
             result = twMergingCornerDeclarations(result, [own.declaration])
         }

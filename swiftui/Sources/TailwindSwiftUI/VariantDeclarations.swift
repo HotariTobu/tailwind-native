@@ -81,7 +81,8 @@ struct TWVariantContent<Content: View>: View {
         let rendered = receives ? twPaddingAppending(resolved, declarations.padding) : resolved
         let insets = receives ? EdgeInsets() : twPaddingInsets(declarations.padding, direction: direction)
         TWElementDeclaration(
-            content: TWVariantCornerContent(content: rendered, later: declarations.corners).padding(insets),
+            content: TWVariantCornerContent(content: rendered, later: declarations.corners)
+                .modifier(TWExplicitPaddingModifier(insets: insets)),
             own: [], later: declarations.elementRecords)
     }
 }

@@ -228,7 +228,8 @@ extension ModifiedContent: TWStaticElementDeclarationSource, TWElementConditiona
 where Content: View, Modifier: ViewModifier {
     static var twStaticallyHasElementScope: Bool {
         !(Modifier.self is any TWSizeBoundaryModifier.Type)
-            && Modifier.self != _PaddingLayout.self
+            && !(Modifier.self is any TWExplicitPaddingGeometryModifier.Type)
+            && !twIsNativeFrameOrPaddingModifier(Modifier.self)
             && (Content.self as? any TWStaticElementDeclarationSource.Type)?.twStaticallyHasElementScope == true
     }
     var twHasConditionalElementScope: Bool {
