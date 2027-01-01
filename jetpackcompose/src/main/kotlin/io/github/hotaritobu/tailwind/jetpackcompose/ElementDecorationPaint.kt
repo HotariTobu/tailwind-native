@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 
 /**
@@ -40,6 +41,8 @@ internal fun CacheDrawScope.elementDecorationPaint(
     geometry: TWElementGeometry,
     coordinates: LayoutCoordinates?,
     borderSides: Set<Int>? = null,
+    viewport: TWViewportBounds? = null,
+    windowSize: IntSize? = null,
 ): TWElementDecorationPaint {
     val state = operations.resolveElementDecorations(layoutDirection)
     val border = geometry.borderBox
@@ -101,6 +104,8 @@ internal fun CacheDrawScope.elementDecorationPaint(
             localGeometry,
             coordinates,
             border.topLeft,
+            viewport,
+            windowSize,
         )
     val outer = elementBoxShadowPainter(state.outerShadow, shape, border.size, false)
     val inset = elementBoxShadowPainter(state.insetShadow, paddingShape, padding.size, true)

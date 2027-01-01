@@ -225,6 +225,8 @@ fun Modifier.resize(
     return declaration.then(declaration.factory)
 }
 
+// Stays composed: allocates per-location resize geometry and user-size state shared across a
+// split modifier chain bracketing arbitrary user modifiers (`original`).
 private fun Modifier.materializeResize(
     mode: TW.Resize,
     minSize: DpSize,

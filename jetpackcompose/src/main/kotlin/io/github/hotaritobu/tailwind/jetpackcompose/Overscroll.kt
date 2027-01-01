@@ -3,6 +3,7 @@ package io.github.hotaritobu.tailwind.jetpackcompose
 import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.OverscrollEffect
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
@@ -21,6 +22,7 @@ import kotlinx.coroutines.withContext
  * Pass [modifier] and [effect] to the same native scroll container. Add [modifier] before
  * verticalScroll, horizontalScroll or scrollable2D, or pass it as a LazyColumn modifier.
  */
+@Stable
 class TWOverscroll internal constructor(val modifier: Modifier, val effect: OverscrollEffect?)
 
 /** Uses the current native overscroll factory without replacing the scrolling component. */

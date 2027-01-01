@@ -5,7 +5,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.SpanStyle
@@ -52,21 +51,23 @@ fun Modifier.at(
     minimum: TW.ThemeBreakpoint,
     until: TW.ThemeBreakpoint? = null,
     transform: @Composable Modifier.() -> Modifier,
-): Modifier = composed {
-    val theme = LocalTWTheme.current
-    at(
-        minWidth = theme.breakpoint(minimum),
-        maxWidth = until?.let(theme::breakpoint),
+): Modifier =
+    boundsVariant(
+        viewport = true,
+        themeMinWidth = { it.breakpoint(minimum) },
+        themeMaxWidth = until?.let { upper -> { it.breakpoint(upper) } },
         transform = transform,
     )
-}
 
 fun Modifier.below(
     maximum: TW.ThemeBreakpoint,
     transform: @Composable Modifier.() -> Modifier,
-): Modifier = composed {
-    at(maxWidth = LocalTWTheme.current.breakpoint(maximum), transform = transform)
-}
+): Modifier =
+    boundsVariant(
+        viewport = true,
+        themeMaxWidth = { it.breakpoint(maximum) },
+        transform = transform,
+    )
 
 @Composable
 fun Modifier.at(
@@ -116,15 +117,14 @@ fun Modifier.atContainer(
     until: TW.ThemeContainer? = null,
     name: String? = null,
     transform: @Composable Modifier.() -> Modifier,
-): Modifier = composed {
-    val theme = LocalTWTheme.current
-    atContainer(
-        minWidth = theme.container(minimum),
-        maxWidth = until?.let(theme::container),
+): Modifier =
+    boundsVariant(
         name = name,
+        viewport = false,
+        themeMinWidth = { it.container(minimum) },
+        themeMaxWidth = until?.let { upper -> { it.container(upper) } },
         transform = transform,
     )
-}
 
 @Composable
 fun Modifier.border(

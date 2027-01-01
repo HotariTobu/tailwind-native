@@ -23,6 +23,8 @@ import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.VerticalAlignmentLine
+import androidx.compose.ui.modifier.ModifierLocalModifierNode
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.GlobalPositionAwareModifierNode
 import androidx.compose.ui.node.LayoutModifierNode
@@ -30,12 +32,14 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.ParentDataModifierNode
 import androidx.compose.ui.node.TraversableNode
 import androidx.compose.ui.node.TraversableNode.Companion.TraverseDescendantsAction
+import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.node.invalidateMeasurement
 import androidx.compose.ui.node.requireLayoutCoordinates
 import androidx.compose.ui.node.requireLayoutDirection
 import androidx.compose.ui.node.traverseAncestors
 import androidx.compose.ui.node.traverseDescendants
 import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -229,7 +233,9 @@ private class TWElementNode(initial: TWResolvedElementRecord) :
     TWElementScopeNode,
     LayoutModifierNode,
     ParentDataModifierNode,
-    GlobalPositionAwareModifierNode {
+    GlobalPositionAwareModifierNode,
+    ModifierLocalModifierNode,
+    CompositionLocalConsumerModifierNode {
     private var widthContext: TWFractionContext? = null
     private var heightContext: TWFractionContext? = null
     var record by mutableStateOf(localRecord(initial))
@@ -757,6 +763,13 @@ private class TWElementNode(initial: TWResolvedElementRecord) :
                             Rect(0f, 0f, size.width, size.height),
                         )
                 val origin = if (isOwner) ownerGeometry.contentBox.topLeft else Offset.Zero
+                val viewport = if (hasFixedBackground) LocalTWViewportBounds.current else null
+                val windowSize =
+                    if (hasFixedBackground && viewport == null) {
+                        currentValueOf(LocalWindowInfo).containerSize
+                    } else {
+                        null
+                    }
                 val painter =
                     if (slot != null && geometry != null) {
                         elementDecorationPaint(
@@ -764,6 +777,8 @@ private class TWElementNode(initial: TWResolvedElementRecord) :
                             geometry,
                             requireLayoutCoordinates(),
                             slot.borderSides,
+                            viewport,
+                            windowSize,
                         )
                     } else null
                 val shapePainter =

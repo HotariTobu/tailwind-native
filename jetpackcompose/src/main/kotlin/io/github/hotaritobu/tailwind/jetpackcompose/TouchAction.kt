@@ -62,6 +62,7 @@ fun Modifier.horizontalScroll(
         reverseScrolling,
     )
 
+// Stays composed: requires Compose Foundation's @Composable rememberOverscrollEffect() factory.
 private fun Modifier.nativeTouchScroll(
     state: ScrollState,
     action: TW.TouchAction,

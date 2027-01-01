@@ -12,6 +12,7 @@ import androidx.compose.foundation.text.selection.SelectionState
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +40,7 @@ private const val backgroundTag =
 internal val nativeTextShadowOverride = SpanStyle(background = Color.Transparent)
 
 /** Native BasicText parameters; pass all three properties to the original control. */
+@Stable
 class TWTextShadow
 internal constructor(
     val text: AnnotatedString,
@@ -234,6 +236,7 @@ fun TW.textShadow(
  * control; pass state, style, modifier, outputTransformation, onTextLayout, and readOnly to it
  * unchanged.
  */
+@Stable
 class TWTextShadowInput
 internal constructor(
     val state: TextFieldState,
