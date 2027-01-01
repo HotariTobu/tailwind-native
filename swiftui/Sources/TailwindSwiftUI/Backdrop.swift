@@ -231,10 +231,20 @@ private enum TWBackdropEffect: Int {
 
     @MainActor
     private final class TWUIKitBackdropView: UIView {
+        private struct RenderKey: Equatable {
+            let values: [TWBackdropEffect: Double]
+            let frameInRoot: CGRect
+            let displayScale: CGFloat
+            let windowID: ObjectIdentifier
+        }
+
         private static let ciContext = CIContext(options: [.workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!])
         private var values: [TWBackdropEffect: Double] = [:]
+        private var lastRenderKey: RenderKey?
+        private var renderTask: Task<Void, Never>?
         private var isRendering = false
         private var scheduled = false
+        private var dismantled = false
 
         override init(frame: CGRect) {
             super.init(frame: frame)
@@ -249,11 +259,19 @@ private enum TWBackdropEffect: Int {
 
         override func didMoveToSuperview() {
             super.didMoveToSuperview()
-            scheduleRender()
+            if superview == nil {
+                clearRenderedBackdrop()
+            } else {
+                scheduleRender()
+            }
         }
         override func didMoveToWindow() {
             super.didMoveToWindow()
-            scheduleRender()
+            if window == nil {
+                clearRenderedBackdrop()
+            } else {
+                scheduleRender()
+            }
         }
         override func layoutSubviews() {
             super.layoutSubviews()
@@ -261,22 +279,44 @@ private enum TWBackdropEffect: Int {
         }
 
         func setEffects(_ newValues: [TWBackdropEffect: Double]) {
+            guard values != newValues else { return }
             values = newValues
+            lastRenderKey = nil
             scheduleRender()
         }
 
+        func dismantle() {
+            dismantled = true
+            clearRenderedBackdrop()
+        }
+
+        private func clearRenderedBackdrop() {
+            renderTask?.cancel()
+            renderTask = nil
+            scheduled = false
+            lastRenderKey = nil
+            layer.contents = nil
+        }
+
         private func scheduleRender() {
-            guard !scheduled else { return }
+            guard !dismantled, !scheduled, superview != nil, window != nil else { return }
             scheduled = true
-            Task { @MainActor [weak self] in
+            renderTask = Task { @MainActor [weak self] in
                 guard let self else { return }
                 scheduled = false
+                renderTask = nil
+                guard !Task.isCancelled, !dismantled else { return }
                 renderBackdrop()
             }
         }
 
         private func renderBackdrop() {
-            guard !isRendering, bounds.width > 0, bounds.height > 0, let root = window else {
+            guard !dismantled, !isRendering,
+                bounds.width.isFinite, bounds.height.isFinite,
+                bounds.width > 0, bounds.height > 0,
+                let root = window
+            else {
+                lastRenderKey = nil
                 layer.contents = nil
                 return
             }
@@ -286,6 +326,7 @@ private enum TWBackdropEffect: Int {
                     backdropFilter($0.value, effect: $0.key)
                 }
             guard !operations.isEmpty, opacity > 0 else {
+                lastRenderKey = nil
                 layer.contents = nil
                 return
             }
@@ -294,8 +335,33 @@ private enum TWBackdropEffect: Int {
             let scale = max(1, traitCollection.displayScale)
             let padding = ceil(blurRadius * 3)
             let frameInRoot = convert(bounds, to: root)
+            guard frameInRoot.width.isFinite, frameInRoot.height.isFinite,
+                frameInRoot.width > 0, frameInRoot.height > 0
+            else {
+                lastRenderKey = nil
+                layer.contents = nil
+                return
+            }
+
+            let renderKey = RenderKey(
+                values: values,
+                frameInRoot: frameInRoot,
+                displayScale: scale,
+                windowID: ObjectIdentifier(root)
+            )
+            if lastRenderKey == renderKey, layer.contents != nil {
+                return
+            }
+
             let captureRect = frameInRoot.insetBy(dx: -padding, dy: -padding)
-            guard captureRect.width > 0, captureRect.height > 0 else { return }
+            let clippedCapture = captureRect.intersection(root.bounds)
+            guard !clippedCapture.isNull, !clippedCapture.isEmpty,
+                clippedCapture.width > 0, clippedCapture.height > 0
+            else {
+                lastRenderKey = nil
+                layer.contents = nil
+                return
+            }
 
             isRendering = true
             let targetToHide = superview ?? self
@@ -304,8 +370,9 @@ private enum TWBackdropEffect: Int {
             let format = UIGraphicsImageRendererFormat()
             format.scale = scale
             format.opaque = false
-            let captured = UIGraphicsImageRenderer(size: captureRect.size, format: format).image { ctx in
-                ctx.cgContext.translateBy(x: -captureRect.origin.x, y: -captureRect.origin.y)
+            let captured = UIGraphicsImageRenderer(size: clippedCapture.size, format: format).image { ctx in
+                ctx.cgContext.translateBy(x: -clippedCapture.origin.x, y: -clippedCapture.origin.y)
+                ctx.cgContext.clip(to: clippedCapture)
                 root.layer.render(in: ctx.cgContext)
             }
             targetToHide.isHidden = wasHidden
@@ -337,14 +404,15 @@ private enum TWBackdropEffect: Int {
                 }
             }
             let cropRect = CGRect(
-                x: padding * scale,
-                y: padding * scale,
-                width: bounds.width * scale,
-                height: bounds.height * scale
+                x: (frameInRoot.minX - clippedCapture.minX) * scale,
+                y: (clippedCapture.maxY - frameInRoot.maxY) * scale,
+                width: frameInRoot.width * scale,
+                height: frameInRoot.height * scale
             )
             guard let outputCG = Self.ciContext.createCGImage(current, from: cropRect) else { return }
             layer.contentsScale = scale
             layer.contents = outputCG
+            lastRenderKey = renderKey
         }
     }
 
@@ -356,6 +424,7 @@ private enum TWBackdropEffect: Int {
             return view
         }
         func updateUIView(_ view: TWUIKitBackdropView, context: Context) { view.setEffects(values) }
+        static func dismantleUIView(_ view: TWUIKitBackdropView, coordinator: ()) { view.dismantle() }
         func sizeThatFits(_ proposal: ProposedViewSize, uiView: TWUIKitBackdropView, context: Context) -> CGSize? {
             proposal.replacingUnspecifiedDimensions()
         }
