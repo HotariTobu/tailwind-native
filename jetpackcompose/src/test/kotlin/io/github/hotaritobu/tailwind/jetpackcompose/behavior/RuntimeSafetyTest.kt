@@ -25,7 +25,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [31, 34])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class RuntimeSafetyTest {
     @get:Rule val rule = createComposeRule()

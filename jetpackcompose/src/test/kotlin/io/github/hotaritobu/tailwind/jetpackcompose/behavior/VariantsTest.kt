@@ -29,7 +29,7 @@ import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w800dp-h1200dp-xhdpi")
+@Config(sdk = [31, 34], qualifiers = "w800dp-h1200dp-xhdpi")
 class VariantsTest {
     @get:Rule val composeRule = createComposeRule()
 
