@@ -65,14 +65,6 @@ class RuntimeSafetyTest {
     }
 
     @Test
-    fun zeroSizedFilteredElementDoesNotCrash() {
-        rule.setContent {
-            Box(modifier = Modifier.size(0.dp).bg(Color.Blue).blur(TW.Blur.Md))
-        }
-        rule.waitForIdle()
-    }
-
-    @Test
     fun genericShapeOutlineAndRingDoNotCrash() {
         val triangle =
             Outline.Generic(

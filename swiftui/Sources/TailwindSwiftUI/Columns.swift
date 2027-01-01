@@ -195,10 +195,14 @@ public struct TWColumnsLayout: Layout {
         return Plan(
             size: CGSize(width: width, height: maximumHeight.map { min(y, $0) } ?? y), origins: origins, widths: widths)
     }
-    public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        plan(proposal, subviews: subviews).size
+    public func sizeThatFits(proposal: ProposedViewSize, subviews allSubviews: Subviews, cache: inout ()) -> CGSize {
+        let subviews = twDisplayedSubviews(allSubviews)
+        return plan(proposal, subviews: subviews).size
     }
-    public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    public func placeSubviews(
+        in bounds: CGRect, proposal: ProposedViewSize, subviews allSubviews: Subviews, cache: inout ()
+    ) {
+        let subviews = twDisplayedSubviews(allSubviews)
         let result = plan(ProposedViewSize(width: bounds.width, height: proposal.height), subviews: subviews)
         for index in subviews.indices {
             let origin = result.origins[index]

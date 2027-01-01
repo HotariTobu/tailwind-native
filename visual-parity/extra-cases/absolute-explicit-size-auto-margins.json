@@ -1,0 +1,18 @@
+{
+  "root": {
+    "kind": "block",
+    "classes": ["p-4", "bg-white"],
+    "children": [
+      {
+        "kind": "flex",
+        "classes": ["relative", "w-50", "h-25", "bg-slate-200"],
+        "children": [
+          {
+            "kind": "block",
+            "classes": ["absolute", "inset-0", "w-10", "h-10", "m-auto", "bg-blue-600"]
+          }
+        ]
+      }
+    ]
+  }
+}

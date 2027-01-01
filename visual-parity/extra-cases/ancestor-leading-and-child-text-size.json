@@ -1,0 +1,25 @@
+{
+  "root": {
+    "kind": "flex",
+    "classes": ["flex-col", "gap-3", "p-4", "bg-white", "w-64", "h-44", "leading-4"],
+    "children": [
+      {
+        "kind": "text",
+        "classes": ["font-sans", "w-full", "text-2xl", "text-slate-900", "bg-sky-100"],
+        "children": ["Display Heading"]
+      },
+      {
+        "kind": "text",
+        "classes": [
+          "font-sans",
+          "w-full",
+          "text-sm",
+          "leading-relaxed",
+          "text-slate-700",
+          "bg-amber-100"
+        ],
+        "children": ["Body copy with explicit relaxed leading across two lines."]
+      }
+    ]
+  }
+}

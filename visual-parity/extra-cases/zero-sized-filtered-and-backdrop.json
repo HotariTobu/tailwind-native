@@ -1,0 +1,52 @@
+{
+  "root": {
+    "kind": "flex",
+    "classes": ["flex-col", "gap-3", "p-4", "bg-slate-100", "w-48"],
+    "children": [
+      {
+        "kind": "hstack",
+        "classes": ["gap-2", "p-2", "bg-white"],
+        "children": [
+          {
+            "kind": "block",
+            "classes": ["w-0", "h-0", "bg-blue-500", "blur-[12px]"]
+          },
+          {
+            "kind": "block",
+            "classes": ["w-0", "h-0", "backdrop-blur-md", "backdrop-saturate-150"]
+          },
+          {
+            "kind": "block",
+            "classes": ["w-8", "h-8", "bg-emerald-500"]
+          }
+        ]
+      },
+      {
+        "kind": "zstack",
+        "classes": ["w-24", "h-24", "overflow-hidden", "bg-blue-600", "place-items-center"],
+        "children": [
+          {
+            "kind": "block",
+            "classes": [
+              "w-full",
+              "h-full",
+              "bg-linear-to-br/srgb",
+              "from-indigo-500",
+              "to-emerald-500"
+            ]
+          },
+          {
+            "kind": "block",
+            "classes": [
+              "w-12",
+              "h-12",
+              "bg-white/20",
+              "backdrop-blur-lg",
+              "backdrop-brightness-110"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

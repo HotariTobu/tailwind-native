@@ -1,0 +1,26 @@
+{
+  "root": {
+    "kind": "block",
+    "classes": ["p-4", "bg-slate-100"],
+    "children": [
+      {
+        "kind": "columns",
+        "classes": ["columns-2", "gap-x-3", "p-2", "bg-white", "w-56"],
+        "children": [
+          {
+            "kind": "block",
+            "classes": ["w-full", "h-12", "bg-rose-500", "hidden"]
+          },
+          {
+            "kind": "block",
+            "classes": ["w-full", "h-10", "bg-indigo-500", "break-inside-avoid"]
+          },
+          {
+            "kind": "block",
+            "classes": ["w-full", "h-10", "bg-amber-500", "break-inside-avoid"]
+          }
+        ]
+      }
+    ]
+  }
+}

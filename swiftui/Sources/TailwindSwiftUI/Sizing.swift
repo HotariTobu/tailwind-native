@@ -23,6 +23,7 @@ struct TWSizingTraits: Equatable, Sendable {
     var intrinsicContentMinimum: CGFloat? = nil
     var hasWidth = false
     var hasHeight = false
+    var overflowHidden = false
     var absolutePosition: TWAbsolutePosition? = nil
     var autoMargins: Set<TW.Edge>? = nil
     var gridCell: TWGridCell? = nil
@@ -57,6 +58,7 @@ struct TWSizingTraits: Equatable, Sendable {
         heightFraction = child[TWFractionHeightKey.self] ?? inherited.heightFraction
         hasWidth = preferredWidth != nil || inherited.hasWidth
         hasHeight = preferredHeight != nil || inherited.hasHeight
+        overflowHidden = inherited.overflowHidden
         absolutePosition = child[TWAbsoluteKey.self] ?? inherited.absolutePosition
         autoMargins = child[TWAutoMarginsKey.self] ?? inherited.autoMargins
         gridCell = child[TWGridCellKey.self] ?? values.twGridCell ?? inherited.gridCell
