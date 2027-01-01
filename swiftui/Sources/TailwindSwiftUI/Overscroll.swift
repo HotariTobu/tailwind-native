@@ -1,25 +1,38 @@
 import SwiftUI
 
+extension TW {
+    public enum OverscrollBehavior: Sendable { case auto, contain, none }
+}
+
 #if os(iOS) || os(tvOS) || os(visionOS)
     import UIKit
     import ObjectiveC
 
-    private enum TWOverscrollBehavior { case auto, contain, none }
-
     extension View {
+        public func overscroll(
+            _ behavior: TW.OverscrollBehavior, active: Bool = true, axes: Axis.Set = [.horizontal, .vertical]
+        ) -> some View {
+            modifier(TWOverscrollModifier(behavior: behavior, active: active, axes: axes))
+        }
+        public func overscrollX(_ behavior: TW.OverscrollBehavior, active: Bool = true) -> some View {
+            overscroll(behavior, active: active, axes: .horizontal)
+        }
+        public func overscrollY(_ behavior: TW.OverscrollBehavior, active: Bool = true) -> some View {
+            overscroll(behavior, active: active, axes: .vertical)
+        }
         public func overscrollAuto(_ active: Bool = true, axes: Axis.Set = [.horizontal, .vertical]) -> some View {
-            modifier(TWOverscrollModifier(behavior: .auto, active: active, axes: axes))
+            overscroll(.auto, active: active, axes: axes)
         }
         public func overscrollContain(_ active: Bool = true, axes: Axis.Set = [.horizontal, .vertical]) -> some View {
-            modifier(TWOverscrollModifier(behavior: .contain, active: active, axes: axes))
+            overscroll(.contain, active: active, axes: axes)
         }
         public func overscrollNone(_ active: Bool = true, axes: Axis.Set = [.horizontal, .vertical]) -> some View {
-            modifier(TWOverscrollModifier(behavior: .none, active: active, axes: axes))
+            overscroll(.none, active: active, axes: axes)
         }
     }
 
     private struct TWOverscrollModifier: ViewModifier {
-        let behavior: TWOverscrollBehavior
+        let behavior: TW.OverscrollBehavior
         let active: Bool
         let axes: Axis.Set
         @StateObject private var owner = TWOverscrollOwner()
@@ -75,7 +88,7 @@ import SwiftUI
             guard let scroll else { return }
             entries = entries.filter { $0.value.owner != nil }
             let styles = entries.values.compactMap {
-                entry -> (behavior: TWOverscrollBehavior, axes: Axis.Set, path: [Int])? in
+                entry -> (behavior: TW.OverscrollBehavior, axes: Axis.Set, path: [Int])? in
                 guard let owner = entry.owner, let behavior = owner.behavior,
                     owner.scopedScrollView() === scroll, let path = owner.backPath()
                 else { return nil }
@@ -91,10 +104,10 @@ import SwiftUI
                 setting: &verticalTransfer, desired: vertical.map { $0 == .auto })
             Self.apply(
                 \UIScrollView.bouncesHorizontally, on: scroll,
-                setting: &horizontalBounce, desired: horizontal == TWOverscrollBehavior.none ? false : nil)
+                setting: &horizontalBounce, desired: horizontal == TW.OverscrollBehavior.none ? false : nil)
             Self.apply(
                 \UIScrollView.bouncesVertically, on: scroll,
-                setting: &verticalBounce, desired: vertical == TWOverscrollBehavior.none ? false : nil)
+                setting: &verticalBounce, desired: vertical == TW.OverscrollBehavior.none ? false : nil)
             if entries.isEmpty,
                 objc_getAssociatedObject(scroll, &twOverscrollCoordinatorKey) as? TWOverscrollCoordinator === self
             {
@@ -115,7 +128,7 @@ import SwiftUI
         weak var back: TWOverscrollMarker?
         weak var front: TWOverscrollMarker?
         weak var coordinator: TWOverscrollCoordinator?
-        var behavior: TWOverscrollBehavior?
+        var behavior: TW.OverscrollBehavior?
         var axes: Axis.Set = []
         private var scheduled = false
         isolated deinit { coordinator?.remove(ObjectIdentifier(self)) }
@@ -175,7 +188,7 @@ import SwiftUI
     private struct TWOverscrollMarkerReader: UIViewRepresentable {
         let owner: TWOverscrollOwner
         let front: Bool
-        let behavior: TWOverscrollBehavior?
+        let behavior: TW.OverscrollBehavior?
         let axes: Axis.Set
         func makeUIView(context: Context) -> TWOverscrollMarker {
             let view = TWOverscrollMarker()
@@ -201,6 +214,20 @@ import SwiftUI
     }
 #else
     extension View {
+        /// No-op on platforms without UIKit scroll-view overscroll policies.
+        public func overscroll(
+            _ behavior: TW.OverscrollBehavior, active: Bool = true, axes: Axis.Set = [.horizontal, .vertical]
+        ) -> some View {
+            self
+        }
+        /// No-op on platforms without UIKit scroll-view overscroll policies.
+        public func overscrollX(_ behavior: TW.OverscrollBehavior, active: Bool = true) -> some View {
+            self
+        }
+        /// No-op on platforms without UIKit scroll-view overscroll policies.
+        public func overscrollY(_ behavior: TW.OverscrollBehavior, active: Bool = true) -> some View {
+            self
+        }
         /// No-op on platforms without UIKit scroll-view overscroll policies.
         public func overscrollAuto(_ active: Bool = true, axes: Axis.Set = [.horizontal, .vertical]) -> some View {
             self

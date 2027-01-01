@@ -36,17 +36,17 @@ extension TWObjectFitImage: TWNativeCornerProjectionSource {
         return copy
     }
 }
-#if os(macOS) || os(iOS) || os(visionOS)
-    extension TextField: TWNativeCornerProjectionSource {
-        @MainActor func twProjectNativeCorners(_ declarations: [TWCornerDeclaration]) -> some View {
-            TWCornerReplacedContent(content: self, declarations: declarations)
-        }
+extension TextField: TWNativeCornerProjectionSource {
+    @MainActor func twProjectNativeCorners(_ declarations: [TWCornerDeclaration]) -> some View {
+        TWCornerReplacedContent(content: self, declarations: declarations)
     }
-    extension SecureField: TWNativeCornerProjectionSource {
-        @MainActor func twProjectNativeCorners(_ declarations: [TWCornerDeclaration]) -> some View {
-            TWCornerReplacedContent(content: self, declarations: declarations)
-        }
+}
+extension SecureField: TWNativeCornerProjectionSource {
+    @MainActor func twProjectNativeCorners(_ declarations: [TWCornerDeclaration]) -> some View {
+        TWCornerReplacedContent(content: self, declarations: declarations)
     }
+}
+#if !os(tvOS)
     extension TextEditor: TWNativeCornerProjectionSource {
         @MainActor func twProjectNativeCorners(_ declarations: [TWCornerDeclaration]) -> some View {
             TWCornerReplacedContent(content: self, declarations: declarations)

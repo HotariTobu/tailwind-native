@@ -86,6 +86,10 @@ extension View {
     public func maskLayers(_ layers: [TW.MaskLayer]) -> some View {
         mask { TWCompositeMask(layers: layers) }
     }
+    /// Removes the mask image from this element. A native mask modifier remains independent.
+    public func maskNone(_ active: Bool = true) -> some View {
+        self
+    }
     public func maskShape<S: Shape>(_ shape: S, evenOdd: Bool = false) -> some View {
         maskLayers([TW.MaskLayer(shape, evenOdd: evenOdd)])
     }

@@ -130,5 +130,71 @@ struct FieldSizingTests {
             }
             #expect(lineCount == 2)
         }
+
+        @Test
+        @MainActor
+        func fieldSizingContentInsideGridSettlesAndExpandsWidth() {
+            var shortWidth: CGFloat = 0
+            var longWidth: CGFloat = 0
+
+            let view = TWGridLayout(columns: 2, gap: 2) {
+                TextField("", text: .constant("Hi"))
+                    .textFieldStyle(.roundedBorder)
+                    .fieldSizingContent()
+                    .onGeometryChange(for: CGFloat.self) {
+                        $0.size.width
+                    } action: {
+                        shortWidth = $0
+                    }
+
+                TextField("", text: .constant("Field Sizing Content Auto-Expands"))
+                    .textFieldStyle(.roundedBorder)
+                    .fieldSizingContent()
+                    .onGeometryChange(for: CGFloat.self) {
+                        $0.size.width
+                    } action: {
+                        longWidth = $0
+                    }
+            }
+            .frame(width: 600, height: 120, alignment: .topLeading)
+
+            _ = hostAndMeasure(view, size: CGSize(width: 600, height: 120))
+
+            #expect(shortWidth > 0)
+            #expect(longWidth > shortWidth + 80)
+        }
+
+        @Test
+        @MainActor
+        func fieldSizingContentInsideFlexSettlesAndExpandsWidth() {
+            var shortWidth: CGFloat = 0
+            var longWidth: CGFloat = 0
+
+            let view = TWFlex(direction: .column, gap: 2, items: .start) {
+                TextField("", text: .constant("Hi"))
+                    .textFieldStyle(.roundedBorder)
+                    .fieldSizingContent()
+                    .onGeometryChange(for: CGFloat.self) {
+                        $0.size.width
+                    } action: {
+                        shortWidth = $0
+                    }
+
+                TextField("", text: .constant("Field Sizing Content Auto-Expands"))
+                    .textFieldStyle(.roundedBorder)
+                    .fieldSizingContent()
+                    .onGeometryChange(for: CGFloat.self) {
+                        $0.size.width
+                    } action: {
+                        longWidth = $0
+                    }
+            }
+            .frame(width: 600, height: 200, alignment: .topLeading)
+
+            _ = hostAndMeasure(view, size: CGSize(width: 600, height: 200))
+
+            #expect(shortWidth > 0)
+            #expect(longWidth > shortWidth + 80)
+        }
     #endif
 }

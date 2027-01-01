@@ -237,5 +237,31 @@ struct VariantsTests {
 
             #expect(recorder.flags["hoverInitial"] == false)
         }
+
+        @Test
+        @MainActor
+        func focusVariantEvaluatesBothStates() {
+            let recorder = VariantRecorder()
+
+            let view = VStack(spacing: 4) {
+                TextField("Focused", text: .constant(""))
+                    .focus(true) { view, active in
+                        let _ = recorder.record("focusTrue", active)
+                        return view
+                    }
+
+                TextField("Unfocused", text: .constant(""))
+                    .focus(false) { view, active in
+                        let _ = recorder.record("focusFalse", active)
+                        return view
+                    }
+            }
+            .frame(width: 240, height: 80)
+
+            let _ = hostAndMeasure(view, size: CGSize(width: 240, height: 80))
+
+            #expect(recorder.flags["focusTrue"] == true)
+            #expect(recorder.flags["focusFalse"] == false)
+        }
     #endif
 }

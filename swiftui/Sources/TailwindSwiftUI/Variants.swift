@@ -142,6 +142,10 @@ extension View {
     public func hover<Content: View>(@ViewBuilder _ transform: @escaping (Self, Bool) -> Content) -> some View {
         HoverVariant(base: self, transform: transform)
     }
+    /// Supplies the native control's `FocusState` value to a utility applied to the original view.
+    public func focus<Content: View>(_ isFocused: Bool, @ViewBuilder transform: (Self, Bool) -> Content) -> some View {
+        variant(isFocused, transform: transform)
+    }
 
 }
 

@@ -51,9 +51,9 @@ extension TWElementLeafProjectionSource {
 extension TWElementUnpaintedNativeControl {
     fileprivate var twIsUnpaintedNativeControl: Bool { true }
 }
-#if os(macOS) || os(iOS) || os(visionOS)
-    extension TextField: TWElementUnpaintedNativeControl {}
-    extension SecureField: TWElementUnpaintedNativeControl {}
+extension TextField: TWElementUnpaintedNativeControl {}
+extension SecureField: TWElementUnpaintedNativeControl {}
+#if !os(tvOS)
     extension TextEditor: TWElementUnpaintedNativeControl {}
 #endif
 extension ModifiedContent: TWElementUnpaintedNativeControl
@@ -73,13 +73,13 @@ extension Image: TWElementLeafProjectionSource {
 extension TWObjectFitImage: TWElementLeafProjectionSource {
     @MainActor func twElementLeaf(_ corners: [TWCornerDeclaration]) -> Self { twProjectNativeCorners(corners) }
 }
-#if os(macOS) || os(iOS) || os(visionOS)
-    extension TextField: TWElementLeafProjectionSource {
-        @MainActor func twElementLeaf(_ corners: [TWCornerDeclaration]) -> some View { twProjectNativeCorners(corners) }
-    }
-    extension SecureField: TWElementLeafProjectionSource {
-        @MainActor func twElementLeaf(_ corners: [TWCornerDeclaration]) -> some View { twProjectNativeCorners(corners) }
-    }
+extension TextField: TWElementLeafProjectionSource {
+    @MainActor func twElementLeaf(_ corners: [TWCornerDeclaration]) -> some View { twProjectNativeCorners(corners) }
+}
+extension SecureField: TWElementLeafProjectionSource {
+    @MainActor func twElementLeaf(_ corners: [TWCornerDeclaration]) -> some View { twProjectNativeCorners(corners) }
+}
+#if !os(tvOS)
     extension TextEditor: TWElementLeafProjectionSource {
         @MainActor func twElementLeaf(_ corners: [TWCornerDeclaration]) -> some View { twProjectNativeCorners(corners) }
     }

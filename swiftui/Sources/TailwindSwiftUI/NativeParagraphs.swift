@@ -11,10 +11,15 @@ import SwiftUI
         public enum ParagraphHyphenation: Sendable { case none, auto }
     }
 
+    enum TWParagraphIndent {
+        case points(CGFloat)
+        case em(CGFloat)
+    }
+
     struct TWParagraphFormatting {
         var hyphenation: TW.ParagraphHyphenation?
         var justify = false
-        var indent: CGFloat?
+        var indent: TWParagraphIndent?
     }
 
     private struct TWParagraphFormattingKey: EnvironmentKey {
@@ -34,6 +39,20 @@ import SwiftUI
             environment(\.twParagraphFormatting.hyphenation, mode)
         }
 
+        /// Enables automatic hyphenation for paragraphs rendered by `TW.columns` and `TW.float`.
+        public func hyphensAuto(_ active: Bool = true) -> some View {
+            transformEnvironment(\.twParagraphFormatting.hyphenation) { value in
+                if active { value = TW.ParagraphHyphenation.auto }
+            }
+        }
+
+        /// Disables hyphenation for paragraphs rendered by `TW.columns` and `TW.float`.
+        public func hyphensNone(_ active: Bool = true) -> some View {
+            transformEnvironment(\.twParagraphFormatting.hyphenation) { value in
+                if active { value = TW.ParagraphHyphenation.none }
+            }
+        }
+
         /// Justifies paragraphs rendered by `TW.columns` and `TW.float`.
         public func textJustify(_ active: Bool = true) -> some View {
             environment(\.twParagraphFormatting.justify, active)
@@ -43,7 +62,36 @@ import SwiftUI
         public func indent(_ value: Double) -> some View {
             let length = TW.signedSpacing(value)
             precondition(length.isFinite, "Text indent exceeds the native numeric range")
-            return environment(\.twParagraphFormatting.indent, length)
+            return environment(\.twParagraphFormatting.indent, .points(length))
+        }
+
+        /// Indents the first line of paragraphs rendered by `TW.columns` and `TW.float` in em units.
+        public func indentEm(_ value: Double) -> some View {
+            precondition(value.isFinite, "Text indent must be finite")
+            return environment(\.twParagraphFormatting.indent, .em(CGFloat(value)))
+        }
+    }
+
+    private func twParagraphIndentPoints(
+        _ indent: TWParagraphIndent, in source: NSAttributedString, at location: Int
+    ) -> CGFloat {
+        switch indent {
+        case .points(let points):
+            return points
+        case .em(let factor):
+            let fontSize: CGFloat
+            if location < source.length,
+                let font = source.attribute(.font, at: location, effectiveRange: nil) as? TWNativeParagraphFont
+            {
+                fontSize = font.pointSize
+            } else {
+                #if os(macOS)
+                    fontSize = NSFont.systemFontSize
+                #else
+                    fontSize = UIFont.preferredFont(forTextStyle: .body).pointSize
+                #endif
+            }
+            return factor * fontSize
         }
     }
 
@@ -58,7 +106,7 @@ import SwiftUI
             }
             if formatting.justify { paragraph.alignment = .justified }
             if let indent = formatting.indent {
-                let firstLine = paragraph.headIndent + indent
+                let firstLine = paragraph.headIndent + twParagraphIndentPoints(indent, in: source, at: range.location)
                 precondition(firstLine.isFinite, "Text indent exceeds the native numeric range")
                 paragraph.firstLineHeadIndent = firstLine
             }
