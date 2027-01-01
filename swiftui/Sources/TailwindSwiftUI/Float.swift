@@ -54,7 +54,17 @@ extension View {
             var columnPlan: TWNativeParagraphPlan? = nil
         }
         private(set) var configuration = Configuration()
-        var onConfigure: ((Configuration) -> Void)?
+        private var onConfigure: ((Configuration) -> Void)?
+        private var configureOwner: ObjectIdentifier?
+        func setOnConfigure(owner: AnyObject, _ handler: @escaping (Configuration) -> Void) {
+            configureOwner = ObjectIdentifier(owner)
+            onConfigure = handler
+        }
+        func clearOnConfigure(owner: AnyObject) {
+            guard configureOwner == ObjectIdentifier(owner) else { return }
+            configureOwner = nil
+            onConfigure = nil
+        }
         func configure(_ value: Configuration) {
             guard configuration != value else { return }
             configuration = value
@@ -310,6 +320,7 @@ extension View {
             var columns: TWFloatColumnsConfiguration? = nil
             final class Coordinator: NSObject, NSTextViewDelegate {
                 var openURL: OpenURLAction
+                weak var geometry: TWFloatGeometry?
                 init(_ openURL: OpenURLAction) { self.openURL = openURL }
                 func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
                     guard let url = link as? URL ?? (link as? String).flatMap(URL.init(string:)) else { return false }
@@ -321,6 +332,7 @@ extension View {
             func makeNSView(context: Context) -> TWNativeParagraphColumnsView { .init(frame: .zero) }
             func updateNSView(_ view: TWNativeParagraphColumnsView, context: Context) {
                 context.coordinator.openURL = openURL
+                context.coordinator.geometry = geometry
                 view.textDelegate = context.coordinator
                 view.count = columns == nil ? 1 : columns?.count
                 view.preferredWidth = columns?.preferredWidth
@@ -348,8 +360,13 @@ extension View {
                     }
                     view.update(source: source, font: font, foreground: foreground)
                 }
-                geometry.onConfigure = apply
+                geometry.setOnConfigure(owner: context.coordinator, apply)
                 apply(geometry.configuration)
+            }
+            static func dismantleNSView(_ nsView: TWNativeParagraphColumnsView, coordinator: Coordinator) {
+                coordinator.geometry?.clearOnConfigure(owner: coordinator)
+                coordinator.geometry = nil
+                nsView.textDelegate = nil
             }
             func sizeThatFits(_ proposal: ProposedViewSize, nsView: TWNativeParagraphColumnsView, context: Context)
                 -> CGSize?
@@ -374,14 +391,22 @@ extension View {
             func updateUIView(_ view: UITextView, context: Context) {
                 context.coordinator.openURL = { openURL($0) }
                 let coordinator = context.coordinator
+                coordinator.onDismantle = { [weak geometry, weak coordinator] in
+                    guard let coordinator else { return }
+                    geometry?.clearOnConfigure(owner: coordinator)
+                }
                 let apply: @MainActor (TWFloatGeometry.Configuration) -> Void = {
                     [weak coordinator, source, selectable] configuration in
                     coordinator?.update(
                         source: source, width: configuration.width,
                         exclusionRects: configuration.exclusions, selectable: selectable)
                 }
-                geometry.onConfigure = apply
+                geometry.setOnConfigure(owner: coordinator, apply)
                 apply(geometry.configuration)
+            }
+            static func dismantleUIView(_ uiView: UITextView, coordinator: TWUIKitFloatParagraphState) {
+                coordinator.onDismantle?()
+                coordinator.onDismantle = nil
             }
             func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
                 measurer.size(source: source, width: proposal.width, exclusionRects: geometry.configuration.exclusions)
@@ -396,8 +421,14 @@ extension View {
             let selectable: Bool
             let openURL: OpenURLAction
 
+            final class Coordinator {
+                weak var geometry: TWFloatGeometry?
+            }
+
+            func makeCoordinator() -> Coordinator { Coordinator() }
             func makeUIView(context: Context) -> TWNativeParagraphUIKitView { .init(frame: .zero) }
             func updateUIView(_ view: TWNativeParagraphUIKitView, context: Context) {
+                context.coordinator.geometry = geometry
                 view.openURL = { openURL($0) }
                 view.setSelectable(selectable)
                 let apply: @MainActor (TWFloatGeometry.Configuration) -> Void = {
@@ -412,8 +443,12 @@ extension View {
                         source: source, plan: plan, gap: columns.gap,
                         rightToLeft: direction == .rightToLeft, displayScale: columns.displayScale)
                 }
-                geometry.onConfigure = apply
+                geometry.setOnConfigure(owner: context.coordinator, apply)
                 apply(geometry.configuration)
+            }
+            static func dismantleUIView(_ uiView: TWNativeParagraphUIKitView, coordinator: Coordinator) {
+                coordinator.geometry?.clearOnConfigure(owner: coordinator)
+                coordinator.geometry = nil
             }
             func sizeThatFits(_ proposal: ProposedViewSize, uiView: TWNativeParagraphUIKitView, context: Context)
                 -> CGSize?
