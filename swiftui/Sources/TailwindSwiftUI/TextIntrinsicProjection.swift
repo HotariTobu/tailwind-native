@@ -91,7 +91,7 @@ private struct TWNativeFrameIntrinsicLeaf<Modifier: ViewModifier>: View {
     @StateObject private var owner = TWNativeFrameIntrinsicOwner()
     var body: some View {
         TWNativeFrameIntrinsicLayout(
-            context: owner.context, padding: Modifier.self == _PaddingLayout.self,
+            context: owner.context, padding: twIsNativePaddingModifier(Modifier.self),
             usesAuthoredTextGuide: usesAuthoredTextGuide
         ) {
             content

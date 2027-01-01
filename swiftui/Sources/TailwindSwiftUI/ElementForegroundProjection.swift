@@ -12,32 +12,35 @@ extension TWElementLeafProjectionSource {
 }
 
 // Only native control geometry and styling may move inside the clip.
-// In particular, overlay and background modifiers do not adopt this marker.
-private protocol TWElementControlGeometry {}
-extension _FrameLayout: TWElementControlGeometry {}
-extension _FlexFrameLayout: TWElementControlGeometry {}
-extension _EnvironmentKeyWritingModifier: TWElementControlGeometry {}
-
-// SwiftUI's public styling API returns an opaque View. Read only the exact
-// modifier type from an unmounted value, without inspecting its body or name.
-private protocol TWElementModifierType {
-    static var twElementModifierType: ObjectIdentifier { get }
-}
-extension ModifiedContent: TWElementModifierType {
-    fileprivate static var twElementModifierType: ObjectIdentifier { ObjectIdentifier(Modifier.self) }
-}
-
-@MainActor private let twElementTextFieldStyleModifiers: Set<ObjectIdentifier> = {
-    func modifier<S: TextFieldStyle>(_ style: S) -> ObjectIdentifier? {
-        let sample = Color.clear.textFieldStyle(style)
-        return (type(of: sample) as? any TWElementModifierType.Type)?.twElementModifierType
+// In particular, overlay and background modifiers do not belong to this set.
+// SwiftUI's public styling APIs return opaque Views; read only the exact
+// modifier type from unmounted values, without inspecting bodies or names.
+@MainActor private let twElementControlGeometryModifiers: Set<ObjectIdentifier> = {
+    var modifiers: [ObjectIdentifier?] = [
+        twNativeModifierType(of: Color.clear.frame(width: 0)),
+        twNativeModifierType(of: Color.clear.frame(minWidth: 0)),
+        twNativeModifierType(of: Color.clear.font(.body)),
+        twNativeModifierType(of: Color.clear.disabled(false)),
+        twNativeModifierType(of: Color.clear.multilineTextAlignment(.leading)),
+        twNativeModifierType(of: Color.clear.environment(\.layoutDirection, .leftToRight)),
+        twNativeModifierType(of: Color.clear.environment(\.colorScheme, .light)),
+        twNativeModifierType(of: Color.clear.environment(\.controlSize, .regular)),
+        twNativeModifierType(of: Color.clear.environment(\.dynamicTypeSize, .large)),
+        twNativeModifierType(of: Color.clear.environment(\.locale, .current)),
+        twNativeModifierType(of: Color.clear.lineLimit(1)),
+        twNativeModifierType(of: Color.clear.truncationMode(.tail)),
+        twNativeModifierType(of: Color.clear.tint(.clear)),
+        twNativeModifierType(of: Color.clear.foregroundStyle(Color.clear)),
+    ]
+    func textFieldStyle<S: TextFieldStyle>(_ style: S) -> ObjectIdentifier? {
+        twNativeModifierType(of: Color.clear.textFieldStyle(style))
     }
-    var modifiers = [modifier(.automatic), modifier(.plain)]
+    modifiers.append(contentsOf: [textFieldStyle(.automatic), textFieldStyle(.plain)])
     #if os(macOS) || os(iOS) || os(visionOS)
-        modifiers.append(modifier(.roundedBorder))
+        modifiers.append(textFieldStyle(.roundedBorder))
     #endif
     #if os(macOS)
-        modifiers.append(modifier(.squareBorder))
+        modifiers.append(textFieldStyle(.squareBorder))
     #endif
     return Set(modifiers.compactMap { $0 })
 }()
@@ -57,8 +60,7 @@ extension ModifiedContent: TWElementUnpaintedNativeControl
 where Content: TWElementUnpaintedNativeControl, Modifier: ViewModifier {
     fileprivate var twIsUnpaintedNativeControl: Bool {
         guard content.twIsUnpaintedNativeControl else { return false }
-        return modifier is any TWElementControlGeometry
-            || twElementTextFieldStyleModifiers.contains(ObjectIdentifier(Modifier.self))
+        return twElementControlGeometryModifiers.contains(ObjectIdentifier(Modifier.self))
     }
 }
 
@@ -89,7 +91,7 @@ where Content: TWElementLeafProjectionSource, Modifier: ViewModifier {
     }
 
     @MainActor func twFramedElementControl(_ corners: [TWCornerDeclaration]) -> AnyView? {
-        if Modifier.self == _FrameLayout.self || Modifier.self == _FlexFrameLayout.self,
+        if twIsNativeFrameModifier(Modifier.self),
             (content as? any TWElementUnpaintedNativeControl)?.twIsUnpaintedNativeControl == true
         {
             return AnyView(TWCornerReplacedContent(content: self, declarations: corners))

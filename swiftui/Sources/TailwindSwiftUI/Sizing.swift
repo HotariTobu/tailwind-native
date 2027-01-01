@@ -392,34 +392,82 @@ extension TWSizingSource {
     func applySizingTheme(_ options: TWSizeOptions) -> TWSizeOptions
     func applySizingEnvironment(_ theme: TW.Theme) -> TW.Theme
 }
-protocol TWSizeBoundaryModifier {}
-extension _FrameLayout: TWSizeBoundaryModifier {}
-extension _FlexFrameLayout: TWSizeBoundaryModifier {}
-
-func twIsNativeSizeBoundary<Modifier: ViewModifier>(_ modifier: Modifier) -> Bool {
-    modifier is any TWSizeBoundaryModifier || (modifier as? _PaddingLayout).map { $0.insets == nil } == true
+private protocol TWNativeModifierType {
+    static var twNativeModifierType: ObjectIdentifier { get }
+}
+extension ModifiedContent: TWNativeModifierType {
+    fileprivate static var twNativeModifierType: ObjectIdentifier { ObjectIdentifier(Modifier.self) }
 }
 
-func twExplicitNativePaddingGeometry<Modifier: ViewModifier>(_ modifier: Modifier) -> (
+func twNativeModifierType(of sample: Any) -> ObjectIdentifier? {
+    (type(of: sample) as? any TWNativeModifierType.Type)?.twNativeModifierType
+}
+
+@MainActor private let twNativeFixedFrameModifierType: ObjectIdentifier? =
+    twNativeModifierType(of: Color.clear.frame(width: 0))
+@MainActor private let twNativeFlexFrameModifierType: ObjectIdentifier? =
+    twNativeModifierType(of: Color.clear.frame(minWidth: 0))
+@MainActor private let twNativePaddingModifierType: ObjectIdentifier? =
+    twNativeModifierType(of: Color.clear.padding(0))
+
+@MainActor func twIsNativeFixedFrameModifier(_ type: Any.Type) -> Bool {
+    twNativeFixedFrameModifierType == ObjectIdentifier(type)
+}
+
+@MainActor func twIsNativeFrameModifier(_ type: Any.Type) -> Bool {
+    let id = ObjectIdentifier(type)
+    return id == twNativeFixedFrameModifierType || id == twNativeFlexFrameModifierType
+}
+
+@MainActor func twIsNativePaddingModifier(_ type: Any.Type) -> Bool {
+    twNativePaddingModifierType == ObjectIdentifier(type)
+}
+
+@MainActor func twIsNativeFrameOrPaddingModifier(_ type: Any.Type) -> Bool {
+    twIsNativeFrameModifier(type) || twIsNativePaddingModifier(type)
+}
+
+protocol TWSizeBoundaryModifier {}
+
+protocol TWExplicitPaddingGeometryModifier {
+    var twExplicitPaddingGeometry: (extent: CGSize, changesGeometry: Bool) { get }
+}
+
+struct TWExplicitPaddingModifier: ViewModifier, TWExplicitPaddingGeometryModifier {
+    let insets: EdgeInsets
+    nonisolated var twExplicitPaddingGeometry: (extent: CGSize, changesGeometry: Bool) {
+        let width = insets.leading + insets.trailing
+        let height = insets.top + insets.bottom
+        return (
+            CGSize(width: width, height: height),
+            insets.top != 0 || insets.leading != 0 || insets.bottom != 0 || insets.trailing != 0
+        )
+    }
+    func body(content: Content) -> some View {
+        if insets == EdgeInsets() {
+            content
+        } else {
+            content.padding(insets)
+        }
+    }
+}
+
+@MainActor func twIsNativeSizeBoundary<Modifier>(_ modifier: Modifier) -> Bool {
+    modifier is any TWSizeBoundaryModifier || twIsNativeFrameOrPaddingModifier(Modifier.self)
+}
+
+func twExplicitNativePaddingGeometry<Modifier>(_ modifier: Modifier) -> (
     extent: CGSize, changesGeometry: Bool
 )? {
-    guard let padding = modifier as? _PaddingLayout, let insets = padding.insets else { return nil }
-    let top = padding.edges.contains(.top) ? insets.top : 0
-    let leading = padding.edges.contains(.leading) ? insets.leading : 0
-    let bottom = padding.edges.contains(.bottom) ? insets.bottom : 0
-    let trailing = padding.edges.contains(.trailing) ? insets.trailing : 0
-    return (
-        CGSize(width: leading + trailing, height: top + bottom),
-        top != 0 || leading != 0 || bottom != 0 || trailing != 0
-    )
+    (modifier as? any TWExplicitPaddingGeometryModifier)?.twExplicitPaddingGeometry
 }
 
-func twExplicitNativePaddingInsets<Modifier: ViewModifier>(_ modifier: Modifier) -> CGSize? {
+func twExplicitNativePaddingInsets<Modifier>(_ modifier: Modifier) -> CGSize? {
     twExplicitNativePaddingGeometry(modifier)?.extent
 }
 
 extension ModifiedContent: TWSizingSource where Content: TWSizingSource, Modifier: ViewModifier {
-    private var sizeBoundary: Bool {
+    @MainActor private var sizeBoundary: Bool {
         twIsNativeSizeBoundary(modifier)
     }
     private var nativePaddingInsets: CGSize? {
@@ -437,9 +485,7 @@ extension ModifiedContent: TWSizingSource where Content: TWSizingSource, Modifie
     }
     func twNativeIntrinsicContent(_ source: TWResolvedTextIntrinsicSource?) -> AnyView {
         let child = content.twNativeIntrinsicContent(source)
-        if Modifier.self == _FrameLayout.self || Modifier.self == _FlexFrameLayout.self
-            || Modifier.self == _PaddingLayout.self
-        {
+        if twIsNativeFrameOrPaddingModifier(Modifier.self) {
             return AnyView(TWNativeFrameIntrinsicEnvelope(content: child, modifier: modifier))
         }
         return AnyView(child.modifier(modifier))
@@ -485,9 +531,7 @@ extension ModifiedContent: TWSizingSource where Content: TWSizingSource, Modifie
                     resetInheritedSizing: false))
         }
         if sizeBoundary {
-            if Modifier.self == _FrameLayout.self || Modifier.self == _FlexFrameLayout.self
-                || Modifier.self == _PaddingLayout.self
-            {
+            if twIsNativeFrameOrPaddingModifier(Modifier.self) {
                 let inner = TWPreferredSize(
                     content: TWNativeSizingRoot(source: content, capturesIntrinsicText: true), options: TWSizeOptions(),
                     intrinsicSource: cell.intrinsicSource)
