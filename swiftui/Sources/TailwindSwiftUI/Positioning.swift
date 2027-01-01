@@ -64,11 +64,9 @@ func twPlaceAbsolute(
     _ child: LayoutSubview, position: TWAbsolutePosition, bounds: CGRect, rtl: Bool, autoMargins: Set<TW.Edge>? = nil,
     staticBounds: CGRect? = nil, staticOffset: ((CGSize) -> CGPoint)? = nil
 ) {
-    let contexts = [
-        child[TWPreferredWidthKey.self], child[TWPreferredHeightKey.self], child[TWFractionContextKey.self],
-    ]
+    let contexts = child.twSizingContexts
     for context in contexts {
-        context?.configure([], width: bounds.width, height: bounds.height)
+        context.configure([], width: bounds.width, height: bounds.height)
     }
     let ideal = child.sizeThatFits(.unspecified)
     let traits = TWSizingTraits(child)
@@ -80,7 +78,7 @@ func twPlaceAbsolute(
     if stretchHeight { allocatedAxes.insert(.vertical) }
     if !allocatedAxes.isEmpty {
         for context in contexts {
-            context?.configure(allocatedAxes, width: bounds.width, height: bounds.height)
+            context.configure(allocatedAxes, width: bounds.width, height: bounds.height)
         }
     }
     let availableWidth = max(0, bounds.width - (edges.left ?? 0) - (edges.right ?? 0))

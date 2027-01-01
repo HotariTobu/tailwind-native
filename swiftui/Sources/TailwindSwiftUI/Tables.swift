@@ -198,10 +198,8 @@ private struct TWTableCellContentLayout: Layout {
         case .bottom: configuration.contentVerticalAlignment = .end
         default: configuration.contentVerticalAlignment = .start
         }
-        for inner in [
-            child[TWPreferredWidthKey.self], child[TWPreferredHeightKey.self], child[TWFractionContextKey.self],
-        ] {
-            guard let inner, inner !== context else { continue }
+        for inner in child.twSizingContexts {
+            guard inner !== context else { continue }
             inner.configure(configuration)
         }
     }
@@ -268,6 +266,15 @@ final class TWTableAllocationContext: Sendable, Equatable {
 struct TWTableAllocationKey: LayoutValueKey {
     static let defaultValue: TWTableAllocationContext? = nil
 }
+private struct TWTableAllocationContainerKey: ContainerValueKey {
+    static let defaultValue: TWTableAllocationContext? = nil
+}
+extension ContainerValues {
+    var twTableAllocation: TWTableAllocationContext? {
+        get { self[TWTableAllocationContainerKey.self] }
+        set { self[TWTableAllocationContainerKey.self] = newValue }
+    }
+}
 
 private struct TWTableView<Content: View>: View, TWSizingSource {
     let layout: TWTableLayout
@@ -296,6 +303,7 @@ private struct TWTableView<Content: View>: View, TWSizingSource {
         configured.configureSizing(expandsToProposal: false, allocationContext: allocation, sizingContext: nil)
         return configured.rendered(content)
             .layoutValue(key: TWTableAllocationKey.self, value: allocation)
+            .containerValue(\.twTableAllocation, allocation)
     }
 }
 
@@ -543,10 +551,8 @@ public struct TWTableLayout: Layout {
     private func configureCellContexts(_ subview: LayoutSubview, cell: TWTableCell, axes: Axis.Set, width: CGFloat?) {
         let configuration = TWSizingConfiguration(axes: axes, width: width, height: nil)
         cell.sizingContext?.configure(configuration)
-        for inner in [
-            subview[TWPreferredWidthKey.self], subview[TWPreferredHeightKey.self], subview[TWFractionContextKey.self],
-        ] {
-            guard let inner, inner !== cell.sizingContext else { continue }
+        for inner in subview.twSizingContexts {
+            guard inner !== cell.sizingContext else { continue }
             inner.configure(configuration)
         }
     }

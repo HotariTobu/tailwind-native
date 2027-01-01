@@ -31,9 +31,12 @@ struct TWSizingTraits: Equatable, Sendable {
 
     init() {}
     init(_ child: LayoutSubview) {
-        let current = child[TWFractionContextKey.self]?.traits ?? TWSizingTraits()
+        let values = child.containerValues
+        let current = child.twFractionContext?.traits ?? TWSizingTraits()
         let inherited = child[TWForEachSizingTraitsKey.self]?.inheritingContexts(from: current) ?? current
-        width = child[TWPreferredWidthKey.self]?.traits.width ?? inherited.width
+        let preferredWidth = child.twPreferredWidthContext
+        let preferredHeight = child.twPreferredHeightContext
+        width = preferredWidth?.traits.width ?? inherited.width
         intrinsicSource = inherited.intrinsicSource
         projectsIntrinsicWidth = inherited.projectsIntrinsicWidth
         intrinsicMinimum = inherited.intrinsicMinimum
@@ -52,15 +55,15 @@ struct TWSizingTraits: Equatable, Sendable {
         maxHeight = child[TWMaxHeightKey.self] ?? inherited.maxHeight
         widthFraction = child[TWFractionWidthKey.self] ?? inherited.widthFraction
         heightFraction = child[TWFractionHeightKey.self] ?? inherited.heightFraction
-        hasWidth = child[TWPreferredWidthKey.self] != nil || inherited.hasWidth
-        hasHeight = child[TWPreferredHeightKey.self] != nil || inherited.hasHeight
+        hasWidth = preferredWidth != nil || inherited.hasWidth
+        hasHeight = preferredHeight != nil || inherited.hasHeight
         absolutePosition = child[TWAbsoluteKey.self] ?? inherited.absolutePosition
         autoMargins = child[TWAutoMarginsKey.self] ?? inherited.autoMargins
-        gridCell = child[TWGridCellKey.self] ?? inherited.gridCell
-        subgridRows = child[TWSubgridRowsKey.self] ?? inherited.subgridRows
-        subgridColumns = child[TWSubgridColumnsKey.self] ?? inherited.subgridColumns
-        if let authored = child[TWElementSizingMetadataKey.self] { self = authored.applying(to: self) }
-        if let authored = child[TWElementParentLayoutTraitsKey.self] { self = authored.applying(to: self) }
+        gridCell = child[TWGridCellKey.self] ?? values.twGridCell ?? inherited.gridCell
+        subgridRows = child[TWSubgridRowsKey.self] ?? values.twSubgridRows ?? inherited.subgridRows
+        subgridColumns = child[TWSubgridColumnsKey.self] ?? values.twSubgridColumns ?? inherited.subgridColumns
+        if let authored = child.twElementSizingMetadata { self = authored.applying(to: self) }
+        if let authored = child.twElementParentLayoutTraits { self = authored.applying(to: self) }
     }
 }
 
@@ -1092,11 +1095,9 @@ private struct TWUnifiedSizeLayout: Layout {
         let child = subviews[0]
         let config = context.configuration
         let gridAllocation = TWSizingTraits(child).gridCell?.stretchContext
-        for inner in [
-            child[TWPreferredWidthKey.self], child[TWPreferredHeightKey.self], child[TWFractionContextKey.self],
-        ] {
+        for inner in child.twSizingContexts {
             // The enclosing Grid owns its cell allocation independently of utility bounds.
-            guard let inner, inner !== gridAllocation, inner !== context else { continue }
+            guard inner !== gridAllocation, inner !== context else { continue }
             // A caller-authored native size boundary receives the parent's
             // allocation itself. Its original child receives the proposal made
             // by that native boundary, rather than inheriting allocation axes
@@ -1110,8 +1111,8 @@ private struct TWUnifiedSizeLayout: Layout {
         let combined = options
         let definiteX = config.axes.contains(.horizontal) || combined.width != nil || combined.widthFraction != nil
         let definiteY = config.axes.contains(.vertical) || combined.height != nil || combined.heightFraction != nil
-        child[TWTableAllocationKey.self]?.setExpandsToProposal(definiteX)
-        child[TWFlexAllocationKey.self]?.setExpandsHeightToProposal(definiteY)
+        child.twTableAllocation?.setExpandsToProposal(definiteX)
+        child.twFlexAllocation?.setExpandsHeightToProposal(definiteY)
         var traits = TWSizingTraits(child)
         let declared = metadata.traits()
         traits.minWidth = declared.minWidth ?? (resetInheritedSizing ? nil : traits.minWidth)
@@ -1259,7 +1260,8 @@ private struct TWUnifiedSizeLayout: Layout {
         return plan(proposal, subviews).size
     }
     private func resolvedTextAlignment(for child: LayoutSubview) -> TextAlignment? {
-        childTextAlignment ?? child[TWTextAlignmentKey.self] ?? inheritedTextAlignment
+        childTextAlignment ?? child[TWTextAlignmentKey.self] ?? child.containerValues.twTextAlignment
+            ?? inheritedTextAlignment
     }
     private func horizontalPlacement(
         for child: LayoutSubview, rtl: Bool

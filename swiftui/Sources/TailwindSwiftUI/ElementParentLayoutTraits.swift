@@ -137,3 +137,14 @@ struct TWElementParentLayoutTraits: Sendable {
 struct TWElementParentLayoutTraitsKey: LayoutValueKey {
     static let defaultValue: TWElementParentLayoutTraits? = nil
 }
+
+private struct TWElementParentLayoutTraitsContainerKey: ContainerValueKey {
+    static let defaultValue: TWElementParentLayoutTraits? = nil
+}
+
+extension ContainerValues {
+    var twElementParentLayoutTraits: TWElementParentLayoutTraits? {
+        get { self[TWElementParentLayoutTraitsContainerKey.self] }
+        set { self[TWElementParentLayoutTraitsContainerKey.self] = newValue }
+    }
+}

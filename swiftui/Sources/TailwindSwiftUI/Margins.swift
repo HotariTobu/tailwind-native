@@ -125,6 +125,7 @@ struct TWMarginView<Content: View>: View, TWMarginSource, TWElementDeclarationSo
             let padded = forwardedInner(inner, records: innerRecords).padding(resolvedInsets)
             if let ownZ {
                 padded.zIndex(Double(ownZ))
+                    .containerValue(\.twZIndex, Double(ownZ))
             } else {
                 padded
             }

@@ -1,20 +1,13 @@
 import SwiftUI
 
-// The native key's concrete type is intentionally never named. The public
-// modifier value supplies the generic key to the public child trait subscript.
-@MainActor private protocol TWElementNativeTraitReader {
-    func read(_ child: _VariadicView.Children.Element) -> Any
+private struct TWZIndexContainerKey: ContainerValueKey {
+    static let defaultValue: Double? = nil
 }
-extension _TraitWritingModifier: TWElementNativeTraitReader {
-    @MainActor fileprivate func read(_ child: _VariadicView.Children.Element) -> Any { child[Trait.self] }
-}
-@MainActor private protocol TWElementNativeTraitSearch {
-    var twNativeTraitReader: (any TWElementNativeTraitReader)? { get }
-}
-extension ModifiedContent: TWElementNativeTraitSearch where Content: View, Modifier: ViewModifier {
-    @MainActor fileprivate var twNativeTraitReader: (any TWElementNativeTraitReader)? {
-        if let reader = modifier as? any TWElementNativeTraitReader { return reader }
-        return (content as? any TWElementNativeTraitSearch)?.twNativeTraitReader
+
+extension ContainerValues {
+    var twZIndex: Double? {
+        get { self[TWZIndexContainerKey.self] }
+        set { self[TWZIndexContainerKey.self] = newValue }
     }
 }
 
@@ -22,24 +15,74 @@ extension ModifiedContent: TWElementNativeTraitSearch where Content: View, Modif
 /// A container remains one leaf. No source body or descendant hierarchy is read.
 @MainActor func twElementOriginalLeaves<Content: View, Leaf: View>(
     content: Content,
-    @ViewBuilder makeLeaf: @escaping @MainActor (_VariadicView.Children.Element, Double, Int) -> Leaf
+    @ViewBuilder makeLeaf: @escaping @MainActor (Subview, Double, Int) -> Leaf
 ) -> some View {
-    let provider = (Color.clear.zIndex(0) as? any TWElementNativeTraitSearch)?.twNativeTraitReader
-    return _VariadicView.Tree(TWElementOriginalLeavesRoot(provider: provider, makeLeaf: makeLeaf)) { content }
-}
-
-@MainActor private struct TWElementOriginalLeavesRoot<Leaf: View>: _VariadicView_MultiViewRoot {
-    let provider: (any TWElementNativeTraitReader)?
-    let makeLeaf: @MainActor (_VariadicView.Children.Element, Double, Int) -> Leaf
-    func body(children: _VariadicView.Children) -> some View {
-        ForEach(children) { child in
-            makeLeaf(child, nativeZ(of: child), children.count)
+    Group(subviews: content) { subviews in
+        ForEach(subviews) { subview in
+            makeLeaf(subview, subview.containerValues.twZIndex ?? 0, subviews.count)
         }
     }
-    private func nativeZ(of child: _VariadicView.Children.Element) -> Double {
-        guard let provider, let value = provider.read(child) as? Double else {
-            preconditionFailure("The public native z-index trait provider is unavailable")
+}
+
+/// Bridges layout traits published via `ContainerValues` across `Group(subviews:)` boundaries
+/// where inner `LayoutValueKey`s do not propagate automatically to enclosing `Layout`s.
+extension LayoutSubview {
+    var twFractionContext: TWPreferredSizeContext? {
+        self[TWFractionContextKey.self]
+            ?? containerValues.twElementSizingPublication?.context
+            ?? containerValues.twNativeSizingContext
+    }
+
+    var twPreferredWidthContext: TWPreferredSizeContext? {
+        if let context = self[TWPreferredWidthKey.self] { return context }
+        if let pub = containerValues.twElementSizingPublication {
+            let options = pub.options
+            if options.width != nil || options.widthFraction != nil || options.widthMaxContent
+                || options.widthMinContent
+            {
+                return pub.context
+            }
         }
-        return value
+        return nil
+    }
+
+    var twPreferredHeightContext: TWPreferredSizeContext? {
+        if let context = self[TWPreferredHeightKey.self] { return context }
+        if let pub = containerValues.twElementSizingPublication {
+            let options = pub.options
+            if options.height != nil || options.heightFraction != nil || options.heightMaxContent {
+                return pub.context
+            }
+        }
+        return nil
+    }
+
+    var twTextIntrinsicContext: TWPreferredSizeContext? {
+        if let context = self[TWTextIntrinsicContextKey.self] { return context }
+        if let pub = containerValues.twElementSizingPublication, pub.intrinsicText {
+            return pub.context
+        }
+        return nil
+    }
+
+    var twElementSizingMetadata: TWElementSizingMetadata? {
+        self[TWElementSizingMetadataKey.self]
+            ?? containerValues.twElementSizingPublication.map { TWElementSizingMetadata($0.options) }
+    }
+
+    var twElementParentLayoutTraits: TWElementParentLayoutTraits? {
+        self[TWElementParentLayoutTraitsKey.self] ?? containerValues.twElementParentLayoutTraits
+    }
+
+    var twFlexAllocation: TWFlexAllocationContext? {
+        self[TWFlexAllocationKey.self] ?? containerValues.twFlexAllocation
+    }
+
+    var twTableAllocation: TWTableAllocationContext? {
+        self[TWTableAllocationKey.self] ?? containerValues.twTableAllocation
+    }
+
+    var twSizingContexts: [TWPreferredSizeContext] {
+        [twPreferredWidthContext, twPreferredHeightContext, twFractionContext].compactMap { $0 }
     }
 }

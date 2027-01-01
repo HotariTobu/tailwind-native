@@ -171,7 +171,7 @@ public struct TWColumnsLayout: Layout {
                 TWColumnBlock(
                     height: max(
                         0, subviews[index].sizeThatFits(ProposedViewSize(width: geometry.width, height: nil)).height),
-                    fragment: subviews[index][TWElementParentLayoutTraitsKey.self]?.columnFragment ?? TWColumnFragment()
+                    fragment: subviews[index].twElementParentLayoutTraits?.columnFragment ?? TWColumnFragment()
                 )
             }
             let remaining = maximumHeight.map { max(0, $0 - y) }
@@ -184,7 +184,7 @@ public struct TWColumnsLayout: Layout {
             y += run.height
         }
         for index in subviews.indices
-        where subviews[index][TWElementParentLayoutTraitsKey.self]?.columnFragment.spansAll == true {
+        where subviews[index].twElementParentLayoutTraits?.columnFragment.spansAll == true {
             flush(index)
             origins[index] = CGPoint(x: 0, y: y)
             widths[index] = width

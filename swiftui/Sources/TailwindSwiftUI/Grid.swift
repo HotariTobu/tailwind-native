@@ -98,6 +98,13 @@ struct TWGridCell: Sendable, Equatable {
     var intrinsicSource: TWResolvedTextIntrinsicSource? = nil
 }
 struct TWGridCellKey: LayoutValueKey { static let defaultValue: TWGridCell? = nil }
+private struct TWGridCellContainerKey: ContainerValueKey { static let defaultValue: TWGridCell? = nil }
+extension ContainerValues {
+    var twGridCell: TWGridCell? {
+        get { self[TWGridCellContainerKey.self] }
+        set { self[TWGridCellContainerKey.self] = newValue }
+    }
+}
 
 extension View {
     /// Lines are one-based; negative values count from the explicit grid end, zero is automatic.
@@ -341,6 +348,8 @@ private struct TWGridItem: ViewModifier {
             .layoutValue(key: TWGridCellKey.self, value: resolved)
             .layoutValue(key: TWFractionContextKey.self, value: context)
             .layoutValue(key: TWTextIntrinsicContextKey.self, value: context)
+            .containerValue(\.twGridCell, resolved)
+            .containerValue(\.twNativeSizingContext, context)
         } else {
             content.frame(
                 minWidth: nativeInlineStretch ? 0 : nil, maxWidth: nativeInlineStretch ? .infinity : nil,
@@ -348,6 +357,7 @@ private struct TWGridItem: ViewModifier {
                 alignment: .topLeading
             )
             .layoutValue(key: TWGridCellKey.self, value: resolved)
+            .containerValue(\.twGridCell, resolved)
         }
     }
 }
@@ -375,17 +385,17 @@ private func twGridStretchSize(_ available: CGFloat, minimum: CGFloat?, maximum:
 }
 
 private func twGridOwnedStretchContext(_ child: LayoutSubview) -> TWPreferredSizeContext? {
-    guard child[TWElementParentLayoutTraitsKey.self]?.gridCell != nil,
-        child[TWElementSizingMetadataKey.self] != nil
+    guard child.twElementParentLayoutTraits?.gridCell != nil,
+        child.twElementSizingMetadata != nil
     else { return nil }
-    return child[TWFractionContextKey.self]
+    return child.twFractionContext
 }
 
 private func twConfigureGridStretch(
     _ child: LayoutSubview, traits: TWSizingTraits, axes: Axis.Set,
     width: CGFloat? = nil, height: CGFloat? = nil
 ) {
-    child[TWFlexAllocationKey.self]?.setExpandsHeightToProposal(axes.contains(.vertical))
+    child.twFlexAllocation?.setExpandsHeightToProposal(axes.contains(.vertical))
     let direct = twGridOwnedStretchContext(child)
     guard let inline = traits.gridCell?.ownedInlineStretchContext else {
         direct?.configure(
@@ -536,6 +546,7 @@ public struct TWGridLayout: Layout {
     private var transientSubgridMeasurement = false
     private var allocation: TWFlexAllocationContext? = nil
     private var intrinsicRowContext: TWSubgridTracksContext? = nil
+    private var reportIntrinsicRows = true
     private var intrinsicColumnContext: TWSubgridTracksContext? = nil
     private var inheritedRowBounds = false
     private var subgridRows: TWSubgridTracksContext? = nil
@@ -693,6 +704,7 @@ public struct TWGridLayout: Layout {
             }
             .environment(\.twSubgridColumns, nil).environment(\.twSubgridRows, nil)
             .layoutValue(key: TWFlexAllocationKey.self, value: allocation)
+            .containerValue(\.twFlexAllocation, allocation)
         }
     }
 
@@ -752,6 +764,7 @@ public struct TWGridLayout: Layout {
         // Resolve cyclic percentages only after deriving the container's intrinsic size.
         if (columnTracks + autoColumns).contains(where: { $0.hasPercentage }) {
             var intrinsic = self
+            intrinsic.reportIntrinsicRows = false
             intrinsic.columnTracks = columnTracks.map { $0.resolvingPercentage(nil) }
             intrinsic.autoColumns = autoColumns.map { $0.resolvingPercentage(nil) }
             intrinsic.rowTracks = rowTracks.map { $0.resolvingPercentage(proposal.height) }
@@ -766,6 +779,7 @@ public struct TWGridLayout: Layout {
         }
         if (rowTracks + autoRows).contains(where: { $0.hasPercentage }) {
             var intrinsic = self
+            intrinsic.reportIntrinsicRows = false
             intrinsic.rowTracks = rowTracks.map { $0.resolvingPercentage(nil) }
             intrinsic.autoRows = autoRows.map { $0.resolvingPercentage(nil) }
             let reference =
@@ -782,21 +796,19 @@ public struct TWGridLayout: Layout {
             // Refresh inherited traits before deciding: the same native child can return to flow.
             let cold = TWSizingTraits(child)
             if cold.absolutePosition != nil {
-                if child[TWFractionContextKey.self] != nil { _ = child.sizeThatFits(.unspecified) }
+                if child.twFractionContext != nil { _ = child.sizeThatFits(.unspecified) }
                 if TWSizingTraits(child).absolutePosition != nil { continue }
             }
-            for context in [
-                child[TWPreferredWidthKey.self], child[TWPreferredHeightKey.self], child[TWFractionContextKey.self],
-            ] {
-                context?.configure([], width: nil, height: nil)
+            for context in child.twSizingContexts {
+                context.configure([], width: nil, height: nil)
             }
-            child[TWFlexAllocationKey.self]?.setExpandsHeightToProposal(false)
+            child.twFlexAllocation?.setExpandsHeightToProposal(false)
             cold.gridCell?.ownedInlineStretchContext?.configure([], width: nil, height: nil)
             // A mounted subgrid's cold role already identifies its query
             // context. Its first intrinsic measurement must come after the
             // parent supplies the inherited track range below; otherwise the
             // native Layout may cache an ordinary .unspecified measurement.
-            if child[TWFractionContextKey.self] != nil,
+            if child.twFractionContext != nil,
                 cold.subgridColumns == nil, cold.subgridRows == nil
             {
                 _ = child.sizeThatFits(.unspecified)
@@ -1013,7 +1025,7 @@ public struct TWGridLayout: Layout {
                     minimumContribution: minimumIdeals[index])
             ]
         }
-        if proposal.width != 0 || intrinsicRowContext?.contributions.isEmpty == true {
+        if reportIntrinsicRows, intrinsicRowContext?.consumePendingIntrinsicReport() == true {
             intrinsicRowContext?.report(rowValues, gap: gapY)
         }
         let rowGroups = Dictionary(grouping: rowValues.indices, by: { rowValues[$0].range.count }).sorted {

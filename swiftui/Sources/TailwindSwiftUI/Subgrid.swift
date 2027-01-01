@@ -21,11 +21,19 @@ final class TWSubgridTracksContext: Sendable, Equatable {
     private let query = Mutex<TWSubgridTracksConfiguration?>(nil)
     var isQuery: Bool { query.withLock { $0 != nil } }
     private let reported = Mutex<[TWSubgridContribution]>([])
+    private let pendingIntrinsicReport = Mutex<Bool>(false)
     private let insets = Mutex<(start: CGFloat, end: CGFloat)>((0, 0))
     var contributions: [TWSubgridContribution] { reported.withLock { $0 } }
     var trackInsets: (start: CGFloat, end: CGFloat) { insets.withLock { $0 } }
     func setInsets(start: CGFloat, end: CGFloat) {
         insets.withLock { $0 = (max(0, start), max(0, end)) }
+    }
+    func consumePendingIntrinsicReport() -> Bool {
+        pendingIntrinsicReport.withLock { pending in
+            guard pending else { return false }
+            pending = false
+            return true
+        }
     }
     func report(_ values: [TWSubgridContribution], gap: CGFloat, rtl: Bool = false) {
         let config = query.withLock { $0 } ?? storage.withLock { $0 }
@@ -55,14 +63,17 @@ final class TWSubgridTracksContext: Sendable, Equatable {
     }
     func clearQuery() {
         query.withLock { $0 = nil }
+        pendingIntrinsicReport.withLock { $0 = false }
     }
     func configure(sizes: [CGFloat], gap: CGFloat, rtl: Bool, intrinsic: Bool = false, transient: Bool = false) {
         let value = TWSubgridTracksConfiguration(sizes: sizes, gap: gap, rtl: rtl, intrinsic: intrinsic)
         if intrinsic || transient {
             query.withLock { $0 = value }
+            if intrinsic { pendingIntrinsicReport.withLock { $0 = true } }
             return
         }
         query.withLock { $0 = nil }
+        pendingIntrinsicReport.withLock { $0 = false }
         storage.withLock { if $0 != value { $0 = value } }
     }
 }
@@ -72,6 +83,22 @@ struct TWSubgridColumnsKey: LayoutValueKey {
 }
 struct TWSubgridRowsKey: LayoutValueKey {
     static var defaultValue: TWSubgridTracksContext? { nil }
+}
+private struct TWSubgridColumnsContainerKey: ContainerValueKey {
+    static let defaultValue: TWSubgridTracksContext? = nil
+}
+private struct TWSubgridRowsContainerKey: ContainerValueKey {
+    static let defaultValue: TWSubgridTracksContext? = nil
+}
+extension ContainerValues {
+    var twSubgridColumns: TWSubgridTracksContext? {
+        get { self[TWSubgridColumnsContainerKey.self] }
+        set { self[TWSubgridColumnsContainerKey.self] = newValue }
+    }
+    var twSubgridRows: TWSubgridTracksContext? {
+        get { self[TWSubgridRowsContainerKey.self] }
+        set { self[TWSubgridRowsContainerKey.self] = newValue }
+    }
 }
 private struct TWSubgridRowsEnvironmentKey: EnvironmentKey {
     static var defaultValue: TWSubgridTracksContext? { nil }
@@ -98,9 +125,11 @@ private struct TWSubgridModifier: ViewModifier {
         if rows {
             content.environment(\.twSubgridRows, enabled ? context : nil)
                 .layoutValue(key: TWSubgridRowsKey.self, value: enabled ? context : nil)
+                .containerValue(\.twSubgridRows, enabled ? context : nil)
         } else {
             content.environment(\.twSubgridColumns, enabled ? context : nil)
                 .layoutValue(key: TWSubgridColumnsKey.self, value: enabled ? context : nil)
+                .containerValue(\.twSubgridColumns, enabled ? context : nil)
         }
     }
 }

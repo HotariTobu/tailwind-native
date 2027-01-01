@@ -32,7 +32,7 @@ struct PointerTests {
     #if os(macOS)
         @Test
         @MainActor
-        func cursorModifierInstallsAppKitCursorForFallbackStylesAndNilForPointerStyleBackedStyles() {
+        func cursorModifierMountsAppKitCursorOnlyForFallbackStyles() {
             let view = VStack(spacing: 4) {
                 Color.blue.frame(width: 40, height: 20).cursor(.notAllowed)
                 Color.green.frame(width: 40, height: 20).cursor(.copy)
@@ -46,7 +46,7 @@ struct PointerTests {
             let host = hostAndMeasure(view, size: CGSize(width: 80, height: 160))
             let regions = collectCursorRegions(in: host)
 
-            #expect(regions.count == 6)
+            #expect(regions.count == 4)
             let nonNilCursors = regions.compactMap(\.nativeCursor)
             #expect(nonNilCursors.count == 4)
             #expect(nonNilCursors.contains { $0 === NSCursor.operationNotAllowed })

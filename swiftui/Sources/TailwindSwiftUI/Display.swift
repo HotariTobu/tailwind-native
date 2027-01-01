@@ -23,7 +23,7 @@ private func twDisplayedSubviewIndices(_ subviews: LayoutSubviews) -> [Int] {
     // Explicit-source adapters carry their native child's parent data through a
     // layout boundary. Resolve only those adapters before deciding visibility;
     // unrelated subgrid transient measurements must retain their native order.
-    for child in subviews where child[TWTextIntrinsicContextKey.self] != nil {
+    for child in subviews where child.twTextIntrinsicContext != nil {
         _ = child.sizeThatFits(.unspecified)
     }
     return subviews.indices.filter { TWSizingTraits(subviews[$0]).displayNone != true }
