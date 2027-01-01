@@ -7,7 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
@@ -206,23 +206,54 @@ fun Modifier.tableBorders(table: TWTableLayout): Modifier =
             val geometry = table.drawing
             collectionInfo = CollectionInfo(geometry.rows, geometry.columns)
         }
-        .drawWithContent {
-            drawContent()
+        .drawWithCache {
+            val layerPaint = Paint()
             val strokes = table.drawing.strokes
-            if (strokes.isNotEmpty()) {
-                // Resolve border coverage before compositing with the native cells. A translucent
-                // crossing is one border, not two independent source-over paint operations.
-                val canvas = drawContext.canvas
-                canvas.saveLayer(Rect(Offset.Zero, size), Paint())
-                try {
-                    strokes.forEach { paintTableStroke(it) }
-                } finally {
-                    canvas.restore()
+            val pathEffects =
+                if (strokes.isEmpty()) emptyMap()
+                else
+                    buildMap<Pair<TW.TableBorderStyle, Float>, PathEffect> {
+                        for (stroke in strokes) {
+                            val style = stroke.border.style
+                            if (
+                                style == TW.TableBorderStyle.Dotted ||
+                                    style == TW.TableBorderStyle.Dashed
+                            ) {
+                                val width = stroke.border.effectiveWidth * density
+                                if (width > 0f) {
+                                    getOrPut(style to width) {
+                                        if (style == TW.TableBorderStyle.Dotted)
+                                            PathEffect.dashPathEffect(floatArrayOf(0f, width * 2))
+                                        else
+                                            PathEffect.dashPathEffect(
+                                                floatArrayOf(width * 3, width * 3),
+                                            )
+                                    }
+                                }
+                            }
+                        }
+                    }
+            onDrawWithContent {
+                drawContent()
+                if (strokes.isNotEmpty()) {
+                    // Resolve border coverage before compositing with the native cells. A
+                    // translucent crossing is one border, not two independent source-over paint
+                    // operations.
+                    val canvas = drawContext.canvas
+                    canvas.saveLayer(Rect(Offset.Zero, size), layerPaint)
+                    try {
+                        strokes.forEach { paintTableStroke(it, pathEffects) }
+                    } finally {
+                        canvas.restore()
+                    }
                 }
             }
         }
 
-private fun DrawScope.paintTableStroke(stroke: TWTableStroke) {
+private fun DrawScope.paintTableStroke(
+    stroke: TWTableStroke,
+    pathEffects: Map<Pair<TW.TableBorderStyle, Float>, PathEffect>,
+) {
     val border = stroke.border
     val width = border.effectiveWidth * density
     if (width <= 0) return
@@ -234,13 +265,7 @@ private fun DrawScope.paintTableStroke(stroke: TWTableStroke) {
         drawLine(border.color, start + shift, end + shift, width / 3, blendMode = BlendMode.Src)
     } else {
         val dotted = border.style == TW.TableBorderStyle.Dotted
-        val effect =
-            when (border.style) {
-                TW.TableBorderStyle.Dotted -> PathEffect.dashPathEffect(floatArrayOf(0f, width * 2))
-                TW.TableBorderStyle.Dashed ->
-                    PathEffect.dashPathEffect(floatArrayOf(width * 3, width * 3))
-                else -> null
-            }
+        val effect = pathEffects[border.style to width]
         drawLine(
             border.color,
             start,

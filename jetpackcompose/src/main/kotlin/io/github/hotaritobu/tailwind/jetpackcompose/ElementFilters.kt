@@ -113,7 +113,7 @@ internal class TWElementFilterPaint(
     private val activeShadows = values.shadows.filter { it.color.alpha != 0f }
     private val effect by lazy { hardwareEffect() }
     private val hardwareEligible = values.sigma == 0f || values.sigma * density >= .5f
-    private val padding =
+    internal val padding =
         ceil(
                 values.sigma * density * 4 +
                     activeShadows.sumOf {

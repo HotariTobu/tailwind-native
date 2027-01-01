@@ -142,15 +142,17 @@ internal fun CacheDrawScope.elementMaskPaint(
         else emptyList()
     val contentPaint = android.graphics.Paint()
     val maskPaint = android.graphics.Paint().apply { blendMode = android.graphics.BlendMode.DST_IN }
+    val layerBounds =
+        android.graphics.RectF(borderBox.left, borderBox.top, borderBox.right, borderBox.bottom)
     return { source ->
         val canvas = drawContext.canvas
         val native = canvas.nativeCanvas
-        // Both groups cover the entire native clip so pixels outside the mask box are cleared as
-        // well.
-        val contentLayer = native.saveLayer(null, contentPaint)
+        // Bound both offscreen groups to the mask box so pixels outside are clipped/cleared
+        // without allocating a full-viewport layer.
+        val contentLayer = native.saveLayer(layerBounds, contentPaint)
         try {
             source()
-            val maskLayer = native.saveLayer(null, maskPaint)
+            val maskLayer = native.saveLayer(layerBounds, maskPaint)
             try {
                 translate(borderBox.left, borderBox.top) {
                     val originalSize = drawContext.size

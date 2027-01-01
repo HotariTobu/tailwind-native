@@ -2,7 +2,8 @@ package io.github.hotaritobu.tailwind.jetpackcompose
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.Color
@@ -10,7 +11,7 @@ import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 
-val LocalTWTheme = staticCompositionLocalOf { TW.Theme() }
+val LocalTWTheme = compositionLocalOf { TW.Theme() }
 
 /** A native composition environment; adds no layout or control. */
 @Composable
@@ -24,12 +25,14 @@ fun TWTheme(
 ) {
     val inherited = LocalTWTheme.current
     val theme =
-        TW.Theme(
-            if (replace) colors else inherited.colors + colors,
-            if (replace) breakpoints else inherited.breakpoints + breakpoints,
-            if (replace) containers else inherited.containers + containers,
-            if (replace) lengths else inherited.lengths + lengths,
-        )
+        remember(inherited, replace, colors, breakpoints, containers, lengths) {
+            TW.Theme(
+                if (replace) colors else inherited.colors + colors,
+                if (replace) breakpoints else inherited.breakpoints + breakpoints,
+                if (replace) containers else inherited.containers + containers,
+                if (replace) lengths else inherited.lengths + lengths,
+            )
+        }
     CompositionLocalProvider(LocalTWTheme provides theme, content = content)
 }
 

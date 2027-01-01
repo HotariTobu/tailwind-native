@@ -1,6 +1,7 @@
 // Tailwind CSS v4.3.3 tokens; distributed under the accompanying MIT license.
 package io.github.hotaritobu.tailwind.jetpackcompose
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -499,6 +500,7 @@ object TW {
         }
     }
 
+    @Immutable
     data class Theme(
         val colors: Map<String, Color> = emptyMap(),
         val breakpoints: Map<String, Float> = emptyMap(),
