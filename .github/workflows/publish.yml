@@ -27,6 +27,7 @@ jobs:
           fi
 
   verify:
+    needs: validate
     uses: $/.github/workflows/verify.yml
 
   jetpackcompose:

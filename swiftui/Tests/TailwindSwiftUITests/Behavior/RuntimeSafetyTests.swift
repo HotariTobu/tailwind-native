@@ -12,8 +12,24 @@ import Testing
 @MainActor
 private final class RuntimeSafetyRecorder {
     var flags: [String: Bool] = [:]
+    var counts: [String: Int] = [:]
     func record(_ key: String, _ value: Bool) {
         flags[key] = value
+    }
+    func increment(_ key: String) {
+        counts[key, default: 0] += 1
+    }
+}
+
+private struct SingleInstanceProbe: View {
+    let key: String
+    let recorder: RuntimeSafetyRecorder
+    var body: some View {
+        Color.red
+            .frame(width: 16, height: 16)
+            .onAppear {
+                recorder.increment(key)
+            }
     }
 }
 
@@ -183,6 +199,55 @@ struct RuntimeSafetyTests {
         let image = renderer.cgImage
         #expect(image != nil)
         #expect((image?.width ?? 0) > 0)
+    }
+
+    @Test @MainActor
+    func saturateAndSepiaDoNotDoubleInstantiateContent() async throws {
+        let recorder = RuntimeSafetyRecorder()
+        let content = HStack(spacing: 4) {
+            SingleInstanceProbe(key: "saturate0", recorder: recorder).saturate(0)
+            SingleInstanceProbe(key: "saturate175", recorder: recorder).saturate(175)
+            SingleInstanceProbe(key: "sepia", recorder: recorder).sepia()
+            SingleInstanceProbe(key: "sepia50", recorder: recorder).sepia(50)
+        }
+        .frame(width: 80, height: 24)
+
+        #if os(macOS)
+            let hostingView = NSHostingView(rootView: content)
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 80, height: 24),
+                styleMask: [.borderless],
+                backing: .buffered,
+                defer: false
+            )
+            window.isReleasedWhenClosed = false
+            window.contentView = hostingView
+            defer {
+                window.contentView = nil
+                window.close()
+            }
+            hostingView.frame = NSRect(x: 0, y: 0, width: 80, height: 24)
+            hostingView.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(30))
+        #elseif os(iOS) || os(tvOS) || os(visionOS)
+            let controller = UIHostingController(rootView: content)
+            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 80, height: 24))
+            window.rootViewController = controller
+            window.isHidden = false
+            defer {
+                window.isHidden = true
+                window.rootViewController = nil
+            }
+            controller.view.frame = window.bounds
+            controller.view.setNeedsLayout()
+            controller.view.layoutIfNeeded()
+            try await Task.sleep(for: .milliseconds(30))
+        #endif
+
+        #expect(recorder.counts["saturate0"] == 1)
+        #expect(recorder.counts["saturate175"] == 1)
+        #expect(recorder.counts["sepia"] == 1)
+        #expect(recorder.counts["sepia50"] == 1)
     }
 
     #if os(iOS) || os(tvOS) || os(visionOS)

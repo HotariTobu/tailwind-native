@@ -6,6 +6,7 @@
     @MainActor final class TWUIKitFloatParagraphState: NSObject, UITextViewDelegate {
         let view = UITextView(usingTextLayoutManager: true)
         var openURL: ((URL) -> Void)?
+        var onDismantle: (() -> Void)?
         private var originalSource: NSAttributedString?
         private var ownedPaths: [UIBezierPath] = []
         private var installedRects: [CGRect] = []
