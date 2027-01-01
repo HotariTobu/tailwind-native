@@ -33,6 +33,10 @@
             }
             publishSize()
         }
+        func detach() {
+            onChange = { _ in }
+            resize = nil
+        }
         func publishSize() {
             let source = window
             let size = source?.contentView?.bounds.size
@@ -58,15 +62,63 @@
             view.onChange = onChange
             view.publishSize()
         }
+        static func dismantleNSView(_ nsView: NSView, coordinator: ()) {
+            guard let view = nsView as? TWViewportWindowView else { return }
+            view.detach()
+        }
         func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSView, context: Context) -> CGSize? { .zero }
     }
 #elseif os(iOS) || os(tvOS) || os(visionOS)
     import SwiftUI
     import UIKit
+    import ObjectiveC
 
-    /// A transparent window child receives layout updates even when the styled view has a fixed size.
+    @MainActor private var twViewportRegionKey: UInt8 = 0
+
+    /// One shared transparent child per window broadcasts layout updates to all viewport readers.
     private final class TWViewportUIKitRegion: UIView {
-        var onLayout: (() -> Void)?
+        private var listeners: [ObjectIdentifier: () -> Void] = [:]
+
+        static func shared(for window: UIWindow) -> TWViewportUIKitRegion {
+            if let existing = objc_getAssociatedObject(window, &twViewportRegionKey) as? TWViewportUIKitRegion {
+                if existing.superview !== window {
+                    existing.attach(to: window)
+                }
+                return existing
+            }
+            let region = TWViewportUIKitRegion(frame: window.bounds)
+            region.translatesAutoresizingMaskIntoConstraints = false
+            region.attach(to: window)
+            objc_setAssociatedObject(window, &twViewportRegionKey, region, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+            return region
+        }
+
+        private func attach(to window: UIWindow) {
+            window.insertSubview(self, at: 0)
+            NSLayoutConstraint.activate([
+                leadingAnchor.constraint(equalTo: window.leadingAnchor),
+                trailingAnchor.constraint(equalTo: window.trailingAnchor),
+                topAnchor.constraint(equalTo: window.topAnchor),
+                bottomAnchor.constraint(equalTo: window.bottomAnchor),
+            ])
+        }
+
+        func addListener(_ id: ObjectIdentifier, _ handler: @escaping () -> Void) {
+            listeners[id] = handler
+        }
+
+        func removeListener(_ id: ObjectIdentifier, from window: UIWindow?) {
+            listeners.removeValue(forKey: id)
+            if listeners.isEmpty {
+                if let window,
+                    objc_getAssociatedObject(window, &twViewportRegionKey) as? TWViewportUIKitRegion === self
+                {
+                    objc_setAssociatedObject(window, &twViewportRegionKey, nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+                }
+                removeFromSuperview()
+            }
+        }
+
         override init(frame: CGRect) {
             super.init(frame: frame)
             isUserInteractionEnabled = false
@@ -77,14 +129,15 @@
         required init?(coder: NSCoder) { nil }
         override func layoutSubviews() {
             super.layoutSubviews()
-            onLayout?()
+            for handler in listeners.values { handler() }
         }
         override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? { nil }
     }
 
     final class TWViewportUIKitView: UIView {
         var onChange: (CGSize?) -> Void = { _ in }
-        private var region: TWViewportUIKitRegion?
+        private weak var sharedRegion: TWViewportUIKitRegion?
+        private weak var observedWindow: UIWindow?
         private var lastSize: CGSize?
 
         override init(frame: CGRect) {
@@ -94,6 +147,7 @@
             accessibilityElementsHidden = true
         }
         required init?(coder: NSCoder) { nil }
+        isolated deinit { detach() }
         override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? { nil }
         override func didMoveToWindow() {
             super.didMoveToWindow()
@@ -102,26 +156,19 @@
                 publishSize()
                 return
             }
-            let observer = TWViewportUIKitRegion(frame: window.bounds)
-            observer.translatesAutoresizingMaskIntoConstraints = false
-            observer.onLayout = { [weak self, weak window] in
+            let region = TWViewportUIKitRegion.shared(for: window)
+            region.addListener(ObjectIdentifier(self)) { [weak self, weak window] in
                 guard let self, let window, self.window === window else { return }
                 self.publishSize()
             }
-            region = observer
-            window.insertSubview(observer, at: 0)
-            NSLayoutConstraint.activate([
-                observer.leadingAnchor.constraint(equalTo: window.leadingAnchor),
-                observer.trailingAnchor.constraint(equalTo: window.trailingAnchor),
-                observer.topAnchor.constraint(equalTo: window.topAnchor),
-                observer.bottomAnchor.constraint(equalTo: window.bottomAnchor),
-            ])
+            sharedRegion = region
+            observedWindow = window
             publishSize()
         }
         func detach() {
-            region?.onLayout = nil
-            region?.removeFromSuperview()
-            region = nil
+            sharedRegion?.removeListener(ObjectIdentifier(self), from: observedWindow)
+            sharedRegion = nil
+            observedWindow = nil
         }
         func publishSize() {
             let source = window

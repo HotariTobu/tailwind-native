@@ -136,4 +136,9 @@ extension TW {
             modifier(TWCursorModifier(style: style))
         }
     }
+#else
+    extension View {
+        /// No-op on platforms without desktop pointer cursors.
+        public func cursor(_ style: TW.Cursor) -> some View { self }
+    }
 #endif

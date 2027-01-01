@@ -32,6 +32,23 @@ extension EnvironmentValues {
     }
 }
 
+enum TWLeadingOverride: Equatable, Sendable {
+    case spacing(Double)
+    case multiple(Double)
+}
+
+@MainActor private protocol TWTextSizeLeadingSource: View {
+    func twWithLeadingOverride(_ override: TWLeadingOverride) -> Self
+}
+
+extension ModifiedContent: TWTextSizeLeadingSource where Content: View, Modifier == TWTextSizeModifier {
+    func twWithLeadingOverride(_ override: TWLeadingOverride) -> Self {
+        var copy = self
+        copy.modifier.leadingOverride = override
+        return copy
+    }
+}
+
 struct TWTextSizeModifier: ViewModifier {
     @Environment(\.font) private var inheritedFont
     @Environment(\.twLeading) private var leading
@@ -40,9 +57,32 @@ struct TWTextSizeModifier: ViewModifier {
     @Environment(\.fontResolutionContext) private var context
     @ScaledMetric private var points: Double
     @ScaledMetric private var lineHeight: Double
+    @ScaledMetric private var overridePoints: Double
+    var leadingOverride: TWLeadingOverride? {
+        didSet {
+            if case .spacing(let units) = leadingOverride {
+                _overridePoints = ScaledMetric(wrappedValue: TW.spacing(units), relativeTo: .body)
+            }
+        }
+    }
     init(_ size: TW.TextSize) {
         self._points = ScaledMetric(wrappedValue: size.rawValue, relativeTo: .body)
         self._lineHeight = ScaledMetric(wrappedValue: size.lineHeight, relativeTo: .body)
+        self._overridePoints = ScaledMetric(wrappedValue: size.lineHeight, relativeTo: .body)
+    }
+    private var resolvedLineHeight: (AttributedString.LineHeight, TWLineHeightSpec) {
+        switch leadingOverride {
+        case .spacing:
+            (.exact(points: overridePoints), .exact(CGFloat(overridePoints)))
+        case .multiple(let factor):
+            (.multiple(factor: factor), .multiple(CGFloat(factor)))
+        case nil:
+            if let leading {
+                (leading, leadingSpec ?? .exact(CGFloat(lineHeight)))
+            } else {
+                (.exact(points: lineHeight), .exact(CGFloat(lineHeight)))
+            }
+        }
     }
     func body(content: Content) -> some View {
         let base =
@@ -50,21 +90,27 @@ struct TWTextSizeModifier: ViewModifier {
                 CTFontCreateCopyWithAttributes($0.resolve(in: context).ctFont, points, nil, nil)
             } ?? Font.system(size: points).resolve(in: context).ctFont
         let font = Font(features.isEmpty ? base : twFontWithFeatures(base, features))
+        let (resolvedHeight, resolvedSpec) = resolvedLineHeight
         content
             .font(font)
-            .lineHeight(leading ?? .exact(points: lineHeight))
-            .environment(\.twLineHeightSpec, leading != nil ? leadingSpec : .exact(CGFloat(lineHeight)))
+            .lineHeight(resolvedHeight)
+            .environment(\.twLeading, nil)
+            .environment(\.twLineHeightSpec, resolvedSpec)
     }
 }
 
 private struct TWLineHeightModifier: ViewModifier {
     @ScaledMetric private var points: Double
-    init(_ units: Double) { self._points = ScaledMetric(wrappedValue: TW.spacing(units), relativeTo: .body) }
+    let overridesTextSize: Bool
+    init(_ units: Double, overridesTextSize: Bool = false) {
+        self._points = ScaledMetric(wrappedValue: TW.spacing(units), relativeTo: .body)
+        self.overridesTextSize = overridesTextSize
+    }
     func body(content: Content) -> some View {
         let height = AttributedString.LineHeight.exact(points: points)
         content
             .lineHeight(height)
-            .environment(\.twLeading, height)
+            .environment(\.twLeading, overridesTextSize ? height : nil)
             .environment(\.twLineHeightSpec, .exact(CGFloat(points)))
     }
 }
@@ -92,13 +138,23 @@ extension View {
     public func fontSans() -> some View { fontFamily(.sans) }
     public func fontSerif() -> some View { fontFamily(.serif) }
     public func fontMono() -> some View { fontFamily(.mono) }
-    public func leading(_ value: Double) -> some View { modifier(TWLineHeightModifier(value)) }
-    public func leadingEm(_ multiplier: Double) -> some View {
-        precondition(multiplier.isFinite && multiplier >= 0, "Line height must be finite and nonnegative")
-        let height = AttributedString.LineHeight.multiple(factor: multiplier)
-        return lineHeight(height)
-            .environment(\.twLeading, height)
-            .environment(\.twLineHeightSpec, .multiple(CGFloat(multiplier)))
+    @ViewBuilder public func leading(_ value: Double) -> some View {
+        if let target = self as? any TWTextSizeLeadingSource {
+            AnyView(target.twWithLeadingOverride(.spacing(value)))
+        } else {
+            modifier(TWLineHeightModifier(value, overridesTextSize: Self.self == AnyView.self))
+        }
+    }
+    @ViewBuilder public func leadingEm(_ multiplier: Double) -> some View {
+        let _ = precondition(multiplier.isFinite && multiplier >= 0, "Line height must be finite and nonnegative")
+        if let target = self as? any TWTextSizeLeadingSource {
+            AnyView(target.twWithLeadingOverride(.multiple(multiplier)))
+        } else {
+            let height = AttributedString.LineHeight.multiple(factor: multiplier)
+            lineHeight(height)
+                .environment(\.twLeading, Self.self == AnyView.self ? height : nil)
+                .environment(\.twLineHeightSpec, .multiple(CGFloat(multiplier)))
+        }
     }
     public func leading(_ token: TW.Leading) -> some View { leadingEm(token.rawValue) }
     public func textCenter() -> some View { modifier(TWTextAlignmentModifier(mode: .center)) }

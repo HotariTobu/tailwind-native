@@ -64,4 +64,38 @@ import SwiftUI
             variant(false, transform: transform)
         }
     }
+#else
+    extension View {
+        /// Matches the desktop cursor as the platform's primary pointing interface.
+        public func pointerFine<Content: View>(@ViewBuilder _ transform: (Self, Bool) -> Content) -> some View {
+            variant(false, transform: transform)
+        }
+
+        /// Matches the touchscreen as the platform's primary pointing interface.
+        public func pointerCoarse<Content: View>(@ViewBuilder _ transform: (Self, Bool) -> Content) -> some View {
+            variant(false, transform: transform)
+        }
+
+        /// Matches a platform without a primary pointing interface.
+        public func pointerNone<Content: View>(@ViewBuilder _ transform: (Self, Bool) -> Content) -> some View {
+            variant(true, transform: transform)
+        }
+
+        /// Matches any available fine pointing interface.
+        public func anyPointerFine<Content: View>(@ViewBuilder _ transform: @escaping (Self, Bool) -> Content)
+            -> some View
+        {
+            variant(false, transform: transform)
+        }
+
+        /// Matches any available coarse pointing interface.
+        public func anyPointerCoarse<Content: View>(@ViewBuilder _ transform: (Self, Bool) -> Content) -> some View {
+            variant(false, transform: transform)
+        }
+
+        /// Matches a platform without an available pointing interface.
+        public func anyPointerNone<Content: View>(@ViewBuilder _ transform: (Self, Bool) -> Content) -> some View {
+            variant(true, transform: transform)
+        }
+    }
 #endif

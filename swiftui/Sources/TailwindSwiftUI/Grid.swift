@@ -1105,15 +1105,25 @@ public struct TWGridLayout: Layout {
             let expandsHeight: Bool
         }
         fileprivate var sizes: [SizeKey: CGSize] = [:]
+        fileprivate var sawVerticalFlexibilityProbe = false
     }
     public func makeCache(subviews: Subviews) -> Cache { Cache() }
     public func updateCache(_ cache: inout Cache, subviews: Subviews) {
-        cache = Cache()
+        cache.sizes.removeAll(keepingCapacity: true)
+    }
+
+    private func shouldExpandHeight(for proposal: ProposedViewSize, cache: Cache) -> Bool {
+        if allocation?.expandsHeightToProposal == true { return true }
+        guard !cache.sawVerticalFlexibilityProbe else { return false }
+        return proposal.height.map { $0.isFinite && $0 > 0 } == true
     }
 
     public func sizeThatFits(proposal: ProposedViewSize, subviews allSubviews: Subviews, cache: inout Cache) -> CGSize {
+        if let height = proposal.height, height == 0 || height == .infinity {
+            cache.sawVerticalFlexibilityProbe = true
+        }
         let canCache = subgridRows == nil && subgridColumns == nil
-        let expandsHeight = allocation?.expandsHeightToProposal ?? false
+        let expandsHeight = shouldExpandHeight(for: proposal, cache: cache)
         let key = Cache.SizeKey(
             proposal: TWProposalKey(proposal), rtl: allSubviews.layoutDirection == .rightToLeft,
             expandsHeight: expandsHeight)

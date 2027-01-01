@@ -156,18 +156,8 @@ private struct TWFixedViewportLayout: Layout {
         proposal.replacingUnspecifiedDimensions(by: .zero)
     }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let edges = position.horizontal(rtl: rtl)
-        let width = max(0, bounds.width - (edges.left ?? 0) - (edges.right ?? 0))
-        let height = max(0, bounds.height - (position.top ?? 0) - (position.bottom ?? 0))
         for child in subviews {
-            let measured = child.sizeThatFits(ProposedViewSize(width: width, height: height))
-            let x =
-                edges.left ?? edges.right.map { bounds.width - $0 - measured.width }
-                ?? (rtl ? bounds.width - measured.width : 0)
-            let y = position.top ?? position.bottom.map { bounds.height - $0 - measured.height } ?? 0
-            child.place(
-                at: CGPoint(x: bounds.minX + (rtl ? bounds.width - x - measured.width : x), y: bounds.minY + y),
-                anchor: .topLeading, proposal: ProposedViewSize(width: width, height: height))
+            twPlaceAbsolute(child, position: position, bounds: bounds, rtl: rtl)
         }
     }
 }
