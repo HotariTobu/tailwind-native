@@ -1,12 +1,6 @@
 [tools]
 swift = "6.4.2"
 
-[vars]
-ios_device = "iPhone Duo"
-ios_version = "27.1"
-tvos_device = "Apple TV 4K (3rd generation)"
-tvos_version = "27.0"
-
 [tasks.fmt]
 run = "swift format format --in-place --recursive --parallel Package.swift Sources Tests"
 
@@ -18,6 +12,9 @@ run = [
 
 [tasks.build]
 run = "swift build"
+
+[tasks."build:release"]
+run = "swift build -c release"
 
 [tasks."build:ios"]
 run = 'swift build --sdk "$(xcrun --sdk iphoneos --show-sdk-path)" --triple arm64-apple-ios26.0 --scratch-path .build/ios'
@@ -34,19 +31,85 @@ run = "swift test"
 depends = ["visual-parity:prepare"]
 env = { TEST_RUNNER_VISUAL_PARITY_DIR = "{{vars.visual_parity_dir}}" }
 usage = '''
-flag "--device <device>" default="{{vars.ios_device}}"
-flag "--version <version>" default="{{vars.ios_version}}"
+flag "--device <device>"
+flag "--version <version>"
 '''
-run = 'xcodebuild test -scheme TailwindSwiftUI -derivedDataPath .build/xcode-ios -destination "platform=iOS Simulator,name=${usage_device}${usage_version:+,OS=$usage_version}"'
+run = '''
+set -eu
+if [ -n "${usage_device:-}" ]; then
+  dest="platform=iOS Simulator,name=${usage_device}${usage_version:+,OS=$usage_version}"
+else
+  udid=$(python3 -c '
+import json, subprocess, sys
+want_ver = sys.argv[1]
+data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
+prefix = "com.apple.CoreSimulator.SimRuntime.iOS-"
+candidates = []
+for rt, devs in data.get("devices", {}).items():
+    if not rt.startswith(prefix):
+        continue
+    ver = rt[len(prefix):].replace("-", ".")
+    if want_ver and ver != want_ver:
+        continue
+    avail = [d for d in devs if d.get("isAvailable", True)]
+    if not avail:
+        continue
+    key = tuple(int(p) for p in ver.split(".") if p.isdigit())
+    candidates.append((key, avail))
+if not candidates:
+    suffix = f" for OS {want_ver}" if want_ver else ""
+    sys.exit(f"No available iOS simulator found{suffix}")
+candidates.sort(key=lambda x: x[0], reverse=True)
+devs = candidates[0][1]
+chosen = next((d for d in devs if d.get("name", "").startswith("iPhone")), devs[0])
+print(chosen["udid"])
+' "${usage_version:-}")
+  dest="platform=iOS Simulator,id=${udid}"
+fi
+xcodebuild test -scheme TailwindSwiftUI -derivedDataPath .build/xcode-ios -destination "$dest"
+'''
 
 [tasks."test:tvos"]
 depends = ["visual-parity:prepare"]
 env = { TEST_RUNNER_VISUAL_PARITY_DIR = "{{vars.visual_parity_dir}}" }
 usage = '''
-flag "--device <device>" default="{{vars.tvos_device}}"
-flag "--version <version>" default="{{vars.tvos_version}}"
+flag "--device <device>"
+flag "--version <version>"
 '''
-run = 'xcodebuild test -scheme TailwindSwiftUI -derivedDataPath .build/xcode-tvos -destination "platform=tvOS Simulator,name=${usage_device}${usage_version:+,OS=$usage_version}"'
+run = '''
+set -eu
+if [ -n "${usage_device:-}" ]; then
+  dest="platform=tvOS Simulator,name=${usage_device}${usage_version:+,OS=$usage_version}"
+else
+  udid=$(python3 -c '
+import json, subprocess, sys
+want_ver = sys.argv[1]
+data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
+prefix = "com.apple.CoreSimulator.SimRuntime.tvOS-"
+candidates = []
+for rt, devs in data.get("devices", {}).items():
+    if not rt.startswith(prefix):
+        continue
+    ver = rt[len(prefix):].replace("-", ".")
+    if want_ver and ver != want_ver:
+        continue
+    avail = [d for d in devs if d.get("isAvailable", True)]
+    if not avail:
+        continue
+    key = tuple(int(p) for p in ver.split(".") if p.isdigit())
+    candidates.append((key, avail))
+if not candidates:
+    suffix = f" for OS {want_ver}" if want_ver else ""
+    sys.exit(f"No available tvOS simulator found{suffix}")
+candidates.sort(key=lambda x: x[0], reverse=True)
+devs = candidates[0][1]
+chosen = next((d for d in devs if d.get("name", "").startswith("Apple TV")), devs[0])
+print(chosen["udid"])
+' "${usage_version:-}")
+  dest="platform=tvOS Simulator,id=${udid}"
+fi
+xcodebuild test -scheme TailwindSwiftUI -derivedDataPath .build/xcode-tvos -destination "$dest"
+'''
 
 [tasks.publish]
 usage = '''

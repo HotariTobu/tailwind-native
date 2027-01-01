@@ -15,7 +15,7 @@ sources = [
 outputs = [
   "tailwindcss/node_modules/.modules.yaml",
   "visual-parity/node_modules/.modules.yaml",
-  "{{vars.visual_parity_dir}}/fonts/*.ttf",
+  "{{vars.visual_parity_dir}}/.setup.stamp",
 ]
 run = [
   "pnpm --dir tailwindcss install --frozen-lockfile",
@@ -24,6 +24,7 @@ run = [
   "pnpm --dir visual-parity install --frozen-lockfile",
   "touch visual-parity/node_modules/.modules.yaml",
   'node visual-parity/download-fonts.mts "{{vars.visual_parity_dir}}/fonts"',
+  'touch "{{vars.visual_parity_dir}}/.setup.stamp"',
 ]
 
 [tasks."visual-parity:generate"]
@@ -38,15 +39,22 @@ sources = [
   "visual-parity/generate-cases.variants.mts",
   "visual-parity/extra-cases/*.json",
 ]
-outputs = ["{{vars.visual_parity_dir}}/cases.json"]
+outputs = [
+  "{{vars.visual_parity_dir}}/cases.json",
+  "{{vars.visual_parity_dir}}/browser-css.json",
+]
 run = 'node visual-parity/generate-cases.mts "{{vars.visual_parity_dir}}/cases.json"'
 
 [tasks."visual-parity:prepare"]
 depends = ["visual-parity:generate"]
 sources = [
   "{{vars.visual_parity_dir}}/cases.json",
+  "{{vars.visual_parity_dir}}/browser-css.json",
   "visual-parity/render-browser.mts",
   "{{vars.visual_parity_dir}}/fonts/*.ttf",
 ]
-outputs = ["{{vars.visual_parity_dir}}/browser/*.png"]
-run = 'node visual-parity/render-browser.mts "{{vars.visual_parity_dir}}/cases.json" "{{vars.visual_parity_dir}}/browser"'
+outputs = ["{{vars.visual_parity_dir}}/.prepare.stamp"]
+run = [
+  'node visual-parity/render-browser.mts "{{vars.visual_parity_dir}}/cases.json" "{{vars.visual_parity_dir}}/browser"',
+  'touch "{{vars.visual_parity_dir}}/.prepare.stamp"',
+]

@@ -20,12 +20,29 @@ android {
         // Robolectric's documented JDK 17+ reflection requirement, scoped to tests.
         val visualParityDir = providers.gradleProperty("visualParityDir")
         unitTests.all {
+            it.maxHeapSize = "2g"
             it.jvmArgs(
                 "--add-opens=java.base/jdk.internal.access=ALL-UNNAMED",
                 "--enable-native-access=ALL-UNNAMED",
             )
             visualParityDir.orNull?.let { dir ->
+                val refDir = file(dir)
                 it.systemProperty("visualParityDir", dir)
+                it.inputs
+                    .file(refDir.resolve("cases.json"))
+                    .withPropertyName("visualParityCases")
+                    .withPathSensitivity(PathSensitivity.RELATIVE)
+                    .optional()
+                it.inputs
+                    .dir(refDir.resolve("fonts"))
+                    .withPropertyName("visualParityFonts")
+                    .withPathSensitivity(PathSensitivity.RELATIVE)
+                    .optional()
+                it.inputs
+                    .dir(refDir.resolve("browser"))
+                    .withPropertyName("visualParityBrowserRefs")
+                    .withPathSensitivity(PathSensitivity.RELATIVE)
+                    .optional()
             }
         }
     }
