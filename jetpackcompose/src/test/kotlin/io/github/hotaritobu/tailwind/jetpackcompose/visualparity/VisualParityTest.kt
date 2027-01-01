@@ -31,23 +31,26 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.LinearGradientShader
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RadialGradientShader
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SweepGradientShader
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
@@ -58,9 +61,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.BaselineShift
-import androidx.compose.ui.text.style.LineHeightStyle
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Density
@@ -171,6 +171,17 @@ private data class ElementNode(
     val children: List<NodeChild> = emptyList(),
 )
 
+private val THEME_COLOR_SENTINEL = Color(0xFFFF00FF.toInt())
+private const val THEME_LENGTH_SENTINEL = 317f
+
+private data class ParsedTheme(
+    val key: String,
+    val lengths: Map<String, Float>,
+    val colors: Map<String, Color>,
+    val containers: Map<String, Float>,
+    val breakpoints: Map<String, Float>,
+)
+
 private data class VisualCase(
     val id: String,
     val browserRefKey: String,
@@ -182,6 +193,7 @@ private data class VisualCase(
     val maxAeRatio: Double?,
     val uaDashBandRects: List<List<Int>>?,
     val theme: Map<String, String>,
+    val parsedTheme: ParsedTheme,
     val root: ElementNode,
 )
 
@@ -215,7 +227,7 @@ private sealed interface ColorValue {
     data class Theme(val token: TW.ThemeColor) : ColorValue
 }
 
-private class FixedWindowInfo(
+private data class FixedWindowInfo(
     override val containerSize: IntSize,
 ) : WindowInfo {
     override val isWindowFocused: Boolean = true
@@ -243,33 +255,47 @@ class VisualParityTest {
             return
         }
 
-        val cases = parseManifest(casesFile.readText(Charsets.UTF_8))
+        val cases =
+            parseManifest(casesFile.readText(Charsets.UTF_8))
+                .sortedWith(
+                    compareBy<VisualCase>(
+                        { it.direction },
+                        { it.colorScheme },
+                        { it.media },
+                        { it.scale },
+                        { it.viewportSize?.width ?: -1 },
+                        { it.viewportSize?.height ?: -1 },
+                        { it.parsedTheme.key },
+                        { it.id },
+                    ),
+                )
         val failureDir = File("build/visual-parity-failures")
         failureDir.deleteRecursively()
 
         var activeCase by mutableStateOf<VisualCase?>(null)
         var hostView: View? = null
+        var rootBounds = Rect.Zero
 
         rule.setContent {
             hostView = LocalView.current
             val current = activeCase
             if (current != null) {
-                val lengths = parseThemeLengths(current.theme)
-                val colors = parseThemeColors(current.theme)
-                val containers = parseThemePrefixLengths(current.theme, "--container-")
-                val breakpoints = parseThemePrefixLengths(current.theme, "--breakpoint-")
+                val parsed = current.parsedTheme
                 val layoutDir =
                     if (current.direction == "rtl") LayoutDirection.Rtl else LayoutDirection.Ltr
+                val vp = current.viewportSize
+                val scale = current.scale
                 val windowInfo =
-                    current.viewportSize?.let {
-                        FixedWindowInfo(
-                            IntSize(
-                                (it.width * current.scale).toInt(),
-                                (it.height * current.scale).toInt(),
-                            ),
-                        )
-                    } ?: LocalWindowInfo.current
-                val density = Density(density = current.scale.toFloat())
+                    if (vp != null) {
+                        remember(vp, scale) {
+                            FixedWindowInfo(
+                                IntSize((vp.width * scale).toInt(), (vp.height * scale).toInt()),
+                            )
+                        }
+                    } else {
+                        LocalWindowInfo.current
+                    }
+                val density = remember(scale) { Density(density = scale.toFloat()) }
                 val baseConfig = LocalConfiguration.current
                 val nightMode =
                     if (current.colorScheme == "dark") Configuration.UI_MODE_NIGHT_YES
@@ -290,10 +316,11 @@ class VisualParityTest {
                 ) {
                     TWPrintMode(enabled = isPrint) {
                         TWTheme(
-                            colors = colors,
-                            breakpoints = breakpoints,
-                            containers = containers,
-                            lengths = lengths,
+                            colors = parsed.colors,
+                            replace = true,
+                            breakpoints = parsed.breakpoints,
+                            containers = parsed.containers,
+                            lengths = parsed.lengths,
                         ) {
                             key(current.id) {
                                 Box(
@@ -302,7 +329,9 @@ class VisualParityTest {
                                     RenderElement(
                                         current.root,
                                         current.theme,
-                                        Modifier.testTag("case-root"),
+                                        Modifier.onGloballyPositioned { coords ->
+                                            rootBounds = coords.boundsInRoot()
+                                        },
                                     )
                                 }
                             }
@@ -313,6 +342,12 @@ class VisualParityTest {
         }
 
         val failures = mutableListOf<String>()
+        val pngCache =
+            DecodedPngCache(
+                maxBytes = 24L * 1024L * 1024L,
+                maxEntryBytes = 4L * 1024L * 1024L,
+            )
+        var scratchNativePixels = IntArray(0)
 
         for (visualCase in cases) {
             val browserFile = File(browserDir, "${visualCase.browserRefKey}.png")
@@ -321,68 +356,110 @@ class VisualParityTest {
                 continue
             }
 
-            rule.runOnIdle { activeCase = visualCase }
-            rule.waitForIdle()
-
-            val node = rule.onNodeWithTag("case-root").fetchSemanticsNode()
-            val bounds = node.boundsInRoot
-            val left = floor(bounds.left.toDouble()).toInt()
-            val top = floor(bounds.top.toDouble()).toInt()
-            val width = ceil(bounds.right.toDouble()).toInt() - left
-            val height = ceil(bounds.bottom.toDouble()).toInt() - top
-
-            val nativeBitmap = rule.runOnIdle {
-                val view =
-                    requireNotNull(hostView) { "Host view missing for case ${visualCase.id}" }
-                Bitmap.createBitmap(
-                        width.coerceAtLeast(1),
-                        height.coerceAtLeast(1),
-                        Bitmap.Config.ARGB_8888,
-                    )
-                    .also { bmp ->
-                        val canvas = Canvas(bmp)
-                        canvas.translate(-left.toFloat(), -top.toFloat())
-                        view.draw(canvas)
-                    }
+            rule.runOnUiThread {
+                rootBounds = Rect.Zero
+                activeCase = visualCase
             }
 
-            val browserBitmap = loadPngBitmap(browserFile)
-            val dashRects =
-                visualCase.uaDashBandRects?.map { r ->
-                    if (visualCase.direction == "rtl" && r.size == 4) {
-                        val w = browserBitmap.width
-                        intArrayOf(w - r[2], r[1], w - r[0], r[3])
-                    } else {
-                        r.toIntArray()
-                    }
+            val nativeBitmap = rule.runOnIdle {
+                val bounds = rootBounds
+                val left = floor(bounds.left.toDouble()).toInt()
+                val top = floor(bounds.top.toDouble()).toInt()
+                val width = (ceil(bounds.right.toDouble()).toInt() - left).coerceAtLeast(1)
+                val height = (ceil(bounds.bottom.toDouble()).toInt() - top).coerceAtLeast(1)
+                val view =
+                    requireNotNull(hostView) { "Host view missing for case ${visualCase.id}" }
+                Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { bmp ->
+                    val canvas = Canvas(bmp)
+                    canvas.translate(-left.toFloat(), -top.toFloat())
+                    view.draw(canvas)
                 }
+            }
+
+            val nw = nativeBitmap.width
+            val nh = nativeBitmap.height
+            val nTotal = nw.toLong() * nh.toLong()
+            val maxAe = visualCase.maxAeRatio ?: defaultMaxAeRatio(visualCase.root)
+            val browserPng =
+                if (nTotal <= 1_000_000L)
+                    pngCache.getOrDecode(visualCase.browserRefKey, browserFile)
+                else null
+
             try {
-                when (
-                    val result =
-                        compareBitmaps(
-                            browserBitmap,
-                            nativeBitmap,
-                            visualCase.maxAeRatio ?: defaultMaxAeRatio(visualCase.root),
-                            dashRects,
-                        )
-                ) {
-                    ImageComparisonResult.Pass -> Unit
-                    is ImageComparisonResult.Fail -> {
-                        failureDir.mkdirs()
-                        FileOutputStream(File(failureDir, "${visualCase.id}-native.png")).use { out
-                            ->
-                            nativeBitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                if (browserPng != null) {
+                    val nCount = nTotal.toInt()
+                    if (scratchNativePixels.size < nCount) {
+                        scratchNativePixels = IntArray(nCount)
+                    }
+                    nativeBitmap.getPixels(scratchNativePixels, 0, nw, 0, 0, nw, nh)
+
+                    val dashRects =
+                        visualCase.uaDashBandRects?.map { r ->
+                            if (visualCase.direction == "rtl" && r.size == 4) {
+                                val w = browserPng.width
+                                intArrayOf(w - r[2], r[1], w - r[0], r[3])
+                            } else {
+                                r.toIntArray()
+                            }
                         }
-                        writeDiffBitmap(
-                            browserBitmap,
-                            nativeBitmap,
-                            File(failureDir, "${visualCase.id}-diff.png"),
-                        )
-                        failures.add("MISMATCH ${visualCase.id}: ${result.reason}")
+                    when (
+                        val result =
+                            comparePixels(
+                                browserPng.width,
+                                browserPng.height,
+                                browserPng.pixels,
+                                nw,
+                                nh,
+                                scratchNativePixels,
+                                maxAe,
+                                dashRects,
+                            )
+                    ) {
+                        ImageComparisonResult.Pass -> Unit
+                        is ImageComparisonResult.Fail -> {
+                            failureDir.mkdirs()
+                            FileOutputStream(File(failureDir, "${visualCase.id}-native.png")).use {
+                                out ->
+                                nativeBitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                            }
+                            writeDiffBitmap(
+                                browserPng.width,
+                                browserPng.height,
+                                browserPng.pixels,
+                                nw,
+                                nh,
+                                scratchNativePixels,
+                                File(failureDir, "${visualCase.id}-diff.png"),
+                            )
+                            failures.add("MISMATCH ${visualCase.id}: ${result.reason}")
+                        }
+                    }
+                } else {
+                    val browserBitmap = loadPngBitmap(browserFile)
+                    try {
+                        when (
+                            val result = compareBitmapsStreaming(browserBitmap, nativeBitmap, maxAe)
+                        ) {
+                            ImageComparisonResult.Pass -> Unit
+                            is ImageComparisonResult.Fail -> {
+                                failureDir.mkdirs()
+                                FileOutputStream(File(failureDir, "${visualCase.id}-native.png"))
+                                    .use { out ->
+                                        nativeBitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                                    }
+                                writeDiffBitmapFromBitmaps(
+                                    browserBitmap,
+                                    nativeBitmap,
+                                    File(failureDir, "${visualCase.id}-diff.png"),
+                                )
+                                failures.add("MISMATCH ${visualCase.id}: ${result.reason}")
+                            }
+                        }
+                    } finally {
+                        browserBitmap.recycle()
                     }
                 }
             } finally {
-                browserBitmap.recycle()
                 nativeBitmap.recycle()
             }
         }
@@ -414,13 +491,16 @@ private fun hasTextOrSoftEffect(node: ElementNode): Boolean {
     }
     if (
         node.classes.any { cls ->
-            cls.contains("blur") ||
-                cls.contains("shadow") ||
-                cls.contains("backdrop-") ||
-                cls.contains("drop-shadow") ||
-                cls.contains("rotate-") ||
-                cls.contains("skew-") ||
-                cls.contains("mask-")
+            !cls.endsWith("-none") &&
+                cls != "rotate-0" &&
+                cls != "-rotate-0" &&
+                (cls.contains("blur") ||
+                    cls.contains("shadow") ||
+                    cls.contains("backdrop-") ||
+                    cls.contains("drop-shadow") ||
+                    cls.contains("rotate-") ||
+                    cls.contains("skew-") ||
+                    cls.contains("mask-"))
         }
     ) {
         return true
@@ -436,6 +516,7 @@ private fun hasTextOrSoftEffect(node: ElementNode): Boolean {
 private fun parseManifest(text: String): List<VisualCase> {
     val root = JSONObject(text)
     val array = root.getJSONArray("cases")
+    val parsedThemeCache = HashMap<Map<String, String>, ParsedTheme>()
     return List(array.length()) { i ->
         val obj = array.getJSONObject(i)
         val themeObj = obj.optJSONObject("theme")
@@ -448,6 +529,17 @@ private fun parseManifest(text: String): List<VisualCase> {
                 }
             }
         }
+        val parsedTheme =
+            parsedThemeCache.getOrPut(theme) {
+                val key = theme.entries.sortedBy { it.key }.joinToString(";") { (k, v) -> "$k=$v" }
+                ParsedTheme(
+                    key = key,
+                    lengths = parseThemeLengths(theme),
+                    colors = parseThemeColors(theme),
+                    containers = parseThemePrefixLengths(theme, "--container-"),
+                    breakpoints = parseThemePrefixLengths(theme, "--breakpoint-"),
+                )
+            }
         val vpObj = obj.optJSONObject("viewportSize")
         val viewportSize = vpObj?.let { ViewportSpec(it.getInt("width"), it.getInt("height")) }
         val scale = if (obj.has("scale") && !obj.isNull("scale")) obj.getDouble("scale") else 1.0
@@ -477,6 +569,7 @@ private fun parseManifest(text: String): List<VisualCase> {
             maxAeRatio = maxAeRatio,
             uaDashBandRects = uaDashBandRects,
             theme = theme,
+            parsedTheme = parsedTheme,
             root = parseNode(obj.getJSONObject("root")),
         )
     }
@@ -590,15 +683,17 @@ private fun parseColorToken(
     raw: String,
     namespace: String,
     theme: Map<String, String>,
+    currentColor: Color = TW.Palette.black,
 ): ColorValue {
     val slashIdx = raw.indexOf('/')
     val base = if (slashIdx >= 0) raw.substring(0, slashIdx) else raw
     val alphaPercent = if (slashIdx >= 0) parseAlphaPercent(raw.substring(slashIdx + 1)) else 100.0
 
     if (base == "current") {
-        val c = TW.Palette.black
+        val c = if (currentColor != Color.Unspecified) currentColor else TW.Palette.black
         return ColorValue.Direct(
-            if (alphaPercent < 100.0) c.copy(alpha = (alphaPercent / 100.0).toFloat()) else c,
+            if (alphaPercent < 100.0) c.copy(alpha = c.alpha * (alphaPercent / 100.0).toFloat())
+            else c,
         )
     }
     if (base == "[black]") {
@@ -621,15 +716,23 @@ private fun parseColorToken(
     }
 
     val nsKey = "--$namespace-$base"
-    theme[nsKey]?.let(::tryParseHexColor)?.let { fallback ->
+    if (theme[nsKey]?.let(::tryParseHexColor) != null) {
         return ColorValue.Theme(
-            TW.ThemeColor("$namespace-$base", fallback, opacityPercent = alphaPercent.toFloat()),
+            TW.ThemeColor(
+                "$namespace-$base",
+                THEME_COLOR_SENTINEL,
+                opacityPercent = alphaPercent.toFloat(),
+            ),
         )
     }
     val colorKey = "--color-$base"
-    theme[colorKey]?.let(::tryParseHexColor)?.let { fallback ->
+    if (theme[colorKey]?.let(::tryParseHexColor) != null) {
         return ColorValue.Theme(
-            TW.ThemeColor("color-$base", fallback, opacityPercent = alphaPercent.toFloat()),
+            TW.ThemeColor(
+                "color-$base",
+                THEME_COLOR_SENTINEL,
+                opacityPercent = alphaPercent.toFloat(),
+            ),
         )
     }
     visualParityPaletteColors[base]?.let { palette ->
@@ -649,25 +752,22 @@ private fun parseUtilityLength(
     if (arg.startsWith("[") && arg.endsWith("]")) {
         val inner = arg.substring(1, arg.length - 1)
         val px = requireNotNull(parseCSSLengthPx(inner)) { "Unsupported arbitrary length: $arg" }
-        return LengthValue.Theme(TW.ThemeLength("arbitrary-$px", px.toFloat()))
+        return LengthValue.Scale(px / 4.0)
     }
     val num = arg.toDoubleOrNull()
     if (num != null) {
-        val override = theme["--spacing-$arg"]?.let(::parseCSSLengthPx)
-        if (override != null) {
-            return LengthValue.Theme(TW.ThemeLength("spacing-$arg", override.toFloat()))
+        if (theme["--spacing-$arg"]?.let(::parseCSSLengthPx) != null) {
+            return LengthValue.Theme(TW.ThemeLength("spacing-$arg", THEME_LENGTH_SENTINEL))
         }
         val basePx = theme["--spacing"]?.let(::parseCSSLengthPx)
         if (basePx != null && basePx != 4.0) {
-            val px = (num * basePx).toFloat()
-            return LengthValue.Theme(TW.ThemeLength("scaled-$px", px))
+            return LengthValue.Scale((num * basePx) / 4.0)
         }
         return LengthValue.Scale(num)
     }
     for (ns in listOf("spacing") + extraNamespaces) {
-        val namedPx = theme["--$ns-$arg"]?.let(::parseCSSLengthPx)
-        if (namedPx != null) {
-            return LengthValue.Theme(TW.ThemeLength("$ns-$arg", namedPx.toFloat()))
+        if (theme["--$ns-$arg"]?.let(::parseCSSLengthPx) != null) {
+            return LengthValue.Theme(TW.ThemeLength("$ns-$arg", THEME_LENGTH_SENTINEL))
         }
     }
     error("Unsupported length token: $arg")
@@ -698,10 +798,18 @@ private fun parseAspect(arg: String, theme: Map<String, String>): Float {
     return (num / den).toFloat()
 }
 
+@Composable
 private fun resolveDp(value: LengthValue): Double =
     when (value) {
         is LengthValue.Scale -> value.units * 4.0
-        is LengthValue.Theme -> value.token.fallback.toDouble()
+        is LengthValue.Theme -> TW.length(value.token).toDouble()
+    }
+
+@Composable
+private fun resolveColor(value: ColorValue): Color =
+    when (value) {
+        is ColorValue.Direct -> value.color
+        is ColorValue.Theme -> TW.color(value.token)
     }
 
 private val viewportWidthTokens = setOf("screen", "svw", "lvw", "dvw")
@@ -850,9 +958,11 @@ private data class TableCellProps(
     val width: Float?,
 )
 
+@Composable
 private fun extractTableCellProps(
     cell: ElementNode,
     theme: Map<String, String>,
+    currentColor: Color,
 ): TableCellProps {
     val remaining = mutableListOf<String>()
     val edgeWidths = mutableMapOf<TW.Edge, Float>()
@@ -898,7 +1008,7 @@ private fun extractTableCellProps(
                 parsedStyle != null -> style = parsedStyle
                 parsedWidth != null -> for (e in edges) edgeWidths[e] = parsedWidth
                 else -> {
-                    val c = parseColorToken(arg, "border-color", theme)
+                    val c = parseColorToken(arg, "border-color", theme, currentColor)
                     if (edges.size == 4) defaultColor = c else for (e in edges) edgeColors[e] = c
                 }
             }
@@ -907,17 +1017,17 @@ private fun extractTableCellProps(
         remaining.add(cls)
     }
 
-    fun resolveColor(cv: ColorValue): Color =
+    val twTheme = LocalTWTheme.current
+    fun resolveCellColor(cv: ColorValue): Color =
         when (cv) {
             is ColorValue.Direct -> cv.color
-            is ColorValue.Theme ->
-                cv.token.fallback.copy(alpha = (cv.token.opacityPercent / 100f).coerceIn(0f, 1f))
+            is ColorValue.Theme -> twTheme.color(cv.token)
         }
 
     fun borderFor(edges: List<TW.Edge>): TW.TableBorder {
         for (e in edges) {
             val w = edgeWidths[e] ?: continue
-            val c = resolveColor(edgeColors[e] ?: defaultColor)
+            val c = resolveCellColor(edgeColors[e] ?: defaultColor)
             return TW.TableBorder(width = w, color = c, style = style)
         }
         return TW.TableBorder.None
@@ -980,12 +1090,19 @@ private fun parseDivideSpec(classes: List<String>, theme: Map<String, String>): 
     return DivideSpec(h, w, color, style, reverse)
 }
 
+@Composable
 private fun extractFixedBoxDimensionsPx(
     classes: List<String>,
     theme: Map<String, String>,
 ): Pair<Double, Double> {
     var w = 0.0
     var h = 0.0
+    val twTheme = LocalTWTheme.current
+    fun resolveLengthDp(lv: LengthValue): Double =
+        when (lv) {
+            is LengthValue.Scale -> lv.units * 4.0
+            is LengthValue.Theme -> twTheme.length(lv.token).toDouble()
+        }
     for (cls in classes) {
         when {
             cls.startsWith("w-") -> {
@@ -997,7 +1114,9 @@ private fun extractFixedBoxDimensionsPx(
                         parseFraction(arg) == null
                 ) {
                     runCatching {
-                        resolveDp(parseUtilityLength(arg, theme, listOf("width", "container")))
+                        resolveLengthDp(
+                            parseUtilityLength(arg, theme, listOf("width", "container")),
+                        )
                     }
                         .getOrNull()
                         ?.let { w = it }
@@ -1011,7 +1130,9 @@ private fun extractFixedBoxDimensionsPx(
                         parseViewportHeightFraction(arg) == null &&
                         parseFraction(arg) == null
                 ) {
-                    runCatching { resolveDp(parseUtilityLength(arg, theme, listOf("height"))) }
+                    runCatching {
+                        resolveLengthDp(parseUtilityLength(arg, theme, listOf("height")))
+                    }
                         .getOrNull()
                         ?.let { h = it }
                 }
@@ -1021,7 +1142,7 @@ private fun extractFixedBoxDimensionsPx(
                 if (
                     arg !in setOf("full", "auto", "max", "fit", "min") && parseFraction(arg) == null
                 ) {
-                    runCatching { resolveDp(parseUtilityLength(arg, theme)) }
+                    runCatching { resolveLengthDp(parseUtilityLength(arg, theme)) }
                         .getOrNull()
                         ?.let {
                             w = it
@@ -1112,9 +1233,10 @@ private fun applyBackdropClass(
             }
             body.startsWith("backdrop-opacity-") -> {
                 val pct = body.removePrefix("backdrop-opacity-").toDoubleOrNull()
-                if (pct != null) modifier.backdropOpacity(backdrop, pct) else modifier
+                if (pct != null) modifier.backdropOpacity(backdrop, pct)
+                else error("Unsupported backdrop class in Compose renderer: $cls")
             }
-            else -> modifier
+            else -> error("Unsupported backdrop class in Compose renderer: $cls")
         }
     return true to next
 }
@@ -1140,6 +1262,7 @@ private fun buildInlineAnnotatedString(
     children: List<NodeChild>,
     theme: Map<String, String>,
     caseTransform: TextCaseTransform,
+    currentColor: Color,
 ): AnnotatedString {
     val parts = mutableListOf<AnnotatedString>()
     for (child in children) {
@@ -1149,145 +1272,153 @@ private fun buildInlineAnnotatedString(
             is NodeChild.Element -> {
                 if (child.node.kind != "span") continue
                 val span = child.node
-                val isDark = androidx.compose.foundation.isSystemInDarkTheme()
-                var baselineShift: BaselineShift? = null
-                var fontSize = androidx.compose.ui.unit.TextUnit.Unspecified
-                var fontWeight: FontWeight? = null
-                var fontStyle: FontStyle? = null
-                var fontFamily: FontFamily? = null
-                var textDecoration: TextDecoration? = null
-                var color = Color.Unspecified
-                var background = Color.Unspecified
+                var spanStyle = SpanStyle()
+                var hasStyle = false
                 var childTransform = caseTransform
 
                 for (cls in span.classes) {
                     when {
-                        cls == "align-sub" -> baselineShift = BaselineShift.Subscript
-                        cls == "align-super" -> baselineShift = BaselineShift.Superscript
-                        cls == "align-baseline" -> baselineShift = BaselineShift.None
-                        cls == "text-xs" -> fontSize = 12.sp
-                        cls == "text-sm" -> fontSize = 14.sp
-                        cls == "text-base" -> fontSize = 16.sp
-                        cls == "text-lg" -> fontSize = 18.sp
-                        cls == "text-xl" -> fontSize = 20.sp
-                        cls == "text-2xl" -> fontSize = 24.sp
-                        cls == "font-light" -> fontWeight = FontWeight.Light
-                        cls == "font-medium" -> fontWeight = FontWeight.Medium
-                        cls == "font-semibold" -> fontWeight = FontWeight.SemiBold
-                        cls == "font-bold" -> fontWeight = FontWeight.Bold
-                        cls == "italic" -> fontStyle = FontStyle.Italic
-                        cls == "not-italic" -> fontStyle = FontStyle.Normal
-                        cls == "font-sans" -> fontFamily = vpSansFamily
-                        cls == "font-serif" -> fontFamily = vpSerifFamily
-                        cls == "font-mono" -> fontFamily = vpMonoFamily
-                        cls == "underline" -> textDecoration = TextDecoration.Underline
-                        cls == "line-through" -> textDecoration = TextDecoration.LineThrough
-                        cls == "no-underline" -> textDecoration = TextDecoration.None
+                        cls == "align-sub" -> {
+                            spanStyle = spanStyle.copy(baselineShift = BaselineShift.Subscript)
+                            hasStyle = true
+                        }
+                        cls == "align-super" -> {
+                            spanStyle = spanStyle.copy(baselineShift = BaselineShift.Superscript)
+                            hasStyle = true
+                        }
+                        cls == "align-baseline" -> {
+                            spanStyle = spanStyle.copy(baselineShift = BaselineShift.None)
+                            hasStyle = true
+                        }
+                        cls == "text-xs" -> {
+                            spanStyle = spanStyle.copy(fontSize = TW.TextSize.Xs.native)
+                            hasStyle = true
+                        }
+                        cls == "text-sm" -> {
+                            spanStyle = spanStyle.copy(fontSize = TW.TextSize.Sm.native)
+                            hasStyle = true
+                        }
+                        cls == "text-base" -> {
+                            spanStyle = spanStyle.copy(fontSize = TW.TextSize.Base.native)
+                            hasStyle = true
+                        }
+                        cls == "text-lg" -> {
+                            spanStyle = spanStyle.copy(fontSize = TW.TextSize.Lg.native)
+                            hasStyle = true
+                        }
+                        cls == "text-xl" -> {
+                            spanStyle = spanStyle.copy(fontSize = TW.TextSize.Xl.native)
+                            hasStyle = true
+                        }
+                        cls == "text-2xl" -> {
+                            spanStyle = spanStyle.copy(fontSize = TW.TextSize.Xxl.native)
+                            hasStyle = true
+                        }
+                        cls == "font-light" -> {
+                            spanStyle = spanStyle.copy(fontWeight = TW.Weight.Light.native)
+                            hasStyle = true
+                        }
+                        cls == "font-medium" -> {
+                            spanStyle = spanStyle.copy(fontWeight = TW.Weight.Medium.native)
+                            hasStyle = true
+                        }
+                        cls == "font-semibold" -> {
+                            spanStyle = spanStyle.copy(fontWeight = TW.Weight.Semibold.native)
+                            hasStyle = true
+                        }
+                        cls == "font-bold" -> {
+                            spanStyle = spanStyle.copy(fontWeight = TW.Weight.Bold.native)
+                            hasStyle = true
+                        }
+                        cls == "italic" -> {
+                            spanStyle = spanStyle.copy(fontStyle = FontStyle.Italic)
+                            hasStyle = true
+                        }
+                        cls == "not-italic" -> {
+                            spanStyle = spanStyle.copy(fontStyle = FontStyle.Normal)
+                            hasStyle = true
+                        }
+                        cls == "font-sans" -> {
+                            spanStyle = spanStyle.copy(fontFamily = vpSansFamily)
+                            hasStyle = true
+                        }
+                        cls == "font-serif" -> {
+                            spanStyle = spanStyle.copy(fontFamily = vpSerifFamily)
+                            hasStyle = true
+                        }
+                        cls == "font-mono" -> {
+                            spanStyle = spanStyle.copy(fontFamily = vpMonoFamily)
+                            hasStyle = true
+                        }
+                        cls == "underline" -> {
+                            spanStyle = spanStyle.underlineText()
+                            hasStyle = true
+                        }
+                        cls == "line-through" -> {
+                            spanStyle = spanStyle.lineThrough()
+                            hasStyle = true
+                        }
+                        cls == "no-underline" -> {
+                            spanStyle = spanStyle.noUnderline()
+                            hasStyle = true
+                        }
                         cls == "uppercase" -> childTransform = TextCaseTransform.Uppercase
                         cls == "lowercase" -> childTransform = TextCaseTransform.Lowercase
                         cls == "capitalize" -> childTransform = TextCaseTransform.Capitalize
                         cls == "normal-case" -> childTransform = TextCaseTransform.None
                         cls.startsWith("dark:text-") -> {
-                            if (isDark) {
-                                color =
-                                    when (
-                                        val cv =
-                                            parseColorToken(
-                                                cls.removePrefix("dark:text-"),
-                                                "color",
-                                                theme,
-                                            )
-                                    ) {
-                                        is ColorValue.Direct -> cv.color
-                                        is ColorValue.Theme ->
-                                            cv.token.fallback.copy(
-                                                alpha =
-                                                    cv.token.fallback.alpha *
-                                                        (cv.token.opacityPercent / 100f),
-                                            )
-                                    }
-                            }
-                        }
-                        cls.startsWith("text-") &&
-                            cls !in
-                                setOf(
-                                    "text-xs",
-                                    "text-sm",
-                                    "text-base",
-                                    "text-lg",
-                                    "text-xl",
-                                    "text-2xl",
-                                ) &&
-                            cls !in
-                                setOf(
-                                    "text-left",
-                                    "text-center",
-                                    "text-right",
-                                    "text-start",
-                                    "text-end",
-                                ) -> {
-                            color =
-                                when (
-                                    val cv =
-                                        parseColorToken(cls.removePrefix("text-"), "color", theme)
-                                ) {
-                                    is ColorValue.Direct -> cv.color
-                                    is ColorValue.Theme ->
-                                        cv.token.fallback.copy(
-                                            alpha =
-                                                cv.token.fallback.alpha *
-                                                    (cv.token.opacityPercent / 100f),
-                                        )
+                            val cv =
+                                parseColorToken(
+                                    cls.removePrefix("dark:text-"),
+                                    "color",
+                                    theme,
+                                    currentColor,
+                                )
+                            spanStyle = spanStyle.dark {
+                                when (cv) {
+                                    is ColorValue.Direct -> text(cv.color)
+                                    is ColorValue.Theme -> text(cv.token)
                                 }
+                            }
+                            hasStyle = true
+                        }
+                        cls.startsWith("text-") -> {
+                            val cv =
+                                parseColorToken(
+                                    cls.removePrefix("text-"),
+                                    "color",
+                                    theme,
+                                    currentColor,
+                                )
+                            spanStyle =
+                                when (cv) {
+                                    is ColorValue.Direct -> spanStyle.text(cv.color)
+                                    is ColorValue.Theme -> spanStyle.text(cv.token)
+                                }
+                            hasStyle = true
                         }
                         cls.startsWith("bg-") -> {
-                            background =
-                                when (
-                                    val cv =
-                                        parseColorToken(
-                                            cls.removePrefix("bg-"),
-                                            "background-color",
-                                            theme,
-                                        )
-                                ) {
-                                    is ColorValue.Direct -> cv.color
-                                    is ColorValue.Theme ->
-                                        cv.token.fallback.copy(
-                                            alpha =
-                                                cv.token.fallback.alpha *
-                                                    (cv.token.opacityPercent / 100f),
-                                        )
-                                }
+                            val cv =
+                                parseColorToken(
+                                    cls.removePrefix("bg-"),
+                                    "background-color",
+                                    theme,
+                                    currentColor,
+                                )
+                            spanStyle = spanStyle.copy(background = resolveColor(cv))
+                            hasStyle = true
                         }
+                        else -> error("Unsupported inline span class in Compose renderer: $cls")
                     }
                 }
-                val inner = buildInlineAnnotatedString(span.children, theme, childTransform)
-                val hasStyle =
-                    baselineShift != null ||
-                        fontSize != androidx.compose.ui.unit.TextUnit.Unspecified ||
-                        fontWeight != null ||
-                        fontStyle != null ||
-                        fontFamily != null ||
-                        textDecoration != null ||
-                        color != Color.Unspecified ||
-                        background != Color.Unspecified
+                val nextColor =
+                    if (spanStyle.color != Color.Unspecified) spanStyle.color else currentColor
+                val inner =
+                    buildInlineAnnotatedString(span.children, theme, childTransform, nextColor)
                 if (hasStyle) {
                     parts.add(
                         buildAnnotatedString {
-                            withStyle(
-                                SpanStyle(
-                                    color = color,
-                                    fontSize = fontSize,
-                                    fontWeight = fontWeight,
-                                    fontStyle = fontStyle,
-                                    fontFamily = fontFamily,
-                                    baselineShift = baselineShift,
-                                    background = background,
-                                    textDecoration = textDecoration,
-                                ),
-                            ) {
-                                append(inner)
-                            }
+                            withStyle(spanStyle) { append(inner) }
                         },
                     )
                 } else {
@@ -1589,7 +1720,7 @@ private fun RenderElement(
     }
 
     val (boxWPx, boxHPx) = extractFixedBoxDimensionsPx(innerClasses, theme)
-    val transformSpec =
+    val (transformSpec, consumedTransformClasses) =
         parseTransformSpecKt(
             innerClasses,
             theme,
@@ -1642,19 +1773,18 @@ private fun RenderElement(
     var hasMaskCompositeCross = false
     var maskMode = TW.MaskMode.Alpha
     var maskComposite = TW.MaskComposite.Add
-    var hasBgCurrent = false
     var textStyle = LocalVisualTextStyle.current
+    val twTheme = LocalTWTheme.current
 
     val resolveColorFn: (String, String?) -> Color = { raw, ns ->
-        when (val cv = parseColorToken(raw, ns ?: "color", theme)) {
+        when (val cv = parseColorToken(raw, ns ?: "color", theme, textStyle.color)) {
             is ColorValue.Direct -> cv.color
-            is ColorValue.Theme ->
-                cv.token.fallback.copy(
-                    alpha = cv.token.fallback.alpha * (cv.token.opacityPercent / 100f),
-                )
+            is ColorValue.Theme -> twTheme.color(cv.token)
         }
     }
-    val filterOps = parseFilterClassesKt(innerClasses, theme, resolveColorFn)
+    val (filterOps, consumedFilterClasses) =
+        parseFilterClassesKt(innerClasses, theme, resolveColorFn)
+    val (ownPerspective, consumedPerspectiveClasses) = parsePerspectivePx(node.classes, theme)
 
     val borderEdgeWidths = mutableMapOf<TW.Edge, Float>()
     val borderEdgeColors = mutableMapOf<TW.Edge, ColorValue>()
@@ -1897,7 +2027,12 @@ private fun RenderElement(
                 cls == "fixed"
         )
             continue
-        if (cls == "mask-none" || cls.startsWith("perspective-") || cls.startsWith("origin-"))
+        if (cls == "mask-none") continue
+        if (
+            cls in consumedFilterClasses ||
+                cls in consumedTransformClasses ||
+                cls in consumedPerspectiveClasses
+        )
             continue
         if (cls == "mask-alpha") {
             maskMode = TW.MaskMode.Alpha
@@ -1971,13 +2106,15 @@ private fun RenderElement(
             outerShadowSpec = nextOutSh
             continue
         }
-        if (isEffectsClass(cls)) continue
-        if (cls == "bg-current") {
-            hasBgCurrent = true
-            continue
-        }
+        if (cls == "bg-clip-text") continue
         if (cls.startsWith("dark:bg-")) {
-            val cv = parseColorToken(cls.removePrefix("dark:bg-"), "background-color", theme)
+            val cv =
+                parseColorToken(
+                    cls.removePrefix("dark:bg-"),
+                    "background-color",
+                    theme,
+                    textStyle.color,
+                )
             modifier = modifier.dark {
                 when (cv) {
                     is ColorValue.Direct -> bg(cv.color)
@@ -1987,7 +2124,13 @@ private fun RenderElement(
             continue
         }
         if (cls.startsWith("dark:border-")) {
-            val cv = parseColorToken(cls.removePrefix("dark:border-"), "border-color", theme)
+            val cv =
+                parseColorToken(
+                    cls.removePrefix("dark:border-"),
+                    "border-color",
+                    theme,
+                    textStyle.color,
+                )
             modifier = modifier.dark {
                 when (cv) {
                     is ColorValue.Direct -> border(cv.color)
@@ -1997,7 +2140,13 @@ private fun RenderElement(
             continue
         }
         if (cls.startsWith("print:bg-")) {
-            val cv = parseColorToken(cls.removePrefix("print:bg-"), "background-color", theme)
+            val cv =
+                parseColorToken(
+                    cls.removePrefix("print:bg-"),
+                    "background-color",
+                    theme,
+                    textStyle.color,
+                )
             modifier = modifier.print {
                 when (cv) {
                     is ColorValue.Direct -> bg(cv.color)
@@ -2011,7 +2160,13 @@ private fun RenderElement(
             continue
         }
         if (cls.startsWith("ltr:bg-")) {
-            val cv = parseColorToken(cls.removePrefix("ltr:bg-"), "background-color", theme)
+            val cv =
+                parseColorToken(
+                    cls.removePrefix("ltr:bg-"),
+                    "background-color",
+                    theme,
+                    textStyle.color,
+                )
             modifier = modifier.ltr {
                 when (cv) {
                     is ColorValue.Direct -> bg(cv.color)
@@ -2021,7 +2176,13 @@ private fun RenderElement(
             continue
         }
         if (cls.startsWith("rtl:bg-")) {
-            val cv = parseColorToken(cls.removePrefix("rtl:bg-"), "background-color", theme)
+            val cv =
+                parseColorToken(
+                    cls.removePrefix("rtl:bg-"),
+                    "background-color",
+                    theme,
+                    textStyle.color,
+                )
             modifier = modifier.rtl {
                 when (cv) {
                     is ColorValue.Direct -> bg(cv.color)
@@ -2039,39 +2200,43 @@ private fun RenderElement(
             continue
         }
         if (cls.startsWith("landscape:bg-")) {
-            val cv = parseColorToken(cls.removePrefix("landscape:bg-"), "background-color", theme)
-            val vp = LocalWindowInfo.current.containerSize
-            modifier =
-                modifier.landscape(vp.width.toFloat(), vp.height.toFloat()) {
-                    when (cv) {
-                        is ColorValue.Direct -> bg(cv.color)
-                        is ColorValue.Theme -> bg(cv.token)
-                    }
+            val cv =
+                parseColorToken(
+                    cls.removePrefix("landscape:bg-"),
+                    "background-color",
+                    theme,
+                    textStyle.color,
+                )
+            modifier = modifier.landscape {
+                when (cv) {
+                    is ColorValue.Direct -> bg(cv.color)
+                    is ColorValue.Theme -> bg(cv.token)
                 }
+            }
             continue
         }
         if (cls.startsWith("portrait:bg-")) {
-            val cv = parseColorToken(cls.removePrefix("portrait:bg-"), "background-color", theme)
-            val vp = LocalWindowInfo.current.containerSize
-            modifier =
-                modifier.portrait(vp.width.toFloat(), vp.height.toFloat()) {
-                    when (cv) {
-                        is ColorValue.Direct -> bg(cv.color)
-                        is ColorValue.Theme -> bg(cv.token)
-                    }
+            val cv =
+                parseColorToken(
+                    cls.removePrefix("portrait:bg-"),
+                    "background-color",
+                    theme,
+                    textStyle.color,
+                )
+            modifier = modifier.portrait {
+                when (cv) {
+                    is ColorValue.Direct -> bg(cv.color)
+                    is ColorValue.Theme -> bg(cv.token)
                 }
+            }
             continue
         }
         if (cls == "landscape:hidden") {
-            val vp = LocalWindowInfo.current.containerSize
-            modifier =
-                modifier.landscape(vp.width.toFloat(), vp.height.toFloat()) { displayNone(true) }
+            modifier = modifier.landscape { displayNone(true) }
             continue
         }
         if (cls == "portrait:hidden") {
-            val vp = LocalWindowInfo.current.containerSize
-            modifier =
-                modifier.portrait(vp.width.toFloat(), vp.height.toFloat()) { displayNone(true) }
+            modifier = modifier.portrait { displayNone(true) }
             continue
         }
         if (cls.startsWith("@") && cls.contains(":bg-")) {
@@ -2278,14 +2443,11 @@ private fun RenderElement(
             continue
         }
 
-        modifier = applyInnerClass(modifier, cls, node.kind, theme)
+        modifier = applyInnerClass(modifier, cls, node.kind, theme, textStyle.color)
     }
 
     for (bCls in deferredBackdropClasses) {
         modifier = applyBackdropClass(modifier, bCls, vpBackdrop, theme).second
-    }
-    if (hasBgCurrent) {
-        modifier = modifier.bg(textStyle.color)
     }
     if (clippedBgColor != null && hasBgClip) {
         modifier = modifier.bg(clippedBgColor, clip = gradSpec.clip)
@@ -2488,7 +2650,8 @@ private fun RenderElement(
                 is FilterOp.Invert -> modifier.invert(fop.percent)
                 is FilterOp.Saturate -> modifier.saturate(fop.percent)
                 is FilterOp.Sepia -> modifier.sepia(fop.percent)
-                is FilterOp.DropShadow ->
+                is FilterOp.DropShadowToken -> modifier.dropShadow(fop.token, color = fop.color)
+                is FilterOp.DropShadowCustom ->
                     modifier.dropShadow(fop.color, blur = fop.blur, x = fop.x, y = fop.y)
             }
     }
@@ -2516,9 +2679,14 @@ private fun RenderElement(
     val childDivide = parseDivideSpec(node.classes, theme)
     val childSpace =
         parseSpaceSpec(node.classes) { raw ->
-            runCatching { resolveDp(parseUtilityLength(raw, theme)) }.getOrNull()
+            runCatching {
+                when (val lv = parseUtilityLength(raw, theme)) {
+                    is LengthValue.Scale -> lv.units * 4.0
+                    is LengthValue.Theme -> twTheme.length(lv.token).toDouble()
+                }
+            }
+                .getOrNull()
         }
-    val ownPerspective = parsePerspectivePx(node.classes, theme)
 
     val elemChildren = node.elementChildren()
 
@@ -2912,14 +3080,7 @@ private fun RenderElement(
                     }
                 }
             }
-            val resolvedTableBorderColor =
-                when (val bc = tableBorderColor) {
-                    is ColorValue.Direct -> bc.color
-                    is ColorValue.Theme ->
-                        bc.token.fallback.copy(
-                            alpha = (bc.token.opacityPercent / 100f).coerceIn(0f, 1f),
-                        )
-                }
+            val resolvedTableBorderColor = resolveColor(tableBorderColor)
             val tableBorder =
                 tableBorderWidth?.let {
                     TW.TableBorder(
@@ -2947,7 +3108,7 @@ private fun RenderElement(
                 content = {
                     cells.forEach { cell ->
                         val (strippedCell, borders, alignment, cellWidth) =
-                            extractTableCellProps(cell, theme)
+                            extractTableCellProps(cell, theme, textStyle.color)
                         RenderElement(
                             strippedCell,
                             theme,
@@ -3067,8 +3228,8 @@ private fun RenderElement(
                         pStyle = pStyle.font(TW.Weight.Bold)
                         isBold = true
                     }
-                    cls == "italic" -> pStyle = pStyle.copy(fontStyle = FontStyle.Italic)
-                    cls == "not-italic" -> pStyle = pStyle.copy(fontStyle = FontStyle.Normal)
+                    cls == "italic" -> pStyle = pStyle.italicText()
+                    cls == "not-italic" -> pStyle = pStyle.notItalic()
                     cls == "leading-none" -> pStyle = pStyle.leading(TW.Leading.None)
                     cls == "leading-tight" -> pStyle = pStyle.leading(TW.Leading.Tight)
                     cls == "leading-snug" -> pStyle = pStyle.leading(TW.Leading.Snug)
@@ -3082,7 +3243,7 @@ private fun RenderElement(
                 }
             }
             if (indentDp != null) {
-                pStyle = pStyle.copy(textIndent = TextIndent(firstLine = indentDp.sp))
+                pStyle = pStyle.indent(indentDp / 4.0)
             }
             typeface =
                 when (familyKind) {
@@ -3193,8 +3354,8 @@ private fun RenderElement(
                 )
             }
         } else if (node.kind == "svg") {
-            var fillColor: Color? = null
-            var strokeColor: Color? = null
+            var fillColor: ColorValue? = null
+            var strokeColor: ColorValue? = null
             var strokeWidth = 1f
             var isEvenOdd = false
             for (cls in node.classes) {
@@ -3205,30 +3366,41 @@ private fun RenderElement(
                     cls == "stroke-none" -> strokeColor = null
                     cls.startsWith("fill-") -> {
                         fillColor =
-                            when (
-                                val cv = parseColorToken(cls.removePrefix("fill-"), "fill", theme)
-                            ) {
-                                is ColorValue.Direct -> cv.color
-                                is ColorValue.Theme -> cv.token.fallback
-                            }
+                            parseColorToken(
+                                cls.removePrefix("fill-"),
+                                "fill",
+                                theme,
+                                textStyle.color,
+                            )
                     }
                     cls.startsWith("stroke-") -> {
                         val arg = cls.removePrefix("stroke-")
                         val w = parseLineWidth(arg, theme, "--default-stroke-width")
                         if (w != null) strokeWidth = w
-                        else
-                            strokeColor =
-                                when (val cv = parseColorToken(arg, "stroke", theme)) {
-                                    is ColorValue.Direct -> cv.color
-                                    is ColorValue.Theme -> cv.token.fallback
-                                }
+                        else strokeColor = parseColorToken(arg, "stroke", theme, textStyle.color)
                     }
                 }
             }
             val shape = visualParityShape(node.shape ?: "rect")
             var svgMod = modifier
-            fillColor?.let { svgMod = svgMod.fill(it, shape = shape, evenOdd = isEvenOdd) }
-            strokeColor?.let { svgMod = svgMod.stroke(it, width = strokeWidth, shape = shape) }
+            fillColor?.let { fc ->
+                svgMod =
+                    when (fc) {
+                        is ColorValue.Direct ->
+                            svgMod.fill(fc.color, shape = shape, evenOdd = isEvenOdd)
+                        is ColorValue.Theme ->
+                            svgMod.fill(fc.token, shape = shape, evenOdd = isEvenOdd)
+                    }
+            }
+            strokeColor?.let { sc ->
+                svgMod =
+                    when (sc) {
+                        is ColorValue.Direct ->
+                            svgMod.stroke(sc.color, width = strokeWidth, shape = shape)
+                        is ColorValue.Theme ->
+                            svgMod.stroke(sc.token, width = strokeWidth, shape = shape)
+                    }
+            }
             Box(modifier = svgMod)
         } else if (node.kind == "img") {
             var contentScale: ContentScale = TW.ObjectFit.Fill
@@ -3284,10 +3456,8 @@ private fun RenderElement(
                     cls == "font-medium" -> listTextStyle = listTextStyle.font(TW.Weight.Medium)
                     cls == "font-semibold" -> listTextStyle = listTextStyle.font(TW.Weight.Semibold)
                     cls == "font-bold" -> listTextStyle = listTextStyle.font(TW.Weight.Bold)
-                    cls == "italic" ->
-                        listTextStyle = listTextStyle.copy(fontStyle = FontStyle.Italic)
-                    cls == "not-italic" ->
-                        listTextStyle = listTextStyle.copy(fontStyle = FontStyle.Normal)
+                    cls == "italic" -> listTextStyle = listTextStyle.italicText()
+                    cls == "not-italic" -> listTextStyle = listTextStyle.notItalic()
                     cls == "leading-none" -> listTextStyle = listTextStyle.leading(TW.Leading.None)
                     cls == "leading-tight" ->
                         listTextStyle = listTextStyle.leading(TW.Leading.Tight)
@@ -3304,45 +3474,77 @@ private fun RenderElement(
                         }
                 }
             }
-            if (listTextStyle.lineHeight.isEm && listTextStyle.lineHeight.value <= 1.35f) {
-                listTextStyle =
-                    listTextStyle.copy(
-                        lineHeightStyle =
-                            LineHeightStyle(
-                                alignment = LineHeightStyle.Alignment.Center,
-                                trim = LineHeightStyle.Trim.Both,
-                                mode = LineHeightStyle.Mode.Tight,
-                            ),
-                    )
-            }
+            val isInside = "list-inside" in node.classes
             val isDecimal =
                 "list-decimal" in node.classes ||
-                    (node.kind == "ol" && "list-disc" !in node.classes)
-            Column(modifier = modifier) {
-                elemChildren.forEachIndexed { idx, li ->
-                    val marker =
-                        if (isDecimal) {
-                            TW.listDecimal(idx + 1, listTextStyle)
-                        } else {
-                            TW.listMarker(AnnotatedString("•\u00A0"), listTextStyle)
+                    (node.kind == "ol" &&
+                        "list-disc" !in node.classes &&
+                        "list-circle" !in node.classes &&
+                        "list-square" !in node.classes &&
+                        "list-none" !in node.classes)
+            val bulletMarker =
+                when {
+                    "list-none" in node.classes -> TW.listNone()
+                    "list-circle" in node.classes -> TW.listCircle()
+                    "list-square" in node.classes -> TW.listSquare()
+                    else -> TW.listDisc()
+                }
+            val allPlainItems = elemChildren.all { li ->
+                li.elementChildren().none { it.kind != "span" }
+            }
+            if (!isDecimal && !isInside && allPlainItems) {
+                val bulletText = buildAnnotatedString {
+                    withBulletList(indentation = 0.sp, bullet = bulletMarker) {
+                        elemChildren.forEach { li ->
+                            withBulletListItem { append(extractPlainText(li.children)) }
                         }
-                    val liElemChildren = li.elementChildren().filter { it.kind != "span" }
-                    if (liElemChildren.isNotEmpty()) {
-                        Box(modifier = Modifier.listOutside(marker)) {
-                            if (liElemChildren.size == 1) {
-                                RenderElement(liElemChildren[0], theme)
-                            } else {
-                                Column {
-                                    liElemChildren.forEach { RenderElement(it, theme) }
+                    }
+                }
+                BasicText(text = bulletText, style = listTextStyle, modifier = modifier)
+            } else {
+                Column(modifier = modifier) {
+                    elemChildren.forEachIndexed { idx, li ->
+                        val liElemChildren = li.elementChildren().filter { it.kind != "span" }
+                        if (isInside && liElemChildren.isEmpty()) {
+                            val insideMarker =
+                                when {
+                                    "list-none" in node.classes -> null
+                                    isDecimal -> AnnotatedString("${idx + 1}.\u00A0")
+                                    "list-circle" in node.classes -> AnnotatedString("◦\u00A0")
+                                    "list-square" in node.classes -> AnnotatedString("▪\u00A0")
+                                    else -> AnnotatedString("•\u00A0")
                                 }
+                            BasicText(
+                                text =
+                                    AnnotatedString(extractPlainText(li.children))
+                                        .listInside(insideMarker),
+                                style = listTextStyle,
+                            )
+                        } else {
+                            val marker =
+                                when {
+                                    "list-none" in node.classes -> null
+                                    isDecimal -> TW.listDecimal(idx + 1, listTextStyle)
+                                    else -> TW.listMarker(AnnotatedString("•\u00A0"), listTextStyle)
+                                }
+                            if (liElemChildren.isNotEmpty()) {
+                                Box(modifier = Modifier.listOutside(marker)) {
+                                    if (liElemChildren.size == 1) {
+                                        RenderElement(liElemChildren[0], theme)
+                                    } else {
+                                        Column {
+                                            liElemChildren.forEach { RenderElement(it, theme) }
+                                        }
+                                    }
+                                }
+                            } else {
+                                BasicText(
+                                    text = extractPlainText(li.children),
+                                    style = listTextStyle,
+                                    modifier = Modifier.listOutside(marker),
+                                )
                             }
                         }
-                    } else {
-                        BasicText(
-                            text = extractPlainText(li.children),
-                            style = listTextStyle,
-                            modifier = Modifier.listOutside(marker),
-                        )
                     }
                 }
             }
@@ -3378,8 +3580,8 @@ private fun RenderElement(
                     cls == "font-medium" -> style = style.font(TW.Weight.Medium)
                     cls == "font-semibold" -> style = style.font(TW.Weight.Semibold)
                     cls == "font-bold" -> style = style.font(TW.Weight.Bold)
-                    cls == "italic" -> style = style.copy(fontStyle = FontStyle.Italic)
-                    cls == "not-italic" -> style = style.copy(fontStyle = FontStyle.Normal)
+                    cls == "italic" -> style = style.italicText()
+                    cls == "not-italic" -> style = style.notItalic()
                     cls == "leading-none" -> style = style.leading(TW.Leading.None)
                     cls == "leading-tight" -> style = style.leading(TW.Leading.Tight)
                     cls == "leading-snug" -> style = style.leading(TW.Leading.Snug)
@@ -3420,26 +3622,21 @@ private fun RenderElement(
                         style = style.textShadowNone()
                         textShadowLayers = null
                     }
-                    cls == "text-shadow-2xs" ->
-                        textShadowLayers =
-                            listOf(
-                                TW.TextShadow(
-                                    Color.Black.copy(alpha = 0.15f),
-                                    blur = 0,
-                                    x = 0,
-                                    y = 1,
-                                ),
+                    cls == "text-shadow-2xs" -> {
+                        style =
+                            style.textShadow(
+                                Color.Black.copy(alpha = 0.15f),
+                                blur = 0,
+                                x = 0,
+                                y = 1,
                             )
-                    cls == "text-shadow-xs" ->
-                        textShadowLayers =
-                            listOf(
-                                TW.TextShadow(
-                                    Color.Black.copy(alpha = 0.2f),
-                                    blur = 1,
-                                    x = 0,
-                                    y = 1,
-                                ),
-                            )
+                        textShadowLayers = null
+                    }
+                    cls == "text-shadow-xs" -> {
+                        style =
+                            style.textShadow(Color.Black.copy(alpha = 0.2f), blur = 1, x = 0, y = 1)
+                        textShadowLayers = null
+                    }
                     cls == "text-shadow-sm" ->
                         textShadowLayers =
                             listOf(
@@ -3515,24 +3712,9 @@ private fun RenderElement(
                     "capitalize" in node.classes -> TextCaseTransform.Capitalize
                     else -> TextCaseTransform.None
                 }
-            if (style.lineHeight.isEm && style.lineHeight.value <= 1.35f) {
-                style =
-                    style.copy(
-                        lineHeightStyle =
-                            LineHeightStyle(
-                                alignment = LineHeightStyle.Alignment.Center,
-                                trim = LineHeightStyle.Trim.Both,
-                                mode = LineHeightStyle.Mode.Tight,
-                            ),
-                    )
-            }
             val textContent = applyTextCase(extractPlainText(node.children), caseTransform)
             if (hasBgClipText && gradSpec.kind != null) {
-                val stops =
-                    buildGradientStopsKt(gradSpec).map { (pos, c) ->
-                        pos to c.convert(ColorSpaces.ExtendedSrgb)
-                    }
-                style = style.bgClipText(Brush.horizontalGradient(*stops.toTypedArray()))
+                style = style.bgClipText(buildTextGradientBrush(gradSpec))
             }
             val hasSpanChildren = elemChildren.any { it.kind == "span" }
             val maxLines = if (isTruncate) 1 else lineClamp ?: Int.MAX_VALUE
@@ -3541,7 +3723,8 @@ private fun RenderElement(
                 if (isTruncate || lineClamp != null) TextOverflow.Ellipsis else TextOverflow.Clip
             val layers = textShadowLayers
             if (hasSpanChildren) {
-                val annotated = buildInlineAnnotatedString(node.children, theme, caseTransform)
+                val annotated =
+                    buildInlineAnnotatedString(node.children, theme, caseTransform, style.color)
                 BasicText(
                     text = annotated,
                     modifier = modifier,
@@ -3812,8 +3995,82 @@ private fun isImageObjectClass(cls: String): Boolean =
             "object-right-bottom",
         )
 
-private fun makeTestImageBitmap(name: String): ImageBitmap {
-    require(name == "quadrant-2x1") { "Unsupported test image: $name" }
+private fun buildTextGradientBrush(spec: GradientSpec): Brush {
+    val rawStops = checkedStops(buildGradientStopsKt(spec))
+    return when (val gk = spec.kind) {
+        is GradientKind.Linear -> {
+            val angle = (gk.degrees % 360.0) * kotlin.math.PI / 180.0
+            val lower = minOf(0f, rawStops.first().first)
+            val upper = maxOf(1f, rawStops.last().first)
+            val span = upper.toDouble() - lower
+            val normalized =
+                rawStops
+                    .map { ((it.first.toDouble() - lower) / span).toFloat() to it.second }
+                    .toTypedArray()
+            val stops = gradientStops(normalized, spec.interpolation)
+            object : ShaderBrush() {
+                override fun createShader(size: Size): android.graphics.Shader {
+                    val length =
+                        kotlin.math.abs(size.width * kotlin.math.sin(angle)) +
+                            kotlin.math.abs(size.height * kotlin.math.cos(angle))
+                    val dx = (kotlin.math.sin(angle) * length / 2.0).toFloat()
+                    val dy = (-kotlin.math.cos(angle) * length / 2.0).toFloat()
+                    val px = size.width / 2f
+                    val py = size.height / 2f
+                    val s = 2f * lower - 1f
+                    val e = 2f * upper - 1f
+                    return LinearGradientShader(
+                        from = androidx.compose.ui.geometry.Offset(px + dx * s, py + dy * s),
+                        to = androidx.compose.ui.geometry.Offset(px + dx * e, py + dy * e),
+                        colors = stops.map { it.second },
+                        colorStops = stops.map { it.first },
+                    )
+                }
+            }
+        }
+        is GradientKind.Radial -> {
+            val stops = gradientStops(rawStops, spec.interpolation, clipToUnit = true)
+            object : ShaderBrush() {
+                override fun createShader(size: Size): android.graphics.Shader {
+                    val pivot =
+                        androidx.compose.ui.geometry.Offset(
+                            size.width * gk.center.x,
+                            size.height * gk.center.y,
+                        )
+                    val x = maxOf(kotlin.math.abs(pivot.x), kotlin.math.abs(size.width - pivot.x))
+                    val y = maxOf(kotlin.math.abs(pivot.y), kotlin.math.abs(size.height - pivot.y))
+                    val r = kotlin.math.hypot(x, y).coerceAtLeast(0.0001f)
+                    return RadialGradientShader(
+                        center = pivot,
+                        radius = r,
+                        colors = stops.map { it.second },
+                        colorStops = stops.map { it.first },
+                    )
+                }
+            }
+        }
+        is GradientKind.Conic -> {
+            val stops = gradientStops(rawStops, spec.interpolation, clipToUnit = true)
+            object : ShaderBrush() {
+                override fun createShader(size: Size): android.graphics.Shader {
+                    val pivot =
+                        androidx.compose.ui.geometry.Offset(
+                            size.width * gk.center.x,
+                            size.height * gk.center.y,
+                        )
+                    return SweepGradientShader(
+                        center = pivot,
+                        colors = stops.map { it.second },
+                        colorStops = stops.map { it.first },
+                    )
+                }
+            }
+        }
+        null -> error("bg-clip-text without gradient kind")
+    }
+}
+
+private val quadrantTestImageBitmap: ImageBitmap by lazy {
     val width = 192
     val height = 96
     val pixels = IntArray(width * height)
@@ -3828,9 +4085,15 @@ private fun makeTestImageBitmap(name: String): ImageBitmap {
                 }
         }
     }
-    return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888).asImageBitmap()
+    Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888).asImageBitmap()
 }
 
+private fun makeTestImageBitmap(name: String): ImageBitmap {
+    require(name == "quadrant-2x1") { "Unsupported test image: $name" }
+    return quadrantTestImageBitmap
+}
+
+@Composable
 private fun tryParseInset(
     cls: String,
     spec: PositionSpec,
@@ -4041,6 +4304,7 @@ private fun applyInnerClass(
     cls: String,
     nodeKind: String,
     theme: Map<String, String>,
+    currentColor: Color = TW.Palette.black,
 ): Modifier {
     if (
         nodeKind == "flex" &&
@@ -4152,7 +4416,15 @@ private fun applyInnerClass(
             modifier.opacityPercent(pct)
         }
         cls.startsWith("bg-") ->
-            when (val cv = parseColorToken(cls.removePrefix("bg-"), "background-color", theme)) {
+            when (
+                val cv =
+                    parseColorToken(
+                        cls.removePrefix("bg-"),
+                        "background-color",
+                        theme,
+                        currentColor,
+                    )
+            ) {
                 is ColorValue.Direct -> modifier.bg(cv.color)
                 is ColorValue.Theme -> modifier.bg(cv.token)
             }

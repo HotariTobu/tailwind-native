@@ -68,12 +68,36 @@ private val defaultLineHeightStyle =
         mode = LineHeightStyle.Mode.Fixed,
     )
 
-private fun TextStyle.withLineHeight(height: TextUnit) =
-    copy(
+private val tightLineHeightStyle =
+    LineHeightStyle(
+        alignment = LineHeightStyle.Alignment.Center,
+        trim = LineHeightStyle.Trim.Both,
+        mode = LineHeightStyle.Mode.Tight,
+    )
+
+private fun TextStyle.withLineHeight(height: TextUnit): TextStyle {
+    val isTight =
+        (height.isEm && height.value <= 1.35f) ||
+            (height.isSp &&
+                fontSize.isSp &&
+                fontSize.value > 0f &&
+                height.value / fontSize.value <= 1.35f)
+    val resolvedLineHeightStyle =
+        if (
+            lineHeightStyle == null ||
+                lineHeightStyle == defaultLineHeightStyle ||
+                lineHeightStyle == tightLineHeightStyle
+        ) {
+            if (isTight) tightLineHeightStyle else defaultLineHeightStyle
+        } else {
+            lineHeightStyle
+        }
+    return copy(
         lineHeight = height,
-        lineHeightStyle = lineHeightStyle ?: defaultLineHeightStyle,
+        lineHeightStyle = resolvedLineHeightStyle,
         platformStyle = platformStyle ?: PlatformTextStyle(includeFontPadding = false),
     )
+}
 
 fun TextStyle.leading(value: Number): TextStyle = withLineHeight(TW.spacing(value).value.sp)
 

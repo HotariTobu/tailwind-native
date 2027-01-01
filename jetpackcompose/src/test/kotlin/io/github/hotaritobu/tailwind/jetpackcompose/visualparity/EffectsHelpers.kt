@@ -62,49 +62,10 @@ internal sealed interface FilterOp {
 
     data class Sepia(val percent: Double) : FilterOp
 
-    data class DropShadow(val color: Color, val blur: Double, val x: Double, val y: Double) :
-        FilterOp
-}
+    data class DropShadowToken(val token: TW.DropShadow, val color: Color? = null) : FilterOp
 
-internal fun isEffectsClass(cls: String): Boolean {
-    val body = cls.removePrefix("-")
-    return cls.startsWith("bg-clip-") ||
-        cls.startsWith("bg-origin-") ||
-        body.startsWith("bg-linear-") ||
-        cls.startsWith("bg-radial") ||
-        body.startsWith("bg-conic") ||
-        cls == "bg-[linear-gradient(to_bottom,red,blue)]" ||
-        cls.startsWith("from-") ||
-        cls.startsWith("via-") ||
-        cls.startsWith("to-") ||
-        cls.startsWith("shadow-") ||
-        cls == "inset-shadow" ||
-        cls.startsWith("inset-shadow-") ||
-        cls == "filter-none" ||
-        cls.startsWith("blur-") ||
-        cls.startsWith("brightness-") ||
-        cls.startsWith("contrast-") ||
-        cls == "grayscale" ||
-        cls.startsWith("grayscale-") ||
-        body.startsWith("hue-rotate-") ||
-        cls == "invert" ||
-        cls.startsWith("invert-") ||
-        cls.startsWith("saturate-") ||
-        cls == "sepia" ||
-        cls.startsWith("sepia-") ||
-        cls == "drop-shadow" ||
-        cls.startsWith("drop-shadow-") ||
-        cls.startsWith("drop-shadow/") ||
-        cls.startsWith("mix-blend-") ||
-        cls.startsWith("mask-") ||
-        body.startsWith("translate-") ||
-        body.startsWith("rotate-") ||
-        body.startsWith("scale-") ||
-        body.startsWith("skew-") ||
-        cls.startsWith("origin-") ||
-        cls.startsWith("perspective-") ||
-        cls == "backface-hidden" ||
-        cls == "backface-visible"
+    data class DropShadowCustom(val color: Color, val blur: Double, val x: Double, val y: Double) :
+        FilterOp
 }
 
 internal fun parseCSSLengthSimple(raw: String): Double? {
@@ -125,18 +86,31 @@ internal fun parseAngleDegrees(raw: String): Double? {
     }
 }
 
-internal fun parsePerspectivePx(classes: List<String>, theme: Map<String, String>): Double? {
+internal fun parsePerspectivePx(
+    classes: List<String>,
+    theme: Map<String, String>,
+): Pair<Double?, Set<String>> {
+    var result: Double? = null
+    val consumed = mutableSetOf<String>()
     for (cls in classes) {
-        if (cls == "perspective-none") return null
-        if (cls == "perspective-normal")
-            return theme["--perspective-normal"]?.let(::parseCSSLengthSimple) ?: 500.0
-        if (cls == "perspective-dramatic")
-            return theme["--perspective-dramatic"]?.let(::parseCSSLengthSimple) ?: 100.0
-        if (cls.startsWith("perspective-[") && cls.endsWith("]")) {
-            return parseCSSLengthSimple(cls.substring(13, cls.length - 1))
+        if (cls == "perspective-none") {
+            result = null
+            consumed.add(cls)
+        } else if (cls == "perspective-normal") {
+            result = theme["--perspective-normal"]?.let(::parseCSSLengthSimple) ?: 500.0
+            consumed.add(cls)
+        } else if (cls == "perspective-dramatic") {
+            result = theme["--perspective-dramatic"]?.let(::parseCSSLengthSimple) ?: 100.0
+            consumed.add(cls)
+        } else if (cls.startsWith("perspective-[") && cls.endsWith("]")) {
+            val px = parseCSSLengthSimple(cls.substring(13, cls.length - 1))
+            if (px != null) {
+                result = px
+                consumed.add(cls)
+            }
         }
     }
-    return null
+    return result to consumed
 }
 
 internal fun parseOrigin(
@@ -427,26 +401,38 @@ internal fun parseFilterClassesKt(
     classes: List<String>,
     theme: Map<String, String>,
     resolveColor: (String, String?) -> Color,
-): List<FilterOp> {
+): Pair<List<FilterOp>, Set<String>> {
     val ops = mutableListOf<FilterOp>()
+    val consumed = mutableSetOf<String>()
     var hasDropBase = false
     var dropColor: Color? = null
     for (cls in classes) {
-        if (cls == "filter-none" || cls == "drop-shadow-none") continue
+        if (cls == "filter-none") {
+            consumed.add(cls)
+            continue
+        }
+        if (cls == "drop-shadow-none") {
+            ops.add(FilterOp.DropShadowToken(TW.DropShadow.None))
+            consumed.add(cls)
+            continue
+        }
         if (cls == "blur-none") {
             theme["--blur-none"]
                 ?.let(::parseCSSLengthSimple)
                 ?.takeIf { it > 0 }
                 ?.let { ops.add(FilterOp.Blur(it.toFloat())) }
+            consumed.add(cls)
             continue
         }
         if (cls == "drop-shadow-base") {
             hasDropBase = true
+            consumed.add(cls)
             continue
         }
         if (cls.startsWith("blur-[") && cls.endsWith("]")) {
             parseCSSLengthSimple(cls.substring(6, cls.length - 1))?.let {
                 ops.add(FilterOp.Blur(it.toFloat()))
+                consumed.add(cls)
             }
             continue
         }
@@ -456,7 +442,10 @@ internal fun parseFilterClassesKt(
                 if (raw.startsWith("[") && raw.endsWith("]"))
                     raw.substring(1, raw.length - 1).toDoubleOrNull()?.times(100.0)
                 else raw.toDoubleOrNull()
-            if (pct != null) ops.add(FilterOp.Brightness(pct))
+            if (pct != null) {
+                ops.add(FilterOp.Brightness(pct))
+                consumed.add(cls)
+            }
             continue
         }
         if (cls.startsWith("contrast-")) {
@@ -465,15 +454,22 @@ internal fun parseFilterClassesKt(
                 if (raw.startsWith("[") && raw.endsWith("]"))
                     raw.substring(1, raw.length - 1).toDoubleOrNull()?.times(100.0)
                 else raw.toDoubleOrNull()
-            if (pct != null) ops.add(FilterOp.Contrast(pct))
+            if (pct != null) {
+                ops.add(FilterOp.Contrast(pct))
+                consumed.add(cls)
+            }
             continue
         }
         if (cls == "grayscale") {
             ops.add(FilterOp.Grayscale(100.0))
+            consumed.add(cls)
             continue
         }
         if (cls.startsWith("grayscale-")) {
-            cls.removePrefix("grayscale-").toDoubleOrNull()?.let { ops.add(FilterOp.Grayscale(it)) }
+            cls.removePrefix("grayscale-").toDoubleOrNull()?.let {
+                ops.add(FilterOp.Grayscale(it))
+                consumed.add(cls)
+            }
             continue
         }
         if (cls.startsWith("hue-rotate-") || cls.startsWith("-hue-rotate-")) {
@@ -481,15 +477,22 @@ internal fun parseFilterClassesKt(
             val raw =
                 cls.removePrefix(if (neg) "-hue-rotate-" else "hue-rotate-")
                     .removeSurrounding("[", "]")
-            parseAngleDegrees(raw)?.let { ops.add(FilterOp.HueRotate(if (neg) -it else it)) }
+            parseAngleDegrees(raw)?.let {
+                ops.add(FilterOp.HueRotate(if (neg) -it else it))
+                consumed.add(cls)
+            }
             continue
         }
         if (cls == "invert") {
             ops.add(FilterOp.Invert(100.0))
+            consumed.add(cls)
             continue
         }
         if (cls.startsWith("invert-")) {
-            cls.removePrefix("invert-").toDoubleOrNull()?.let { ops.add(FilterOp.Invert(it)) }
+            cls.removePrefix("invert-").toDoubleOrNull()?.let {
+                ops.add(FilterOp.Invert(it))
+                consumed.add(cls)
+            }
             continue
         }
         if (cls.startsWith("saturate-")) {
@@ -498,11 +501,15 @@ internal fun parseFilterClassesKt(
                 if (raw.startsWith("[") && raw.endsWith("]"))
                     raw.substring(1, raw.length - 1).toDoubleOrNull()?.times(100.0)
                 else raw.toDoubleOrNull()
-            if (pct != null) ops.add(FilterOp.Saturate(pct))
+            if (pct != null) {
+                ops.add(FilterOp.Saturate(pct))
+                consumed.add(cls)
+            }
             continue
         }
         if (cls == "sepia") {
             ops.add(FilterOp.Sepia(100.0))
+            consumed.add(cls)
             continue
         }
         if (cls.startsWith("sepia-")) {
@@ -511,52 +518,71 @@ internal fun parseFilterClassesKt(
                 if (raw.startsWith("[") && raw.endsWith("%]"))
                     raw.substring(1, raw.length - 2).toDoubleOrNull()
                 else raw.toDoubleOrNull()
-            if (pct != null) ops.add(FilterOp.Sepia(pct))
+            if (pct != null) {
+                ops.add(FilterOp.Sepia(pct))
+                consumed.add(cls)
+            }
             continue
         }
         if (cls == "drop-shadow") {
-            ops.add(FilterOp.DropShadow(Color.Black.copy(alpha = 0.05f), 1.0, 0.0, 1.0))
+            ops.add(FilterOp.DropShadowToken(TW.DropShadow.Xs))
+            consumed.add(cls)
             continue
         }
         if (cls.startsWith("drop-shadow/")) {
             cls.removePrefix("drop-shadow/").toFloatOrNull()?.let { a ->
-                ops.add(FilterOp.DropShadow(Color.Black.copy(alpha = a / 100f), 1.0, 0.0, 1.0))
+                ops.add(
+                    FilterOp.DropShadowToken(TW.DropShadow.Xs, Color.Black.copy(alpha = a / 100f)),
+                )
+                consumed.add(cls)
             }
             continue
         }
         if (cls == "drop-shadow-xs") {
-            ops.add(FilterOp.DropShadow(Color.Black.copy(alpha = 0.05f), 1.0, 0.0, 1.0))
+            ops.add(FilterOp.DropShadowToken(TW.DropShadow.Xs))
+            consumed.add(cls)
             continue
         }
         if (cls == "drop-shadow-sm") {
-            ops.add(FilterOp.DropShadow(Color.Black.copy(alpha = 0.15f), 2.0, 0.0, 1.0))
+            ops.add(FilterOp.DropShadowToken(TW.DropShadow.Sm))
+            consumed.add(cls)
             continue
         }
         if (cls == "drop-shadow-md") {
-            ops.add(FilterOp.DropShadow(Color.Black.copy(alpha = 0.12f), 3.0, 0.0, 3.0))
+            ops.add(FilterOp.DropShadowToken(TW.DropShadow.Md))
+            consumed.add(cls)
             continue
         }
         if (cls == "drop-shadow-lg") {
-            ops.add(FilterOp.DropShadow(Color.Black.copy(alpha = 0.15f), 4.0, 0.0, 4.0))
+            ops.add(FilterOp.DropShadowToken(TW.DropShadow.Lg))
+            consumed.add(cls)
             continue
         }
         if (cls == "drop-shadow-xl") {
-            ops.add(FilterOp.DropShadow(Color.Black.copy(alpha = 0.1f), 7.0, 0.0, 9.0))
+            ops.add(FilterOp.DropShadowToken(TW.DropShadow.Xl))
+            consumed.add(cls)
+            continue
+        }
+        if (cls == "drop-shadow-2xl") {
+            ops.add(FilterOp.DropShadowToken(TW.DropShadow.Xxl))
+            consumed.add(cls)
             continue
         }
         if (cls == "drop-shadow-[0_0_red]") {
-            ops.add(FilterOp.DropShadow(Color.Red, 0.0, 0.0, 0.0))
+            ops.add(FilterOp.DropShadowCustom(Color.Red, 0.0, 0.0, 0.0))
+            consumed.add(cls)
             continue
         }
         if (cls.startsWith("drop-shadow-")) {
             dropColor = resolveColor(cls.removePrefix("drop-shadow-"), null)
+            consumed.add(cls)
             continue
         }
     }
     if (hasDropBase) {
-        ops.add(FilterOp.DropShadow(dropColor ?: Color.Black, 0.0, 6.0, 6.0))
+        ops.add(FilterOp.DropShadowCustom(dropColor ?: Color.Black, 0.0, 6.0, 6.0))
     }
-    return ops
+    return ops to consumed
 }
 
 internal fun parseTransformSpecKt(
@@ -564,19 +590,23 @@ internal fun parseTransformSpecKt(
     theme: Map<String, String>,
     boxW: Double,
     boxH: Double,
-): TransformSpec {
+): Pair<TransformSpec, Set<String>> {
     var spec = TransformSpec()
+    val consumed = mutableSetOf<String>()
     for (cls in classes) {
         if (cls == "backface-hidden") {
             spec = spec.copy(backface = TW.Backface.Hidden)
+            consumed.add(cls)
             continue
         }
         if (cls == "backface-visible") {
             spec = spec.copy(backface = TW.Backface.Visible)
+            consumed.add(cls)
             continue
         }
         parseOrigin(cls, theme, boxW, boxH)?.let {
             spec = spec.copy(origin = it)
+            consumed.add(cls)
             continue
         }
         val neg = cls.startsWith("-")
@@ -593,9 +623,12 @@ internal fun parseTransformSpecKt(
                         arg == "1/2" -> boxW / 2.0
                         arg.startsWith("[") && arg.endsWith("]") ->
                             parseCSSLengthSimple(arg.substring(1, arg.length - 1))
-                        else -> null
+                        else -> arg.toDoubleOrNull()?.times(4.0)
                     }
-                if (px != null) spec = spec.copy(translateX = sign * px)
+                if (px != null) {
+                    spec = spec.copy(translateX = sign * px)
+                    consumed.add(cls)
+                }
             }
             body.startsWith("translate-y-") -> {
                 val arg = body.removePrefix("translate-y-")
@@ -606,9 +639,12 @@ internal fun parseTransformSpecKt(
                         arg == "1/2" -> boxH / 2.0
                         arg.startsWith("[") && arg.endsWith("]") ->
                             parseCSSLengthSimple(arg.substring(1, arg.length - 1))
-                        else -> null
+                        else -> arg.toDoubleOrNull()?.times(4.0)
                     }
-                if (px != null) spec = spec.copy(translateY = sign * px)
+                if (px != null) {
+                    spec = spec.copy(translateY = sign * px)
+                    consumed.add(cls)
+                }
             }
             body.startsWith("translate-") -> {
                 val arg = body.removePrefix("translate-")
@@ -619,27 +655,33 @@ internal fun parseTransformSpecKt(
                         arg == "px" -> 1.0 to 1.0
                         arg.startsWith("[") && arg.endsWith("]") ->
                             parseCSSLengthSimple(arg.substring(1, arg.length - 1))?.let { it to it }
-                        else -> null
+                        else -> arg.toDoubleOrNull()?.times(4.0)?.let { it to it }
                     }
-                if (pair != null)
+                if (pair != null) {
                     spec =
                         spec.copy(translateX = sign * pair.first, translateY = sign * pair.second)
+                    consumed.add(cls)
+                }
             }
             body.startsWith("rotate-x-") ->
                 parseAngleDegrees(body.removePrefix("rotate-x-").removeSurrounding("[", "]"))?.let {
                     spec = spec.copy(rotateX = sign * it)
+                    consumed.add(cls)
                 }
             body.startsWith("rotate-y-") ->
                 parseAngleDegrees(body.removePrefix("rotate-y-").removeSurrounding("[", "]"))?.let {
                     spec = spec.copy(rotateY = sign * it)
+                    consumed.add(cls)
                 }
             body.startsWith("rotate-z-") ->
                 parseAngleDegrees(body.removePrefix("rotate-z-").removeSurrounding("[", "]"))?.let {
                     spec = spec.copy(rotateZ = sign * it)
+                    consumed.add(cls)
                 }
             body.startsWith("rotate-") ->
                 parseAngleDegrees(body.removePrefix("rotate-").removeSurrounding("[", "]"))?.let {
                     spec = spec.copy(rotateZ = sign * it)
+                    consumed.add(cls)
                 }
             body.startsWith("scale-x-") -> {
                 val arg = body.removePrefix("scale-x-")
@@ -647,7 +689,10 @@ internal fun parseTransformSpecKt(
                     if (arg.startsWith("[") && arg.endsWith("]"))
                         arg.substring(1, arg.length - 1).toDoubleOrNull()?.times(100.0)
                     else arg.toDoubleOrNull()
-                if (pct != null) spec = spec.copy(scaleX = sign * pct)
+                if (pct != null) {
+                    spec = spec.copy(scaleX = sign * pct)
+                    consumed.add(cls)
+                }
             }
             body.startsWith("scale-y-") -> {
                 val arg = body.removePrefix("scale-y-")
@@ -655,7 +700,10 @@ internal fun parseTransformSpecKt(
                     if (arg.startsWith("[") && arg.endsWith("]"))
                         arg.substring(1, arg.length - 1).toDoubleOrNull()?.times(100.0)
                     else arg.toDoubleOrNull()
-                if (pct != null) spec = spec.copy(scaleY = sign * pct)
+                if (pct != null) {
+                    spec = spec.copy(scaleY = sign * pct)
+                    consumed.add(cls)
+                }
             }
             body.startsWith("scale-") -> {
                 val arg = body.removePrefix("scale-")
@@ -663,21 +711,27 @@ internal fun parseTransformSpecKt(
                     if (arg.startsWith("[") && arg.endsWith("]"))
                         arg.substring(1, arg.length - 1).toDoubleOrNull()?.times(100.0)
                     else arg.toDoubleOrNull()
-                if (pct != null) spec = spec.copy(scaleX = sign * pct, scaleY = sign * pct)
+                if (pct != null) {
+                    spec = spec.copy(scaleX = sign * pct, scaleY = sign * pct)
+                    consumed.add(cls)
+                }
             }
             body.startsWith("skew-x-") ->
                 parseAngleDegrees(body.removePrefix("skew-x-").removeSurrounding("[", "]"))?.let {
                     spec = spec.copy(skewX = sign * it)
+                    consumed.add(cls)
                 }
             body.startsWith("skew-y-") ->
                 parseAngleDegrees(body.removePrefix("skew-y-").removeSurrounding("[", "]"))?.let {
                     spec = spec.copy(skewY = sign * it)
+                    consumed.add(cls)
                 }
             body.startsWith("skew-") ->
                 parseAngleDegrees(body.removePrefix("skew-").removeSurrounding("[", "]"))?.let {
                     spec = spec.copy(skewX = sign * it, skewY = sign * it)
+                    consumed.add(cls)
                 }
         }
     }
-    return spec
+    return spec to consumed
 }
