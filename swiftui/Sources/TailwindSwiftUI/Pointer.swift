@@ -125,7 +125,9 @@ extension TW {
             content.pointerStyle(style.native(rtl: direction == .rightToLeft))
                 .pointerVisibility(style == .none ? .hidden : .visible)
                 .overlay {
-                    TWCursorRegion(cursor: style.appKitCursor).allowsHitTesting(false).accessibilityHidden(true)
+                    if let cursor = style.appKitCursor {
+                        TWCursorRegion(cursor: cursor).allowsHitTesting(false).accessibilityHidden(true)
+                    }
                 }
         }
     }

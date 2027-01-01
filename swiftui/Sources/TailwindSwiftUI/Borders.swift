@@ -152,68 +152,6 @@ struct TWOutlineShape: Shape {
     }
 }
 
-private struct TWEdgeBorder: ViewModifier {
-    @Environment(\.layoutDirection) private var direction
-    let edges: Set<TW.Edge>
-    let color: Color
-    let width: CGFloat
-    let style: TW.LineStyle
-    func body(content: Content) -> some View {
-        content.overlay {
-            GeometryReader { proxy in
-                let w = min(width, proxy.size.width)
-                let h = min(width, proxy.size.height)
-                let left = edges.contains(.left) || edges.contains(direction == .leftToRight ? .start : .end)
-                let right = edges.contains(.right) || edges.contains(direction == .leftToRight ? .end : .start)
-                let bands = [
-                    (edges.contains(.top), CGRect(x: 0, y: 0, width: proxy.size.width, height: h), true),
-                    (
-                        edges.contains(.bottom),
-                        CGRect(x: 0, y: proxy.size.height - h, width: proxy.size.width, height: h), true
-                    ),
-                    (left, CGRect(x: 0, y: 0, width: w, height: proxy.size.height), false),
-                    (right, CGRect(x: proxy.size.width - w, y: 0, width: w, height: proxy.size.height), false),
-                ]
-                bands.filter { $0.0 }.reduce(Path()) { path, band in
-                    path.union(twBorderBand(band.1, horizontal: band.2, style: style))
-                }.fill(color).environment(\.layoutDirection, .leftToRight)
-                    .clipped()
-            }.allowsHitTesting(false)
-        }
-    }
-}
-
-private func twBorderBand(_ band: CGRect, horizontal: Bool, style: TW.LineStyle) -> Path {
-    let thickness = horizontal ? band.height : band.width
-    guard thickness > 0, band.width > 0, band.height > 0, style != .none else { return Path() }
-    switch style {
-    case .none: return Path()
-    case .solid: return Path(band)
-    case .double:
-        var path = Path()
-        if horizontal {
-            path.addRect(CGRect(x: band.minX, y: band.minY, width: band.width, height: thickness / 3))
-            path.addRect(CGRect(x: band.minX, y: band.maxY - thickness / 3, width: band.width, height: thickness / 3))
-        } else {
-            path.addRect(CGRect(x: band.minX, y: band.minY, width: thickness / 3, height: band.height))
-            path.addRect(CGRect(x: band.maxX - thickness / 3, y: band.minY, width: thickness / 3, height: band.height))
-        }
-        return path
-    case .dashed, .dotted:
-        let line = CGMutablePath()
-        line.move(to: horizontal ? CGPoint(x: band.minX, y: band.midY) : CGPoint(x: band.midX, y: band.minY))
-        line.addLine(to: horizontal ? CGPoint(x: band.maxX, y: band.midY) : CGPoint(x: band.midX, y: band.maxY))
-        return Path(
-            line.copy(
-                dashingWithPhase: 0,
-                lengths: style == .dashed ? [3 * thickness, 3 * thickness] : [0, 2 * thickness]
-            )
-            .copy(
-                strokingWithWidth: thickness, lineCap: style == .dotted ? .round : .butt,
-                lineJoin: .miter, miterLimit: 10))
-    }
-}
-
 func twDividerEdges(horizontal: Bool, index: Int, count: Int, reverse: Bool) -> Set<TW.Edge> {
     guard !TW.matchesChild(.last, index: index, count: count) else { return [] }
     return [horizontal ? (reverse ? .start : .end) : (reverse ? .top : .bottom)]

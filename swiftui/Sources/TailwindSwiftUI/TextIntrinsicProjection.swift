@@ -99,6 +99,7 @@ private struct TWNativeFrameIntrinsicLeaf<Modifier: ViewModifier>: View {
         }
         .layoutValue(key: TWFractionContextKey.self, value: owner.context)
         .layoutValue(key: TWTextIntrinsicContextKey.self, value: owner.context)
+        .containerValue(\.twNativeSizingContext, owner.context)
     }
 }
 private struct TWNativeFrameIntrinsicLayout: Layout {

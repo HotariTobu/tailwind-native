@@ -224,6 +224,7 @@ private struct TWFieldSizingView<Content: View>: View, TWSizingSource, TWTextInt
             .environment(\.twFieldSizingOwner, active ? owner : inherited)
             .layoutValue(key: TWFractionContextKey.self, value: context)
             .layoutValue(key: TWTextIntrinsicContextKey.self, value: context)
+            .containerValue(\.twNativeSizingContext, context)
     }
     @ViewBuilder private func scoped(owner: TWFieldSizingOwner, context: TWPreferredSizeContext) -> some View {
         #if os(macOS) || os(iOS) || os(visionOS)

@@ -177,6 +177,7 @@ private struct TWForEachSizingLeaf: View {
         .layoutValue(key: TWTextIntrinsicContextKey.self, value: selected?.intrinsicText == true ? context : nil)
         // An immutable value also invalidates native parent caches when a ratio or bound changes.
         .layoutValue(key: TWForEachSizingTraitsKey.self, value: traits.map(TWForEachSizingSnapshot.init))
+        .containerValue(\.twNativeSizingContext, context)
     }
 }
 

@@ -79,6 +79,15 @@ final class TWFlexAllocationContext: Sendable, Equatable {
 struct TWFlexAllocationKey: LayoutValueKey {
     static let defaultValue: TWFlexAllocationContext? = nil
 }
+private struct TWFlexAllocationContainerKey: ContainerValueKey {
+    static let defaultValue: TWFlexAllocationContext? = nil
+}
+extension ContainerValues {
+    var twFlexAllocation: TWFlexAllocationContext? {
+        get { self[TWFlexAllocationContainerKey.self] }
+        set { self[TWFlexAllocationContainerKey.self] = newValue }
+    }
+}
 
 /// Native children retain their identity and source order; order changes only placement.
 public struct TWFlex<Content: View>: View {
@@ -147,6 +156,7 @@ public struct TWFlex<Content: View>: View {
             TWLayoutSizingContent(content: content)
         }
         .layoutValue(key: TWFlexAllocationKey.self, value: allocation)
+        .containerValue(\.twFlexAllocation, allocation)
     }
 }
 
@@ -336,7 +346,7 @@ struct TWFlexLayout: Layout {
                     print(
                         "ELEMENT_FLEX_COLD_DIAGNOSTIC", "proposal", proposed,
                         "fraction", TWSizingTraits(child).widthFraction as Any,
-                        "context", child[TWFractionContextKey.self].map(ObjectIdentifier.init) as Any)
+                        "context", child.twFractionContext.map(ObjectIdentifier.init) as Any)
                 }
             #endif
             let positioned = TWSizingTraits(child).absolutePosition != nil
@@ -346,16 +356,14 @@ struct TWFlexLayout: Layout {
             var configuration = TWSizingConfiguration(
                 axes: axes, width: referenceWidth, height: referenceHeight,
                 allowsProposalFractionReference: false, preservesIntrinsicTextBlockSize: !horizontal)
-            let contexts = [
-                child[TWPreferredWidthKey.self], child[TWPreferredHeightKey.self], child[TWFractionContextKey.self],
-            ]
-            for context in contexts { context?.configure(configuration) }
-            child[TWFlexAllocationKey.self]?.setExpandsHeightToProposal(false)
-            if child[TWFractionContextKey.self] != nil {
+            let contexts = child.twSizingContexts
+            for context in contexts { context.configure(configuration) }
+            child.twFlexAllocation?.setExpandsHeightToProposal(false)
+            if child.twFractionContext != nil {
                 _ = child.sizeThatFits(proposal(nil, crossLimit))
                 if positioned != (TWSizingTraits(child).absolutePosition != nil) {
                     configuration.axes = positioned ? (horizontal ? .horizontal : .vertical) : []
-                    for context in contexts { context?.configure(configuration) }
+                    for context in contexts { context.configure(configuration) }
                     _ = child.sizeThatFits(.unspecified)
                 }
             }
@@ -369,7 +377,7 @@ struct TWFlexLayout: Layout {
                 print(
                     "ELEMENT_FLEX_WARM_DIAGNOSTIC", "reference", referenceWidth as Any,
                     "fractions", traits.map(\.widthFraction),
-                    "contexts", subviews.map { $0[TWFractionContextKey.self].map(ObjectIdentifier.init) })
+                    "contexts", subviews.map { $0.twFractionContext.map(ObjectIdentifier.init) })
             }
         #endif
         let margins = traits.map {
@@ -460,7 +468,7 @@ struct TWFlexLayout: Layout {
             var descent: CGFloat = 0
             for (offset, index) in group.enumerated() {
                 if !horizontal {
-                    subviews[index][TWFlexAllocationKey.self]?.setExpandsHeightToProposal(true)
+                    subviews[index].twFlexAllocation?.setExpandsHeightToProposal(true)
                 }
                 let hasExplicitCross =
                     horizontal
@@ -621,17 +629,14 @@ struct TWFlexLayout: Layout {
                         allowsProposalFractionReference: false,
                         preservesIntrinsicTextBlockSize: !horizontal
                     )
-                    for context in [
-                        child[TWPreferredWidthKey.self], child[TWPreferredHeightKey.self],
-                        child[TWFractionContextKey.self],
-                    ] {
-                        context?.configure(stretchConfig)
+                    for context in child.twSizingContexts {
+                        context.configure(stretchConfig)
                     }
                     stretchedCross = targetCross
                 } else {
                     stretchedCross = stretch ? line.cross : nil
                 }
-                child[TWFlexAllocationKey.self]?.setExpandsHeightToProposal(!horizontal || stretchCross)
+                child.twFlexAllocation?.setExpandsHeightToProposal(!horizontal || stretchCross)
                 let childCross =
                     stretch
                     ? cross(child.sizeThatFits(proposal(item.length, stretchedCross))) : item.cross

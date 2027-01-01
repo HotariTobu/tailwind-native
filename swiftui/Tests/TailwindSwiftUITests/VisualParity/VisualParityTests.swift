@@ -4089,17 +4089,58 @@ private struct ComparisonTaskResult: Sendable {
 }
 
 private final class BrowserRefCache: @unchecked Sendable {
+    private final class Node {
+        let key: String
+        let image: RGBAImage
+        let bytes: Int
+        var prev: Node?
+        var next: Node?
+
+        init(key: String, image: RGBAImage, bytes: Int) {
+            self.key = key
+            self.image = image
+            self.bytes = bytes
+        }
+    }
+
     private let lock = NSLock()
-    private var entries: [String: RGBAImage] = [:]
+    private var entries: [String: Node] = [:]
+    private var head: Node?
+    private var tail: Node?
     private var currentBytes = 0
     private let maxBytes = 32 * 1024 * 1024
     private let maxEntryBytes = 2 * 1024 * 1024
 
+    private func moveToHead(_ node: Node) {
+        guard head !== node else { return }
+        removeNode(node)
+        insertAtHead(node)
+    }
+
+    private func insertAtHead(_ node: Node) {
+        node.prev = nil
+        node.next = head
+        head?.prev = node
+        head = node
+        if tail == nil { tail = node }
+    }
+
+    private func removeNode(_ node: Node) {
+        let prev = node.prev
+        let next = node.next
+        if let prev { prev.next = next } else { head = next }
+        if let next { next.prev = prev } else { tail = prev }
+        node.prev = nil
+        node.next = nil
+    }
+
     func load(key: String, url: URL) throws -> RGBAImage {
         lock.lock()
-        if let cached = entries[key] {
+        if let node = entries[key] {
+            moveToHead(node)
+            let image = node.image
             lock.unlock()
-            return cached
+            return image
         }
         lock.unlock()
 
@@ -4110,14 +4151,21 @@ private final class BrowserRefCache: @unchecked Sendable {
         }
 
         lock.lock()
-        if entries[key] == nil {
-            if currentBytes + entryBytes > maxBytes {
-                entries.removeAll(keepingCapacity: true)
-                currentBytes = 0
-            }
-            entries[key] = decoded
-            currentBytes += entryBytes
+        if let existing = entries[key] {
+            moveToHead(existing)
+            let image = existing.image
+            lock.unlock()
+            return image
         }
+        while currentBytes + entryBytes > maxBytes, let oldest = tail {
+            removeNode(oldest)
+            entries.removeValue(forKey: oldest.key)
+            currentBytes -= oldest.bytes
+        }
+        let node = Node(key: key, image: decoded, bytes: entryBytes)
+        insertAtHead(node)
+        entries[key] = node
+        currentBytes += entryBytes
         lock.unlock()
         return decoded
     }

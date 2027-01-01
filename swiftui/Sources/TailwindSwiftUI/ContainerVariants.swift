@@ -80,11 +80,11 @@ private struct TWContainerContainmentLayout: Layout {
                 height: containsHeight ? (proposal.height.flatMap { $0.isFinite ? max(0, $0) : nil } ?? 0) : 0
             )
         }
-        let metadata = child[TWElementSizingMetadataKey.self]
+        let metadata = child.twElementSizingMetadata
         var traits = metadata?.applying(to: TWSizingTraits(child)) ?? TWSizingTraits(child)
         // Warm cold TWElementScope/TWPreferredSize traits when a type-erased sizing
         // modifier sits inside the container's own element scope.
-        if traits.width == nil && child[TWFractionContextKey.self] != nil {
+        if traits.width == nil && child.twFractionContext != nil {
             _ = child.sizeThatFits(ProposedViewSize(width: 0, height: nil))
             traits = metadata?.applying(to: TWSizingTraits(child)) ?? TWSizingTraits(child)
         }

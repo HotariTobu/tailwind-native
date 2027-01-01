@@ -319,26 +319,29 @@ struct TWElementScope<Content: View>: View, TWElementDeclarationSource, TWStatic
                 original, decoration: state.decoration,
                 intrinsic: intrinsic)
         ) { child, nativeZ, count in
-            // Read the library's layout value while the original mounted
+            // Read the library's container values while the original mounted
             // Grid modifier is still this leaf, before inserting our Layout.
-            let mountedRoles = sharesLeafRoles ? child[_LayoutTrait<TWElementParentLayoutTraitsKey>.self] : nil
+            let values = child.containerValues
+            let mountedRoles = sharesLeafRoles ? values.twElementParentLayoutTraits : nil
             let roles = state.parentLayoutTraits.inheritingCollectionRoles(from: mountedRoles)
             let parentRoles = roles.publication(
-                mounted: roles.gridCell != nil ? child[_LayoutTrait<TWGridCellKey>.self] : nil,
-                rows: roles.subgridRows == true ? child[_LayoutTrait<TWSubgridRowsKey>.self] : nil,
-                columns: roles.subgridColumns == true ? child[_LayoutTrait<TWSubgridColumnsKey>.self] : nil)
-            let tableAllocation = child[_LayoutTrait<TWTableAllocationKey>.self]
-            let flexAllocation = child[_LayoutTrait<TWFlexAllocationKey>.self]
+                mounted: roles.gridCell != nil ? values.twGridCell : nil,
+                rows: roles.subgridRows == true ? values.twSubgridRows : nil,
+                columns: roles.subgridColumns == true ? values.twSubgridColumns : nil)
+            let tableAllocation = values.twTableAllocation
+            let flexAllocation = values.twFlexAllocation
             TWElementNativeBox(
                 content: child, state: state, capturedNativeZ: nativeZ, nativeSpacer: nativeSpacer,
                 isTextContent: content is any TWTextIntrinsicSource,
-                childTextAlignment: child[_LayoutTrait<TWTextAlignmentKey>.self],
+                childTextAlignment: values.twTextAlignment,
                 parentRoles: parentRoles, acceptsProjectedRow: count == 1,
                 initialPreferredContext: count == 1 ? state.sizingTransport?.context : nil,
                 tableAllocation: tableAllocation, flexAllocation: flexAllocation
             )
-            .twPublishingDisplay(child[_LayoutTrait<TWDisplayLayoutKey>.self])
-            .containerValue(\.twTableCell, child[_LayoutTrait<TWTableCellKey>.self])
+            .twPublishingDisplay(values.twDisplayNone)
+            .containerValue(\.twTableCell, values.twTableCell)
+            .containerValue(\.twTableAllocation, tableAllocation)
+            .containerValue(\.twFlexAllocation, flexAllocation)
         }.transformPreference(TWElementBackgroundScopePreference.self) { scopes in
             for scope in state.backgroundRelays { scopes[scope] = state.decoration.corners }
         }
@@ -407,16 +410,19 @@ private struct TWElementNativeBox<Content: View>: View {
         let painted = twElementPaint(
             content: original, state: state, geometryContext: context,
             fallbackBackground: state.background)
+        let resolvedZ = state.ownZ.map(Double.init) ?? capturedNativeZ
         let sized = twElementPreferredSizeValues(
             painted, options: layoutState.parentSizing, context: preferred,
             intrinsicText: state.intrinsicText, projectionToken: state.projectionToken,
             publishSizing: !crossesBoundary
         )
         .layoutValue(key: TWElementParentLayoutTraitsKey.self, value: parentRoles)
+        .containerValue(\.twElementParentLayoutTraits, parentRoles)
         // Keep one native modifier in a fixed position for record insertion
         // and removal. Absence restores the original leaf's native trait;
         // explicit own auto is the separate numeric zero declaration.
-        .zIndex(state.ownZ.map(Double.init) ?? capturedNativeZ)
+        .zIndex(resolvedZ)
+        .containerValue(\.twZIndex, resolvedZ)
         #if DEBUG
             let sample = TWElementGeometrySample(
                 geometry: context, allocation: preferred,
@@ -731,17 +737,26 @@ private struct TWElementLayout: Layout {
 
         mutating func populateSubviewMetadata(from subviews: Subviews, parentRoles: TWElementParentLayoutTraits?) {
             guard let child = subviews.first else { return }
-            let pw = child[TWPreferredWidthKey.self]
-            let ph = child[TWPreferredHeightKey.self]
-            let fc = child[TWFractionContextKey.self]
-            childSizingContexts = [pw, ph, fc].compactMap { $0 }
-            childFractionContext = fc
-            childGridCell = child[TWGridCellKey.self]
-            childTableAllocation = child[TWTableAllocationKey.self]
-            childFlexAllocation = child[TWFlexAllocationKey.self]
+            let values = child.containerValues
+            // A nested TWElementNativeBox owns its own sizing scope; do not forward
+            // this outer element's parent allocation into a child element's context.
+            if values.twElementSizingPublication == nil {
+                let pw = child[TWPreferredWidthKey.self]
+                let ph = child[TWPreferredHeightKey.self]
+                let fc = child[TWFractionContextKey.self]
+                childSizingContexts = [pw, ph, fc].compactMap { $0 }
+                childFractionContext = fc
+            } else {
+                childSizingContexts = []
+                childFractionContext = nil
+            }
+            childGridCell = child[TWGridCellKey.self] ?? values.twGridCell
+            childTableAllocation = child[TWTableAllocationKey.self] ?? values.twTableAllocation
+            childFlexAllocation = child[TWFlexAllocationKey.self] ?? values.twFlexAllocation
             hasSubgridContext =
                 parentRoles?.subgridColumns != nil || parentRoles?.subgridRows != nil
                 || child[TWSubgridColumnsKey.self] != nil || child[TWSubgridRowsKey.self] != nil
+                || values.twSubgridColumns != nil || values.twSubgridRows != nil
         }
 
         mutating func clearMeasurements(padding: TWBoxInsets) {
@@ -806,14 +821,16 @@ private struct TWElementLayout: Layout {
             }
             return (cached.size, cached.contentProposal)
         }
-        (child[TWSubgridRowsKey.self] ?? parentRoles?.mountedSubgridRows)?.setInsets(
-            start: padding.top + state.border.top,
-            end: padding.bottom + state.border.bottom)
-        (child[TWSubgridColumnsKey.self] ?? parentRoles?.mountedSubgridColumns)?.setInsets(
-            start: layoutDirection == .rightToLeft
-                ? padding.right + state.border.right : padding.left + state.border.left,
-            end: layoutDirection == .rightToLeft
-                ? padding.left + state.border.left : padding.right + state.border.right)
+        (child[TWSubgridRowsKey.self] ?? child.containerValues.twSubgridRows ?? parentRoles?.mountedSubgridRows)?
+            .setInsets(
+                start: padding.top + state.border.top,
+                end: padding.bottom + state.border.bottom)
+        (child[TWSubgridColumnsKey.self] ?? child.containerValues.twSubgridColumns ?? parentRoles?.mountedSubgridColumns)?
+            .setInsets(
+                start: layoutDirection == .rightToLeft
+                    ? padding.right + state.border.right : padding.left + state.border.left,
+                end: layoutDirection == .rightToLeft
+                    ? padding.left + state.border.left : padding.right + state.border.right)
         let x = axis(width, horizontal: true, intrinsic: 0, configuration: config)
         let y = axis(height, horizontal: false, intrinsic: 0, configuration: config)
         let offered = ProposedViewSize(
@@ -925,7 +942,10 @@ private struct TWElementLayout: Layout {
         // Read after native measurement: the original text source can publish its
         // immutable intrinsic packet during that measurement.
         let options = state.sizing
-        var inherited = TWSizingTraits(child)
+        // A nested TWElementNativeBox is an independent child element; do not
+        // inherit its declared sizing traits as this outer element's own traits.
+        var inherited =
+            child.containerValues.twElementSizingPublication != nil ? TWSizingTraits() : TWSizingTraits(child)
         let recoverSource =
             state.intrinsicText || options.capturesIntrinsicText || options.intrinsicSourceOverride != nil
         let recovered: CGFloat?
@@ -1040,7 +1060,8 @@ private struct TWElementLayout: Layout {
         context.update(actual)
         let offset = nativePlacementOffset(
             in: bounds, dimensions: child.dimensions(in: offer), proposal: proposal,
-            childTextAlignment: childTextAlignment ?? child[TWTextAlignmentKey.self])
+            childTextAlignment: childTextAlignment ?? child[TWTextAlignmentKey.self]
+                ?? child.containerValues.twTextAlignment)
         child.place(
             at: CGPoint(x: bounds.minX + offset.x, y: bounds.minY + offset.y),
             anchor: .topLeading, proposal: offer)
