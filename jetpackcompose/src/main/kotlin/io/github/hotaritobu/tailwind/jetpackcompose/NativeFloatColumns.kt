@@ -4,7 +4,6 @@ import android.text.Layout as AndroidTextLayout
 import android.text.SpannedString
 import android.text.TextPaint
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -16,6 +15,7 @@ import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.MultiContentMeasurePolicy
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -50,6 +50,10 @@ private class FloatColumnsMeasureCache {
         }
         return checkNotNull(value)
     }
+}
+
+private class FloatFlowHolder {
+    var flow: TWParagraphColumnFlow? = null
 }
 
 /**
@@ -95,8 +99,7 @@ fun TW.Float(
         ) {
             FloatColumnsMeasureCache()
         }
-    val flowState =
-        remember(FloatSourceIdentity(source)) { mutableStateOf<TWParagraphColumnFlow?>(null) }
+    val flowHolder = remember(FloatSourceIdentity(source)) { FloatFlowHolder() }
     val measurePolicy =
         remember(
             FloatSourceIdentity(source),
@@ -109,7 +112,7 @@ fun TW.Float(
             fragmentationRanges,
             cache,
             intrinsicCache,
-            flowState,
+            flowHolder,
         ) {
             object : MultiContentMeasurePolicy {
                 private fun IntrinsicMeasureScope.resolveGap(): Int =
@@ -277,7 +280,7 @@ fun TW.Float(
                             )
                         }
                     val flow = plan.flow
-                    if (flowState.value !== flow) flowState.value = flow
+                    flowHolder.flow = flow
                     val physical = checkNotNull(flow.physicalBounds)
                     val paragraph =
                         paragraphMeasurables
@@ -304,9 +307,20 @@ fun TW.Float(
             listOf(
                 content,
                 {
-                    val flow = flowState.value
-                    if (flow != null) {
-                        ParagraphColumnSurface(flow = flow)
+                    SubcomposeLayout { subConstraints ->
+                        val flow = flowHolder.flow
+                        val placeables =
+                            if (flow != null) {
+                                subcompose(flow) { ParagraphColumnSurface(flow = flow) }
+                                    .map {
+                                        it.measure(subConstraints)
+                                    }
+                            } else {
+                                emptyList()
+                            }
+                        layout(subConstraints.minWidth, subConstraints.minHeight) {
+                            placeables.forEach { it.place(0, 0) }
+                        }
                     }
                 },
             ),

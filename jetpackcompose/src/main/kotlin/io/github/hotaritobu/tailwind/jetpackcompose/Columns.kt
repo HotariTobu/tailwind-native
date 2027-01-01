@@ -240,5 +240,6 @@ fun TW.columns(
                 }
             }
         }
+            .displayAware()
     }
 }

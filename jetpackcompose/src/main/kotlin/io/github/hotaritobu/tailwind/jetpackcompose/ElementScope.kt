@@ -394,10 +394,15 @@ private class TWElementNode(initial: TWResolvedElementRecord) :
         val data = parentData ?: TWLayoutData()
         data.subgridRows?.setRowInsets(topInset, bottomInset)
         data.subgridColumns?.setColumnInsets(startInset, endInset)
+        val overflowHidden =
+            (elementState.decorations.lastOrNull { it is TWElementDecorationOperation.Overflow }
+                    as? TWElementDecorationOperation.Overflow)
+                ?.hidden == true
         return data.copy(
             flex = (data.flex ?: TWFlexCell()).withSizing(values),
             sizing = values,
             subgridEdgeInsets = edgeInsets,
+            overflowHidden = overflowHidden,
         )
     }
 
@@ -669,8 +674,11 @@ private class TWElementNode(initial: TWResolvedElementRecord) :
                     keyword == null && minimum,
             )
         val ownInsets = insets(horizontal)
-        val fixed = if (horizontal) size.width else size.height
-        val fraction = if (horizontal) size.widthFraction else size.heightFraction
+        val ignoreFixed =
+            minimum && allocation(horizontal).resolution?.ignoreFixedForMinIntrinsic == true
+        val fixed = if (ignoreFixed) null else if (horizontal) size.width else size.height
+        val fraction =
+            if (ignoreFixed) null else if (horizontal) size.widthFraction else size.heightFraction
         // Cyclic containing-block percentages do not create intrinsic contributions.
         val selected =
             fixed?.let(::px) ?: fraction?.viewportReference?.let { it.toDouble() * fraction.value }

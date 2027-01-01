@@ -2,8 +2,16 @@ package io.github.hotaritobu.tailwind.jetpackcompose
 
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.node.LayoutModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.TraversableNode
+import androidx.compose.ui.node.findNearestAncestor
+import androidx.compose.ui.node.invalidateMeasurement
+import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.unit.Constraints
 import kotlin.math.*
 
 internal data class TWTransformOperation(
@@ -110,69 +118,204 @@ internal class TWTransformMatrix(val values: DoubleArray) {
         )
 }
 
-internal fun Modifier.appendTransform(operation: TWTransformOperation): Modifier =
-    if (this is TWTransformChain) TWTransformChain(base, operations + operation)
-    else TWTransformChain(this, listOf(operation))
+private object TWTransformChainKey
 
-// The wrapper preserves adjacent authored operations, while exposing only ordinary
-// native graphics layers to Compose. An intervening native modifier is a boundary.
-private class TWTransformChain(val base: Modifier, val operations: List<TWTransformOperation>) :
-    Modifier {
-    private fun factors(width: Float, height: Float, density: Float) =
-        transformFactors(operations, width.toDouble(), height.toDouble(), density.toDouble())
+private interface TWTransformChainPart {
+    val operations: List<TWTransformOperation>
+}
 
-    private val native =
-        base
-            .layout { measurable, constraints ->
-                val child = measurable.measure(constraints)
-                val visible =
-                    !factors(child.width.toFloat(), child.height.toFloat(), density).hidden
-                layout(child.width, child.height) { if (visible) child.place(0, 0) }
+internal fun Modifier.appendTransform(operation: TWTransformOperation): Modifier {
+    val elements = mutableListOf<Modifier.Element>()
+    foldIn(Unit) { _, element -> elements.add(element) }
+    var runStart = elements.size
+    var trailingOps: List<TWTransformOperation>? = null
+    while (runStart > 0) {
+        val part = elements[runStart - 1] as? TWTransformChainPart ?: break
+        if (trailingOps == null) trailingOps = part.operations
+        else if (part.operations !== trailingOps) break
+        runStart--
+    }
+    if (trailingOps != null) {
+        var prefix: Modifier = Modifier
+        for (i in 0 until runStart) prefix = prefix.then(elements[i])
+        return prefix.then(transformChainModifier(trailingOps + operation))
+    }
+    return then(transformChainModifier(listOf(operation)))
+}
+
+private fun transformChainModifier(operations: List<TWTransformOperation>): Modifier {
+    var result: Modifier = TWTransformChainElement(operations)
+    val needsPerspective = operations.any { it.distance != null || it.x != 0.0 || it.y != 0.0 }
+    val needsAnchor = operations.any { it.distance != null }
+    if (needsPerspective) result = result.then(TWTransformPerspectiveElement(operations))
+    if (needsAnchor) result = result.then(TWTransformAnchorElement(operations))
+    return result
+}
+
+private data class TWTransformChainElement(override val operations: List<TWTransformOperation>) :
+    ModifierNodeElement<TWTransformChainNode>(), TWTransformChainPart {
+    override fun create() = TWTransformChainNode(operations)
+
+    override fun update(node: TWTransformChainNode) {
+        if (node.operations != operations) {
+            node.operations = operations
+            node.invalidateCache()
+            node.invalidateMeasurement()
+        }
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "transformChain"
+        properties["operations"] = operations
+    }
+}
+
+private class TWTransformChainNode(var operations: List<TWTransformOperation>) :
+    Modifier.Node(), LayoutModifierNode, TraversableNode {
+    override val traverseKey: Any
+        get() = TWTransformChainKey
+
+    private var cachedWidth = Float.NaN
+    private var cachedHeight = Float.NaN
+    private var cachedDensity = Float.NaN
+    private var cachedFactors: TWTransformFactors? = null
+
+    fun invalidateCache() {
+        cachedFactors = null
+    }
+
+    fun factors(width: Float, height: Float, density: Float): TWTransformFactors {
+        val existing = cachedFactors
+        if (
+            existing != null &&
+                cachedWidth == width &&
+                cachedHeight == height &&
+                cachedDensity == density
+        ) {
+            return existing
+        }
+        return transformFactors(operations, width.toDouble(), height.toDouble(), density.toDouble())
+            .also {
+                cachedWidth = width
+                cachedHeight = height
+                cachedDensity = density
+                cachedFactors = it
             }
-            .graphicsLayer {
-                val f = factors(size.width, size.height, density)
+    }
+
+    override fun MeasureScope.measure(
+        measurable: Measurable,
+        constraints: Constraints,
+    ): MeasureResult {
+        val child = measurable.measure(constraints)
+        val f = factors(child.width.toFloat(), child.height.toFloat(), density)
+        if (f.hidden) return layout(child.width, child.height) {}
+        return layout(child.width, child.height) {
+            child.placeWithLayer(0, 0) {
                 transformOrigin = TransformOrigin(0f, 0f)
                 rotationZ = f.outer.toFloat()
                 translationX = f.tx.toFloat()
                 translationY = f.ty.toFloat()
-            }
-            .graphicsLayer {
-                val f = factors(size.width, size.height, density)
-                transformOrigin = TransformOrigin(0f, 0f)
                 scaleX = f.sx.toFloat()
                 scaleY = f.sy.toFloat()
             }
-            .graphicsLayer {
+        }
+    }
+}
+
+private data class TWTransformPerspectiveElement(
+    override val operations: List<TWTransformOperation>,
+) : ModifierNodeElement<TWTransformPerspectiveNode>(), TWTransformChainPart {
+    override fun create() = TWTransformPerspectiveNode(operations)
+
+    override fun update(node: TWTransformPerspectiveNode) {
+        if (node.operations != operations) {
+            node.operations = operations
+            node.invalidateMeasurement()
+        }
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "transformPerspective"
+        properties["operations"] = operations
+    }
+}
+
+private class TWTransformPerspectiveNode(var operations: List<TWTransformOperation>) :
+    Modifier.Node(), LayoutModifierNode {
+    override fun MeasureScope.measure(
+        measurable: Measurable,
+        constraints: Constraints,
+    ): MeasureResult {
+        val child = measurable.measure(constraints)
+        val f =
+            (findNearestAncestor(TWTransformChainKey) as? TWTransformChainNode)?.factors(
+                child.width.toFloat(),
+                child.height.toFloat(),
+                density,
+            )
+        if (f == null || f.hidden || (f.inner == 0.0 && f.tilt == 0.0)) {
+            return layout(child.width, child.height) { child.place(0, 0) }
+        }
+        return layout(child.width, child.height) {
+            child.placeWithLayer(0, 0) {
                 transformOrigin = TransformOrigin(0f, 0f)
-                rotationZ = factors(size.width, size.height, density).inner.toFloat()
-            }
-            .graphicsLayer {
-                val f = factors(size.width, size.height, density)
-                transformOrigin = TransformOrigin(0f, 0f)
+                rotationZ = f.inner.toFloat()
                 rotationX = f.tilt.toFloat()
-                // Android Camera's native distance is expressed in units of72 pixels.
+                // Android Camera's native distance is expressed in units of 72 pixels.
                 cameraDistance = (f.camera / 72).toFloat()
             }
-            .graphicsLayer {
+        }
+    }
+}
+
+private data class TWTransformAnchorElement(override val operations: List<TWTransformOperation>) :
+    ModifierNodeElement<TWTransformAnchorNode>(), TWTransformChainPart {
+    override fun create() = TWTransformAnchorNode(operations)
+
+    override fun update(node: TWTransformAnchorNode) {
+        if (node.operations != operations) {
+            node.operations = operations
+            node.invalidateMeasurement()
+        }
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "transformAnchor"
+        properties["operations"] = operations
+    }
+}
+
+private class TWTransformAnchorNode(var operations: List<TWTransformOperation>) :
+    Modifier.Node(), LayoutModifierNode {
+    override fun MeasureScope.measure(
+        measurable: Measurable,
+        constraints: Constraints,
+    ): MeasureResult {
+        val child = measurable.measure(constraints)
+        val f =
+            (findNearestAncestor(TWTransformChainKey) as? TWTransformChainNode)?.factors(
+                child.width.toFloat(),
+                child.height.toFloat(),
+                density,
+            )
+        if (f == null || f.hidden || (f.axis == 0.0 && f.anchorX == 0.0 && f.anchorY == 0.0)) {
+            return layout(child.width, child.height) { child.place(0, 0) }
+        }
+        val rad = f.axis * PI / 180.0
+        val cosA = cos(rad)
+        val sinA = sin(rad)
+        val rotX = -f.anchorX * cosA + f.anchorY * sinA
+        val rotY = -f.anchorX * sinA - f.anchorY * cosA
+        return layout(child.width, child.height) {
+            child.placeWithLayer(0, 0) {
                 transformOrigin = TransformOrigin(0f, 0f)
-                rotationZ = factors(size.width, size.height, density).axis.toFloat()
+                rotationZ = f.axis.toFloat()
+                translationX = rotX.toFloat()
+                translationY = rotY.toFloat()
             }
-            .graphicsLayer {
-                val f = factors(size.width, size.height, density)
-                transformOrigin = TransformOrigin(0f, 0f)
-                translationX = -f.anchorX.toFloat()
-                translationY = -f.anchorY.toFloat()
-            }
-
-    override fun <R> foldIn(initial: R, operation: (R, Modifier.Element) -> R): R =
-        native.foldIn(initial, operation)
-
-    override fun <R> foldOut(initial: R, operation: (Modifier.Element, R) -> R): R =
-        native.foldOut(initial, operation)
-
-    override fun any(predicate: (Modifier.Element) -> Boolean): Boolean = native.any(predicate)
-
-    override fun all(predicate: (Modifier.Element) -> Boolean): Boolean = native.all(predicate)
+        }
+    }
 }
 
 internal data class TWTransformFactors(

@@ -163,6 +163,7 @@ internal data class TWLayoutData(
     val floatChild: TWFloatChildData? = null,
     val tableCell: TWTableCellData? = null,
     val displayNone: Boolean = false,
+    val overflowHidden: Boolean = false,
 )
 
 private data class AutoMargins(val edges: Set<TW.Edge>) :

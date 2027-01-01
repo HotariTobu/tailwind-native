@@ -16,6 +16,7 @@ import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -35,6 +36,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
@@ -336,50 +338,64 @@ internal fun ParagraphColumnSurface(
                 }
             }
 
+    val measurePolicy =
+        remember(flow, bindings, surfaceWidth, surfaceHeight) {
+            MeasurePolicy { measurables, constraints ->
+                val rects = bindings.map { (_, range) -> paragraphLinkBounds(flow, range) }
+                val placeables = measurables.mapIndexed { index, measurable ->
+                    val rect = rects[index]
+                    measurable.measure(
+                        Constraints.fixed(
+                            rect.width.coerceAtLeast(0),
+                            rect.height.coerceAtLeast(0),
+                        ),
+                    )
+                }
+                layout(
+                    constraints.constrainWidth(surfaceWidth),
+                    constraints.constrainHeight(surfaceHeight),
+                ) {
+                    placeables.forEachIndexed { index, placeable ->
+                        val rect = rects[index]
+                        placeable.place(rect.left, rect.top)
+                    }
+                }
+            }
+        }
+
     Layout(
         content = {
             bindings.forEach { (key, range) ->
-                val interactionSource = remember(key) { MutableInteractionSource() }
-                val isFocused by interactionSource.collectIsFocusedAsState()
-                val isHovered by interactionSource.collectIsHoveredAsState()
-                val isPressed by interactionSource.collectIsPressedAsState()
-                LaunchedEffect(isFocused) {
-                    if (isFocused) focusedLink = key else if (focusedLink == key) focusedLink = null
+                key(key) {
+                    val interactionSource = remember(key) { MutableInteractionSource() }
+                    val isFocused by interactionSource.collectIsFocusedAsState()
+                    val isHovered by interactionSource.collectIsHoveredAsState()
+                    val isPressed by interactionSource.collectIsPressedAsState()
+                    LaunchedEffect(isFocused) {
+                        if (isFocused) focusedLink = key
+                        else if (focusedLink == key) focusedLink = null
+                    }
+                    LaunchedEffect(isHovered) {
+                        if (isHovered) hoveredLink = key
+                        else if (hoveredLink == key) hoveredLink = null
+                    }
+                    LaunchedEffect(isPressed) {
+                        if (isPressed) pressedLink = key
+                        else if (pressedLink == key) pressedLink = null
+                    }
+                    Box(
+                        Modifier.focusable(interactionSource = interactionSource)
+                            .hoverable(interactionSource = interactionSource)
+                            .clickable(interactionSource = interactionSource, indication = null) {
+                                activateLink(range.item)
+                            },
+                    )
                 }
-                LaunchedEffect(isHovered) {
-                    if (isHovered) hoveredLink = key else if (hoveredLink == key) hoveredLink = null
-                }
-                LaunchedEffect(isPressed) {
-                    if (isPressed) pressedLink = key else if (pressedLink == key) pressedLink = null
-                }
-                Box(
-                    Modifier.focusable(interactionSource = interactionSource)
-                        .hoverable(interactionSource = interactionSource)
-                        .clickable(interactionSource = interactionSource, indication = null) {
-                            activateLink(range.item)
-                        },
-                )
             }
         },
         modifier = interactionModifier,
-    ) { measurables, constraints ->
-        val rects = bindings.map { (_, range) -> paragraphLinkBounds(flow, range) }
-        val placeables = measurables.mapIndexed { index, measurable ->
-            val rect = rects[index]
-            measurable.measure(
-                Constraints.fixed(rect.width.coerceAtLeast(0), rect.height.coerceAtLeast(0)),
-            )
-        }
-        layout(
-            constraints.constrainWidth(surfaceWidth),
-            constraints.constrainHeight(surfaceHeight),
-        ) {
-            placeables.forEachIndexed { index, placeable ->
-                val rect = rects[index]
-                placeable.place(rect.left, rect.top)
-            }
-        }
-    }
+        measurePolicy = measurePolicy,
+    )
 }
 
 internal fun paragraphSourceOffset(flow: TWParagraphColumnFlow, point: Offset): Int {

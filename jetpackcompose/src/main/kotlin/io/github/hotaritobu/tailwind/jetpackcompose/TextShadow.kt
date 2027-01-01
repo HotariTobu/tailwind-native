@@ -136,6 +136,9 @@ private class TWNativeTextShadowNode(
     private var bitmapDensity = Float.NaN
     private var bitmapLayers: List<TW.TextShadow> = emptyList()
     private val bitmaps = mutableListOf<TWTextShadowBitmap?>()
+    private val selectionPaint = androidx.compose.ui.graphics.Paint()
+    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val clipBoundsRect = Rect()
 
     override fun onDetach() {
         clearBitmaps()
@@ -242,7 +245,8 @@ private class TWNativeTextShadowNode(
             backgroundSource = actual
             backgroundColor = config.color
         }
-        val native = drawContext.canvas.nativeCanvas
+        val composeCanvas = drawContext.canvas
+        val native = composeCanvas.nativeCanvas
         val save = native.save()
         try {
             if (clipToBounds) native.clipRect(0f, 0f, size.width, size.height)
@@ -253,8 +257,7 @@ private class TWNativeTextShadowNode(
                 }
                 if (!range.collapsed) {
                     val path = actual.getPathForRange(range.min, range.max)
-                    val paint =
-                        androidx.compose.ui.graphics.Paint().apply { color = config.selectionColor }
+                    selectionPaint.color = config.selectionColor
                     val selectionSave = native.save()
                     try {
                         if (
@@ -270,14 +273,14 @@ private class TWNativeTextShadowNode(
                                 actual.size.height.toFloat(),
                             )
                         }
-                        Canvas(native).drawPath(path, paint)
+                        composeCanvas.drawPath(path, selectionPaint)
                     } finally {
                         native.restoreToCount(selectionSave)
                     }
                 }
             }
             // Native input draws its selection path before paragraph backgrounds.
-            backgroundLayout?.multiParagraph?.paint(Canvas(native))
+            backgroundLayout?.multiParagraph?.paint(composeCanvas)
         } finally {
             native.restoreToCount(save)
         }
@@ -297,7 +300,12 @@ private class TWNativeTextShadowNode(
             return
         }
         require(point.x.isFinite() && point.y.isFinite()) { "Text origin must be finite" }
-        val clip = Rect(drawContext.canvas.nativeCanvas.clipBounds)
+        val native = drawContext.canvas.nativeCanvas
+        if (!native.getClipBounds(clipBoundsRect)) {
+            drawContent()
+            return
+        }
+        val clip = clipBoundsRect
         if (
             clipToBounds &&
                 !clip.intersect(0, 0, ceil(size.width).toInt(), ceil(size.height).toInt())
@@ -341,19 +349,19 @@ private class TWNativeTextShadowNode(
                     else textShadowBitmap(mask, it, point, clip, density)
             }
         }
-        val native = drawContext.canvas.nativeCanvas
         val save = native.save()
         try {
             native.clipRect(clip)
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
             for (index in layers.indices.reversed()) bitmaps[index]?.let {
-                paint.setColor(layers[index].color.convert(ColorSpaces.ExtendedSrgb).toColorLong())
+                shadowPaint.setColor(
+                    layers[index].color.convert(ColorSpaces.ExtendedSrgb).toColorLong(),
+                )
                 val layerSave = native.save()
                 try {
                     native.translate(it.left, it.top)
                     native.scale(it.scale, it.scale)
-                    paint.isFilterBitmap = it.scale != 1f
-                    native.drawBitmap(it.bitmap, 0f, 0f, paint)
+                    shadowPaint.isFilterBitmap = it.scale != 1f
+                    native.drawBitmap(it.bitmap, 0f, 0f, shadowPaint)
                 } finally {
                     native.restoreToCount(layerSave)
                 }

@@ -213,13 +213,14 @@ private fun luminanceMaskSource(source: DrawScope.() -> Unit, bounds: Rect): Dra
                 )
         }
     val alpha = Paint().apply { blendMode = BlendMode.DstIn }
+    val picture = Picture()
+    val drawScope = CanvasDrawScope()
     return {
         // Record the mask source once. The native replay supplies RGB and original alpha
         // separately.
-        val picture = Picture()
         val recording = picture.beginRecording(ceil(size.width).toInt(), ceil(size.height).toInt())
         try {
-            CanvasDrawScope().draw(this, layoutDirection, Canvas(recording), size, source)
+            drawScope.draw(this, layoutDirection, Canvas(recording), size, source)
         } finally {
             picture.endRecording()
         }

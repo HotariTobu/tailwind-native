@@ -89,21 +89,31 @@ private class BackdropNode(
     private var blur: Float,
 ) : Modifier.Node(), DrawModifierNode, GlobalPositionAwareModifierNode {
     private var geometry: BackdropGeometry? = null
+    private var currentEffects: List<BackdropColorEffect> = effects
     private var paints = paints(effects)
     private val transformMatrix = Matrix()
     private var bitmap: Bitmap? = null
+    private var softwareAndroidCanvas: android.graphics.Canvas? = null
+    private var softwareComposeCanvas: Canvas? = null
     private var renderNode: RenderNode? = null
+    private var lastBlurSigma: Float = Float.NaN
 
     fun setEffects(effects: List<BackdropColorEffect>, blur: Float) {
-        paints = paints(effects)
+        if (currentEffects != effects) {
+            currentEffects = effects
+            paints = paints(effects)
+        }
         this.blur = blur
     }
 
     override fun onDetach() {
         bitmap?.recycle()
         bitmap = null
+        softwareAndroidCanvas = null
+        softwareComposeCanvas = null
         renderNode?.discardDisplayList()
         renderNode = null
+        lastBlurSigma = Float.NaN
         geometry = null
     }
 
@@ -160,15 +170,18 @@ private class BackdropNode(
             val node =
                 renderNode
                     ?: RenderNode("io.github.hotaritobu.tailwind.jetpackcompose.backdropBlur")
-                        .also { renderNode = it }
+                        .also {
+                            renderNode = it
+                            lastBlurSigma = Float.NaN
+                        }
             node.setPosition(-padding, -padding, width - padding, height - padding)
-            node.setRenderEffect(
-                RenderEffect.createBlurEffect(
-                    max(.001f, (sigma - .5f) / .57735f),
-                    max(.001f, (sigma - .5f) / .57735f),
-                    Shader.TileMode.DECAL,
-                ),
-            )
+            if (lastBlurSigma != sigma) {
+                val radius = max(.001f, (sigma - .5f) / .57735f)
+                node.setRenderEffect(
+                    RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.DECAL),
+                )
+                lastBlurSigma = sigma
+            }
             val recording = Canvas(node.beginRecording(width, height))
             recording.translate(padding.toFloat(), padding.toFloat())
             try {
@@ -182,19 +195,26 @@ private class BackdropNode(
         } else {
             if (bitmap?.width != width || bitmap?.height != height) {
                 bitmap?.recycle()
-                bitmap =
+                val created =
                     Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
                         density = Bitmap.DENSITY_NONE
                     }
+                bitmap = created
+                val androidCanvas = android.graphics.Canvas(created)
+                softwareAndroidCanvas = androidCanvas
+                softwareComposeCanvas = Canvas(androidCanvas)
             }
             val image = requireNotNull(bitmap)
+            val androidCanvas = requireNotNull(softwareAndroidCanvas)
+            val recording = requireNotNull(softwareComposeCanvas)
             image.eraseColor(android.graphics.Color.TRANSPARENT)
-            val recording = Canvas(android.graphics.Canvas(image))
+            val saveCount = androidCanvas.save()
             recording.translate(padding.toFloat(), padding.toFloat())
             try {
                 drawContext.canvas = recording
                 withTransform({ transform(matrix) }) { drawLayer(source.layer) }
             } finally {
+                androidCanvas.restoreToCount(saveCount)
                 drawContext.canvas = original
             }
             gaussianBlurPixels(image, sigma)

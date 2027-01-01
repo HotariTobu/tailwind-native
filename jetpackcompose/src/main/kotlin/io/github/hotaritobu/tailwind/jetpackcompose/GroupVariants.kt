@@ -7,15 +7,21 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.modifier.ModifierLocalMap
+import androidx.compose.ui.modifier.ModifierLocalModifierNode
 import androidx.compose.ui.modifier.modifierLocalConsumer
+import androidx.compose.ui.modifier.modifierLocalMapOf
 import androidx.compose.ui.modifier.modifierLocalOf
-import androidx.compose.ui.modifier.modifierLocalProvider
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.platform.InspectorInfo
 
 private data class GroupEntry(
     val name: String?,
@@ -28,7 +34,43 @@ private data class GroupEntry(
     val invalid: Boolean,
 )
 
-private val LocalTWGroups = modifierLocalOf<List<GroupEntry>> { emptyList() }
+private class GroupScopeNode(
+    val state: MutableState<GroupEntry>,
+    val parent: () -> GroupScopeNode?,
+) {
+    fun anyMatching(name: String?, predicate: (GroupEntry) -> Boolean): Boolean {
+        var current: GroupScopeNode? = this
+        while (current != null) {
+            val entry = current.state.value
+            if (entry.name == name && predicate(entry)) return true
+            current = current.parent()
+        }
+        return false
+    }
+}
+
+private val LocalTWGroupScope = modifierLocalOf<GroupScopeNode?> { null }
+
+private data class GroupProviderElement(val state: MutableState<GroupEntry>) :
+    ModifierNodeElement<GroupProviderNode>() {
+    override fun create() = GroupProviderNode(state)
+
+    override fun update(node: GroupProviderNode) {
+        node.state = state
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "group"
+    }
+}
+
+private class GroupProviderNode(var state: MutableState<GroupEntry>) :
+    Modifier.Node(), ModifierLocalModifierNode {
+    private val scope =
+        GroupScopeNode(state) { if (isAttached) LocalTWGroupScope.current else null }
+
+    override val providedValues: ModifierLocalMap = modifierLocalMapOf(LocalTWGroupScope to scope)
+}
 
 /** Tracks native hover, or observes the source already used by a native control. */
 fun Modifier.group(
@@ -44,14 +86,11 @@ fun Modifier.group(
     val hovered by interactions.collectIsHoveredAsState()
     val pressed by interactions.collectIsPressedAsState()
     val focused by interactions.collectIsFocusedAsState()
-    var inherited by remember { mutableStateOf<List<GroupEntry>>(emptyList()) }
-    val groups =
-        inherited +
-            GroupEntry(name, hovered, pressed, focused, !enabled, checked, selected, invalid)
+    val entry = GroupEntry(name, hovered, pressed, focused, !enabled, checked, selected, invalid)
+    val state = remember { mutableStateOf(entry) }
+    Snapshot.withoutReadObservation { if (state.value != entry) state.value = entry }
     val tracker = if (source == null) hoverable(ownSource, enabled = enabled) else this
-    tracker
-        .modifierLocalConsumer { inherited = LocalTWGroups.current }
-        .modifierLocalProvider(LocalTWGroups) { groups }
+    tracker.then(GroupProviderElement(state))
 }
 
 fun Modifier.groupHover(
@@ -95,9 +134,9 @@ private fun Modifier.groupVariant(
     matches: (GroupEntry) -> Boolean,
     transform: @Composable Modifier.() -> Modifier,
 ): Modifier = composed {
-    var groups by remember { mutableStateOf<List<GroupEntry>>(emptyList()) }
-    modifierLocalConsumer { groups = LocalTWGroups.current }
-        .variant(groups.any { it.name == name && matches(it) }) { transform() }
+    var scope by remember { mutableStateOf<GroupScopeNode?>(null) }
+    val matched = scope?.anyMatching(name, matches) == true
+    modifierLocalConsumer { scope = LocalTWGroupScope.current }.variant(matched) { transform() }
 }
 
 /** Evaluates the whole condition against each matching ancestor group. */

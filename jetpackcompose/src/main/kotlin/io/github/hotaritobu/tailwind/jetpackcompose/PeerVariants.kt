@@ -8,12 +8,12 @@ import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.focus.onFocusChanged
@@ -61,7 +61,7 @@ class TWPeerScope internal constructor() {
     private val entries = mutableStateMapOf<Any, TWPeerEntry>()
 
     internal fun update(id: Any, entry: TWPeerEntry) {
-        if (entries[id] != entry) entries[id] = entry
+        Snapshot.withoutReadObservation { if (entries[id] != entry) entries[id] = entry }
     }
 
     internal fun remove(id: Any) {
@@ -122,8 +122,8 @@ fun Modifier.peer(
                 readOnly,
                 required,
             )
+        scope.update(id, entry)
         DisposableEffect(scope) { onDispose { scope.remove(id) } }
-        SideEffect { scope.update(id, entry) }
         if (source == null)
             hoverable(ownSource, enabled).onFocusChanged { nativeFocused = it.isFocused }
         else this
