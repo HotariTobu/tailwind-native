@@ -62,15 +62,15 @@ private fun Modifier.columnFragment(update: (TWColumnFragment) -> TWColumnFragme
     else rest.then(ColumnFragmentModifier(next.before, next.after, next.spansAll))
 }
 
-fun Modifier.breakBeforeColumn(active: Boolean = true): Modifier = columnFragment {
+public fun Modifier.breakBeforeColumn(active: Boolean = true): Modifier = columnFragment {
     it.copy(before = active)
 }
 
-fun Modifier.breakAfterColumn(active: Boolean = true): Modifier = columnFragment {
+public fun Modifier.breakAfterColumn(active: Boolean = true): Modifier = columnFragment {
     it.copy(after = active)
 }
 
-fun Modifier.columnSpanAll(active: Boolean = true): Modifier = columnFragment {
+public fun Modifier.columnSpanAll(active: Boolean = true): Modifier = columnFragment {
     it.copy(spansAll = active)
 }
 
@@ -162,7 +162,7 @@ internal fun columnRun(
  * TextStyle supplied to native text children; Material or node-inherited styles are not read here.
  */
 @Composable
-fun TW.columns(
+public fun TW.columns(
     count: Int? = null,
     columnWidth: Dp? = null,
     columnGap: Dp? = null,

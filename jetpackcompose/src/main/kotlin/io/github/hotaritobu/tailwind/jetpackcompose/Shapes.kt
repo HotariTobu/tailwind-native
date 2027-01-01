@@ -19,26 +19,33 @@ internal data class TWElementShapeFill(val brush: Brush, val shape: Shape, val r
 
 internal data class TWElementShapeStroke(val brush: Brush, val shape: Shape, val width: Double)
 
-fun Modifier.fill(color: Color, shape: Shape = RectangleShape): Modifier =
+public fun Modifier.fill(color: Color, shape: Shape = RectangleShape): Modifier =
     fill(SolidColor(color), shape)
 
-fun Modifier.fill(brush: Brush, shape: Shape = RectangleShape): Modifier =
+public fun Modifier.fill(brush: Brush, shape: Shape = RectangleShape): Modifier =
     shapeFill(brush, shape, null)
 
-fun Modifier.fill(color: Color, shape: Shape = RectangleShape, evenOdd: Boolean): Modifier =
+public fun Modifier.fill(color: Color, shape: Shape = RectangleShape, evenOdd: Boolean): Modifier =
     fill(SolidColor(color), shape, evenOdd)
 
-fun Modifier.fill(brush: Brush, shape: Shape = RectangleShape, evenOdd: Boolean): Modifier =
+public fun Modifier.fill(brush: Brush, shape: Shape = RectangleShape, evenOdd: Boolean): Modifier =
     shapeFill(brush, shape, if (evenOdd) PathFillType.EvenOdd else PathFillType.NonZero)
 
 private fun Modifier.shapeFill(brush: Brush, shape: Shape, rule: PathFillType?): Modifier =
     elementDeclaration(TWResolvedElementRecord.ShapeFill(TWElementShapeFill(brush, shape, rule)))
 
 /** Stroke widths are logical drawing units, independent of the spacing scale. */
-fun Modifier.stroke(color: Color, width: Number = 1, shape: Shape = RectangleShape): Modifier =
-    stroke(SolidColor(color), width, shape)
+public fun Modifier.stroke(
+    color: Color,
+    width: Number = 1,
+    shape: Shape = RectangleShape,
+): Modifier = stroke(SolidColor(color), width, shape)
 
-fun Modifier.stroke(brush: Brush, width: Number = 1, shape: Shape = RectangleShape): Modifier {
+public fun Modifier.stroke(
+    brush: Brush,
+    width: Number = 1,
+    shape: Shape = RectangleShape,
+): Modifier {
     val value = finiteNumber(width)
     require(value >= 0) { "Stroke width must be nonnegative" }
     return elementDeclaration(

@@ -7,7 +7,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 
-fun Modifier.p(value: Number) =
+public fun Modifier.p(value: Number): Modifier =
     paddingDeclaration(
         start = TW.spacing(value),
         top = TW.spacing(value),
@@ -15,60 +15,62 @@ fun Modifier.p(value: Number) =
         bottom = TW.spacing(value),
     )
 
-fun Modifier.px(value: Number) =
+public fun Modifier.px(value: Number): Modifier =
     paddingDeclaration(start = TW.spacing(value), end = TW.spacing(value))
 
-fun Modifier.py(value: Number) =
+public fun Modifier.py(value: Number): Modifier =
     paddingDeclaration(top = TW.spacing(value), bottom = TW.spacing(value))
 
-fun Modifier.pbs(value: Number) = pt(value)
+public fun Modifier.pbs(value: Number): Modifier = pt(value)
 
-fun Modifier.pbe(value: Number) = pb(value)
+public fun Modifier.pbe(value: Number): Modifier = pb(value)
 
-fun Modifier.pt(value: Number) = paddingDeclaration(top = TW.spacing(value))
+public fun Modifier.pt(value: Number): Modifier = paddingDeclaration(top = TW.spacing(value))
 
-fun Modifier.pb(value: Number) = paddingDeclaration(bottom = TW.spacing(value))
+public fun Modifier.pb(value: Number): Modifier = paddingDeclaration(bottom = TW.spacing(value))
 
-fun Modifier.ps(value: Number) = paddingDeclaration(start = TW.spacing(value))
+public fun Modifier.ps(value: Number): Modifier = paddingDeclaration(start = TW.spacing(value))
 
-fun Modifier.pe(value: Number) = paddingDeclaration(end = TW.spacing(value))
+public fun Modifier.pe(value: Number): Modifier = paddingDeclaration(end = TW.spacing(value))
 
-fun Modifier.w(value: Number) = sizing(TWSizing(width = TW.spacing(value)))
+public fun Modifier.w(value: Number): Modifier = sizing(TWSizing(width = TW.spacing(value)))
 
-fun Modifier.h(value: Number) = sizing(TWSizing(height = TW.spacing(value)))
+public fun Modifier.h(value: Number): Modifier = sizing(TWSizing(height = TW.spacing(value)))
 
-fun Modifier.size(value: Number) =
+public fun Modifier.size(value: Number): Modifier =
     sizing(TWSizing(width = TW.spacing(value), height = TW.spacing(value)))
 
 /** Fraction of the bounded parent width; intrinsic when the axis is unbounded. */
-fun Modifier.wFraction(fraction: Float): Modifier = fractionalSize(fraction, horizontal = true)
+public fun Modifier.wFraction(fraction: Float): Modifier =
+    fractionalSize(fraction, horizontal = true)
 
 /** Fraction of the bounded parent height; intrinsic when the axis is unbounded. */
-fun Modifier.hFraction(fraction: Float): Modifier = fractionalSize(fraction, horizontal = false)
+public fun Modifier.hFraction(fraction: Float): Modifier =
+    fractionalSize(fraction, horizontal = false)
 
-fun Modifier.wFull() = wFraction(1f)
+public fun Modifier.wFull(): Modifier = wFraction(1f)
 
-fun Modifier.hFull() = hFraction(1f)
+public fun Modifier.hFull(): Modifier = hFraction(1f)
 
-fun Modifier.minW(value: Number) = sizing(TWSizing(minWidth = TW.spacing(value)))
+public fun Modifier.minW(value: Number): Modifier = sizing(TWSizing(minWidth = TW.spacing(value)))
 
-fun Modifier.maxW(value: Number) = sizing(TWSizing(maxWidth = TW.spacing(value)))
+public fun Modifier.maxW(value: Number): Modifier = sizing(TWSizing(maxWidth = TW.spacing(value)))
 
-fun Modifier.minH(value: Number) = sizing(TWSizing(minHeight = TW.spacing(value)))
+public fun Modifier.minH(value: Number): Modifier = sizing(TWSizing(minHeight = TW.spacing(value)))
 
-fun Modifier.maxH(value: Number) = sizing(TWSizing(maxHeight = TW.spacing(value)))
+public fun Modifier.maxH(value: Number): Modifier = sizing(TWSizing(maxHeight = TW.spacing(value)))
 
-fun Modifier.bg(color: Color) = backgroundDeclaration(color)
+public fun Modifier.bg(color: Color): Modifier = backgroundDeclaration(color)
 
-fun Modifier.rounded(radius: TW.Radius = TW.Radius.Sm) = roundedDeclaration(radius)
+public fun Modifier.rounded(radius: TW.Radius = TW.Radius.Sm): Modifier = roundedDeclaration(radius)
 
-fun Modifier.rounded(points: Number): Modifier {
+public fun Modifier.rounded(points: Number): Modifier {
     val value = finiteNumber(points)
     require(value >= 0) { "Corner radius must be nonnegative" }
     return rounded(TW.Radius(value))
 }
 
-fun Modifier.border(
+public fun Modifier.border(
     color: Color,
     width: Float = 1f,
     radius: TW.Radius? = null,
@@ -78,14 +80,17 @@ fun Modifier.border(
     return borderDeclaration(color, width, radius, style)
 }
 
-fun Modifier.opacityPercent(value: Number): Modifier {
+public fun Modifier.opacityPercent(value: Number): Modifier {
     val percent = finiteNumber(value)
     return opacityDeclaration((percent.coerceIn(0.0, 100.0) / 100).toFloat())
 }
 
-fun Modifier.overflowHidden() = overflowDeclaration()
+public fun Modifier.overflowHidden(): Modifier = overflowDeclaration()
 
-fun Modifier.rotate(value: Number, origin: TransformOrigin = TransformOrigin.Center): Modifier {
+public fun Modifier.rotate(
+    value: Number,
+    origin: TransformOrigin = TransformOrigin.Center,
+): Modifier {
     val degrees = (finiteNumber(value) % 360).toFloat()
     return graphicsLayer {
         rotationZ = degrees
@@ -93,7 +98,10 @@ fun Modifier.rotate(value: Number, origin: TransformOrigin = TransformOrigin.Cen
     }
 }
 
-fun Modifier.scale(value: Number, origin: TransformOrigin = TransformOrigin.Center): Modifier {
+public fun Modifier.scale(
+    value: Number,
+    origin: TransformOrigin = TransformOrigin.Center,
+): Modifier {
     val factor = nativeFloat(finiteNumber(value) / 100)
     return graphicsLayer {
         scaleX = factor
@@ -102,7 +110,10 @@ fun Modifier.scale(value: Number, origin: TransformOrigin = TransformOrigin.Cent
     }
 }
 
-fun Modifier.scaleX(value: Number, origin: TransformOrigin = TransformOrigin.Center): Modifier {
+public fun Modifier.scaleX(
+    value: Number,
+    origin: TransformOrigin = TransformOrigin.Center,
+): Modifier {
     val factor = nativeFloat(finiteNumber(value) / 100)
     return graphicsLayer {
         scaleX = factor
@@ -110,7 +121,10 @@ fun Modifier.scaleX(value: Number, origin: TransformOrigin = TransformOrigin.Cen
     }
 }
 
-fun Modifier.scaleY(value: Number, origin: TransformOrigin = TransformOrigin.Center): Modifier {
+public fun Modifier.scaleY(
+    value: Number,
+    origin: TransformOrigin = TransformOrigin.Center,
+): Modifier {
     val factor = nativeFloat(finiteNumber(value) / 100)
     return graphicsLayer {
         scaleY = factor
@@ -118,26 +132,29 @@ fun Modifier.scaleY(value: Number, origin: TransformOrigin = TransformOrigin.Cen
     }
 }
 
-fun Modifier.translateX(value: Number): Modifier {
+public fun Modifier.translateX(value: Number): Modifier {
     val offset = TW.signedSpacing(value)
     return graphicsLayer { translationX = offset.toPx() }
 }
 
-fun Modifier.translateY(value: Number): Modifier {
+public fun Modifier.translateY(value: Number): Modifier {
     val offset = TW.signedSpacing(value)
     return graphicsLayer { translationY = offset.toPx() }
 }
 
-fun Modifier.aspect(ratio: Float): Modifier {
+public fun Modifier.aspect(ratio: Float): Modifier {
     require(ratio.isFinite() && ratio > 0) { "Aspect ratio must be finite and positive" }
     return aspectRatio(ratio)
 }
 
-inline fun Modifier.variant(condition: Boolean, transform: Modifier.() -> Modifier): Modifier =
-    if (condition) transform() else this
+public inline fun Modifier.variant(
+    condition: Boolean,
+    transform: Modifier.() -> Modifier,
+): Modifier = if (condition) transform() else this
 
-fun Modifier.maxW(token: TW.Container) = sizing(TWSizing(maxWidth = token.points.dp))
+public fun Modifier.maxW(token: TW.Container): Modifier =
+    sizing(TWSizing(maxWidth = token.points.dp))
 
-fun Modifier.pl(value: Number) = paddingDeclaration(left = TW.spacing(value))
+public fun Modifier.pl(value: Number): Modifier = paddingDeclaration(left = TW.spacing(value))
 
-fun Modifier.pr(value: Number) = paddingDeclaration(right = TW.spacing(value))
+public fun Modifier.pr(value: Number): Modifier = paddingDeclaration(right = TW.spacing(value))

@@ -6,7 +6,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 
 /** Preserve the requested native alignment unless the item exceeds the available axis. */
-fun Alignment.safe(horizontal: Boolean = true, vertical: Boolean = true): Alignment =
+public fun Alignment.safe(horizontal: Boolean = true, vertical: Boolean = true): Alignment =
     SafeAlignment(this, horizontal, vertical)
 
 private data class SafeAlignment(

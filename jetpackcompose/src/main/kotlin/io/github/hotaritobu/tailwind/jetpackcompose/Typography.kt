@@ -17,18 +17,18 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
-fun TextStyle.fontFamily(family: TW.FontFamily) = copy(fontFamily = family.native)
+public fun TextStyle.fontFamily(family: TW.FontFamily): TextStyle = copy(fontFamily = family.native)
 
-fun TextStyle.fontSans() = fontFamily(TW.FontFamily.Sans)
+public fun TextStyle.fontSans(): TextStyle = fontFamily(TW.FontFamily.Sans)
 
-fun TextStyle.fontSerif() = fontFamily(TW.FontFamily.Serif)
+public fun TextStyle.fontSerif(): TextStyle = fontFamily(TW.FontFamily.Serif)
 
-fun TextStyle.fontMono() = fontFamily(TW.FontFamily.Mono)
+public fun TextStyle.fontMono(): TextStyle = fontFamily(TW.FontFamily.Mono)
 
-fun TextStyle.italicText(active: Boolean = true) =
+public fun TextStyle.italicText(active: Boolean = true): TextStyle =
     copy(fontStyle = if (active) FontStyle.Italic else FontStyle.Normal)
 
-fun TextStyle.notItalic() = copy(fontStyle = FontStyle.Normal)
+public fun TextStyle.notItalic(): TextStyle = copy(fontStyle = FontStyle.Normal)
 
 private fun textDecorationValue(underline: Boolean, lineThrough: Boolean): TextDecoration {
     val lines = buildList {
@@ -38,25 +38,29 @@ private fun textDecorationValue(underline: Boolean, lineThrough: Boolean): TextD
     return if (lines.isEmpty()) TextDecoration.None else TextDecoration.combine(lines)
 }
 
-fun TextStyle.textDecoration(underline: Boolean = false, lineThrough: Boolean = false): TextStyle =
-    copy(textDecoration = textDecorationValue(underline, lineThrough))
+public fun TextStyle.textDecoration(
+    underline: Boolean = false,
+    lineThrough: Boolean = false,
+): TextStyle = copy(textDecoration = textDecorationValue(underline, lineThrough))
 
-fun SpanStyle.textDecoration(underline: Boolean = false, lineThrough: Boolean = false): SpanStyle =
-    copy(textDecoration = textDecorationValue(underline, lineThrough))
+public fun SpanStyle.textDecoration(
+    underline: Boolean = false,
+    lineThrough: Boolean = false,
+): SpanStyle = copy(textDecoration = textDecorationValue(underline, lineThrough))
 
-fun SpanStyle.underlineText() = textDecoration(underline = true)
+public fun SpanStyle.underlineText(): SpanStyle = textDecoration(underline = true)
 
-fun SpanStyle.lineThrough() = textDecoration(lineThrough = true)
+public fun SpanStyle.lineThrough(): SpanStyle = textDecoration(lineThrough = true)
 
-fun SpanStyle.noUnderline() = textDecoration()
+public fun SpanStyle.noUnderline(): SpanStyle = textDecoration()
 
-fun TextStyle.underlineText() = textDecoration(underline = true)
+public fun TextStyle.underlineText(): TextStyle = textDecoration(underline = true)
 
-fun TextStyle.lineThrough() = textDecoration(lineThrough = true)
+public fun TextStyle.lineThrough(): TextStyle = textDecoration(lineThrough = true)
 
-fun TextStyle.noUnderline() = textDecoration()
+public fun TextStyle.noUnderline(): TextStyle = textDecoration()
 
-fun TextStyle.tracking(value: Float): TextStyle {
+public fun TextStyle.tracking(value: Float): TextStyle {
     require(value.isFinite()) { "Tracking must be finite" }
     return copy(letterSpacing = value.em)
 }
@@ -99,52 +103,52 @@ private fun TextStyle.withLineHeight(height: TextUnit): TextStyle {
     )
 }
 
-fun TextStyle.leading(value: Number): TextStyle = withLineHeight(TW.spacing(value).value.sp)
+public fun TextStyle.leading(value: Number): TextStyle = withLineHeight(TW.spacing(value).value.sp)
 
-fun TextStyle.leadingEm(value: Float): TextStyle {
+public fun TextStyle.leadingEm(value: Float): TextStyle {
     require(value.isFinite() && value >= 0) { "Line height must be nonnegative and finite" }
     return withLineHeight(value.em)
 }
 
 /** Indents the first line of each native paragraph using signed spacing units. */
-fun TextStyle.indent(value: Number) =
+public fun TextStyle.indent(value: Number): TextStyle =
     copy(textIndent = TextIndent(firstLine = TW.signedSpacing(value).value.sp))
 
-fun TextStyle.indentEm(value: Float): TextStyle {
+public fun TextStyle.indentEm(value: Float): TextStyle {
     require(value.isFinite()) { "Text indent must be finite" }
     return copy(textIndent = TextIndent(firstLine = value.em))
 }
 
-fun TextStyle.textLeft() = copy(textAlign = TextAlign.Left)
+public fun TextStyle.textLeft(): TextStyle = copy(textAlign = TextAlign.Left)
 
-fun TextStyle.textRight() = copy(textAlign = TextAlign.Right)
+public fun TextStyle.textRight(): TextStyle = copy(textAlign = TextAlign.Right)
 
-fun TextStyle.textCenter() = copy(textAlign = TextAlign.Center)
+public fun TextStyle.textCenter(): TextStyle = copy(textAlign = TextAlign.Center)
 
-fun TextStyle.textJustify() = copy(textAlign = TextAlign.Justify)
+public fun TextStyle.textJustify(): TextStyle = copy(textAlign = TextAlign.Justify)
 
-fun TextStyle.textStart() = copy(textAlign = TextAlign.Start)
+public fun TextStyle.textStart(): TextStyle = copy(textAlign = TextAlign.Start)
 
-fun TextStyle.textEnd() = copy(textAlign = TextAlign.End)
+public fun TextStyle.textEnd(): TextStyle = copy(textAlign = TextAlign.End)
 
-fun TextStyle.hyphensAuto() = copy(hyphens = Hyphens.Auto)
+public fun TextStyle.hyphensAuto(): TextStyle = copy(hyphens = Hyphens.Auto)
 
-fun TextStyle.hyphensNone() = copy(hyphens = Hyphens.None)
+public fun TextStyle.hyphensNone(): TextStyle = copy(hyphens = Hyphens.None)
 
-fun TextStyle.tracking(token: TW.Tracking) = tracking(token.em)
+public fun TextStyle.tracking(token: TW.Tracking): TextStyle = tracking(token.em)
 
-fun TextStyle.leading(token: TW.Leading) = leadingEm(token.em)
+public fun TextStyle.leading(token: TW.Leading): TextStyle = leadingEm(token.em)
 
-fun TextStyle.font(weight: TW.Weight) = copy(fontWeight = weight.native)
+public fun TextStyle.font(weight: TW.Weight): TextStyle = copy(fontWeight = weight.native)
 
-fun TextStyle.text(size: TW.TextSize) =
+public fun TextStyle.text(size: TW.TextSize): TextStyle =
     copy(fontSize = size.native).withLineHeight((size.lineHeight.toFloat() / size.points).em)
 
-fun TextStyle.text(color: Color) = copy(color = color)
+public fun TextStyle.text(color: Color): TextStyle = copy(color = color)
 
-fun SpanStyle.text(color: Color) = copy(color = color)
+public fun SpanStyle.text(color: Color): SpanStyle = copy(color = color)
 
-fun TextStyle.font(weight: FontWeight) = copy(fontWeight = weight)
+public fun TextStyle.font(weight: FontWeight): TextStyle = copy(fontWeight = weight)
 
 private fun fontFeatureSettings(existing: String?, settings: Map<String, Int>): String {
     val extra =
@@ -160,13 +164,13 @@ private fun fontFeatureSettings(existing: String?, settings: Map<String, Int>): 
     return (listOfNotNull(existing?.takeIf { it.isNotBlank() }) + extra).joinToString(", ")
 }
 
-fun TextStyle.fontFeatures(settings: Map<String, Int>): TextStyle =
+public fun TextStyle.fontFeatures(settings: Map<String, Int>): TextStyle =
     copy(fontFeatureSettings = fontFeatureSettings(fontFeatureSettings, settings))
 
-fun SpanStyle.fontFeatures(settings: Map<String, Int>): SpanStyle =
+public fun SpanStyle.fontFeatures(settings: Map<String, Int>): SpanStyle =
     copy(fontFeatureSettings = fontFeatureSettings(fontFeatureSettings, settings))
 
-fun SpanStyle.normalNums() =
+public fun SpanStyle.normalNums(): SpanStyle =
     fontFeatures(
         mapOf(
             "ordn" to 0,
@@ -180,23 +184,23 @@ fun SpanStyle.normalNums() =
         ),
     )
 
-fun SpanStyle.ordinal() = fontFeatures(mapOf("ordn" to 1))
+public fun SpanStyle.ordinal(): SpanStyle = fontFeatures(mapOf("ordn" to 1))
 
-fun SpanStyle.slashedZero() = fontFeatures(mapOf("zero" to 1))
+public fun SpanStyle.slashedZero(): SpanStyle = fontFeatures(mapOf("zero" to 1))
 
-fun SpanStyle.liningNums() = fontFeatures(mapOf("lnum" to 1, "onum" to 0))
+public fun SpanStyle.liningNums(): SpanStyle = fontFeatures(mapOf("lnum" to 1, "onum" to 0))
 
-fun SpanStyle.oldstyleNums() = fontFeatures(mapOf("onum" to 1, "lnum" to 0))
+public fun SpanStyle.oldstyleNums(): SpanStyle = fontFeatures(mapOf("onum" to 1, "lnum" to 0))
 
-fun SpanStyle.proportionalNums() = fontFeatures(mapOf("pnum" to 1, "tnum" to 0))
+public fun SpanStyle.proportionalNums(): SpanStyle = fontFeatures(mapOf("pnum" to 1, "tnum" to 0))
 
-fun SpanStyle.tabularNums() = fontFeatures(mapOf("tnum" to 1, "pnum" to 0))
+public fun SpanStyle.tabularNums(): SpanStyle = fontFeatures(mapOf("tnum" to 1, "pnum" to 0))
 
-fun SpanStyle.diagonalFractions() = fontFeatures(mapOf("frac" to 1, "afrc" to 0))
+public fun SpanStyle.diagonalFractions(): SpanStyle = fontFeatures(mapOf("frac" to 1, "afrc" to 0))
 
-fun SpanStyle.stackedFractions() = fontFeatures(mapOf("afrc" to 1, "frac" to 0))
+public fun SpanStyle.stackedFractions(): SpanStyle = fontFeatures(mapOf("afrc" to 1, "frac" to 0))
 
-fun TextStyle.normalNums() =
+public fun TextStyle.normalNums(): TextStyle =
     fontFeatures(
         mapOf(
             "ordn" to 0,
@@ -210,24 +214,24 @@ fun TextStyle.normalNums() =
         ),
     )
 
-fun TextStyle.ordinal() = fontFeatures(mapOf("ordn" to 1))
+public fun TextStyle.ordinal(): TextStyle = fontFeatures(mapOf("ordn" to 1))
 
-fun TextStyle.slashedZero() = fontFeatures(mapOf("zero" to 1))
+public fun TextStyle.slashedZero(): TextStyle = fontFeatures(mapOf("zero" to 1))
 
-fun TextStyle.liningNums() = fontFeatures(mapOf("lnum" to 1, "onum" to 0))
+public fun TextStyle.liningNums(): TextStyle = fontFeatures(mapOf("lnum" to 1, "onum" to 0))
 
-fun TextStyle.oldstyleNums() = fontFeatures(mapOf("onum" to 1, "lnum" to 0))
+public fun TextStyle.oldstyleNums(): TextStyle = fontFeatures(mapOf("onum" to 1, "lnum" to 0))
 
-fun TextStyle.proportionalNums() = fontFeatures(mapOf("pnum" to 1, "tnum" to 0))
+public fun TextStyle.proportionalNums(): TextStyle = fontFeatures(mapOf("pnum" to 1, "tnum" to 0))
 
-fun TextStyle.tabularNums() = fontFeatures(mapOf("tnum" to 1, "pnum" to 0))
+public fun TextStyle.tabularNums(): TextStyle = fontFeatures(mapOf("tnum" to 1, "pnum" to 0))
 
-fun TextStyle.diagonalFractions() = fontFeatures(mapOf("frac" to 1, "afrc" to 0))
+public fun TextStyle.diagonalFractions(): TextStyle = fontFeatures(mapOf("frac" to 1, "afrc" to 0))
 
-fun TextStyle.stackedFractions() = fontFeatures(mapOf("afrc" to 1, "frac" to 0))
+public fun TextStyle.stackedFractions(): TextStyle = fontFeatures(mapOf("afrc" to 1, "frac" to 0))
 
 /** Balance native line lengths without changing text, hyphenation, or word-break rules. */
-fun TextStyle.textBalance(): TextStyle =
+public fun TextStyle.textBalance(): TextStyle =
     copy(
         lineBreak =
             (if (lineBreak == LineBreak.Unspecified) LineBreak.Simple else lineBreak).copy(
@@ -236,7 +240,7 @@ fun TextStyle.textBalance(): TextStyle =
     )
 
 /** Use the native paragraph-wide quality strategy while preserving other break rules. */
-fun TextStyle.textPretty(): TextStyle =
+public fun TextStyle.textPretty(): TextStyle =
     copy(
         lineBreak =
             (if (lineBreak == LineBreak.Unspecified) LineBreak.Simple else lineBreak).copy(
@@ -245,26 +249,26 @@ fun TextStyle.textPretty(): TextStyle =
     )
 
 /** Paragraph-scoped utilities for the standard AnnotatedString paragraph ranges. */
-fun ParagraphStyle.indent(value: Number) =
+public fun ParagraphStyle.indent(value: Number): ParagraphStyle =
     copy(textIndent = TextIndent(firstLine = TW.signedSpacing(value).value.sp))
 
-fun ParagraphStyle.indentEm(value: Float): ParagraphStyle {
+public fun ParagraphStyle.indentEm(value: Float): ParagraphStyle {
     require(value.isFinite()) { "Text indent must be finite" }
     return copy(textIndent = TextIndent(firstLine = value.em))
 }
 
-fun ParagraphStyle.textLeft() = copy(textAlign = TextAlign.Left)
+public fun ParagraphStyle.textLeft(): ParagraphStyle = copy(textAlign = TextAlign.Left)
 
-fun ParagraphStyle.textRight() = copy(textAlign = TextAlign.Right)
+public fun ParagraphStyle.textRight(): ParagraphStyle = copy(textAlign = TextAlign.Right)
 
-fun ParagraphStyle.textCenter() = copy(textAlign = TextAlign.Center)
+public fun ParagraphStyle.textCenter(): ParagraphStyle = copy(textAlign = TextAlign.Center)
 
-fun ParagraphStyle.textJustify() = copy(textAlign = TextAlign.Justify)
+public fun ParagraphStyle.textJustify(): ParagraphStyle = copy(textAlign = TextAlign.Justify)
 
-fun ParagraphStyle.textStart() = copy(textAlign = TextAlign.Start)
+public fun ParagraphStyle.textStart(): ParagraphStyle = copy(textAlign = TextAlign.Start)
 
-fun ParagraphStyle.textEnd() = copy(textAlign = TextAlign.End)
+public fun ParagraphStyle.textEnd(): ParagraphStyle = copy(textAlign = TextAlign.End)
 
-fun ParagraphStyle.hyphensAuto() = copy(hyphens = Hyphens.Auto)
+public fun ParagraphStyle.hyphensAuto(): ParagraphStyle = copy(hyphens = Hyphens.Auto)
 
-fun ParagraphStyle.hyphensNone() = copy(hyphens = Hyphens.None)
+public fun ParagraphStyle.hyphensNone(): ParagraphStyle = copy(hyphens = Hyphens.None)

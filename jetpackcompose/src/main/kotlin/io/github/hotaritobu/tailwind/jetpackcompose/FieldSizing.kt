@@ -30,7 +30,7 @@ import kotlin.math.ceil
  * precedence over this preference. Fixed, inactive and initially null sources retain native
  * measurement and the attached editor's state.
  */
-fun Modifier.fieldSizing(
+public fun Modifier.fieldSizing(
     mode: TW.FieldSizing,
     layout: TextLayoutResult? = null,
     active: Boolean = true,
@@ -52,10 +52,12 @@ fun Modifier.fieldSizing(
     return if (inserted) chain else chain.then(next)
 }
 
-fun Modifier.fieldSizingContent(layout: TextLayoutResult?, active: Boolean = true): Modifier =
-    fieldSizing(TW.FieldSizing.Content, layout, active)
+public fun Modifier.fieldSizingContent(
+    layout: TextLayoutResult?,
+    active: Boolean = true,
+): Modifier = fieldSizing(TW.FieldSizing.Content, layout, active)
 
-fun Modifier.fieldSizingFixed(active: Boolean = true): Modifier =
+public fun Modifier.fieldSizingFixed(active: Boolean = true): Modifier =
     fieldSizing(TW.FieldSizing.Fixed, active = active)
 
 private data class FieldSizingDeclaration(

@@ -15,7 +15,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Density
 
-fun Modifier.borderEdges(
+public fun Modifier.borderEdges(
     edges: Set<TW.Edge>,
     color: Color,
     width: Float = 1f,
@@ -25,37 +25,67 @@ fun Modifier.borderEdges(
     return if (edges.isEmpty()) this else borderDeclaration(color, width, null, style, edges)
 }
 
-fun Modifier.borderBS(color: Color, width: Float = 1f, style: TW.LineStyle = TW.LineStyle.Solid) =
-    borderT(color, width, style)
+public fun Modifier.borderBS(
+    color: Color,
+    width: Float = 1f,
+    style: TW.LineStyle = TW.LineStyle.Solid,
+): Modifier = borderT(color, width, style)
 
-fun Modifier.borderBE(color: Color, width: Float = 1f, style: TW.LineStyle = TW.LineStyle.Solid) =
-    borderB(color, width, style)
+public fun Modifier.borderBE(
+    color: Color,
+    width: Float = 1f,
+    style: TW.LineStyle = TW.LineStyle.Solid,
+): Modifier = borderB(color, width, style)
 
-fun Modifier.borderT(color: Color, width: Float = 1f, style: TW.LineStyle = TW.LineStyle.Solid) =
-    borderEdges(setOf(TW.Edge.Top), color, width, style)
+public fun Modifier.borderT(
+    color: Color,
+    width: Float = 1f,
+    style: TW.LineStyle = TW.LineStyle.Solid,
+): Modifier = borderEdges(setOf(TW.Edge.Top), color, width, style)
 
-fun Modifier.borderB(color: Color, width: Float = 1f, style: TW.LineStyle = TW.LineStyle.Solid) =
-    borderEdges(setOf(TW.Edge.Bottom), color, width, style)
+public fun Modifier.borderB(
+    color: Color,
+    width: Float = 1f,
+    style: TW.LineStyle = TW.LineStyle.Solid,
+): Modifier = borderEdges(setOf(TW.Edge.Bottom), color, width, style)
 
-fun Modifier.borderL(color: Color, width: Float = 1f, style: TW.LineStyle = TW.LineStyle.Solid) =
-    borderEdges(setOf(TW.Edge.Left), color, width, style)
+public fun Modifier.borderL(
+    color: Color,
+    width: Float = 1f,
+    style: TW.LineStyle = TW.LineStyle.Solid,
+): Modifier = borderEdges(setOf(TW.Edge.Left), color, width, style)
 
-fun Modifier.borderR(color: Color, width: Float = 1f, style: TW.LineStyle = TW.LineStyle.Solid) =
-    borderEdges(setOf(TW.Edge.Right), color, width, style)
+public fun Modifier.borderR(
+    color: Color,
+    width: Float = 1f,
+    style: TW.LineStyle = TW.LineStyle.Solid,
+): Modifier = borderEdges(setOf(TW.Edge.Right), color, width, style)
 
-fun Modifier.borderS(color: Color, width: Float = 1f, style: TW.LineStyle = TW.LineStyle.Solid) =
-    borderEdges(setOf(TW.Edge.Start), color, width, style)
+public fun Modifier.borderS(
+    color: Color,
+    width: Float = 1f,
+    style: TW.LineStyle = TW.LineStyle.Solid,
+): Modifier = borderEdges(setOf(TW.Edge.Start), color, width, style)
 
-fun Modifier.borderE(color: Color, width: Float = 1f, style: TW.LineStyle = TW.LineStyle.Solid) =
-    borderEdges(setOf(TW.Edge.End), color, width, style)
+public fun Modifier.borderE(
+    color: Color,
+    width: Float = 1f,
+    style: TW.LineStyle = TW.LineStyle.Solid,
+): Modifier = borderEdges(setOf(TW.Edge.End), color, width, style)
 
-fun Modifier.borderX(color: Color, width: Float = 1f, style: TW.LineStyle = TW.LineStyle.Solid) =
-    borderEdges(setOf(TW.Edge.Left, TW.Edge.Right), color, width, style)
+public fun Modifier.borderX(
+    color: Color,
+    width: Float = 1f,
+    style: TW.LineStyle = TW.LineStyle.Solid,
+): Modifier = borderEdges(setOf(TW.Edge.Left, TW.Edge.Right), color, width, style)
 
-fun Modifier.borderY(color: Color, width: Float = 1f, style: TW.LineStyle = TW.LineStyle.Solid) =
-    borderEdges(setOf(TW.Edge.Top, TW.Edge.Bottom), color, width, style)
+public fun Modifier.borderY(
+    color: Color,
+    width: Float = 1f,
+    style: TW.LineStyle = TW.LineStyle.Solid,
+): Modifier = borderEdges(setOf(TW.Edge.Top, TW.Edge.Bottom), color, width, style)
 
-fun Modifier.outline(
+public fun Modifier.outline(
     color: Color,
     width: Float = 1f,
     offset: Float = 0f,
@@ -174,7 +204,7 @@ internal fun Density.elementOutlinePainter(
     }
 }
 
-fun Modifier.ring(
+public fun Modifier.ring(
     color: Color,
     width: Float = 1f,
     inset: Boolean = false,
@@ -273,7 +303,7 @@ internal fun dividerEdges(
 }
 
 /** Apply to each collection child using its source index; the last child has no divider. */
-fun Modifier.divideX(
+public fun Modifier.divideX(
     color: Color,
     index: Int,
     count: Int,
@@ -282,7 +312,7 @@ fun Modifier.divideX(
     style: TW.LineStyle = TW.LineStyle.Solid,
 ): Modifier = borderEdges(dividerEdges(true, index, count, reverse), color, width, style)
 
-fun Modifier.divideY(
+public fun Modifier.divideY(
     color: Color,
     index: Int,
     count: Int,

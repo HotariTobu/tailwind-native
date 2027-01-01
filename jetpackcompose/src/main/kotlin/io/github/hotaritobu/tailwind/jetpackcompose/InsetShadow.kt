@@ -25,13 +25,13 @@ import kotlin.math.ceil
 import kotlin.math.max
 
 /** Paints behind content; apply a native background before this modifier. */
-fun Modifier.insetShadow(
+public fun Modifier.insetShadow(
     token: TW.InsetShadow,
     color: Color = Color.Black,
     radius: TW.Radius? = null,
 ): Modifier = insetShadow(token.layers, color, radius)
 
-fun Modifier.insetShadow(
+public fun Modifier.insetShadow(
     layers: List<TW.ShadowLayer>,
     color: Color = Color.Black,
     radius: TW.Radius? = null,

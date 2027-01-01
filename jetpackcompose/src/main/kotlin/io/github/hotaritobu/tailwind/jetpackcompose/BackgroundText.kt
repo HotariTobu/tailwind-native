@@ -19,7 +19,7 @@ import androidx.compose.ui.text.TextStyle
  * Paints native glyphs only. The optional box uses paragraph-local pixels, independent of
  * background modifiers.
  */
-fun TextStyle.bgClipText(
+public fun TextStyle.bgClipText(
     background: Brush,
     active: Boolean = true,
     paintBox: Rect? = null,
@@ -29,7 +29,7 @@ fun TextStyle.bgClipText(
 /**
  * Uses the native range style; text, selection and editing remain owned by the standard component.
  */
-fun SpanStyle.bgClipText(
+public fun SpanStyle.bgClipText(
     background: Brush,
     active: Boolean = true,
     paintBox: Rect? = null,

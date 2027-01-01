@@ -4,7 +4,7 @@ package io.github.hotaritobu.tailwind.jetpackcompose
 
 import androidx.compose.foundation.layout.*
 
-fun FlexConfigScope.basis(value: TW.FlexBasis) {
+public fun FlexConfigScope.basis(value: TW.FlexBasis) {
     when (value) {
         TW.FlexBasis.Auto -> basis(FlexBasis.Auto)
         is TW.FlexBasis.Spacing -> basis(TW.spacing(value.value))
@@ -12,7 +12,7 @@ fun FlexConfigScope.basis(value: TW.FlexBasis) {
     }
 }
 
-fun FlexConfigScope.selfAlign(value: TW.Align) =
+public fun FlexConfigScope.selfAlign(value: TW.Align): Unit =
     alignSelf(
         when (value) {
             TW.Align.Start -> FlexAlignSelf.Start
@@ -23,7 +23,7 @@ fun FlexConfigScope.selfAlign(value: TW.Align) =
         },
     )
 
-fun FlexConfigScope.flex(
+public fun FlexConfigScope.flex(
     grow: Double = 1.0,
     shrink: Double = 1.0,
     basis: TW.FlexBasis = TW.FlexBasis.Fraction(0.0),
@@ -36,19 +36,19 @@ fun FlexConfigScope.flex(
     basis(basis)
 }
 
-fun FlexConfigScope.flexAuto() {
+public fun FlexConfigScope.flexAuto() {
     flex(1.0, 1.0, TW.FlexBasis.Auto)
 }
 
-fun FlexConfigScope.flexInitial() {
+public fun FlexConfigScope.flexInitial() {
     flex(0.0, 1.0, TW.FlexBasis.Auto)
 }
 
-fun FlexConfigScope.flexNone() {
+public fun FlexConfigScope.flexNone() {
     flex(0.0, 0.0, TW.FlexBasis.Auto)
 }
 
-fun TW.flex(
+public fun TW.flex(
     direction: TW.FlexDirection = TW.FlexDirection.Row,
     wrap: TW.FlexWrap = TW.FlexWrap.NoWrap,
     gap: Number = 0,

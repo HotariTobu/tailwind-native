@@ -23,16 +23,17 @@ import kotlinx.coroutines.withContext
  * verticalScroll, horizontalScroll or scrollable2D, or pass it as a LazyColumn modifier.
  */
 @Stable
-class TWOverscroll internal constructor(val modifier: Modifier, val effect: OverscrollEffect?)
+public class TWOverscroll
+internal constructor(public val modifier: Modifier, public val effect: OverscrollEffect?)
 
 /** Uses the current native overscroll factory without replacing the scrolling component. */
 @Composable
-fun TW.overscroll(behavior: TW.OverscrollBehavior, active: Boolean = true): TWOverscroll =
+public fun TW.overscroll(behavior: TW.OverscrollBehavior, active: Boolean = true): TWOverscroll =
     overscroll(behavior, behavior, active)
 
 /** Configure horizontal and vertical boundary chaining and native feedback independently. */
 @Composable
-fun TW.overscroll(
+public fun TW.overscroll(
     horizontal: TW.OverscrollBehavior,
     vertical: TW.OverscrollBehavior,
     active: Boolean = true,
@@ -54,23 +55,23 @@ fun TW.overscroll(
 }
 
 @Composable
-fun TW.overscrollX(behavior: TW.OverscrollBehavior, active: Boolean = true): TWOverscroll =
+public fun TW.overscrollX(behavior: TW.OverscrollBehavior, active: Boolean = true): TWOverscroll =
     overscroll(behavior, TW.OverscrollBehavior.Auto, active)
 
 @Composable
-fun TW.overscrollY(behavior: TW.OverscrollBehavior, active: Boolean = true): TWOverscroll =
+public fun TW.overscrollY(behavior: TW.OverscrollBehavior, active: Boolean = true): TWOverscroll =
     overscroll(TW.OverscrollBehavior.Auto, behavior, active)
 
 @Composable
-fun TW.overscrollAuto(active: Boolean = true): TWOverscroll =
+public fun TW.overscrollAuto(active: Boolean = true): TWOverscroll =
     overscroll(TW.OverscrollBehavior.Auto, active)
 
 @Composable
-fun TW.overscrollContain(active: Boolean = true): TWOverscroll =
+public fun TW.overscrollContain(active: Boolean = true): TWOverscroll =
     overscroll(TW.OverscrollBehavior.Contain, active)
 
 @Composable
-fun TW.overscrollNone(active: Boolean = true): TWOverscroll =
+public fun TW.overscrollNone(active: Boolean = true): TWOverscroll =
     overscroll(TW.OverscrollBehavior.None, active)
 
 private data class TWScrollAxes(

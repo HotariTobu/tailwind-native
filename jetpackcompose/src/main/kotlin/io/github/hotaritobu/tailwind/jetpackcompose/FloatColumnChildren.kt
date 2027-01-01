@@ -31,35 +31,35 @@ private fun Modifier.floatChild(update: (TWFloatChildData) -> TWFloatChildData):
 }
 
 /** Applies inside the containing TW.Float formatting context. */
-fun Modifier.float(side: TW.FloatSide, active: Boolean = true): Modifier = floatChild {
+public fun Modifier.float(side: TW.FloatSide, active: Boolean = true): Modifier = floatChild {
     it.copy(side = if (active) side else TW.FloatSide.None)
 }
 
-fun Modifier.floatLeft(active: Boolean = true): Modifier = float(TW.FloatSide.Left, active)
+public fun Modifier.floatLeft(active: Boolean = true): Modifier = float(TW.FloatSide.Left, active)
 
-fun Modifier.floatRight(active: Boolean = true): Modifier = float(TW.FloatSide.Right, active)
+public fun Modifier.floatRight(active: Boolean = true): Modifier = float(TW.FloatSide.Right, active)
 
-fun Modifier.floatStart(active: Boolean = true): Modifier = float(TW.FloatSide.Start, active)
+public fun Modifier.floatStart(active: Boolean = true): Modifier = float(TW.FloatSide.Start, active)
 
-fun Modifier.floatEnd(active: Boolean = true): Modifier = float(TW.FloatSide.End, active)
+public fun Modifier.floatEnd(active: Boolean = true): Modifier = float(TW.FloatSide.End, active)
 
-fun Modifier.floatNone(): Modifier = float(TW.FloatSide.None)
+public fun Modifier.floatNone(): Modifier = float(TW.FloatSide.None)
 
-fun Modifier.clear(side: TW.ClearSide, active: Boolean = true): Modifier = floatChild {
+public fun Modifier.clear(side: TW.ClearSide, active: Boolean = true): Modifier = floatChild {
     it.copy(clear = if (active) side else TW.ClearSide.None)
 }
 
-fun Modifier.clearLeft(active: Boolean = true): Modifier = clear(TW.ClearSide.Left, active)
+public fun Modifier.clearLeft(active: Boolean = true): Modifier = clear(TW.ClearSide.Left, active)
 
-fun Modifier.clearRight(active: Boolean = true): Modifier = clear(TW.ClearSide.Right, active)
+public fun Modifier.clearRight(active: Boolean = true): Modifier = clear(TW.ClearSide.Right, active)
 
-fun Modifier.clearStart(active: Boolean = true): Modifier = clear(TW.ClearSide.Start, active)
+public fun Modifier.clearStart(active: Boolean = true): Modifier = clear(TW.ClearSide.Start, active)
 
-fun Modifier.clearEnd(active: Boolean = true): Modifier = clear(TW.ClearSide.End, active)
+public fun Modifier.clearEnd(active: Boolean = true): Modifier = clear(TW.ClearSide.End, active)
 
-fun Modifier.clearBoth(active: Boolean = true): Modifier = clear(TW.ClearSide.Both, active)
+public fun Modifier.clearBoth(active: Boolean = true): Modifier = clear(TW.ClearSide.Both, active)
 
-fun Modifier.clearNone(): Modifier = clear(TW.ClearSide.None)
+public fun Modifier.clearNone(): Modifier = clear(TW.ClearSide.None)
 
 internal data class TWFloatColumnChild(val width: Int, val height: Int, val data: TWFloatChildData)
 

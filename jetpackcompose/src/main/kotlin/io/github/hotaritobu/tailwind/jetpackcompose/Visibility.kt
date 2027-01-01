@@ -35,7 +35,7 @@ private val emptyClip =
     }
 
 /** Visibility declarations share their first position on the same native layout. */
-fun Modifier.invisible(hidden: Boolean = true): Modifier = then(TWVisibilityElement(hidden))
+public fun Modifier.invisible(hidden: Boolean = true): Modifier = then(TWVisibilityElement(hidden))
 
 private data class TWVisibilityElement(val hidden: Boolean) :
     ModifierNodeElement<TWVisibilityNode>() {

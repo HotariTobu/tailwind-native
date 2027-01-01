@@ -212,7 +212,7 @@ private class TWGroupNode(
 }
 
 /** Tracks native hover, or observes the source already used by a native control. */
-fun Modifier.group(
+public fun Modifier.group(
     name: String? = null,
     source: InteractionSource? = null,
     enabled: Boolean = true,
@@ -221,38 +221,38 @@ fun Modifier.group(
     invalid: Boolean = false,
 ): Modifier = then(TWGroupElement(name, source, enabled, checked, selected, invalid))
 
-fun Modifier.groupHover(
+public fun Modifier.groupHover(
     name: String? = null,
     transform: @Composable Modifier.() -> Modifier,
 ): Modifier = groupVariant(name, { it.hovered }, transform)
 
-fun Modifier.groupPressed(
+public fun Modifier.groupPressed(
     name: String? = null,
     transform: @Composable Modifier.() -> Modifier,
 ): Modifier = groupVariant(name, { it.pressed }, transform)
 
-fun Modifier.groupFocus(
+public fun Modifier.groupFocus(
     name: String? = null,
     transform: @Composable Modifier.() -> Modifier,
 ): Modifier = groupVariant(name, { it.focused }, transform)
 
 /** Supply the same enabled value to group and the native control. */
-fun Modifier.groupDisabled(
+public fun Modifier.groupDisabled(
     name: String? = null,
     transform: @Composable Modifier.() -> Modifier,
 ): Modifier = groupVariant(name, { it.disabled }, transform)
 
-fun Modifier.groupChecked(
+public fun Modifier.groupChecked(
     name: String? = null,
     transform: @Composable Modifier.() -> Modifier,
 ): Modifier = groupVariant(name, { it.checked }, transform)
 
-fun Modifier.groupSelected(
+public fun Modifier.groupSelected(
     name: String? = null,
     transform: @Composable Modifier.() -> Modifier,
 ): Modifier = groupVariant(name, { it.selected }, transform)
 
-fun Modifier.groupInvalid(
+public fun Modifier.groupInvalid(
     name: String? = null,
     transform: @Composable Modifier.() -> Modifier,
 ): Modifier = groupVariant(name, { it.invalid }, transform)
@@ -270,7 +270,7 @@ private fun Modifier.groupVariant(
 }
 
 /** Evaluates the whole condition against each matching ancestor group. */
-fun Modifier.groupWhen(
+public fun Modifier.groupWhen(
     condition: TW.GroupCondition,
     name: String? = null,
     transform: @Composable Modifier.() -> Modifier,

@@ -62,7 +62,7 @@ internal data class TWPeerEntry(
 
 /** One remembered owner for a native sibling collection; there is no global registration. */
 @Stable
-class TWPeerScope internal constructor() {
+public class TWPeerScope internal constructor() {
     private val entries = mutableStateMapOf<Any, TWPeerEntry>()
 
     internal fun update(id: Any, entry: TWPeerEntry) {
@@ -74,13 +74,13 @@ class TWPeerScope internal constructor() {
     }
 
     /** Equal native collection positions never precede each other. */
-    fun matches(condition: TW.PeerCondition, before: Int, name: String? = null): Boolean {
+    public fun matches(condition: TW.PeerCondition, before: Int, name: String? = null): Boolean {
         require(before >= 0) { "Peer position must be nonnegative" }
         return entries.values.any { it.index < before && it.name == name && it.matches(condition) }
     }
 }
 
-@Composable fun TW.rememberPeerScope(): TWPeerScope = remember { TWPeerScope() }
+@Composable public fun TW.rememberPeerScope(): TWPeerScope = remember { TWPeerScope() }
 
 /**
  * Supply the native collection position and the same source/enabled values as the original control.
@@ -88,7 +88,7 @@ class TWPeerScope internal constructor() {
  * neither Valid nor Invalid. Empty describes structural content; PlaceholderShown describes a
  * native prompt. A reusable modifier applied at separate sites gets a separate registration.
  */
-fun Modifier.peer(
+public fun Modifier.peer(
     scope: TWPeerScope,
     index: Int,
     name: String? = null,
@@ -341,7 +341,7 @@ private class TWPeerNode(
 
 /** The complete condition must match one earlier peer in this native collection's owner. */
 @Composable
-fun Modifier.peerWhen(
+public fun Modifier.peerWhen(
     condition: TW.PeerCondition,
     scope: TWPeerScope,
     index: Int,
@@ -353,7 +353,7 @@ fun Modifier.peerWhen(
 }
 
 @Composable
-fun TextStyle.peerWhen(
+public fun TextStyle.peerWhen(
     condition: TW.PeerCondition,
     scope: TWPeerScope,
     index: Int,
@@ -362,7 +362,7 @@ fun TextStyle.peerWhen(
 ): TextStyle = variant(scope.matches(condition, index, name)) { transform() }
 
 @Composable
-fun SpanStyle.peerWhen(
+public fun SpanStyle.peerWhen(
     condition: TW.PeerCondition,
     scope: TWPeerScope,
     index: Int,
@@ -371,7 +371,7 @@ fun SpanStyle.peerWhen(
 ): SpanStyle = variant(scope.matches(condition, index, name)) { transform() }
 
 @Composable
-fun ParagraphStyle.peerWhen(
+public fun ParagraphStyle.peerWhen(
     condition: TW.PeerCondition,
     scope: TWPeerScope,
     index: Int,
@@ -380,97 +380,97 @@ fun ParagraphStyle.peerWhen(
 ): ParagraphStyle = variant(scope.matches(condition, index, name)) { transform() }
 
 @Composable
-fun Modifier.peerHover(
+public fun Modifier.peerHover(
     scope: TWPeerScope,
     index: Int,
     name: String? = null,
     transform: @Composable Modifier.() -> Modifier,
-) = peerWhen(TW.PeerCondition.Hover, scope, index, name, transform)
+): Modifier = peerWhen(TW.PeerCondition.Hover, scope, index, name, transform)
 
 @Composable
-fun Modifier.peerPressed(
+public fun Modifier.peerPressed(
     scope: TWPeerScope,
     index: Int,
     name: String? = null,
     transform: @Composable Modifier.() -> Modifier,
-) = peerWhen(TW.PeerCondition.Pressed, scope, index, name, transform)
+): Modifier = peerWhen(TW.PeerCondition.Pressed, scope, index, name, transform)
 
 @Composable
-fun Modifier.peerFocus(
+public fun Modifier.peerFocus(
     scope: TWPeerScope,
     index: Int,
     name: String? = null,
     transform: @Composable Modifier.() -> Modifier,
-) = peerWhen(TW.PeerCondition.Focus, scope, index, name, transform)
+): Modifier = peerWhen(TW.PeerCondition.Focus, scope, index, name, transform)
 
 @Composable
-fun Modifier.peerDisabled(
+public fun Modifier.peerDisabled(
     scope: TWPeerScope,
     index: Int,
     name: String? = null,
     transform: @Composable Modifier.() -> Modifier,
-) = peerWhen(TW.PeerCondition.Disabled, scope, index, name, transform)
+): Modifier = peerWhen(TW.PeerCondition.Disabled, scope, index, name, transform)
 
 @Composable
-fun Modifier.peerChecked(
+public fun Modifier.peerChecked(
     scope: TWPeerScope,
     index: Int,
     name: String? = null,
     transform: @Composable Modifier.() -> Modifier,
-) = peerWhen(TW.PeerCondition.Checked, scope, index, name, transform)
+): Modifier = peerWhen(TW.PeerCondition.Checked, scope, index, name, transform)
 
 @Composable
-fun Modifier.peerSelected(
+public fun Modifier.peerSelected(
     scope: TWPeerScope,
     index: Int,
     name: String? = null,
     transform: @Composable Modifier.() -> Modifier,
-) = peerWhen(TW.PeerCondition.Selected, scope, index, name, transform)
+): Modifier = peerWhen(TW.PeerCondition.Selected, scope, index, name, transform)
 
 @Composable
-fun Modifier.peerInvalid(
+public fun Modifier.peerInvalid(
     scope: TWPeerScope,
     index: Int,
     name: String? = null,
     transform: @Composable Modifier.() -> Modifier,
-) = peerWhen(TW.PeerCondition.Invalid, scope, index, name, transform)
+): Modifier = peerWhen(TW.PeerCondition.Invalid, scope, index, name, transform)
 
 @Composable
-fun Modifier.peerValid(
+public fun Modifier.peerValid(
     scope: TWPeerScope,
     index: Int,
     name: String? = null,
     transform: @Composable Modifier.() -> Modifier,
-) = peerWhen(TW.PeerCondition.Valid, scope, index, name, transform)
+): Modifier = peerWhen(TW.PeerCondition.Valid, scope, index, name, transform)
 
 @Composable
-fun Modifier.peerEmpty(
+public fun Modifier.peerEmpty(
     scope: TWPeerScope,
     index: Int,
     name: String? = null,
     transform: @Composable Modifier.() -> Modifier,
-) = peerWhen(TW.PeerCondition.Empty, scope, index, name, transform)
+): Modifier = peerWhen(TW.PeerCondition.Empty, scope, index, name, transform)
 
 @Composable
-fun Modifier.peerReadOnly(
+public fun Modifier.peerReadOnly(
     scope: TWPeerScope,
     index: Int,
     name: String? = null,
     transform: @Composable Modifier.() -> Modifier,
-) = peerWhen(TW.PeerCondition.ReadOnly, scope, index, name, transform)
+): Modifier = peerWhen(TW.PeerCondition.ReadOnly, scope, index, name, transform)
 
 @Composable
-fun Modifier.peerRequired(
+public fun Modifier.peerRequired(
     scope: TWPeerScope,
     index: Int,
     name: String? = null,
     transform: @Composable Modifier.() -> Modifier,
-) = peerWhen(TW.PeerCondition.Required, scope, index, name, transform)
+): Modifier = peerWhen(TW.PeerCondition.Required, scope, index, name, transform)
 
 @Composable
-fun Modifier.peerPlaceholderShown(
+public fun Modifier.peerPlaceholderShown(
     scope: TWPeerScope,
     index: Int,
     name: String? = null,
     transform: @Composable Modifier.() -> Modifier,
-) = peerWhen(TW.PeerCondition.PlaceholderShown, scope, index, name, transform)
+): Modifier = peerWhen(TW.PeerCondition.PlaceholderShown, scope, index, name, transform)

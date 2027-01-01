@@ -221,7 +221,7 @@ private class TWSnapViewportNode(var behavior: TWSnapTrackingBehavior) :
 }
 
 /** Mark the native lazy layout using the behavior returned by TW.snap. */
-fun Modifier.snapTargetLayout(behavior: FlingBehavior): Modifier {
+public fun Modifier.snapTargetLayout(behavior: FlingBehavior): Modifier {
     require(behavior is TWSnapTrackingBehavior) {
         "snapTargetLayout requires the behavior returned by TW.snap"
     }
@@ -232,7 +232,7 @@ fun Modifier.snapTargetLayout(behavior: FlingBehavior): Modifier {
 private val LocalTWSnapRegistry = modifierLocalOf<TWSnapRegistry?> { null }
 
 /** Track this native lazy item without replacing its component or input state. */
-fun Modifier.snapTarget(margin: PaddingValues = PaddingValues(0.dp)): Modifier =
+public fun Modifier.snapTarget(margin: PaddingValues = PaddingValues(0.dp)): Modifier =
     then(TWSnapTargetElement(margin))
 
 private data class TWSnapTargetElement(val margin: PaddingValues) :

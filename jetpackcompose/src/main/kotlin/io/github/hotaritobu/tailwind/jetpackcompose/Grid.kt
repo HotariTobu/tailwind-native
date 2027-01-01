@@ -44,7 +44,7 @@ internal data class GridCell(
  * One-based lines; negative values count from the explicit grid end, zero is automatic. Omitted
  * spans retain auto edges for absolutely positioned children.
  */
-fun Modifier.gridItem(
+public fun Modifier.gridItem(
     row: Int = 0,
     column: Int = 0,
     rowSpan: Int? = null,
@@ -227,7 +227,7 @@ private fun gridPlacement(
 
 /** Measure policy for the standard Layout composable; placement follows native layout direction. */
 @Composable
-fun TW.grid(
+public fun TW.grid(
     columns: Int,
     rows: Int = 0,
     flow: TW.GridFlow = TW.GridFlow.Row,
@@ -269,7 +269,7 @@ fun TW.grid(
 }
 
 @Composable
-fun TW.grid(
+public fun TW.grid(
     columns: List<TW.GridTrack>,
     rows: Int = 0,
     flow: TW.GridFlow = TW.GridFlow.Row,
@@ -311,7 +311,7 @@ fun TW.grid(
 }
 
 @Composable
-fun TW.grid(
+public fun TW.grid(
     columns: Int,
     rows: List<TW.GridTrack>,
     flow: TW.GridFlow = TW.GridFlow.Row,
@@ -353,7 +353,7 @@ fun TW.grid(
 }
 
 @Composable
-fun TW.grid(
+public fun TW.grid(
     columns: List<TW.GridTrack>,
     rows: List<TW.GridTrack>,
     flow: TW.GridFlow = TW.GridFlow.Row,

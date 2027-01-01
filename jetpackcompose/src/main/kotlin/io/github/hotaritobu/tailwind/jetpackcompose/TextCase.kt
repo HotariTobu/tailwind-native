@@ -11,28 +11,31 @@ import androidx.compose.ui.platform.LocalLocale
 import java.util.Locale
 
 @Composable
-fun TW.uppercase(text: String, active: Boolean = true): String =
+public fun TW.uppercase(text: String, active: Boolean = true): String =
     if (active) text.uppercase(LocalLocale.current.platformLocale) else text
 
 @Composable
-fun TW.lowercase(text: String, active: Boolean = true): String =
+public fun TW.lowercase(text: String, active: Boolean = true): String =
     if (active) text.lowercase(LocalLocale.current.platformLocale) else text
 
 @Composable
-fun TW.capitalize(text: String, active: Boolean = true): String =
+public fun TW.capitalize(text: String, active: Boolean = true): String =
     if (active)
         CaseMap.toTitle().noLowercase().apply(LocalLocale.current.platformLocale, null, text)
     else text
 
 /** Display-only case conversion for the standard BasicTextField outputTransformation. */
 @Composable
-fun TW.uppercase(active: Boolean = true): OutputTransformation = caseOutput(TextCase.Upper, active)
+public fun TW.uppercase(active: Boolean = true): OutputTransformation =
+    caseOutput(TextCase.Upper, active)
 
 @Composable
-fun TW.lowercase(active: Boolean = true): OutputTransformation = caseOutput(TextCase.Lower, active)
+public fun TW.lowercase(active: Boolean = true): OutputTransformation =
+    caseOutput(TextCase.Lower, active)
 
 @Composable
-fun TW.capitalize(active: Boolean = true): OutputTransformation = caseOutput(TextCase.Title, active)
+public fun TW.capitalize(active: Boolean = true): OutputTransformation =
+    caseOutput(TextCase.Title, active)
 
 private enum class TextCase {
     Upper,

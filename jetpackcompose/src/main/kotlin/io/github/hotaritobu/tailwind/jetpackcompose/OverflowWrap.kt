@@ -24,7 +24,7 @@ internal data class TWOverflowWrapDeclaration(
  * source/state. Configure wrapping on that native component. This does not suppress its emergency
  * breaks.
  */
-fun Modifier.textIntrinsic(
+public fun Modifier.textIntrinsic(
     layout: TextLayoutResult?,
     overflowWrap: TW.OverflowWrap,
     allowsWrapping: Boolean = layout?.layoutInput?.softWrap ?: true,
@@ -39,7 +39,7 @@ fun Modifier.textIntrinsic(
     )
 
 /** Source-aware minimum-content sizing on the original native component. */
-fun Modifier.wMin(
+public fun Modifier.wMin(
     layout: TextLayoutResult?,
     overflowWrap: TW.OverflowWrap,
     allowsWrapping: Boolean = layout?.layoutInput?.softWrap ?: true,

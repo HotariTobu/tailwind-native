@@ -55,7 +55,7 @@ internal data class TWFlexCell(
 }
 
 /** Item sizing and placement for the standard Layout composable using TW.flexLayout. */
-fun Modifier.flexItem(
+public fun Modifier.flexItem(
     grow: Double = 0.0,
     shrink: Double = 1.0,
     basis: TW.FlexBasis = TW.FlexBasis.Auto,
@@ -235,7 +235,7 @@ private data class FlexLine(
 
 /** Flex measure policy for the native Layout composable, including auto margins. */
 @Composable
-fun TW.flexLayout(
+public fun TW.flexLayout(
     direction: TW.FlexDirection = TW.FlexDirection.Row,
     wrap: TW.FlexWrap = TW.FlexWrap.NoWrap,
     gap: Number = 0,

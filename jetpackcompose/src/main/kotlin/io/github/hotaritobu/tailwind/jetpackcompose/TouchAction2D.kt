@@ -44,7 +44,7 @@ import kotlinx.coroutines.CancellationException
  * Native two-axis input with a gesture-start touch policy. Layout and overscroll rendering follow
  * the standard [scrollable2D] contract.
  */
-fun Modifier.scrollable2D(
+public fun Modifier.scrollable2D(
     state: Scrollable2DState,
     touchAction: TW.TouchAction,
     enabled: Boolean = true,

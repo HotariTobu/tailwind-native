@@ -41,17 +41,18 @@ private data class TWListMarkerShape(private val native: Shape) : Shape {
 }
 
 /** Pass to standard AnnotatedString.Builder.withBulletList; retains native marker metrics. */
-fun TW.listDisc(): Bullet = Bullet.Default.copy(shape = TWListMarkerShape(Bullet.Default.shape))
+public fun TW.listDisc(): Bullet =
+    Bullet.Default.copy(shape = TWListMarkerShape(Bullet.Default.shape))
 
-fun TW.listCircle(): Bullet = TW.listDisc().copy(drawStyle = Stroke(1f))
+public fun TW.listCircle(): Bullet = TW.listDisc().copy(drawStyle = Stroke(1f))
 
-fun TW.listSquare(): Bullet = Bullet.Default.copy(shape = TWListMarkerShape(RectangleShape))
+public fun TW.listSquare(): Bullet = Bullet.Default.copy(shape = TWListMarkerShape(RectangleShape))
 
 /** Hide the marker while retaining the native paragraph's indentation and text. */
-fun TW.listNone(): Bullet = Bullet.Default.copy(alpha = 0f)
+public fun TW.listNone(): Bullet = Bullet.Default.copy(alpha = 0f)
 
 /** Insert a marker into the first line of the native annotated paragraph. */
-fun AnnotatedString.listInside(marker: AnnotatedString?): AnnotatedString {
+public fun AnnotatedString.listInside(marker: AnnotatedString?): AnnotatedString {
     if (marker == null || marker.isEmpty()) return this
     val bodyStart = marker.length + 2
     return buildAnnotatedString {

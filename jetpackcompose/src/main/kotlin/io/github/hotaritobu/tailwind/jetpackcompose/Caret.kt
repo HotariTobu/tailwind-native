@@ -8,10 +8,10 @@ import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.text.TextStyle
 
 /** Pass to the standard BasicTextField cursorBrush; selection colors remain native. */
-fun TW.caret(color: Color): Brush = SolidColor(color)
+public fun TW.caret(color: Color): Brush = SolidColor(color)
 
-@Composable fun TW.caret(token: TW.ThemeColor): Brush = caret(color(token))
+@Composable public fun TW.caret(token: TW.ThemeColor): Brush = caret(color(token))
 
 /** Follow the supplied native text style; unspecified text uses BasicTextField's black default. */
-fun TW.caretAuto(style: TextStyle = TextStyle.Default): Brush =
+public fun TW.caretAuto(style: TextStyle = TextStyle.Default): Brush =
     caret(style.color.takeOrElse { Color.Black })

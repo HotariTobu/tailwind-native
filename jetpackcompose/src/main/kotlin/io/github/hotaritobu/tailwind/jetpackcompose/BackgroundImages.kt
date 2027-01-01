@@ -26,7 +26,7 @@ import kotlin.math.roundToInt
 /**
  * Omitted insets use the canonical boxes; explicit values override their respective native insets.
  */
-fun Modifier.bgImage(
+public fun Modifier.bgImage(
     image: ImageBitmap,
     size: TW.BackgroundSize = TW.BackgroundSize.Auto,
     position: TW.ObjectPosition = TW.ObjectPosition.TopLeft,
@@ -71,7 +71,7 @@ fun Modifier.bgImage(
 /**
  * Omitted insets use the canonical boxes; explicit values override their respective native insets.
  */
-fun Modifier.bgImage(
+public fun Modifier.bgImage(
     image: ImageBitmap,
     size: TW.BackgroundSize = TW.BackgroundSize.Auto,
     position: TW.ObjectPosition = TW.ObjectPosition.TopLeft,

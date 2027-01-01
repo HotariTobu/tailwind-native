@@ -12,11 +12,15 @@ import kotlin.math.exp
 import kotlin.math.max
 
 /** Shadows the rendered alpha silhouette. Blur is a Gaussian standard deviation in dp. */
-fun Modifier.dropShadow(color: Color, blur: Number = 0, x: Number = 0, y: Number = 0): Modifier =
-    dropShadow(listOf(TW.DropShadowLayer(color, blur, x, y)))
+public fun Modifier.dropShadow(
+    color: Color,
+    blur: Number = 0,
+    x: Number = 0,
+    y: Number = 0,
+): Modifier = dropShadow(listOf(TW.DropShadowLayer(color, blur, x, y)))
 
 /** Applies this list sequentially; later entries also shadow earlier results. */
-fun Modifier.dropShadow(layers: List<TW.DropShadowLayer>): Modifier {
+public fun Modifier.dropShadow(layers: List<TW.DropShadowLayer>): Modifier {
     val values = layers.map { layer ->
         val sigma = nativeFloat(finiteNumber(layer.blur))
         require(sigma >= 0) { "Drop shadow blur must be nonnegative" }
@@ -32,7 +36,7 @@ fun Modifier.dropShadow(layers: List<TW.DropShadowLayer>): Modifier {
     )
 }
 
-fun Modifier.dropShadow(token: TW.DropShadow, color: Color? = null): Modifier =
+public fun Modifier.dropShadow(token: TW.DropShadow, color: Color? = null): Modifier =
     if (token == TW.DropShadow.None) dropShadow(emptyList())
     else
         dropShadow(color ?: Color.Black.copy(alpha = token.opacity), blur = token.blur, y = token.y)

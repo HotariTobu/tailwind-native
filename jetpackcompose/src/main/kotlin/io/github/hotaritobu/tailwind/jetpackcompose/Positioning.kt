@@ -27,7 +27,7 @@ internal data class TWAbsolutePosition(
 }
 
 /** Absolute inset positioning within TW.flexLayout and TW.grid; values use signed spacing units. */
-fun Modifier.absolute(
+public fun Modifier.absolute(
     top: Number? = null,
     right: Number? = null,
     bottom: Number? = null,
@@ -176,13 +176,13 @@ internal fun MeasureScope.measureAbsolute(
 }
 
 /** Controls sibling drawing and hit-test order, without moving nodes in the native view tree. */
-fun Modifier.z(value: Int): Modifier =
+public fun Modifier.z(value: Int): Modifier =
     foldIn<Modifier>(Modifier) { result, element ->
             if (element is TWZElement) result else result.then(element)
         }
         .then(TWZElement(value))
 
-fun Modifier.zAuto(): Modifier = z(0)
+public fun Modifier.zAuto(): Modifier = z(0)
 
 private data class TWZElement(val value: Int) :
     androidx.compose.ui.node.ModifierNodeElement<TWZNode>() {
@@ -214,7 +214,7 @@ private class TWZNode(var value: Int) :
  * matchParentSize parent data keeps the fixed child out of the Box's size calculation. Apply inside
  * a viewport Box, not inside its scrolling content.
  */
-fun Modifier.fixed(
+public fun Modifier.fixed(
     scope: androidx.compose.foundation.layout.BoxScope,
     top: Number? = null,
     right: Number? = null,

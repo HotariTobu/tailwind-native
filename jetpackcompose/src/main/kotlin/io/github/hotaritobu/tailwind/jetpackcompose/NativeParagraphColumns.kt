@@ -61,7 +61,7 @@ import kotlinx.coroutines.launch
 
 /** Read-only explicit paragraph source; one canonical native layout defines all source geometry. */
 @Composable
-fun TW.Columns(
+public fun TW.Columns(
     text: AnnotatedString,
     modifier: Modifier = Modifier,
     textStyle: TextStyle = TextStyle.Default,

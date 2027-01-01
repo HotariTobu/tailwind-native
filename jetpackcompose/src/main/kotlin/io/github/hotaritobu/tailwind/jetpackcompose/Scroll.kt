@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
 /** Signed snap-area outsets; these do not change the lazy item's layout bounds. */
-fun TW.scrollMargin(
+public fun TW.scrollMargin(
     value: Number = 0,
     x: Number = value,
     y: Number = value,
@@ -50,7 +50,7 @@ private data class TWScrollMarginValues(val start: Dp, val top: Dp, val end: Dp,
     override fun calculateBottomPadding(): Dp = bottom
 }
 
-fun TW.scrollPadding(
+public fun TW.scrollPadding(
     value: Number = 0,
     x: Number = value,
     y: Number = value,
@@ -75,7 +75,7 @@ private fun TW.SnapAlign.position(reverse: Boolean): SnapPosition =
 
 /** Pass to the standard LazyColumn/LazyRow flingBehavior parameter. */
 @Composable
-fun TW.snap(
+public fun TW.snap(
     state: LazyListState,
     alignment: TW.SnapAlign = TW.SnapAlign.Start,
     enabled: Boolean = true,
@@ -171,7 +171,7 @@ fun TW.snap(
 
 /** Pass to the standard LazyVerticalGrid/LazyHorizontalGrid flingBehavior parameter. */
 @Composable
-fun TW.snap(
+public fun TW.snap(
     state: LazyGridState,
     alignment: TW.SnapAlign = TW.SnapAlign.Start,
     enabled: Boolean = true,

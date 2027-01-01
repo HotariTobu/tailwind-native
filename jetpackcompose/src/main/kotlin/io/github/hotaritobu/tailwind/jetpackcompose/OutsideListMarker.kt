@@ -20,15 +20,20 @@ import androidx.compose.ui.unit.LayoutDirection
 
 /** Measure an arbitrary marker with the standard text engine and current font environment. */
 @Composable
-fun TW.listMarker(text: AnnotatedString, style: TextStyle = TextStyle.Default): TextLayoutResult =
-    rememberTextMeasurer().measure(text, style, softWrap = false, maxLines = 1)
+public fun TW.listMarker(
+    text: AnnotatedString,
+    style: TextStyle = TextStyle.Default,
+): TextLayoutResult = rememberTextMeasurer().measure(text, style, softWrap = false, maxLines = 1)
 
 @Composable
-fun TW.listDecimal(itemNumber: Int = 1, style: TextStyle = TextStyle.Default): TextLayoutResult =
-    listMarker(AnnotatedString("$itemNumber.\u00A0"), style)
+public fun TW.listDecimal(
+    itemNumber: Int = 1,
+    style: TextStyle = TextStyle.Default,
+): TextLayoutResult = listMarker(AnnotatedString("$itemNumber.\u00A0"), style)
 
 /** Draw a native text marker outside the content; null hides only the marker. */
-fun Modifier.listOutside(marker: TextLayoutResult?): Modifier = then(TWOutsideMarkerElement(marker))
+public fun Modifier.listOutside(marker: TextLayoutResult?): Modifier =
+    then(TWOutsideMarkerElement(marker))
 
 private data class TWOutsideMarkerElement(val marker: TextLayoutResult?) :
     ModifierNodeElement<TWOutsideMarkerNode>() {

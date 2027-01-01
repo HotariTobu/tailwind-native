@@ -57,7 +57,7 @@ import kotlin.math.ceil
  * can prove the native edit, intrinsic sizing remains the fallback; no glyph or font is
  * substituted.
  */
-fun Modifier.textIntrinsic(
+public fun Modifier.textIntrinsic(
     layout: TextLayoutResult?,
     wrapping: TW.TextIntrinsicWrap = TW.TextIntrinsicWrap.Normal,
     hyphens: TW.TextIntrinsicHyphens = TW.TextIntrinsicHyphens.Manual,
@@ -65,7 +65,7 @@ fun Modifier.textIntrinsic(
 ): Modifier = then(TextIntrinsicElement(layout, wrapping, hyphens, active))
 
 /** Sets min-content width using the native text's actual measured source and font resolver. */
-fun Modifier.wMin(
+public fun Modifier.wMin(
     layout: TextLayoutResult?,
     wrapping: TW.TextIntrinsicWrap = TW.TextIntrinsicWrap.Normal,
     hyphens: TW.TextIntrinsicHyphens = TW.TextIntrinsicHyphens.Manual,

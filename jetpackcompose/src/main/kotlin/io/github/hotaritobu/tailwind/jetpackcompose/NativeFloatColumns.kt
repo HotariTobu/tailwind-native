@@ -62,7 +62,7 @@ private class FloatFlowHolder {
  * retains selection, links and accessibility when it reflows.
  */
 @Composable
-fun TW.Float(
+public fun TW.Float(
     source: SpannedString,
     nativePaint: TextPaint,
     modifier: Modifier = Modifier,

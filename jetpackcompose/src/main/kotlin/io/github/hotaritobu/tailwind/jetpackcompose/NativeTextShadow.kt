@@ -41,19 +41,19 @@ internal val nativeTextShadowOverride = SpanStyle(background = Color.Transparent
 
 /** Native BasicText parameters; pass all three properties to the original control. */
 @Stable
-class TWTextShadow
+public class TWTextShadow
 internal constructor(
-    val text: AnnotatedString,
-    val style: TextStyle,
-    val modifier: Modifier,
-    val onTextLayout: (TextLayoutResult) -> Unit = {},
+    public val text: AnnotatedString,
+    public val style: TextStyle,
+    public val modifier: Modifier,
+    public val onTextLayout: (TextLayoutResult) -> Unit = {},
     private val colors: TextSelectionColors? = null,
 ) {
     /**
      * Enclose only this original BasicText, so unrelated selectable siblings keep native colors.
      */
     @Composable
-    fun Provide(content: @Composable () -> Unit) {
+    public fun Provide(content: @Composable () -> Unit) {
         CompositionLocalProvider(
             LocalTextSelectionColors provides (colors ?: LocalTextSelectionColors.current),
             content = content,
@@ -62,7 +62,7 @@ internal constructor(
 }
 
 /** Multiple glyph shadows, with native inline backgrounds painted before the shadows. */
-fun TW.textShadow(
+public fun TW.textShadow(
     text: AnnotatedString,
     modifier: Modifier,
     layout: () -> TextLayoutResult?,
@@ -105,7 +105,7 @@ fun TW.textShadow(
  * strings.
  */
 @Composable
-fun TW.textShadow(
+public fun TW.textShadow(
     text: AnnotatedString,
     modifier: Modifier,
     style: TextStyle,
@@ -237,19 +237,19 @@ fun TW.textShadow(
  * unchanged.
  */
 @Stable
-class TWTextShadowInput
+public class TWTextShadowInput
 internal constructor(
-    val state: TextFieldState,
-    val style: TextStyle,
-    val modifier: Modifier,
-    val outputTransformation: OutputTransformation,
-    val readOnly: Boolean,
-    val onTextLayout: Density.(() -> TextLayoutResult?) -> Unit,
+    public val state: TextFieldState,
+    public val style: TextStyle,
+    public val modifier: Modifier,
+    public val outputTransformation: OutputTransformation,
+    public val readOnly: Boolean,
+    public val onTextLayout: Density.(() -> TextLayoutResult?) -> Unit,
     private val session: TWTextShadowSession,
     private val colors: TextSelectionColors,
 ) {
     @Composable
-    fun Provide(content: @Composable () -> Unit) {
+    public fun Provide(content: @Composable () -> Unit) {
         CompositionLocalProvider(LocalTextSelectionColors provides colors) {
             InterceptPlatformTextInput(session.interceptor, content)
         }
@@ -263,7 +263,7 @@ internal constructor(
  * indices from transformed text. The origin is the native paragraph origin in viewport pixels.
  */
 @Composable
-fun TW.textShadowInput(
+public fun TW.textShadowInput(
     state: TextFieldState,
     modifier: Modifier,
     style: TextStyle,

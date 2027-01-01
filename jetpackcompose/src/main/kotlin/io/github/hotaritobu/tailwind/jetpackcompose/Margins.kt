@@ -26,27 +26,27 @@ private enum class TWMarginEdges {
 
 private data class TWMarginEntry(val edges: TWMarginEdges, val value: Dp)
 
-fun Modifier.m(value: Number) = margin(TWMarginEdges.All, value)
+public fun Modifier.m(value: Number): Modifier = margin(TWMarginEdges.All, value)
 
-fun Modifier.mx(value: Number) = margin(TWMarginEdges.Horizontal, value)
+public fun Modifier.mx(value: Number): Modifier = margin(TWMarginEdges.Horizontal, value)
 
-fun Modifier.my(value: Number) = margin(TWMarginEdges.Vertical, value)
+public fun Modifier.my(value: Number): Modifier = margin(TWMarginEdges.Vertical, value)
 
-fun Modifier.mbs(value: Number) = mt(value)
+public fun Modifier.mbs(value: Number): Modifier = mt(value)
 
-fun Modifier.mbe(value: Number) = mb(value)
+public fun Modifier.mbe(value: Number): Modifier = mb(value)
 
-fun Modifier.mt(value: Number) = margin(TWMarginEdges.Top, value)
+public fun Modifier.mt(value: Number): Modifier = margin(TWMarginEdges.Top, value)
 
-fun Modifier.mb(value: Number) = margin(TWMarginEdges.Bottom, value)
+public fun Modifier.mb(value: Number): Modifier = margin(TWMarginEdges.Bottom, value)
 
-fun Modifier.ms(value: Number) = margin(TWMarginEdges.Start, value)
+public fun Modifier.ms(value: Number): Modifier = margin(TWMarginEdges.Start, value)
 
-fun Modifier.me(value: Number) = margin(TWMarginEdges.End, value)
+public fun Modifier.me(value: Number): Modifier = margin(TWMarginEdges.End, value)
 
-fun Modifier.ml(value: Number) = margin(TWMarginEdges.Left, value)
+public fun Modifier.ml(value: Number): Modifier = margin(TWMarginEdges.Left, value)
 
-fun Modifier.mr(value: Number) = margin(TWMarginEdges.Right, value)
+public fun Modifier.mr(value: Number): Modifier = margin(TWMarginEdges.Right, value)
 
 private fun Modifier.margin(edges: TWMarginEdges, value: Number): Modifier {
     val entry = TWMarginEntry(edges, TW.signedSpacing(value))
@@ -135,20 +135,30 @@ private class TWMarginNode(var entries: List<TWMarginEntry>) : Modifier.Node(), 
 }
 
 /** Signed spacing between collection children; source indices are unchanged by reverse layout. */
-fun Modifier.spaceX(value: Number, index: Int, count: Int, reverse: Boolean = false): Modifier {
+public fun Modifier.spaceX(
+    value: Number,
+    index: Int,
+    count: Int,
+    reverse: Boolean = false,
+): Modifier {
     val units = TW.signedSpacing(value).value / TW.spacing(1).value
     val amount = if (TW.matchesChild(TW.ChildCondition.Last, index, count)) 0f else units
     return if (reverse) ms(amount) else me(amount)
 }
 
-fun Modifier.spaceY(value: Number, index: Int, count: Int, reverse: Boolean = false): Modifier {
+public fun Modifier.spaceY(
+    value: Number,
+    index: Int,
+    count: Int,
+    reverse: Boolean = false,
+): Modifier {
     val units = TW.signedSpacing(value).value / TW.spacing(1).value
     val amount = if (TW.matchesChild(TW.ChildCondition.Last, index, count)) 0f else units
     return if (reverse) mt(amount) else mb(amount)
 }
 
 /** Auto margins resolved by Tailwind Native's grid and flex measure policies. */
-fun Modifier.autoMargins(edges: Set<TW.Edge>): Modifier = then(AutoMargins(edges.toSet()))
+public fun Modifier.autoMargins(edges: Set<TW.Edge>): Modifier = then(AutoMargins(edges.toSet()))
 
 internal data class TWLayoutData(
     val grid: GridCell? = null,
