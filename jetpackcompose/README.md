@@ -24,20 +24,38 @@ dependencies {
 
 ```kotlin
 import io.github.hotaritobu.tailwind.jetpackcompose.*
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 
-Column(modifier = Modifier.p(6), verticalArrangement = TW.gap(4)) {
-    BasicText("Welcome", style = TextStyle.Default.preflight().text(TW.TextSize.Xl).font(FontWeight.Bold))
-    Box(Modifier.rounded(TW.Radius.Lg).bg(TW.Palette.blue500)
-        .clickable(role = Role.Button, onClick = ::continueAction).px(4).py(2)) {
-        BasicText("Continue", style = TextStyle.Default.preflight().text(TW.Palette.white))
+TW.Preflight {
+    TW.Box(
+        TW.flex(TW.FlexDirection.Col).items(TW.AlignItems.Start).gap(4).p(6)
+            .bg(TW.Color.White).dark(TW.bg(TW.Color.Slate900))
+            .border(color = TW.Color.Slate200).dark(TW.border(color = TW.Color.Slate800))
+            .rounded(TW.Radius.Xl),
+    ) {
+        TW.Heading(
+            "Welcome",
+            TW.text(TW.TextSize.Xl).font(TW.FontWeight.Bold)
+                .text(TW.Color.Slate900).dark(TW.text(TW.Color.White)),
+            level = TW.HeadingLevel.H1,
+        )
+        TW.Text(
+            "Build native UIs with Tailwind utilities.",
+            TW.text(TW.TextSize.Sm)
+                .text(TW.Color.Slate600).dark(TW.text(TW.Color.Slate400)),
+        )
+        TW.Box(TW.flex().items(TW.AlignItems.Center).gap(3)) {
+            TW.Button(
+                onClick = ::continueAction,
+                TW.px(4).py(2).rounded(TW.Radius.Lg)
+                    .bg(TW.Color.Blue500).hover(TW.bg(TW.Color.Blue600)).dark(TW.bg(TW.Color.Blue700))
+                    .text(TW.TextSize.Sm).font(TW.FontWeight.Semibold).text(TW.Color.White),
+            ) {
+                TW.Text("Continue")
+            }
+            TW.Button(onClick = ::cancelAction) {
+                TW.Text("Cancel")
+            }
+        }
     }
 }
 ```

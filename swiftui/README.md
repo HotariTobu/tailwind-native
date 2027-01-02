@@ -21,21 +21,39 @@ Add the `TailwindSwiftUI` product to your target's dependencies:
 ```
 
 ```swift
-import SwiftUI
 import TailwindSwiftUI
 
-VStack(alignment: .leading, spacing: TW.spacing(4)) {
-    Text("Welcome").text(.xl).font(TW.Weight.bold)
-    Button("Continue", action: continueAction)
-        .preflight()
-        .px(4).py(2)
-        .text(.white)
-        .dark { view, active in
-            view.bg(active ? TW.Palette.blue700 : TW.Palette.blue500)
+TW.Preflight {
+    TW.Box(
+        .flex(.col).items(.start).gap(4).p(6)
+        .bg(.white).dark(.bg(.slate900))
+        .border(color: .slate200).dark(.border(color: .slate800))
+        .rounded(.xl)
+    ) {
+        TW.Heading(
+            "Welcome",
+            .text(.xl).font(.bold).text(.slate900).dark(.text(.white)),
+            level: .h1
+        )
+        TW.Text(
+            "Build native UIs with Tailwind utilities.",
+            .text(.sm).text(.slate600).dark(.text(.slate400))
+        )
+        TW.Box(.flex().items(.center).gap(3)) {
+            TW.Button(
+                onClick: continueAction,
+                .px(4).py(2).rounded(.lg)
+                .bg(.blue500).hover(.bg(.blue600)).dark(.bg(.blue700))
+                .text(.sm).font(.semibold).text(.white)
+            ) {
+                TW.Text("Continue")
+            }
+            TW.Button(onClick: cancelAction) {
+                TW.Text("Cancel")
+            }
         }
-        .rounded(.lg)
+    }
 }
-.p(6)
 ```
 
 ## Development
