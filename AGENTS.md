@@ -10,7 +10,7 @@
 
 - Define and agree on the public API before writing implementation code.
 - Judge API decisions by how intuitively, predictably, and cleanly someone who knows Tailwind CSS (human or AI) can write native UIs, not by how closely they mimic HTML/CSS structure.
-- Express utilities idiomatically using each framework's native patterns and modifier order, instead of fighting the framework to emulate CSS cascade order.
+- Make native accessibility first-class in the API: express real native semantics through dedicated primitives rather than encouraging generic box-only layouts.
 
 ## Verification
 
