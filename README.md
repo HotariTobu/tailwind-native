@@ -8,21 +8,11 @@ Strip default styling from native UI frameworks, and write Tailwind CSS-style ut
 
 ## Motivation
 
-Avoid the app size bloat of UI libraries and cross-platform frameworks like React Native and Flutter.
+- Build UIs across native frameworks with one styling vocabulary and mental model instead of switching between framework-specific naming, units, and styling APIs.
+- Achieve consistent design quality with Tailwind's design tokens without OS-default inconsistency or the app size bloat of UI libraries and cross-platform frameworks like React Native and Flutter.
+- Bring Web and Tailwind design knowledge directly to native apps as a predictable shared language for both humans and AI.
 
 ## Frameworks
 
 - [Jetpack Compose](jetpackcompose/)
 - [SwiftUI](swiftui/)
-
-## Development
-
-Install [mise](https://mise.jdx.dev/) and initialize the `tailwindcss` submodule before running tasks in each framework directory:
-
-```sh
-git submodule update --init
-```
-
-## Testing
-
-Put static layout and rendering cases in `visual-parity/extra-cases/`. Put tests that require interaction, animation, or native controls in each framework's `Behavior` (`behavior`) test directory.
