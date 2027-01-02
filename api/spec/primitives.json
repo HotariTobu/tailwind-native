@@ -1,0 +1,304 @@
+{
+  "types": {
+    "imageSource": "native",
+    "url": "string",
+    "theme": "generated:ThemeConfig"
+  },
+  "enums": {
+    "HeadingLevel": ["unspecified", "h1", "h2", "h3", "h4", "h5", "h6"],
+    "ToggleRole": ["switch", "checkbox"],
+    "ScrollAxis": ["vertical", "horizontal", "both"]
+  },
+  "escapeHatch": {
+    "name": "tw"
+  },
+  "primitives": [
+    {
+      "name": "Heading",
+      "requiredParams": [
+        {
+          "name": "text",
+          "label": false,
+          "type": "string"
+        }
+      ],
+      "acceptsStyle": true,
+      "optionalParams": [
+        {
+          "name": "level",
+          "type": "enum:HeadingLevel",
+          "default": "unspecified"
+        }
+      ],
+      "hasContent": false,
+      "verification": "visual-parity"
+    },
+    {
+      "name": "Text",
+      "requiredParams": [
+        {
+          "name": "text",
+          "label": false,
+          "type": "string"
+        }
+      ],
+      "acceptsStyle": true,
+      "optionalParams": [],
+      "hasContent": false,
+      "verification": "visual-parity"
+    },
+    {
+      "name": "Image",
+      "requiredParams": [
+        {
+          "name": "source",
+          "label": false,
+          "type": "imageSource"
+        },
+        {
+          "name": "alt",
+          "label": true,
+          "type": "string?"
+        }
+      ],
+      "acceptsStyle": true,
+      "optionalParams": [],
+      "hasContent": false,
+      "verification": "visual-parity"
+    },
+    {
+      "name": "Button",
+      "requiredParams": [
+        {
+          "name": "onClick",
+          "label": true,
+          "type": "action"
+        }
+      ],
+      "acceptsStyle": true,
+      "optionalParams": [
+        {
+          "name": "disabled",
+          "type": "bool",
+          "default": false
+        }
+      ],
+      "hasContent": true,
+      "verification": "behavior"
+    },
+    {
+      "name": "Link",
+      "requiredParams": [
+        {
+          "name": "href",
+          "label": true,
+          "type": "url"
+        }
+      ],
+      "acceptsStyle": true,
+      "optionalParams": [
+        {
+          "name": "disabled",
+          "type": "bool",
+          "default": false
+        }
+      ],
+      "hasContent": true,
+      "verification": "behavior"
+    },
+    {
+      "name": "TextField",
+      "requiredParams": [
+        {
+          "name": "text",
+          "label": false,
+          "type": "binding:string"
+        }
+      ],
+      "acceptsStyle": true,
+      "optionalParams": [
+        {
+          "name": "placeholder",
+          "type": "string",
+          "default": ""
+        },
+        {
+          "name": "secure",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "disabled",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "invalid",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "label",
+          "type": "string?",
+          "default": null
+        }
+      ],
+      "hasContent": false,
+      "verification": "behavior"
+    },
+    {
+      "name": "Toggle",
+      "requiredParams": [
+        {
+          "name": "isOn",
+          "label": false,
+          "type": "binding:bool"
+        }
+      ],
+      "acceptsStyle": true,
+      "optionalParams": [
+        {
+          "name": "role",
+          "type": "enum:ToggleRole",
+          "default": "switch"
+        },
+        {
+          "name": "disabled",
+          "type": "bool",
+          "default": false
+        }
+      ],
+      "hasContent": true,
+      "verification": "behavior"
+    },
+    {
+      "name": "Radio",
+      "requiredParams": [
+        {
+          "name": "selected",
+          "label": true,
+          "type": "bool"
+        },
+        {
+          "name": "onSelect",
+          "label": true,
+          "type": "action"
+        }
+      ],
+      "acceptsStyle": true,
+      "optionalParams": [
+        {
+          "name": "disabled",
+          "type": "bool",
+          "default": false
+        }
+      ],
+      "hasContent": true,
+      "verification": "behavior"
+    },
+    {
+      "name": "Tab",
+      "requiredParams": [
+        {
+          "name": "selected",
+          "label": true,
+          "type": "bool"
+        },
+        {
+          "name": "onSelect",
+          "label": true,
+          "type": "action"
+        }
+      ],
+      "acceptsStyle": true,
+      "optionalParams": [
+        {
+          "name": "disabled",
+          "type": "bool",
+          "default": false
+        }
+      ],
+      "hasContent": true,
+      "verification": "behavior"
+    },
+    {
+      "name": "Box",
+      "requiredParams": [],
+      "acceptsStyle": true,
+      "optionalParams": [],
+      "hasContent": true,
+      "verification": "visual-parity"
+    },
+    {
+      "name": "Region",
+      "requiredParams": [
+        {
+          "name": "label",
+          "label": true,
+          "type": "string"
+        }
+      ],
+      "acceptsStyle": true,
+      "optionalParams": [],
+      "hasContent": true,
+      "verification": "behavior"
+    },
+    {
+      "name": "List",
+      "requiredParams": [],
+      "acceptsStyle": true,
+      "optionalParams": [],
+      "hasContent": true,
+      "verification": "behavior"
+    },
+    {
+      "name": "ListItem",
+      "requiredParams": [],
+      "acceptsStyle": true,
+      "optionalParams": [],
+      "hasContent": true,
+      "verification": "behavior"
+    },
+    {
+      "name": "Scroll",
+      "requiredParams": [],
+      "acceptsStyle": true,
+      "optionalParams": [
+        {
+          "name": "axis",
+          "type": "enum:ScrollAxis",
+          "default": "vertical"
+        },
+        {
+          "name": "showsIndicators",
+          "type": "bool",
+          "default": true
+        }
+      ],
+      "hasContent": true,
+      "verification": "behavior"
+    },
+    {
+      "name": "Preflight",
+      "requiredParams": [],
+      "acceptsStyle": false,
+      "optionalParams": [],
+      "hasContent": true,
+      "verification": "behavior"
+    },
+    {
+      "name": "Theme",
+      "requiredParams": [
+        {
+          "name": "theme",
+          "label": false,
+          "type": "theme"
+        }
+      ],
+      "acceptsStyle": false,
+      "optionalParams": [],
+      "hasContent": true,
+      "verification": "behavior"
+    }
+  ]
+}

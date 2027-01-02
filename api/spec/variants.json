@@ -1,0 +1,425 @@
+{
+  "enums": {
+    "InteractionState": [
+      "hover",
+      "focus",
+      "focusVisible",
+      "active",
+      "disabled",
+      "enabled",
+      "checked",
+      "invalid"
+    ]
+  },
+  "variants": [
+    {
+      "tailwind": ["dark"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "dark",
+      "requiredParams": [],
+      "optionalParams": []
+    },
+    {
+      "tailwind": ["ltr"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "ltr",
+      "requiredParams": [],
+      "optionalParams": []
+    },
+    {
+      "tailwind": ["rtl"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "rtl",
+      "requiredParams": [],
+      "optionalParams": []
+    },
+    {
+      "tailwind": ["motion-safe"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "motionSafe",
+      "requiredParams": [],
+      "optionalParams": []
+    },
+    {
+      "tailwind": ["motion-reduce"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "motionReduce",
+      "requiredParams": [],
+      "optionalParams": []
+    },
+    {
+      "tailwind": ["contrast-more"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "contrastMore",
+      "requiredParams": [],
+      "optionalParams": []
+    },
+    {
+      "tailwind": ["contrast-less"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "contrastLess",
+      "requiredParams": [],
+      "optionalParams": []
+    },
+    {
+      "tailwind": ["portrait"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "portrait",
+      "requiredParams": [],
+      "optionalParams": []
+    },
+    {
+      "tailwind": ["landscape"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "landscape",
+      "requiredParams": [],
+      "optionalParams": []
+    },
+    {
+      "tailwind": ["pointer-fine"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "pointerFine",
+      "requiredParams": [],
+      "optionalParams": []
+    },
+    {
+      "tailwind": ["pointer-coarse"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "pointerCoarse",
+      "requiredParams": [],
+      "optionalParams": []
+    },
+    {
+      "tailwind": ["pointer-none"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "pointerNone",
+      "requiredParams": [],
+      "optionalParams": []
+    },
+    {
+      "tailwind": ["min", "sm", "md", "lg", "xl", "2xl"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "min",
+      "requiredParams": [
+        {
+          "name": "breakpoint",
+          "label": false,
+          "type": "token:Breakpoint"
+        }
+      ],
+      "optionalParams": []
+    },
+    {
+      "tailwind": ["max"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "max",
+      "requiredParams": [
+        {
+          "name": "breakpoint",
+          "label": false,
+          "type": "token:Breakpoint"
+        }
+      ],
+      "optionalParams": []
+    },
+    {
+      "tailwind": ["@", "@min"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "containerMin",
+      "requiredParams": [
+        {
+          "name": "size",
+          "label": false,
+          "type": "token:Container"
+        }
+      ],
+      "optionalParams": [
+        {
+          "name": "name",
+          "type": "string?",
+          "default": null
+        }
+      ]
+    },
+    {
+      "tailwind": ["@max"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "containerMax",
+      "requiredParams": [
+        {
+          "name": "size",
+          "label": false,
+          "type": "token:Container"
+        }
+      ],
+      "optionalParams": [
+        {
+          "name": "name",
+          "type": "string?",
+          "default": null
+        }
+      ]
+    },
+    {
+      "tailwind": ["hover"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "hover",
+      "requiredParams": [],
+      "optionalParams": []
+    },
+    {
+      "tailwind": ["focus"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "focus",
+      "requiredParams": [],
+      "optionalParams": []
+    },
+    {
+      "tailwind": ["focus-visible"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "focusVisible",
+      "requiredParams": [],
+      "optionalParams": []
+    },
+    {
+      "tailwind": ["active"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "active",
+      "requiredParams": [],
+      "optionalParams": []
+    },
+    {
+      "tailwind": ["disabled"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "disabled",
+      "requiredParams": [],
+      "optionalParams": []
+    },
+    {
+      "tailwind": ["enabled"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "enabled",
+      "requiredParams": [],
+      "optionalParams": []
+    },
+    {
+      "tailwind": ["checked"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "checked",
+      "requiredParams": [],
+      "optionalParams": []
+    },
+    {
+      "tailwind": ["invalid"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "invalid",
+      "requiredParams": [],
+      "optionalParams": []
+    },
+    {
+      "tailwind": ["group"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "group",
+      "requiredParams": [
+        {
+          "name": "state",
+          "label": false,
+          "type": "enum:InteractionState"
+        }
+      ],
+      "optionalParams": [
+        {
+          "name": "name",
+          "type": "string?",
+          "default": null
+        }
+      ],
+      "marker": {
+        "name": "group",
+        "params": [
+          {
+            "name": "name",
+            "label": false,
+            "type": "string?",
+            "default": null
+          }
+        ]
+      }
+    },
+    {
+      "tailwind": ["peer"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "peer",
+      "requiredParams": [
+        {
+          "name": "state",
+          "label": false,
+          "type": "enum:InteractionState"
+        }
+      ],
+      "optionalParams": [
+        {
+          "name": "name",
+          "type": "string?",
+          "default": null
+        }
+      ],
+      "marker": {
+        "name": "peer",
+        "params": [
+          {
+            "name": "name",
+            "label": false,
+            "type": "string?",
+            "default": null
+          }
+        ]
+      }
+    },
+    {
+      "tailwind": ["print"],
+      "status": "excluded",
+      "reason": {
+        "code": "web-only",
+        "detail": "CSS print media queries are not part of native mobile UI."
+      }
+    },
+    {
+      "tailwind": [
+        "before",
+        "after",
+        "first-letter",
+        "first-line",
+        "marker",
+        "backdrop",
+        "details-content",
+        "file",
+        "selection",
+        "placeholder"
+      ],
+      "status": "excluded",
+      "reason": {
+        "code": "web-only",
+        "detail": "CSS pseudo-elements do not exist in native UI frameworks."
+      }
+    },
+    {
+      "tailwind": ["visited", "target", "autofill", "noscript", "supports", "has"],
+      "status": "excluded",
+      "reason": {
+        "code": "web-only",
+        "detail": "Browser/DOM-specific selector or feature query variant."
+      }
+    },
+    {
+      "tailwind": [
+        "first",
+        "last",
+        "only",
+        "odd",
+        "even",
+        "first-of-type",
+        "last-of-type",
+        "only-of-type",
+        "nth",
+        "nth-last",
+        "nth-of-type",
+        "nth-last-of-type",
+        "empty"
+      ],
+      "status": "excluded",
+      "reason": {
+        "code": "web-only",
+        "detail": "DOM structural child-index selectors are expressed directly in native data iteration."
+      }
+    },
+    {
+      "tailwind": ["*", "**"],
+      "status": "excluded",
+      "reason": {
+        "code": "web-only",
+        "detail": "CSS descendant wildcard selectors conflict with explicit single-element TW.Style composition."
+      }
+    },
+    {
+      "tailwind": ["aria", "data"],
+      "status": "excluded",
+      "reason": {
+        "code": "web-only",
+        "detail": "HTML aria-* and data-* attribute selectors do not exist in native UI frameworks."
+      }
+    },
+    {
+      "tailwind": ["not", "in"],
+      "status": "excluded",
+      "reason": {
+        "code": "out-of-scope",
+        "detail": "Arbitrary CSS selector negation and ancestor combinators are excluded from native core scope."
+      }
+    },
+    {
+      "tailwind": [
+        "focus-within",
+        "open",
+        "default",
+        "indeterminate",
+        "placeholder-shown",
+        "optional",
+        "required",
+        "valid",
+        "user-valid",
+        "user-invalid",
+        "in-range",
+        "out-of-range",
+        "read-only",
+        "inert"
+      ],
+      "status": "excluded",
+      "reason": {
+        "code": "out-of-scope",
+        "detail": "Specialized HTML form and DOM state pseudo-classes are excluded from native core scope."
+      }
+    },
+    {
+      "tailwind": [
+        "any-pointer-fine",
+        "any-pointer-coarse",
+        "any-pointer-none",
+        "forced-colors",
+        "inverted-colors",
+        "starting"
+      ],
+      "status": "excluded",
+      "reason": {
+        "code": "out-of-scope",
+        "detail": "Specialized browser media query or CSS transition entry variant excluded from native core scope."
+      }
+    }
+  ]
+}

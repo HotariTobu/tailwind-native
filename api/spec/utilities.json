@@ -1,0 +1,4682 @@
+{
+  "enums": {
+    "FlexDirection": ["row", "col"],
+    "FlexWrap": ["nowrap", "wrap"],
+    "JustifyContent": ["start", "end", "center", "between", "around", "evenly"],
+    "AlignItems": ["start", "end", "center", "baseline", "stretch"],
+    "AlignSelf": ["auto", "start", "end", "center", "baseline", "stretch"],
+    "GridSpan": ["full"],
+    "Position": ["relative", "absolute"],
+    "Overflow": ["visible", "hidden", "clip"],
+    "Visibility": ["visible", "invisible"],
+    "Margin": ["auto"],
+    "Size": ["auto", "full", "screen", "fit"],
+    "MaxSize": ["none", "full", "screen", "fit"],
+    "ObjectFit": ["contain", "cover", "fill", "none", "scaleDown"],
+    "ObjectPosition": [
+      "center",
+      "top",
+      "bottom",
+      "left",
+      "right",
+      "topLeft",
+      "topRight",
+      "bottomLeft",
+      "bottomRight"
+    ],
+    "FontStyle": ["normal", "italic"],
+    "FontNumeric": [
+      "normal",
+      "ordinal",
+      "slashedZero",
+      "lining",
+      "oldstyle",
+      "proportional",
+      "tabular",
+      "diagonalFractions",
+      "stackedFractions"
+    ],
+    "TextAlign": ["left", "center", "right", "justify", "start", "end"],
+    "TextDecoration": ["none", "underline", "overline", "lineThrough"],
+    "TextDecorationStyle": ["solid", "double", "dotted", "dashed", "wavy"],
+    "TextCase": ["none", "uppercase", "lowercase", "capitalize"],
+    "BorderStyle": ["solid", "dashed", "dotted", "double", "none"],
+    "GradientDirection": ["toT", "toTr", "toR", "toBr", "toB", "toBl", "toL", "toTl"],
+    "BlendMode": [
+      "normal",
+      "multiply",
+      "screen",
+      "overlay",
+      "darken",
+      "lighten",
+      "colorDodge",
+      "colorBurn",
+      "hardLight",
+      "softLight",
+      "difference",
+      "exclusion",
+      "hue",
+      "saturation",
+      "color",
+      "luminosity",
+      "plusDarker",
+      "plusLighter"
+    ],
+    "TransformOrigin": [
+      "center",
+      "top",
+      "topRight",
+      "right",
+      "bottomRight",
+      "bottom",
+      "bottomLeft",
+      "left",
+      "topLeft"
+    ],
+    "TransitionProperty": ["none", "all", "default", "colors", "opacity", "shadow", "transform"],
+    "Cursor": [
+      "auto",
+      "default",
+      "pointer",
+      "wait",
+      "text",
+      "move",
+      "help",
+      "notAllowed",
+      "none",
+      "progress",
+      "crosshair",
+      "grab",
+      "grabbing",
+      "zoomIn",
+      "zoomOut"
+    ],
+    "UserSelect": ["none", "text", "all", "auto"],
+    "PointerEvents": ["none", "auto"],
+    "Overscroll": ["auto", "contain", "none"],
+    "TouchAction": [
+      "auto",
+      "none",
+      "panX",
+      "panY",
+      "panLeft",
+      "panRight",
+      "panUp",
+      "panDown",
+      "pinchZoom",
+      "manipulation"
+    ],
+    "ScrollSnapType": ["none", "x", "y", "both"],
+    "ScrollSnapStrictness": ["mandatory", "proximity"],
+    "ScrollSnapAlign": ["start", "end", "center", "none"],
+    "ScrollSnapStop": ["normal", "always"],
+    "Inset": ["auto", "full", "negativeFull"],
+    "Translate": ["none", "full", "negativeFull"],
+    "SquareSize": ["auto", "full", "fit"],
+    "Axis": ["x", "y"],
+    "AxisTranslate": ["full", "negativeFull"],
+    "Scale": ["none"],
+    "Rotate": ["none"]
+  },
+  "utilities": [
+    {
+      "tailwind": ["p", "p-px"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "p",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "spacing"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["px", "px-px"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "px",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "spacing"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["py", "py-px"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "py",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "spacing"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["ps", "ps-px"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "ps",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "spacing"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["pe", "pe-px"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "pe",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "spacing"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["pt", "pt-px"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "pt",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "spacing"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["pr", "pr-px"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "pr",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "spacing"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["pb", "pb-px"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "pb",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "spacing"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["pl", "pl-px"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "pl",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "spacing"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["m", "-m", "m-px", "-m-px", "m-auto"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "m",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "signedSpacing"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "margin",
+              "label": false,
+              "type": "enum:Margin"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["mx", "-mx", "mx-px", "-mx-px", "mx-auto"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "mx",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "signedSpacing"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "margin",
+              "label": false,
+              "type": "enum:Margin"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["my", "-my", "my-px", "-my-px", "my-auto"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "my",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "signedSpacing"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "margin",
+              "label": false,
+              "type": "enum:Margin"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["ms", "-ms", "ms-px", "-ms-px", "ms-auto"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "ms",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "signedSpacing"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "margin",
+              "label": false,
+              "type": "enum:Margin"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["me", "-me", "me-px", "-me-px", "me-auto"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "me",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "signedSpacing"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "margin",
+              "label": false,
+              "type": "enum:Margin"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["mt", "-mt", "mt-px", "-mt-px", "mt-auto"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "mt",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "signedSpacing"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "margin",
+              "label": false,
+              "type": "enum:Margin"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["mr", "-mr", "mr-px", "-mr-px", "mr-auto"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "mr",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "signedSpacing"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "margin",
+              "label": false,
+              "type": "enum:Margin"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["mb", "-mb", "mb-px", "-mb-px", "mb-auto"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "mb",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "signedSpacing"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "margin",
+              "label": false,
+              "type": "enum:Margin"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["ml", "-ml", "ml-px", "-ml-px", "ml-auto"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "ml",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "signedSpacing"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "margin",
+              "label": false,
+              "type": "enum:Margin"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["w", "w-px", "w-auto", "w-full", "w-fit", "w-screen"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "w",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "spacing"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "size",
+              "label": false,
+              "type": "enum:Size"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "container",
+              "label": false,
+              "type": "token:Container"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "numerator",
+              "label": false,
+              "type": "int"
+            },
+            {
+              "name": "denominator",
+              "label": false,
+              "type": "int"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["h", "h-px", "h-auto", "h-full", "h-fit", "h-screen"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "h",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "spacing"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "size",
+              "label": false,
+              "type": "enum:Size"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "container",
+              "label": false,
+              "type": "token:Container"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "numerator",
+              "label": false,
+              "type": "int"
+            },
+            {
+              "name": "denominator",
+              "label": false,
+              "type": "int"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["size", "size-px", "size-auto", "size-full", "size-fit"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "size",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "spacing"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "size",
+              "label": false,
+              "type": "enum:SquareSize"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "container",
+              "label": false,
+              "type": "token:Container"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "numerator",
+              "label": false,
+              "type": "int"
+            },
+            {
+              "name": "denominator",
+              "label": false,
+              "type": "int"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["min-w", "min-w-px", "min-w-auto", "min-w-full", "min-w-fit", "min-w-screen"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "minW",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "spacing"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "size",
+              "label": false,
+              "type": "enum:Size"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "container",
+              "label": false,
+              "type": "token:Container"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "numerator",
+              "label": false,
+              "type": "int"
+            },
+            {
+              "name": "denominator",
+              "label": false,
+              "type": "int"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["min-h", "min-h-px", "min-h-auto", "min-h-full", "min-h-fit", "min-h-screen"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "minH",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "spacing"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "size",
+              "label": false,
+              "type": "enum:Size"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "container",
+              "label": false,
+              "type": "token:Container"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "numerator",
+              "label": false,
+              "type": "int"
+            },
+            {
+              "name": "denominator",
+              "label": false,
+              "type": "int"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["max-w", "max-w-px", "max-w-none", "max-w-full", "max-w-screen", "max-w-fit"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "maxW",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "spacing"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "size",
+              "label": false,
+              "type": "enum:MaxSize"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "container",
+              "label": false,
+              "type": "token:Container"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "numerator",
+              "label": false,
+              "type": "int"
+            },
+            {
+              "name": "denominator",
+              "label": false,
+              "type": "int"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["max-h", "max-h-px", "max-h-none", "max-h-full", "max-h-screen", "max-h-fit"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "maxH",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "spacing"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "size",
+              "label": false,
+              "type": "enum:MaxSize"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "container",
+              "label": false,
+              "type": "token:Container"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "numerator",
+              "label": false,
+              "type": "int"
+            },
+            {
+              "name": "denominator",
+              "label": false,
+              "type": "int"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["aspect"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "aspect",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "ratio",
+              "label": false,
+              "type": "token:Aspect"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "width",
+              "label": false,
+              "type": "number"
+            },
+            {
+              "name": "height",
+              "label": false,
+              "type": "number"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["flex", "flex-row", "flex-col"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "flex",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "direction",
+              "label": false,
+              "type": "enum:FlexDirection",
+              "default": "row"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["flex-nowrap", "flex-wrap"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "flexWrap",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "wrap",
+              "label": false,
+              "type": "enum:FlexWrap",
+              "default": "wrap"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": [
+        "justify-start",
+        "justify-end",
+        "justify-center",
+        "justify-between",
+        "justify-around",
+        "justify-evenly"
+      ],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "justify",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "enum:JustifyContent"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["items-start", "items-end", "items-center", "items-baseline", "items-stretch"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "items",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "enum:AlignItems"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": [
+        "self-auto",
+        "self-start",
+        "self-end",
+        "self-center",
+        "self-baseline",
+        "self-stretch"
+      ],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "selfAlign",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "enum:AlignSelf"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["gap", "gap-px"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "gap",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "spacing"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["gap-x", "gap-x-px"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "gapX",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "spacing"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["gap-y", "gap-y-px"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "gapY",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "spacing"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["grow"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "grow",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "number",
+              "default": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["shrink"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "shrink",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "number",
+              "default": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["grid", "grid-cols"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "grid",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "cols",
+              "label": false,
+              "type": "int"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["col-span"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "colSpan",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "count",
+              "label": false,
+              "type": "int"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "span",
+              "label": false,
+              "type": "enum:GridSpan"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["relative", "absolute"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "position",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "enum:Position"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": [
+        "inset",
+        "-inset",
+        "inset-px",
+        "-inset-px",
+        "inset-full",
+        "-inset-full",
+        "inset-auto"
+      ],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "inset",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "signedSpacing"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "inset",
+              "label": false,
+              "type": "enum:Inset"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "numerator",
+              "label": false,
+              "type": "int"
+            },
+            {
+              "name": "denominator",
+              "label": false,
+              "type": "int"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": [
+        "inset-x",
+        "-inset-x",
+        "inset-x-px",
+        "-inset-x-px",
+        "inset-x-full",
+        "-inset-x-full",
+        "inset-x-auto"
+      ],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "insetX",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "signedSpacing"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "inset",
+              "label": false,
+              "type": "enum:Inset"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "numerator",
+              "label": false,
+              "type": "int"
+            },
+            {
+              "name": "denominator",
+              "label": false,
+              "type": "int"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": [
+        "inset-y",
+        "-inset-y",
+        "inset-y-px",
+        "-inset-y-px",
+        "inset-y-full",
+        "-inset-y-full",
+        "inset-y-auto"
+      ],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "insetY",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "signedSpacing"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "inset",
+              "label": false,
+              "type": "enum:Inset"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "numerator",
+              "label": false,
+              "type": "int"
+            },
+            {
+              "name": "denominator",
+              "label": false,
+              "type": "int"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["top", "-top", "top-px", "-top-px", "top-full", "-top-full", "top-auto"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "top",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "signedSpacing"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "inset",
+              "label": false,
+              "type": "enum:Inset"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "numerator",
+              "label": false,
+              "type": "int"
+            },
+            {
+              "name": "denominator",
+              "label": false,
+              "type": "int"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": [
+        "right",
+        "-right",
+        "right-px",
+        "-right-px",
+        "right-full",
+        "-right-full",
+        "right-auto"
+      ],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "right",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "signedSpacing"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "inset",
+              "label": false,
+              "type": "enum:Inset"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "numerator",
+              "label": false,
+              "type": "int"
+            },
+            {
+              "name": "denominator",
+              "label": false,
+              "type": "int"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": [
+        "bottom",
+        "-bottom",
+        "bottom-px",
+        "-bottom-px",
+        "bottom-full",
+        "-bottom-full",
+        "bottom-auto"
+      ],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "bottom",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "signedSpacing"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "inset",
+              "label": false,
+              "type": "enum:Inset"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "numerator",
+              "label": false,
+              "type": "int"
+            },
+            {
+              "name": "denominator",
+              "label": false,
+              "type": "int"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["left", "-left", "left-px", "-left-px", "left-full", "-left-full", "left-auto"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "left",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "signedSpacing"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "inset",
+              "label": false,
+              "type": "enum:Inset"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "numerator",
+              "label": false,
+              "type": "int"
+            },
+            {
+              "name": "denominator",
+              "label": false,
+              "type": "int"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": [
+        "inset-s",
+        "-inset-s",
+        "inset-s-px",
+        "-inset-s-px",
+        "inset-s-full",
+        "-inset-s-full",
+        "inset-s-auto"
+      ],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "insetS",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "signedSpacing"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "inset",
+              "label": false,
+              "type": "enum:Inset"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "numerator",
+              "label": false,
+              "type": "int"
+            },
+            {
+              "name": "denominator",
+              "label": false,
+              "type": "int"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": [
+        "inset-e",
+        "-inset-e",
+        "inset-e-px",
+        "-inset-e-px",
+        "inset-e-full",
+        "-inset-e-full",
+        "inset-e-auto"
+      ],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "insetE",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "signedSpacing"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "inset",
+              "label": false,
+              "type": "enum:Inset"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "numerator",
+              "label": false,
+              "type": "int"
+            },
+            {
+              "name": "denominator",
+              "label": false,
+              "type": "int"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["z", "-z"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "z",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "index",
+              "label": false,
+              "type": "int"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["overflow-visible", "overflow-hidden", "overflow-clip"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "overflow",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "enum:Overflow"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["overflow-x-visible", "overflow-x-hidden", "overflow-x-clip"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "overflowX",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "enum:Overflow"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["overflow-y-visible", "overflow-y-hidden", "overflow-y-clip"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "overflowY",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "enum:Overflow"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["hidden"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "hidden",
+      "signatures": [
+        {
+          "params": []
+        }
+      ]
+    },
+    {
+      "tailwind": ["visible", "invisible"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "visibility",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "enum:Visibility"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": [
+        "object-contain",
+        "object-cover",
+        "object-fill",
+        "object-none",
+        "object-scale-down"
+      ],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "objectFit",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "enum:ObjectFit"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["object"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "objectPosition",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "enum:ObjectPosition"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["font"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "font",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "family",
+              "label": false,
+              "type": "token:FontFamily"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "weight",
+              "label": false,
+              "type": "token:FontWeight"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["text"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "text",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "size",
+              "label": false,
+              "type": "token:TextSize"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "color",
+              "label": false,
+              "type": "token:Color"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["italic", "not-italic"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "fontStyle",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "enum:FontStyle"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": [
+        "normal-nums",
+        "ordinal",
+        "slashed-zero",
+        "lining-nums",
+        "oldstyle-nums",
+        "proportional-nums",
+        "tabular-nums",
+        "diagonal-fractions",
+        "stacked-fractions"
+      ],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "fontNumeric",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "enum:FontNumeric"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["tracking"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "tracking",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "token:Tracking"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["leading", "leading-px"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "leading",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "token:Leading"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "spacing"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": [
+        "text-left",
+        "text-center",
+        "text-right",
+        "text-justify",
+        "text-start",
+        "text-end"
+      ],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "textAlign",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "enum:TextAlign"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": [
+        "underline",
+        "overline",
+        "line-through",
+        "no-underline",
+        "decoration",
+        "decoration-solid",
+        "decoration-double",
+        "decoration-dotted",
+        "decoration-dashed",
+        "decoration-wavy",
+        "underline-offset",
+        "-underline-offset"
+      ],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "textDecoration",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "line",
+              "label": false,
+              "type": "enum:TextDecoration",
+              "default": "underline"
+            },
+            {
+              "name": "color",
+              "label": true,
+              "type": "token:Color",
+              "default": "current"
+            },
+            {
+              "name": "style",
+              "label": true,
+              "type": "enum:TextDecorationStyle",
+              "default": "solid"
+            },
+            {
+              "name": "thickness",
+              "label": true,
+              "type": "number",
+              "default": 1
+            },
+            {
+              "name": "offset",
+              "label": true,
+              "type": "number",
+              "default": 0
+            }
+          ]
+        }
+      ],
+      "merge": "partial"
+    },
+    {
+      "tailwind": ["uppercase", "lowercase", "capitalize", "normal-case"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "textCase",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "enum:TextCase"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["truncate"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "truncate",
+      "signatures": [
+        {
+          "params": []
+        }
+      ]
+    },
+    {
+      "tailwind": ["line-clamp"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "lineClamp",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "lines",
+              "label": false,
+              "type": "int"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["bg"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "bg",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "color",
+              "label": false,
+              "type": "token:Color"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["bg-none"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "bgNone",
+      "signatures": [
+        {
+          "params": []
+        }
+      ]
+    },
+    {
+      "tailwind": ["bg-linear", "-bg-linear", "from", "via", "via-none", "to"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "bgLinear",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "direction",
+              "label": false,
+              "type": "enum:GradientDirection"
+            },
+            {
+              "name": "from",
+              "label": true,
+              "type": "token:Color"
+            },
+            {
+              "name": "to",
+              "label": true,
+              "type": "token:Color"
+            },
+            {
+              "name": "via",
+              "label": true,
+              "type": "token:Color?",
+              "default": null
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "angle",
+              "label": false,
+              "type": "degrees"
+            },
+            {
+              "name": "from",
+              "label": true,
+              "type": "token:Color"
+            },
+            {
+              "name": "to",
+              "label": true,
+              "type": "token:Color"
+            },
+            {
+              "name": "via",
+              "label": true,
+              "type": "token:Color?",
+              "default": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["bg-radial"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "bgRadial",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "from",
+              "label": true,
+              "type": "token:Color"
+            },
+            {
+              "name": "to",
+              "label": true,
+              "type": "token:Color"
+            },
+            {
+              "name": "via",
+              "label": true,
+              "type": "token:Color?",
+              "default": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["bg-conic", "-bg-conic"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "bgConic",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "from",
+              "label": true,
+              "type": "token:Color"
+            },
+            {
+              "name": "to",
+              "label": true,
+              "type": "token:Color"
+            },
+            {
+              "name": "via",
+              "label": true,
+              "type": "token:Color?",
+              "default": null
+            },
+            {
+              "name": "angle",
+              "label": true,
+              "type": "degrees",
+              "default": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": [
+        "border",
+        "border-solid",
+        "border-dashed",
+        "border-dotted",
+        "border-double",
+        "border-none"
+      ],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "border",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "width",
+              "label": false,
+              "type": "number",
+              "default": 1
+            },
+            {
+              "name": "color",
+              "label": true,
+              "type": "token:Color",
+              "default": "current"
+            },
+            {
+              "name": "style",
+              "label": true,
+              "type": "enum:BorderStyle",
+              "default": "solid"
+            }
+          ]
+        }
+      ],
+      "merge": "partial"
+    },
+    {
+      "tailwind": ["border-x"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "borderX",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "width",
+              "label": false,
+              "type": "number",
+              "default": 1
+            },
+            {
+              "name": "color",
+              "label": true,
+              "type": "token:Color",
+              "default": "current"
+            },
+            {
+              "name": "style",
+              "label": true,
+              "type": "enum:BorderStyle",
+              "default": "solid"
+            }
+          ]
+        }
+      ],
+      "merge": "partial"
+    },
+    {
+      "tailwind": ["border-y"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "borderY",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "width",
+              "label": false,
+              "type": "number",
+              "default": 1
+            },
+            {
+              "name": "color",
+              "label": true,
+              "type": "token:Color",
+              "default": "current"
+            },
+            {
+              "name": "style",
+              "label": true,
+              "type": "enum:BorderStyle",
+              "default": "solid"
+            }
+          ]
+        }
+      ],
+      "merge": "partial"
+    },
+    {
+      "tailwind": ["border-s"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "borderS",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "width",
+              "label": false,
+              "type": "number",
+              "default": 1
+            },
+            {
+              "name": "color",
+              "label": true,
+              "type": "token:Color",
+              "default": "current"
+            },
+            {
+              "name": "style",
+              "label": true,
+              "type": "enum:BorderStyle",
+              "default": "solid"
+            }
+          ]
+        }
+      ],
+      "merge": "partial"
+    },
+    {
+      "tailwind": ["border-e"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "borderE",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "width",
+              "label": false,
+              "type": "number",
+              "default": 1
+            },
+            {
+              "name": "color",
+              "label": true,
+              "type": "token:Color",
+              "default": "current"
+            },
+            {
+              "name": "style",
+              "label": true,
+              "type": "enum:BorderStyle",
+              "default": "solid"
+            }
+          ]
+        }
+      ],
+      "merge": "partial"
+    },
+    {
+      "tailwind": ["border-t"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "borderT",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "width",
+              "label": false,
+              "type": "number",
+              "default": 1
+            },
+            {
+              "name": "color",
+              "label": true,
+              "type": "token:Color",
+              "default": "current"
+            },
+            {
+              "name": "style",
+              "label": true,
+              "type": "enum:BorderStyle",
+              "default": "solid"
+            }
+          ]
+        }
+      ],
+      "merge": "partial"
+    },
+    {
+      "tailwind": ["border-r"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "borderR",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "width",
+              "label": false,
+              "type": "number",
+              "default": 1
+            },
+            {
+              "name": "color",
+              "label": true,
+              "type": "token:Color",
+              "default": "current"
+            },
+            {
+              "name": "style",
+              "label": true,
+              "type": "enum:BorderStyle",
+              "default": "solid"
+            }
+          ]
+        }
+      ],
+      "merge": "partial"
+    },
+    {
+      "tailwind": ["border-b"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "borderB",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "width",
+              "label": false,
+              "type": "number",
+              "default": 1
+            },
+            {
+              "name": "color",
+              "label": true,
+              "type": "token:Color",
+              "default": "current"
+            },
+            {
+              "name": "style",
+              "label": true,
+              "type": "enum:BorderStyle",
+              "default": "solid"
+            }
+          ]
+        }
+      ],
+      "merge": "partial"
+    },
+    {
+      "tailwind": ["border-l"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "borderL",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "width",
+              "label": false,
+              "type": "number",
+              "default": 1
+            },
+            {
+              "name": "color",
+              "label": true,
+              "type": "token:Color",
+              "default": "current"
+            },
+            {
+              "name": "style",
+              "label": true,
+              "type": "enum:BorderStyle",
+              "default": "solid"
+            }
+          ]
+        }
+      ],
+      "merge": "partial"
+    },
+    {
+      "tailwind": ["rounded"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "rounded",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "radius",
+              "label": false,
+              "type": "token:Radius"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["rounded-s"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "roundedS",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "radius",
+              "label": false,
+              "type": "token:Radius"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["rounded-e"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "roundedE",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "radius",
+              "label": false,
+              "type": "token:Radius"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["rounded-t"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "roundedT",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "radius",
+              "label": false,
+              "type": "token:Radius"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["rounded-r"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "roundedR",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "radius",
+              "label": false,
+              "type": "token:Radius"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["rounded-b"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "roundedB",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "radius",
+              "label": false,
+              "type": "token:Radius"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["rounded-l"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "roundedL",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "radius",
+              "label": false,
+              "type": "token:Radius"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["rounded-ss"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "roundedSs",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "radius",
+              "label": false,
+              "type": "token:Radius"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["rounded-se"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "roundedSe",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "radius",
+              "label": false,
+              "type": "token:Radius"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["rounded-ee"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "roundedEe",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "radius",
+              "label": false,
+              "type": "token:Radius"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["rounded-es"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "roundedEs",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "radius",
+              "label": false,
+              "type": "token:Radius"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["rounded-tl"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "roundedTl",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "radius",
+              "label": false,
+              "type": "token:Radius"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["rounded-tr"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "roundedTr",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "radius",
+              "label": false,
+              "type": "token:Radius"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["rounded-br"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "roundedBr",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "radius",
+              "label": false,
+              "type": "token:Radius"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["rounded-bl"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "roundedBl",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "radius",
+              "label": false,
+              "type": "token:Radius"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": [
+        "outline",
+        "outline-offset",
+        "-outline-offset",
+        "outline-solid",
+        "outline-dashed",
+        "outline-dotted",
+        "outline-double",
+        "outline-none",
+        "outline-hidden"
+      ],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "outline",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "width",
+              "label": false,
+              "type": "number",
+              "default": 1
+            },
+            {
+              "name": "color",
+              "label": true,
+              "type": "token:Color",
+              "default": "current"
+            },
+            {
+              "name": "style",
+              "label": true,
+              "type": "enum:BorderStyle",
+              "default": "solid"
+            },
+            {
+              "name": "offset",
+              "label": true,
+              "type": "number",
+              "default": 0
+            }
+          ]
+        }
+      ],
+      "merge": "partial"
+    },
+    {
+      "tailwind": ["ring", "ring-inset", "inset-ring"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "ring",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "width",
+              "label": false,
+              "type": "number",
+              "default": 1
+            },
+            {
+              "name": "color",
+              "label": true,
+              "type": "token:Color",
+              "default": "current"
+            },
+            {
+              "name": "inset",
+              "label": true,
+              "type": "bool",
+              "default": false
+            }
+          ]
+        }
+      ],
+      "merge": "partial"
+    },
+    {
+      "tailwind": [
+        "divide",
+        "divide-x",
+        "divide-y",
+        "divide-solid",
+        "divide-dashed",
+        "divide-dotted",
+        "divide-double",
+        "divide-none"
+      ],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "divide",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "axis",
+              "label": false,
+              "type": "enum:Axis"
+            },
+            {
+              "name": "width",
+              "label": true,
+              "type": "number",
+              "default": 1
+            },
+            {
+              "name": "color",
+              "label": true,
+              "type": "token:Color",
+              "default": "current"
+            },
+            {
+              "name": "style",
+              "label": true,
+              "type": "enum:BorderStyle",
+              "default": "solid"
+            }
+          ]
+        }
+      ],
+      "merge": "partial"
+    },
+    {
+      "tailwind": ["opacity"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "opacity",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "percent"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["shadow", "shadow-initial"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "shadow",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "token",
+              "label": false,
+              "type": "token:Shadow"
+            },
+            {
+              "name": "color",
+              "label": true,
+              "type": "token:Color?",
+              "default": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["inset-shadow", "inset-shadow-initial"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "insetShadow",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "token",
+              "label": false,
+              "type": "token:InsetShadow"
+            },
+            {
+              "name": "color",
+              "label": true,
+              "type": "token:Color?",
+              "default": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["drop-shadow", "drop-shadow-none"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "dropShadow",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "token",
+              "label": false,
+              "type": "token:DropShadow"
+            },
+            {
+              "name": "color",
+              "label": true,
+              "type": "token:Color?",
+              "default": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["text-shadow", "text-shadow-initial"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "textShadow",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "token",
+              "label": false,
+              "type": "token:TextShadow"
+            },
+            {
+              "name": "color",
+              "label": true,
+              "type": "token:Color?",
+              "default": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["blur"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "blur",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "radius",
+              "label": false,
+              "type": "token:Blur"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["backdrop-blur"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "backdropBlur",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "radius",
+              "label": false,
+              "type": "token:Blur"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": [
+        "mix-blend-normal",
+        "mix-blend-multiply",
+        "mix-blend-screen",
+        "mix-blend-overlay",
+        "mix-blend-darken",
+        "mix-blend-lighten",
+        "mix-blend-color-dodge",
+        "mix-blend-color-burn",
+        "mix-blend-hard-light",
+        "mix-blend-soft-light",
+        "mix-blend-difference",
+        "mix-blend-exclusion",
+        "mix-blend-hue",
+        "mix-blend-saturation",
+        "mix-blend-color",
+        "mix-blend-luminosity",
+        "mix-blend-plus-darker",
+        "mix-blend-plus-lighter"
+      ],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "mixBlend",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "mode",
+              "label": false,
+              "type": "enum:BlendMode"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["isolate", "isolation-auto"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "isolate",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "active",
+              "label": false,
+              "type": "bool",
+              "default": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["scale", "-scale", "scale-none"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "scale",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "percent"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "scale",
+              "label": false,
+              "type": "enum:Scale"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["scale-x", "-scale-x"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "scaleX",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "percent"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["scale-y", "-scale-y"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "scaleY",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "percent"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["rotate", "-rotate", "rotate-none"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "rotate",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "degrees",
+              "label": false,
+              "type": "degrees"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "rotate",
+              "label": false,
+              "type": "enum:Rotate"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": [
+        "translate",
+        "-translate",
+        "translate-px",
+        "-translate-px",
+        "translate-full",
+        "-translate-full",
+        "translate-none"
+      ],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "translate",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "signedSpacing"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "translate",
+              "label": false,
+              "type": "enum:Translate"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "numerator",
+              "label": false,
+              "type": "int"
+            },
+            {
+              "name": "denominator",
+              "label": false,
+              "type": "int"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": [
+        "translate-x",
+        "-translate-x",
+        "translate-x-px",
+        "-translate-x-px",
+        "translate-x-full",
+        "-translate-x-full"
+      ],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "translateX",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "signedSpacing"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "translate",
+              "label": false,
+              "type": "enum:AxisTranslate"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "numerator",
+              "label": false,
+              "type": "int"
+            },
+            {
+              "name": "denominator",
+              "label": false,
+              "type": "int"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": [
+        "translate-y",
+        "-translate-y",
+        "translate-y-px",
+        "-translate-y-px",
+        "translate-y-full",
+        "-translate-y-full"
+      ],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "translateY",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "signedSpacing"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "translate",
+              "label": false,
+              "type": "enum:AxisTranslate"
+            }
+          ]
+        },
+        {
+          "params": [
+            {
+              "name": "numerator",
+              "label": false,
+              "type": "int"
+            },
+            {
+              "name": "denominator",
+              "label": false,
+              "type": "int"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["origin"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "origin",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "enum:TransformOrigin"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["transition", "duration", "duration-initial", "ease", "delay"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "transition",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "property",
+              "label": false,
+              "type": "enum:TransitionProperty",
+              "default": "default"
+            },
+            {
+              "name": "duration",
+              "label": true,
+              "type": "milliseconds",
+              "default": 150
+            },
+            {
+              "name": "ease",
+              "label": true,
+              "type": "token:Ease",
+              "default": "easeInOut"
+            },
+            {
+              "name": "delay",
+              "label": true,
+              "type": "milliseconds",
+              "default": 0
+            }
+          ]
+        }
+      ],
+      "merge": "partial"
+    },
+    {
+      "tailwind": ["animate"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "animate",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "token:Animate"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": [
+        "cursor",
+        "cursor-auto",
+        "cursor-default",
+        "cursor-pointer",
+        "cursor-wait",
+        "cursor-text",
+        "cursor-move",
+        "cursor-help",
+        "cursor-not-allowed",
+        "cursor-none",
+        "cursor-progress",
+        "cursor-crosshair",
+        "cursor-grab",
+        "cursor-grabbing",
+        "cursor-zoom-in",
+        "cursor-zoom-out"
+      ],
+      "status": "included",
+      "verification": "behavior",
+      "name": "cursor",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "enum:Cursor"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["select-none", "select-text", "select-all", "select-auto"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "select",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "enum:UserSelect"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["pointer-events-none", "pointer-events-auto"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "pointerEvents",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "enum:PointerEvents"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["overscroll-auto", "overscroll-contain", "overscroll-none"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "overscroll",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "enum:Overscroll"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["overscroll-x-auto", "overscroll-x-contain", "overscroll-x-none"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "overscrollX",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "enum:Overscroll"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["overscroll-y-auto", "overscroll-y-contain", "overscroll-y-none"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "overscrollY",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "enum:Overscroll"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": [
+        "touch-auto",
+        "touch-none",
+        "touch-pan-x",
+        "touch-pan-y",
+        "touch-pan-left",
+        "touch-pan-right",
+        "touch-pan-up",
+        "touch-pan-down",
+        "touch-pinch-zoom",
+        "touch-manipulation"
+      ],
+      "status": "included",
+      "verification": "behavior",
+      "name": "touchAction",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "enum:TouchAction"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": [
+        "snap-none",
+        "snap-x",
+        "snap-y",
+        "snap-both",
+        "snap-mandatory",
+        "snap-proximity"
+      ],
+      "status": "included",
+      "verification": "behavior",
+      "name": "scrollSnapType",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "axis",
+              "label": false,
+              "type": "enum:ScrollSnapType"
+            },
+            {
+              "name": "strictness",
+              "label": true,
+              "type": "enum:ScrollSnapStrictness",
+              "default": "proximity"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["snap-start", "snap-end", "snap-center", "snap-align-none"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "scrollSnapAlign",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "enum:ScrollSnapAlign"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["snap-normal", "snap-always"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "scrollSnapStop",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "enum:ScrollSnapStop"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["scroll-p", "scroll-p-px"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "scrollP",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "spacing"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["scroll-px", "scroll-px-px"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "scrollPx",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "spacing"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["scroll-py", "scroll-py-px"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "scrollPy",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "spacing"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["scroll-ps", "scroll-ps-px"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "scrollPs",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "spacing"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["scroll-pe", "scroll-pe-px"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "scrollPe",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "spacing"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["scroll-pt", "scroll-pt-px"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "scrollPt",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "spacing"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["scroll-pr", "scroll-pr-px"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "scrollPr",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "spacing"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["scroll-pb", "scroll-pb-px"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "scrollPb",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "spacing"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["scroll-pl", "scroll-pl-px"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "scrollPl",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "spacing"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["scroll-m", "-scroll-m", "scroll-m-px", "-scroll-m-px"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "scrollM",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "signedSpacing"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["scroll-mx", "-scroll-mx", "scroll-mx-px", "-scroll-mx-px"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "scrollMx",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "signedSpacing"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["scroll-my", "-scroll-my", "scroll-my-px", "-scroll-my-px"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "scrollMy",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "signedSpacing"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["scroll-ms", "-scroll-ms", "scroll-ms-px", "-scroll-ms-px"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "scrollMs",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "signedSpacing"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["scroll-me", "-scroll-me", "scroll-me-px", "-scroll-me-px"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "scrollMe",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "signedSpacing"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["scroll-mt", "-scroll-mt", "scroll-mt-px", "-scroll-mt-px"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "scrollMt",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "signedSpacing"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["scroll-mr", "-scroll-mr", "scroll-mr-px", "-scroll-mr-px"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "scrollMr",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "signedSpacing"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["scroll-mb", "-scroll-mb", "scroll-mb-px", "-scroll-mb-px"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "scrollMb",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "signedSpacing"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["scroll-ml", "-scroll-ml", "scroll-ml-px", "-scroll-ml-px"],
+      "status": "included",
+      "verification": "behavior",
+      "name": "scrollMl",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "value",
+              "label": false,
+              "type": "signedSpacing"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": ["@container"],
+      "status": "included",
+      "verification": "visual-parity",
+      "name": "container",
+      "signatures": [
+        {
+          "params": [
+            {
+              "name": "name",
+              "label": false,
+              "type": "string?",
+              "default": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tailwind": [
+        "overflow-auto",
+        "overflow-scroll",
+        "overflow-x-auto",
+        "overflow-x-scroll",
+        "overflow-y-auto",
+        "overflow-y-scroll"
+      ],
+      "status": "excluded",
+      "reason": {
+        "code": "native-replaced",
+        "detail": "Scrolling is expressed through the TW.Scroll semantic primitive."
+      }
+    },
+    {
+      "tailwind": ["not-sr-only", "sr-only"],
+      "status": "excluded",
+      "reason": {
+        "code": "native-replaced",
+        "detail": "Accessibility visibility is expressed through semantic primitives rather than visually hidden CSS boxes."
+      }
+    },
+    {
+      "tailwind": [
+        "-space-x",
+        "-space-x-px",
+        "-space-y",
+        "-space-y-px",
+        "space-x",
+        "space-x-px",
+        "space-x-reverse",
+        "space-y",
+        "space-y-px",
+        "space-y-reverse"
+      ],
+      "status": "excluded",
+      "reason": {
+        "code": "native-replaced",
+        "detail": "Use gap, gapX, and gapY on flex and grid containers instead of CSS sibling-margin space-* utilities."
+      }
+    },
+    {
+      "tailwind": [
+        "-order",
+        "basis",
+        "basis-auto",
+        "basis-full",
+        "basis-px",
+        "flex-auto",
+        "flex-col-reverse",
+        "flex-initial",
+        "flex-none",
+        "flex-row-reverse",
+        "flex-wrap-reverse",
+        "order"
+      ],
+      "status": "excluded",
+      "reason": {
+        "code": "out-of-scope",
+        "detail": "Heavy CSS Flex negotiation, reverse directions, basis, and visual order are excluded from native core scope."
+      }
+    },
+    {
+      "tailwind": [
+        "-col",
+        "-col-end",
+        "-col-start",
+        "-row",
+        "-row-end",
+        "-row-start",
+        "auto-cols",
+        "auto-rows",
+        "col",
+        "col-end",
+        "col-start",
+        "grid-flow-col",
+        "grid-flow-col-dense",
+        "grid-flow-dense",
+        "grid-flow-row",
+        "grid-flow-row-dense",
+        "grid-rows",
+        "row",
+        "row-end",
+        "row-span",
+        "row-start"
+      ],
+      "status": "excluded",
+      "reason": {
+        "code": "out-of-scope",
+        "detail": "Heavy CSS Grid track placement, row tracks, subgrid, and dense auto-flow are excluded from native core scope."
+      }
+    },
+    {
+      "tailwind": [
+        "content-around",
+        "content-baseline",
+        "content-between",
+        "content-center",
+        "content-center-safe",
+        "content-end",
+        "content-end-safe",
+        "content-evenly",
+        "content-none",
+        "content-normal",
+        "content-start",
+        "content-stretch",
+        "items-baseline-last",
+        "items-center-safe",
+        "items-end-safe",
+        "justify-baseline",
+        "justify-center-safe",
+        "justify-end-safe",
+        "justify-items-center",
+        "justify-items-center-safe",
+        "justify-items-end",
+        "justify-items-end-safe",
+        "justify-items-normal",
+        "justify-items-start",
+        "justify-items-stretch",
+        "justify-normal",
+        "justify-self-auto",
+        "justify-self-center",
+        "justify-self-center-safe",
+        "justify-self-end",
+        "justify-self-end-safe",
+        "justify-self-start",
+        "justify-self-stretch",
+        "justify-stretch",
+        "place-content-around",
+        "place-content-baseline",
+        "place-content-between",
+        "place-content-center",
+        "place-content-center-safe",
+        "place-content-end",
+        "place-content-end-safe",
+        "place-content-evenly",
+        "place-content-start",
+        "place-content-stretch",
+        "place-items-baseline",
+        "place-items-center",
+        "place-items-center-safe",
+        "place-items-end",
+        "place-items-end-safe",
+        "place-items-start",
+        "place-items-stretch",
+        "place-self-auto",
+        "place-self-center",
+        "place-self-center-safe",
+        "place-self-end",
+        "place-self-end-safe",
+        "place-self-start",
+        "place-self-stretch",
+        "self-baseline-last",
+        "self-center-safe",
+        "self-end-safe"
+      ],
+      "status": "excluded",
+      "reason": {
+        "code": "out-of-scope",
+        "detail": "Secondary CSS alignment shorthands and safe-alignment modifiers are excluded from native core scope."
+      }
+    },
+    {
+      "tailwind": [
+        "clear-both",
+        "clear-end",
+        "clear-left",
+        "clear-none",
+        "clear-right",
+        "clear-start",
+        "float-end",
+        "float-left",
+        "float-none",
+        "float-right",
+        "float-start"
+      ],
+      "status": "excluded",
+      "reason": {
+        "code": "out-of-scope",
+        "detail": "CSS float and clear document layout utilities are excluded from native core scope."
+      }
+    },
+    {
+      "tailwind": [
+        "border-collapse",
+        "border-separate",
+        "border-spacing",
+        "border-spacing-px",
+        "border-spacing-x",
+        "border-spacing-x-px",
+        "border-spacing-y",
+        "border-spacing-y-px",
+        "caption-bottom",
+        "caption-top",
+        "collapse",
+        "inline-table",
+        "table",
+        "table-auto",
+        "table-caption",
+        "table-cell",
+        "table-column",
+        "table-column-group",
+        "table-fixed",
+        "table-footer-group",
+        "table-header-group",
+        "table-row",
+        "table-row-group"
+      ],
+      "status": "excluded",
+      "reason": {
+        "code": "out-of-scope",
+        "detail": "HTML/CSS table layout utilities are excluded from native core scope."
+      }
+    },
+    {
+      "tailwind": [
+        "box-decoration-clone",
+        "box-decoration-slice",
+        "break-after-all",
+        "break-after-auto",
+        "break-after-avoid",
+        "break-after-avoid-page",
+        "break-after-column",
+        "break-after-left",
+        "break-after-page",
+        "break-after-right",
+        "break-before-all",
+        "break-before-auto",
+        "break-before-avoid",
+        "break-before-avoid-page",
+        "break-before-column",
+        "break-before-left",
+        "break-before-page",
+        "break-before-right",
+        "break-inside-auto",
+        "break-inside-avoid",
+        "break-inside-avoid-column",
+        "break-inside-avoid-page",
+        "columns"
+      ],
+      "status": "excluded",
+      "reason": {
+        "code": "out-of-scope",
+        "detail": "CSS multi-column and fragment-break document layout utilities are excluded from native core scope."
+      }
+    },
+    {
+      "tailwind": [
+        "-backdrop-hue-rotate",
+        "-hue-rotate",
+        "backdrop-brightness",
+        "backdrop-contrast",
+        "backdrop-filter",
+        "backdrop-grayscale",
+        "backdrop-hue-rotate",
+        "backdrop-invert",
+        "backdrop-opacity",
+        "backdrop-saturate",
+        "backdrop-sepia",
+        "brightness",
+        "contrast",
+        "filter",
+        "grayscale",
+        "hue-rotate",
+        "invert",
+        "saturate",
+        "sepia"
+      ],
+      "status": "excluded",
+      "reason": {
+        "code": "out-of-scope",
+        "detail": "CSS color filter and backdrop filter chains are excluded from native core scope."
+      }
+    },
+    {
+      "tailwind": [
+        "-mask-conic",
+        "-mask-linear",
+        "mask",
+        "mask-add",
+        "mask-alpha",
+        "mask-auto",
+        "mask-b-from",
+        "mask-b-to",
+        "mask-bottom",
+        "mask-bottom-left",
+        "mask-bottom-right",
+        "mask-center",
+        "mask-circle",
+        "mask-clip-border",
+        "mask-clip-content",
+        "mask-clip-fill",
+        "mask-clip-padding",
+        "mask-clip-stroke",
+        "mask-clip-view",
+        "mask-conic",
+        "mask-conic-from",
+        "mask-conic-to",
+        "mask-contain",
+        "mask-cover",
+        "mask-ellipse",
+        "mask-exclude",
+        "mask-intersect",
+        "mask-l-from",
+        "mask-l-to",
+        "mask-left",
+        "mask-linear",
+        "mask-linear-from",
+        "mask-linear-to",
+        "mask-luminance",
+        "mask-match",
+        "mask-no-clip",
+        "mask-no-repeat",
+        "mask-none",
+        "mask-origin-border",
+        "mask-origin-content",
+        "mask-origin-fill",
+        "mask-origin-padding",
+        "mask-origin-stroke",
+        "mask-origin-view",
+        "mask-position",
+        "mask-r-from",
+        "mask-r-to",
+        "mask-radial",
+        "mask-radial-at",
+        "mask-radial-at-bottom",
+        "mask-radial-at-bottom-left",
+        "mask-radial-at-bottom-right",
+        "mask-radial-at-center",
+        "mask-radial-at-left",
+        "mask-radial-at-right",
+        "mask-radial-at-top",
+        "mask-radial-at-top-left",
+        "mask-radial-at-top-right",
+        "mask-radial-closest-corner",
+        "mask-radial-closest-side",
+        "mask-radial-farthest-corner",
+        "mask-radial-farthest-side",
+        "mask-radial-from",
+        "mask-radial-to",
+        "mask-repeat",
+        "mask-repeat-round",
+        "mask-repeat-space",
+        "mask-repeat-x",
+        "mask-repeat-y",
+        "mask-right",
+        "mask-size",
+        "mask-subtract",
+        "mask-t-from",
+        "mask-t-to",
+        "mask-top",
+        "mask-top-left",
+        "mask-top-right",
+        "mask-type-alpha",
+        "mask-type-luminance",
+        "mask-x-from",
+        "mask-x-to",
+        "mask-y-from",
+        "mask-y-to"
+      ],
+      "status": "excluded",
+      "reason": {
+        "code": "out-of-scope",
+        "detail": "CSS mask layers, luminance masks, and mask compositing are excluded from native core scope."
+      }
+    },
+    {
+      "tailwind": [
+        "-rotate-x",
+        "-rotate-y",
+        "-rotate-z",
+        "-scale-z",
+        "-skew",
+        "-skew-x",
+        "-skew-y",
+        "-translate-z",
+        "-translate-z-px",
+        "backface-hidden",
+        "backface-visible",
+        "perspective",
+        "perspective-origin",
+        "rotate-x",
+        "rotate-y",
+        "rotate-z",
+        "scale-3d",
+        "scale-z",
+        "skew",
+        "skew-x",
+        "skew-y",
+        "transform",
+        "transform-3d",
+        "transform-border",
+        "transform-content",
+        "transform-cpu",
+        "transform-fill",
+        "transform-flat",
+        "transform-gpu",
+        "transform-none",
+        "transform-stroke",
+        "transform-view",
+        "translate-3d",
+        "translate-z",
+        "translate-z-px"
+      ],
+      "status": "excluded",
+      "reason": {
+        "code": "out-of-scope",
+        "detail": "3D CSS perspective, skew, Z-axis transforms, and CSS transform-box controls are excluded from native core scope."
+      }
+    },
+    {
+      "tailwind": [
+        "bg-auto",
+        "bg-blend-color",
+        "bg-blend-color-burn",
+        "bg-blend-color-dodge",
+        "bg-blend-darken",
+        "bg-blend-difference",
+        "bg-blend-exclusion",
+        "bg-blend-hard-light",
+        "bg-blend-hue",
+        "bg-blend-lighten",
+        "bg-blend-luminosity",
+        "bg-blend-multiply",
+        "bg-blend-normal",
+        "bg-blend-overlay",
+        "bg-blend-saturation",
+        "bg-blend-screen",
+        "bg-blend-soft-light",
+        "bg-bottom",
+        "bg-bottom-left",
+        "bg-bottom-right",
+        "bg-center",
+        "bg-clip-border",
+        "bg-clip-content",
+        "bg-clip-padding",
+        "bg-clip-text",
+        "bg-contain",
+        "bg-cover",
+        "bg-fixed",
+        "bg-left",
+        "bg-local",
+        "bg-no-repeat",
+        "bg-origin-border",
+        "bg-origin-content",
+        "bg-origin-padding",
+        "bg-position",
+        "bg-repeat",
+        "bg-repeat-round",
+        "bg-repeat-space",
+        "bg-repeat-x",
+        "bg-repeat-y",
+        "bg-right",
+        "bg-scroll",
+        "bg-size",
+        "bg-top",
+        "bg-top-left",
+        "bg-top-right"
+      ],
+      "status": "excluded",
+      "reason": {
+        "code": "out-of-scope",
+        "detail": "CSS background-image tiling, attachment, clip, origin, and background-blend utilities are excluded from native core scope."
+      }
+    },
+    {
+      "tailwind": ["fill", "fill-none", "stroke", "stroke-none"],
+      "status": "excluded",
+      "reason": {
+        "code": "web-only",
+        "detail": "SVG fill and stroke utilities are specific to inline HTML/SVG elements."
+      }
+    },
+    {
+      "tailwind": [
+        "block",
+        "box-border",
+        "box-content",
+        "container",
+        "contents",
+        "fixed",
+        "flow-root",
+        "inline",
+        "inline-block",
+        "inline-flex",
+        "inline-grid",
+        "list-item",
+        "static",
+        "sticky"
+      ],
+      "status": "excluded",
+      "reason": {
+        "code": "web-only",
+        "detail": "HTML/CSS display box model, container query declaration, and document positioning modes do not map directly to native layouts."
+      }
+    },
+    {
+      "tailwind": [
+        "-inset-be",
+        "-inset-be-full",
+        "-inset-be-px",
+        "-inset-bs",
+        "-inset-bs-full",
+        "-inset-bs-px",
+        "-mbe",
+        "-mbe-px",
+        "-mbs",
+        "-mbs-px",
+        "-scroll-mbe",
+        "-scroll-mbe-px",
+        "-scroll-mbs",
+        "-scroll-mbs-px",
+        "block-auto",
+        "block-dvh",
+        "block-fit",
+        "block-full",
+        "block-lh",
+        "block-lvh",
+        "block-max",
+        "block-min",
+        "block-px",
+        "block-screen",
+        "block-svh",
+        "border-be",
+        "border-bs",
+        "inline-auto",
+        "inline-dvw",
+        "inline-fit",
+        "inline-full",
+        "inline-lvw",
+        "inline-max",
+        "inline-min",
+        "inline-px",
+        "inline-screen",
+        "inline-svw",
+        "inset-be",
+        "inset-be-auto",
+        "inset-be-full",
+        "inset-be-px",
+        "inset-bs",
+        "inset-bs-auto",
+        "inset-bs-full",
+        "inset-bs-px",
+        "max-block",
+        "max-block-dvh",
+        "max-block-fit",
+        "max-block-full",
+        "max-block-lh",
+        "max-block-lvh",
+        "max-block-max",
+        "max-block-min",
+        "max-block-none",
+        "max-block-px",
+        "max-block-screen",
+        "max-block-svh",
+        "max-inline",
+        "max-inline-dvw",
+        "max-inline-fit",
+        "max-inline-full",
+        "max-inline-lvw",
+        "max-inline-max",
+        "max-inline-min",
+        "max-inline-none",
+        "max-inline-px",
+        "max-inline-screen",
+        "max-inline-svw",
+        "mbe",
+        "mbe-auto",
+        "mbe-px",
+        "mbs",
+        "mbs-auto",
+        "mbs-px",
+        "min-block",
+        "min-block-auto",
+        "min-block-dvh",
+        "min-block-fit",
+        "min-block-full",
+        "min-block-lh",
+        "min-block-lvh",
+        "min-block-max",
+        "min-block-min",
+        "min-block-px",
+        "min-block-screen",
+        "min-block-svh",
+        "min-inline",
+        "min-inline-auto",
+        "min-inline-dvw",
+        "min-inline-fit",
+        "min-inline-full",
+        "min-inline-lvw",
+        "min-inline-max",
+        "min-inline-min",
+        "min-inline-px",
+        "min-inline-screen",
+        "min-inline-svw",
+        "pbe",
+        "pbe-px",
+        "pbs",
+        "pbs-px",
+        "scroll-mbe",
+        "scroll-mbe-px",
+        "scroll-mbs",
+        "scroll-mbs-px",
+        "scroll-pbe",
+        "scroll-pbe-px",
+        "scroll-pbs",
+        "scroll-pbs-px"
+      ],
+      "status": "excluded",
+      "reason": {
+        "code": "out-of-scope",
+        "detail": "Writing-mode logical block/inline dimension and block-axis edge aliases are excluded from native core scope."
+      }
+    },
+    {
+      "tailwind": [
+        "h-dvh",
+        "h-dvw",
+        "h-lh",
+        "h-lvh",
+        "h-lvw",
+        "h-max",
+        "h-min",
+        "h-svh",
+        "h-svw",
+        "max-h-dvh",
+        "max-h-dvw",
+        "max-h-lh",
+        "max-h-lvh",
+        "max-h-lvw",
+        "max-h-max",
+        "max-h-min",
+        "max-h-svh",
+        "max-h-svw",
+        "max-w-dvh",
+        "max-w-dvw",
+        "max-w-lvh",
+        "max-w-lvw",
+        "max-w-max",
+        "max-w-min",
+        "max-w-svh",
+        "max-w-svw",
+        "min-h-dvh",
+        "min-h-dvw",
+        "min-h-lh",
+        "min-h-lvh",
+        "min-h-lvw",
+        "min-h-max",
+        "min-h-min",
+        "min-h-svh",
+        "min-h-svw",
+        "min-w-dvh",
+        "min-w-dvw",
+        "min-w-lvh",
+        "min-w-lvw",
+        "min-w-max",
+        "min-w-min",
+        "min-w-svh",
+        "min-w-svw",
+        "size-dvh",
+        "size-dvw",
+        "size-lvh",
+        "size-lvw",
+        "size-max",
+        "size-min",
+        "size-svh",
+        "size-svw",
+        "w-dvh",
+        "w-dvw",
+        "w-lvh",
+        "w-lvw",
+        "w-max",
+        "w-min",
+        "w-svh",
+        "w-svw"
+      ],
+      "status": "excluded",
+      "reason": {
+        "code": "web-only",
+        "detail": "Browser dynamic/small/large viewport units and CSS intrinsic min-content/max-content sizing are excluded."
+      }
+    },
+    {
+      "tailwind": [
+        "cursor-alias",
+        "cursor-all-scroll",
+        "cursor-cell",
+        "cursor-col-resize",
+        "cursor-context-menu",
+        "cursor-copy",
+        "cursor-e-resize",
+        "cursor-ew-resize",
+        "cursor-n-resize",
+        "cursor-ne-resize",
+        "cursor-nesw-resize",
+        "cursor-no-drop",
+        "cursor-ns-resize",
+        "cursor-nw-resize",
+        "cursor-nwse-resize",
+        "cursor-row-resize",
+        "cursor-s-resize",
+        "cursor-se-resize",
+        "cursor-sw-resize",
+        "cursor-vertical-text",
+        "cursor-w-resize"
+      ],
+      "status": "excluded",
+      "reason": {
+        "code": "out-of-scope",
+        "detail": "Specialized desktop web CSS cursor variants are excluded from native core scope."
+      }
+    },
+    {
+      "tailwind": [
+        "accent",
+        "accent-auto",
+        "appearance-auto",
+        "appearance-none",
+        "border-hidden",
+        "caret",
+        "contain",
+        "contain-content",
+        "contain-inline-size",
+        "contain-layout",
+        "contain-none",
+        "contain-paint",
+        "contain-size",
+        "contain-strict",
+        "contain-style",
+        "content",
+        "divide-x-reverse",
+        "divide-y-reverse",
+        "field-sizing-content",
+        "field-sizing-fixed",
+        "forced-color-adjust-auto",
+        "forced-color-adjust-none",
+        "hyphens-auto",
+        "hyphens-manual",
+        "hyphens-none",
+        "list",
+        "list-image",
+        "list-inside",
+        "list-outside",
+        "placeholder",
+        "resize",
+        "resize-none",
+        "resize-x",
+        "resize-y",
+        "ring-offset",
+        "scheme-dark",
+        "scheme-light",
+        "scheme-light-dark",
+        "scheme-normal",
+        "scheme-only-dark",
+        "scheme-only-light",
+        "scroll-auto",
+        "scroll-smooth",
+        "scrollbar-auto",
+        "scrollbar-gutter-auto",
+        "scrollbar-gutter-both",
+        "scrollbar-gutter-stable",
+        "scrollbar-none",
+        "scrollbar-thin",
+        "scrollbar-thumb",
+        "scrollbar-track",
+        "tab",
+        "transition-discrete",
+        "transition-normal",
+        "will-change",
+        "will-change-auto",
+        "will-change-contents",
+        "will-change-scroll",
+        "will-change-transform",
+        "zoom"
+      ],
+      "status": "excluded",
+      "reason": {
+        "code": "out-of-scope",
+        "detail": "CSS/DOM-specific control, scrollbar, color-scheme, or browser-hint utilities are excluded from native core scope."
+      }
+    },
+    {
+      "tailwind": [
+        "-indent",
+        "-indent-px",
+        "align",
+        "align-baseline",
+        "align-bottom",
+        "align-middle",
+        "align-sub",
+        "align-super",
+        "align-text-bottom",
+        "align-text-top",
+        "align-top",
+        "antialiased",
+        "break-all",
+        "break-keep",
+        "break-normal",
+        "decoration-auto",
+        "decoration-from-font",
+        "font-features",
+        "font-stretch",
+        "font-stretch-condensed",
+        "font-stretch-expanded",
+        "font-stretch-extra-condensed",
+        "font-stretch-extra-expanded",
+        "font-stretch-normal",
+        "font-stretch-semi-condensed",
+        "font-stretch-semi-expanded",
+        "font-stretch-ultra-condensed",
+        "font-stretch-ultra-expanded",
+        "indent",
+        "indent-px",
+        "subpixel-antialiased",
+        "text-balance",
+        "text-clip",
+        "text-ellipsis",
+        "text-nowrap",
+        "text-pretty",
+        "text-wrap",
+        "whitespace-break-spaces",
+        "whitespace-normal",
+        "whitespace-nowrap",
+        "whitespace-pre",
+        "whitespace-pre-line",
+        "whitespace-pre-wrap",
+        "wrap-anywhere",
+        "wrap-break-word",
+        "wrap-normal"
+      ],
+      "status": "excluded",
+      "reason": {
+        "code": "out-of-scope",
+        "detail": "Fine-grained CSS inline text layout, whitespace, wrapping, and font-smoothing controls are excluded from native core scope."
+      }
+    },
+    {
+      "tailwind": [
+        "-end",
+        "-end-full",
+        "-end-px",
+        "-start",
+        "-start-full",
+        "-start-px",
+        "bg-gradient-to-b",
+        "bg-gradient-to-bl",
+        "bg-gradient-to-br",
+        "bg-gradient-to-l",
+        "bg-gradient-to-r",
+        "bg-gradient-to-t",
+        "bg-gradient-to-tl",
+        "bg-gradient-to-tr",
+        "bg-left-bottom",
+        "bg-left-top",
+        "bg-right-bottom",
+        "bg-right-top",
+        "break-words",
+        "decoration-clone",
+        "decoration-slice",
+        "end",
+        "end-auto",
+        "end-full",
+        "end-px",
+        "flex-grow",
+        "flex-shrink",
+        "object-left-bottom",
+        "object-left-top",
+        "object-right-bottom",
+        "object-right-top",
+        "order-none",
+        "overflow-ellipsis",
+        "start",
+        "start-auto",
+        "start-full",
+        "start-px"
+      ],
+      "status": "excluded",
+      "reason": {
+        "code": "deprecated",
+        "detail": "Legacy Tailwind compatibility aliases from compat/legacy-utilities.ts (replaced by inset-s/inset-e, bg-linear, grow/shrink, etc.)."
+      }
+    },
+    {
+      "tailwind": ["-tracking"],
+      "status": "excluded",
+      "reason": {
+        "code": "out-of-scope",
+        "detail": "Negative sign inversion of tracking tokens is redundant with tighter and tight tokens."
+      }
+    }
+  ]
+}

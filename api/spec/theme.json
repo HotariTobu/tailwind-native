@@ -1,0 +1,2559 @@
+{
+  "groups": {
+    "Color": {
+      "valueKind": "color",
+      "keywords": ["transparent", "current"],
+      "expose": "token"
+    },
+    "FontFamily": {
+      "valueKind": "fontFamily",
+      "expose": "token"
+    },
+    "TextSize": {
+      "valueKind": "textSize",
+      "expose": "token"
+    },
+    "FontWeight": {
+      "valueKind": "fontWeight",
+      "expose": "token"
+    },
+    "Tracking": {
+      "valueKind": "tracking",
+      "expose": "token"
+    },
+    "Leading": {
+      "valueKind": "leading",
+      "keywords": ["none"],
+      "expose": "token"
+    },
+    "Radius": {
+      "valueKind": "length",
+      "keywords": ["none", "full"],
+      "expose": "token"
+    },
+    "Shadow": {
+      "valueKind": "shadow",
+      "keywords": ["none"],
+      "expose": "token"
+    },
+    "InsetShadow": {
+      "valueKind": "shadow",
+      "keywords": ["none"],
+      "expose": "token"
+    },
+    "DropShadow": {
+      "valueKind": "shadow",
+      "keywords": ["none"],
+      "expose": "token"
+    },
+    "TextShadow": {
+      "valueKind": "shadow",
+      "keywords": ["none"],
+      "expose": "token"
+    },
+    "Blur": {
+      "valueKind": "length",
+      "keywords": ["none"],
+      "expose": "token"
+    },
+    "Breakpoint": {
+      "valueKind": "length",
+      "expose": "token"
+    },
+    "Container": {
+      "valueKind": "length",
+      "expose": "token"
+    },
+    "Aspect": {
+      "valueKind": "ratio",
+      "keywords": ["auto", "square"],
+      "expose": "token"
+    },
+    "Ease": {
+      "valueKind": "cubicBezier",
+      "keywords": ["linear"],
+      "expose": "token"
+    },
+    "Animate": {
+      "valueKind": "animation",
+      "keywords": ["none"],
+      "expose": "token"
+    },
+    "Spacing": {
+      "valueKind": "length",
+      "expose": "themeOnly"
+    },
+    "Defaults": {
+      "valueKind": "default",
+      "expose": "themeOnly"
+    }
+  },
+  "tokens": [
+    {
+      "tailwind": ["--font-sans"],
+      "status": "included",
+      "group": "FontFamily",
+      "name": "sans"
+    },
+    {
+      "tailwind": ["--font-serif"],
+      "status": "included",
+      "group": "FontFamily",
+      "name": "serif"
+    },
+    {
+      "tailwind": ["--font-mono"],
+      "status": "included",
+      "group": "FontFamily",
+      "name": "mono"
+    },
+    {
+      "tailwind": ["--color-red-50"],
+      "status": "included",
+      "group": "Color",
+      "name": "red50"
+    },
+    {
+      "tailwind": ["--color-red-100"],
+      "status": "included",
+      "group": "Color",
+      "name": "red100"
+    },
+    {
+      "tailwind": ["--color-red-200"],
+      "status": "included",
+      "group": "Color",
+      "name": "red200"
+    },
+    {
+      "tailwind": ["--color-red-300"],
+      "status": "included",
+      "group": "Color",
+      "name": "red300"
+    },
+    {
+      "tailwind": ["--color-red-400"],
+      "status": "included",
+      "group": "Color",
+      "name": "red400"
+    },
+    {
+      "tailwind": ["--color-red-500"],
+      "status": "included",
+      "group": "Color",
+      "name": "red500"
+    },
+    {
+      "tailwind": ["--color-red-600"],
+      "status": "included",
+      "group": "Color",
+      "name": "red600"
+    },
+    {
+      "tailwind": ["--color-red-700"],
+      "status": "included",
+      "group": "Color",
+      "name": "red700"
+    },
+    {
+      "tailwind": ["--color-red-800"],
+      "status": "included",
+      "group": "Color",
+      "name": "red800"
+    },
+    {
+      "tailwind": ["--color-red-900"],
+      "status": "included",
+      "group": "Color",
+      "name": "red900"
+    },
+    {
+      "tailwind": ["--color-red-950"],
+      "status": "included",
+      "group": "Color",
+      "name": "red950"
+    },
+    {
+      "tailwind": ["--color-orange-50"],
+      "status": "included",
+      "group": "Color",
+      "name": "orange50"
+    },
+    {
+      "tailwind": ["--color-orange-100"],
+      "status": "included",
+      "group": "Color",
+      "name": "orange100"
+    },
+    {
+      "tailwind": ["--color-orange-200"],
+      "status": "included",
+      "group": "Color",
+      "name": "orange200"
+    },
+    {
+      "tailwind": ["--color-orange-300"],
+      "status": "included",
+      "group": "Color",
+      "name": "orange300"
+    },
+    {
+      "tailwind": ["--color-orange-400"],
+      "status": "included",
+      "group": "Color",
+      "name": "orange400"
+    },
+    {
+      "tailwind": ["--color-orange-500"],
+      "status": "included",
+      "group": "Color",
+      "name": "orange500"
+    },
+    {
+      "tailwind": ["--color-orange-600"],
+      "status": "included",
+      "group": "Color",
+      "name": "orange600"
+    },
+    {
+      "tailwind": ["--color-orange-700"],
+      "status": "included",
+      "group": "Color",
+      "name": "orange700"
+    },
+    {
+      "tailwind": ["--color-orange-800"],
+      "status": "included",
+      "group": "Color",
+      "name": "orange800"
+    },
+    {
+      "tailwind": ["--color-orange-900"],
+      "status": "included",
+      "group": "Color",
+      "name": "orange900"
+    },
+    {
+      "tailwind": ["--color-orange-950"],
+      "status": "included",
+      "group": "Color",
+      "name": "orange950"
+    },
+    {
+      "tailwind": ["--color-amber-50"],
+      "status": "included",
+      "group": "Color",
+      "name": "amber50"
+    },
+    {
+      "tailwind": ["--color-amber-100"],
+      "status": "included",
+      "group": "Color",
+      "name": "amber100"
+    },
+    {
+      "tailwind": ["--color-amber-200"],
+      "status": "included",
+      "group": "Color",
+      "name": "amber200"
+    },
+    {
+      "tailwind": ["--color-amber-300"],
+      "status": "included",
+      "group": "Color",
+      "name": "amber300"
+    },
+    {
+      "tailwind": ["--color-amber-400"],
+      "status": "included",
+      "group": "Color",
+      "name": "amber400"
+    },
+    {
+      "tailwind": ["--color-amber-500"],
+      "status": "included",
+      "group": "Color",
+      "name": "amber500"
+    },
+    {
+      "tailwind": ["--color-amber-600"],
+      "status": "included",
+      "group": "Color",
+      "name": "amber600"
+    },
+    {
+      "tailwind": ["--color-amber-700"],
+      "status": "included",
+      "group": "Color",
+      "name": "amber700"
+    },
+    {
+      "tailwind": ["--color-amber-800"],
+      "status": "included",
+      "group": "Color",
+      "name": "amber800"
+    },
+    {
+      "tailwind": ["--color-amber-900"],
+      "status": "included",
+      "group": "Color",
+      "name": "amber900"
+    },
+    {
+      "tailwind": ["--color-amber-950"],
+      "status": "included",
+      "group": "Color",
+      "name": "amber950"
+    },
+    {
+      "tailwind": ["--color-yellow-50"],
+      "status": "included",
+      "group": "Color",
+      "name": "yellow50"
+    },
+    {
+      "tailwind": ["--color-yellow-100"],
+      "status": "included",
+      "group": "Color",
+      "name": "yellow100"
+    },
+    {
+      "tailwind": ["--color-yellow-200"],
+      "status": "included",
+      "group": "Color",
+      "name": "yellow200"
+    },
+    {
+      "tailwind": ["--color-yellow-300"],
+      "status": "included",
+      "group": "Color",
+      "name": "yellow300"
+    },
+    {
+      "tailwind": ["--color-yellow-400"],
+      "status": "included",
+      "group": "Color",
+      "name": "yellow400"
+    },
+    {
+      "tailwind": ["--color-yellow-500"],
+      "status": "included",
+      "group": "Color",
+      "name": "yellow500"
+    },
+    {
+      "tailwind": ["--color-yellow-600"],
+      "status": "included",
+      "group": "Color",
+      "name": "yellow600"
+    },
+    {
+      "tailwind": ["--color-yellow-700"],
+      "status": "included",
+      "group": "Color",
+      "name": "yellow700"
+    },
+    {
+      "tailwind": ["--color-yellow-800"],
+      "status": "included",
+      "group": "Color",
+      "name": "yellow800"
+    },
+    {
+      "tailwind": ["--color-yellow-900"],
+      "status": "included",
+      "group": "Color",
+      "name": "yellow900"
+    },
+    {
+      "tailwind": ["--color-yellow-950"],
+      "status": "included",
+      "group": "Color",
+      "name": "yellow950"
+    },
+    {
+      "tailwind": ["--color-lime-50"],
+      "status": "included",
+      "group": "Color",
+      "name": "lime50"
+    },
+    {
+      "tailwind": ["--color-lime-100"],
+      "status": "included",
+      "group": "Color",
+      "name": "lime100"
+    },
+    {
+      "tailwind": ["--color-lime-200"],
+      "status": "included",
+      "group": "Color",
+      "name": "lime200"
+    },
+    {
+      "tailwind": ["--color-lime-300"],
+      "status": "included",
+      "group": "Color",
+      "name": "lime300"
+    },
+    {
+      "tailwind": ["--color-lime-400"],
+      "status": "included",
+      "group": "Color",
+      "name": "lime400"
+    },
+    {
+      "tailwind": ["--color-lime-500"],
+      "status": "included",
+      "group": "Color",
+      "name": "lime500"
+    },
+    {
+      "tailwind": ["--color-lime-600"],
+      "status": "included",
+      "group": "Color",
+      "name": "lime600"
+    },
+    {
+      "tailwind": ["--color-lime-700"],
+      "status": "included",
+      "group": "Color",
+      "name": "lime700"
+    },
+    {
+      "tailwind": ["--color-lime-800"],
+      "status": "included",
+      "group": "Color",
+      "name": "lime800"
+    },
+    {
+      "tailwind": ["--color-lime-900"],
+      "status": "included",
+      "group": "Color",
+      "name": "lime900"
+    },
+    {
+      "tailwind": ["--color-lime-950"],
+      "status": "included",
+      "group": "Color",
+      "name": "lime950"
+    },
+    {
+      "tailwind": ["--color-green-50"],
+      "status": "included",
+      "group": "Color",
+      "name": "green50"
+    },
+    {
+      "tailwind": ["--color-green-100"],
+      "status": "included",
+      "group": "Color",
+      "name": "green100"
+    },
+    {
+      "tailwind": ["--color-green-200"],
+      "status": "included",
+      "group": "Color",
+      "name": "green200"
+    },
+    {
+      "tailwind": ["--color-green-300"],
+      "status": "included",
+      "group": "Color",
+      "name": "green300"
+    },
+    {
+      "tailwind": ["--color-green-400"],
+      "status": "included",
+      "group": "Color",
+      "name": "green400"
+    },
+    {
+      "tailwind": ["--color-green-500"],
+      "status": "included",
+      "group": "Color",
+      "name": "green500"
+    },
+    {
+      "tailwind": ["--color-green-600"],
+      "status": "included",
+      "group": "Color",
+      "name": "green600"
+    },
+    {
+      "tailwind": ["--color-green-700"],
+      "status": "included",
+      "group": "Color",
+      "name": "green700"
+    },
+    {
+      "tailwind": ["--color-green-800"],
+      "status": "included",
+      "group": "Color",
+      "name": "green800"
+    },
+    {
+      "tailwind": ["--color-green-900"],
+      "status": "included",
+      "group": "Color",
+      "name": "green900"
+    },
+    {
+      "tailwind": ["--color-green-950"],
+      "status": "included",
+      "group": "Color",
+      "name": "green950"
+    },
+    {
+      "tailwind": ["--color-emerald-50"],
+      "status": "included",
+      "group": "Color",
+      "name": "emerald50"
+    },
+    {
+      "tailwind": ["--color-emerald-100"],
+      "status": "included",
+      "group": "Color",
+      "name": "emerald100"
+    },
+    {
+      "tailwind": ["--color-emerald-200"],
+      "status": "included",
+      "group": "Color",
+      "name": "emerald200"
+    },
+    {
+      "tailwind": ["--color-emerald-300"],
+      "status": "included",
+      "group": "Color",
+      "name": "emerald300"
+    },
+    {
+      "tailwind": ["--color-emerald-400"],
+      "status": "included",
+      "group": "Color",
+      "name": "emerald400"
+    },
+    {
+      "tailwind": ["--color-emerald-500"],
+      "status": "included",
+      "group": "Color",
+      "name": "emerald500"
+    },
+    {
+      "tailwind": ["--color-emerald-600"],
+      "status": "included",
+      "group": "Color",
+      "name": "emerald600"
+    },
+    {
+      "tailwind": ["--color-emerald-700"],
+      "status": "included",
+      "group": "Color",
+      "name": "emerald700"
+    },
+    {
+      "tailwind": ["--color-emerald-800"],
+      "status": "included",
+      "group": "Color",
+      "name": "emerald800"
+    },
+    {
+      "tailwind": ["--color-emerald-900"],
+      "status": "included",
+      "group": "Color",
+      "name": "emerald900"
+    },
+    {
+      "tailwind": ["--color-emerald-950"],
+      "status": "included",
+      "group": "Color",
+      "name": "emerald950"
+    },
+    {
+      "tailwind": ["--color-teal-50"],
+      "status": "included",
+      "group": "Color",
+      "name": "teal50"
+    },
+    {
+      "tailwind": ["--color-teal-100"],
+      "status": "included",
+      "group": "Color",
+      "name": "teal100"
+    },
+    {
+      "tailwind": ["--color-teal-200"],
+      "status": "included",
+      "group": "Color",
+      "name": "teal200"
+    },
+    {
+      "tailwind": ["--color-teal-300"],
+      "status": "included",
+      "group": "Color",
+      "name": "teal300"
+    },
+    {
+      "tailwind": ["--color-teal-400"],
+      "status": "included",
+      "group": "Color",
+      "name": "teal400"
+    },
+    {
+      "tailwind": ["--color-teal-500"],
+      "status": "included",
+      "group": "Color",
+      "name": "teal500"
+    },
+    {
+      "tailwind": ["--color-teal-600"],
+      "status": "included",
+      "group": "Color",
+      "name": "teal600"
+    },
+    {
+      "tailwind": ["--color-teal-700"],
+      "status": "included",
+      "group": "Color",
+      "name": "teal700"
+    },
+    {
+      "tailwind": ["--color-teal-800"],
+      "status": "included",
+      "group": "Color",
+      "name": "teal800"
+    },
+    {
+      "tailwind": ["--color-teal-900"],
+      "status": "included",
+      "group": "Color",
+      "name": "teal900"
+    },
+    {
+      "tailwind": ["--color-teal-950"],
+      "status": "included",
+      "group": "Color",
+      "name": "teal950"
+    },
+    {
+      "tailwind": ["--color-cyan-50"],
+      "status": "included",
+      "group": "Color",
+      "name": "cyan50"
+    },
+    {
+      "tailwind": ["--color-cyan-100"],
+      "status": "included",
+      "group": "Color",
+      "name": "cyan100"
+    },
+    {
+      "tailwind": ["--color-cyan-200"],
+      "status": "included",
+      "group": "Color",
+      "name": "cyan200"
+    },
+    {
+      "tailwind": ["--color-cyan-300"],
+      "status": "included",
+      "group": "Color",
+      "name": "cyan300"
+    },
+    {
+      "tailwind": ["--color-cyan-400"],
+      "status": "included",
+      "group": "Color",
+      "name": "cyan400"
+    },
+    {
+      "tailwind": ["--color-cyan-500"],
+      "status": "included",
+      "group": "Color",
+      "name": "cyan500"
+    },
+    {
+      "tailwind": ["--color-cyan-600"],
+      "status": "included",
+      "group": "Color",
+      "name": "cyan600"
+    },
+    {
+      "tailwind": ["--color-cyan-700"],
+      "status": "included",
+      "group": "Color",
+      "name": "cyan700"
+    },
+    {
+      "tailwind": ["--color-cyan-800"],
+      "status": "included",
+      "group": "Color",
+      "name": "cyan800"
+    },
+    {
+      "tailwind": ["--color-cyan-900"],
+      "status": "included",
+      "group": "Color",
+      "name": "cyan900"
+    },
+    {
+      "tailwind": ["--color-cyan-950"],
+      "status": "included",
+      "group": "Color",
+      "name": "cyan950"
+    },
+    {
+      "tailwind": ["--color-sky-50"],
+      "status": "included",
+      "group": "Color",
+      "name": "sky50"
+    },
+    {
+      "tailwind": ["--color-sky-100"],
+      "status": "included",
+      "group": "Color",
+      "name": "sky100"
+    },
+    {
+      "tailwind": ["--color-sky-200"],
+      "status": "included",
+      "group": "Color",
+      "name": "sky200"
+    },
+    {
+      "tailwind": ["--color-sky-300"],
+      "status": "included",
+      "group": "Color",
+      "name": "sky300"
+    },
+    {
+      "tailwind": ["--color-sky-400"],
+      "status": "included",
+      "group": "Color",
+      "name": "sky400"
+    },
+    {
+      "tailwind": ["--color-sky-500"],
+      "status": "included",
+      "group": "Color",
+      "name": "sky500"
+    },
+    {
+      "tailwind": ["--color-sky-600"],
+      "status": "included",
+      "group": "Color",
+      "name": "sky600"
+    },
+    {
+      "tailwind": ["--color-sky-700"],
+      "status": "included",
+      "group": "Color",
+      "name": "sky700"
+    },
+    {
+      "tailwind": ["--color-sky-800"],
+      "status": "included",
+      "group": "Color",
+      "name": "sky800"
+    },
+    {
+      "tailwind": ["--color-sky-900"],
+      "status": "included",
+      "group": "Color",
+      "name": "sky900"
+    },
+    {
+      "tailwind": ["--color-sky-950"],
+      "status": "included",
+      "group": "Color",
+      "name": "sky950"
+    },
+    {
+      "tailwind": ["--color-blue-50"],
+      "status": "included",
+      "group": "Color",
+      "name": "blue50"
+    },
+    {
+      "tailwind": ["--color-blue-100"],
+      "status": "included",
+      "group": "Color",
+      "name": "blue100"
+    },
+    {
+      "tailwind": ["--color-blue-200"],
+      "status": "included",
+      "group": "Color",
+      "name": "blue200"
+    },
+    {
+      "tailwind": ["--color-blue-300"],
+      "status": "included",
+      "group": "Color",
+      "name": "blue300"
+    },
+    {
+      "tailwind": ["--color-blue-400"],
+      "status": "included",
+      "group": "Color",
+      "name": "blue400"
+    },
+    {
+      "tailwind": ["--color-blue-500"],
+      "status": "included",
+      "group": "Color",
+      "name": "blue500"
+    },
+    {
+      "tailwind": ["--color-blue-600"],
+      "status": "included",
+      "group": "Color",
+      "name": "blue600"
+    },
+    {
+      "tailwind": ["--color-blue-700"],
+      "status": "included",
+      "group": "Color",
+      "name": "blue700"
+    },
+    {
+      "tailwind": ["--color-blue-800"],
+      "status": "included",
+      "group": "Color",
+      "name": "blue800"
+    },
+    {
+      "tailwind": ["--color-blue-900"],
+      "status": "included",
+      "group": "Color",
+      "name": "blue900"
+    },
+    {
+      "tailwind": ["--color-blue-950"],
+      "status": "included",
+      "group": "Color",
+      "name": "blue950"
+    },
+    {
+      "tailwind": ["--color-indigo-50"],
+      "status": "included",
+      "group": "Color",
+      "name": "indigo50"
+    },
+    {
+      "tailwind": ["--color-indigo-100"],
+      "status": "included",
+      "group": "Color",
+      "name": "indigo100"
+    },
+    {
+      "tailwind": ["--color-indigo-200"],
+      "status": "included",
+      "group": "Color",
+      "name": "indigo200"
+    },
+    {
+      "tailwind": ["--color-indigo-300"],
+      "status": "included",
+      "group": "Color",
+      "name": "indigo300"
+    },
+    {
+      "tailwind": ["--color-indigo-400"],
+      "status": "included",
+      "group": "Color",
+      "name": "indigo400"
+    },
+    {
+      "tailwind": ["--color-indigo-500"],
+      "status": "included",
+      "group": "Color",
+      "name": "indigo500"
+    },
+    {
+      "tailwind": ["--color-indigo-600"],
+      "status": "included",
+      "group": "Color",
+      "name": "indigo600"
+    },
+    {
+      "tailwind": ["--color-indigo-700"],
+      "status": "included",
+      "group": "Color",
+      "name": "indigo700"
+    },
+    {
+      "tailwind": ["--color-indigo-800"],
+      "status": "included",
+      "group": "Color",
+      "name": "indigo800"
+    },
+    {
+      "tailwind": ["--color-indigo-900"],
+      "status": "included",
+      "group": "Color",
+      "name": "indigo900"
+    },
+    {
+      "tailwind": ["--color-indigo-950"],
+      "status": "included",
+      "group": "Color",
+      "name": "indigo950"
+    },
+    {
+      "tailwind": ["--color-violet-50"],
+      "status": "included",
+      "group": "Color",
+      "name": "violet50"
+    },
+    {
+      "tailwind": ["--color-violet-100"],
+      "status": "included",
+      "group": "Color",
+      "name": "violet100"
+    },
+    {
+      "tailwind": ["--color-violet-200"],
+      "status": "included",
+      "group": "Color",
+      "name": "violet200"
+    },
+    {
+      "tailwind": ["--color-violet-300"],
+      "status": "included",
+      "group": "Color",
+      "name": "violet300"
+    },
+    {
+      "tailwind": ["--color-violet-400"],
+      "status": "included",
+      "group": "Color",
+      "name": "violet400"
+    },
+    {
+      "tailwind": ["--color-violet-500"],
+      "status": "included",
+      "group": "Color",
+      "name": "violet500"
+    },
+    {
+      "tailwind": ["--color-violet-600"],
+      "status": "included",
+      "group": "Color",
+      "name": "violet600"
+    },
+    {
+      "tailwind": ["--color-violet-700"],
+      "status": "included",
+      "group": "Color",
+      "name": "violet700"
+    },
+    {
+      "tailwind": ["--color-violet-800"],
+      "status": "included",
+      "group": "Color",
+      "name": "violet800"
+    },
+    {
+      "tailwind": ["--color-violet-900"],
+      "status": "included",
+      "group": "Color",
+      "name": "violet900"
+    },
+    {
+      "tailwind": ["--color-violet-950"],
+      "status": "included",
+      "group": "Color",
+      "name": "violet950"
+    },
+    {
+      "tailwind": ["--color-purple-50"],
+      "status": "included",
+      "group": "Color",
+      "name": "purple50"
+    },
+    {
+      "tailwind": ["--color-purple-100"],
+      "status": "included",
+      "group": "Color",
+      "name": "purple100"
+    },
+    {
+      "tailwind": ["--color-purple-200"],
+      "status": "included",
+      "group": "Color",
+      "name": "purple200"
+    },
+    {
+      "tailwind": ["--color-purple-300"],
+      "status": "included",
+      "group": "Color",
+      "name": "purple300"
+    },
+    {
+      "tailwind": ["--color-purple-400"],
+      "status": "included",
+      "group": "Color",
+      "name": "purple400"
+    },
+    {
+      "tailwind": ["--color-purple-500"],
+      "status": "included",
+      "group": "Color",
+      "name": "purple500"
+    },
+    {
+      "tailwind": ["--color-purple-600"],
+      "status": "included",
+      "group": "Color",
+      "name": "purple600"
+    },
+    {
+      "tailwind": ["--color-purple-700"],
+      "status": "included",
+      "group": "Color",
+      "name": "purple700"
+    },
+    {
+      "tailwind": ["--color-purple-800"],
+      "status": "included",
+      "group": "Color",
+      "name": "purple800"
+    },
+    {
+      "tailwind": ["--color-purple-900"],
+      "status": "included",
+      "group": "Color",
+      "name": "purple900"
+    },
+    {
+      "tailwind": ["--color-purple-950"],
+      "status": "included",
+      "group": "Color",
+      "name": "purple950"
+    },
+    {
+      "tailwind": ["--color-fuchsia-50"],
+      "status": "included",
+      "group": "Color",
+      "name": "fuchsia50"
+    },
+    {
+      "tailwind": ["--color-fuchsia-100"],
+      "status": "included",
+      "group": "Color",
+      "name": "fuchsia100"
+    },
+    {
+      "tailwind": ["--color-fuchsia-200"],
+      "status": "included",
+      "group": "Color",
+      "name": "fuchsia200"
+    },
+    {
+      "tailwind": ["--color-fuchsia-300"],
+      "status": "included",
+      "group": "Color",
+      "name": "fuchsia300"
+    },
+    {
+      "tailwind": ["--color-fuchsia-400"],
+      "status": "included",
+      "group": "Color",
+      "name": "fuchsia400"
+    },
+    {
+      "tailwind": ["--color-fuchsia-500"],
+      "status": "included",
+      "group": "Color",
+      "name": "fuchsia500"
+    },
+    {
+      "tailwind": ["--color-fuchsia-600"],
+      "status": "included",
+      "group": "Color",
+      "name": "fuchsia600"
+    },
+    {
+      "tailwind": ["--color-fuchsia-700"],
+      "status": "included",
+      "group": "Color",
+      "name": "fuchsia700"
+    },
+    {
+      "tailwind": ["--color-fuchsia-800"],
+      "status": "included",
+      "group": "Color",
+      "name": "fuchsia800"
+    },
+    {
+      "tailwind": ["--color-fuchsia-900"],
+      "status": "included",
+      "group": "Color",
+      "name": "fuchsia900"
+    },
+    {
+      "tailwind": ["--color-fuchsia-950"],
+      "status": "included",
+      "group": "Color",
+      "name": "fuchsia950"
+    },
+    {
+      "tailwind": ["--color-pink-50"],
+      "status": "included",
+      "group": "Color",
+      "name": "pink50"
+    },
+    {
+      "tailwind": ["--color-pink-100"],
+      "status": "included",
+      "group": "Color",
+      "name": "pink100"
+    },
+    {
+      "tailwind": ["--color-pink-200"],
+      "status": "included",
+      "group": "Color",
+      "name": "pink200"
+    },
+    {
+      "tailwind": ["--color-pink-300"],
+      "status": "included",
+      "group": "Color",
+      "name": "pink300"
+    },
+    {
+      "tailwind": ["--color-pink-400"],
+      "status": "included",
+      "group": "Color",
+      "name": "pink400"
+    },
+    {
+      "tailwind": ["--color-pink-500"],
+      "status": "included",
+      "group": "Color",
+      "name": "pink500"
+    },
+    {
+      "tailwind": ["--color-pink-600"],
+      "status": "included",
+      "group": "Color",
+      "name": "pink600"
+    },
+    {
+      "tailwind": ["--color-pink-700"],
+      "status": "included",
+      "group": "Color",
+      "name": "pink700"
+    },
+    {
+      "tailwind": ["--color-pink-800"],
+      "status": "included",
+      "group": "Color",
+      "name": "pink800"
+    },
+    {
+      "tailwind": ["--color-pink-900"],
+      "status": "included",
+      "group": "Color",
+      "name": "pink900"
+    },
+    {
+      "tailwind": ["--color-pink-950"],
+      "status": "included",
+      "group": "Color",
+      "name": "pink950"
+    },
+    {
+      "tailwind": ["--color-rose-50"],
+      "status": "included",
+      "group": "Color",
+      "name": "rose50"
+    },
+    {
+      "tailwind": ["--color-rose-100"],
+      "status": "included",
+      "group": "Color",
+      "name": "rose100"
+    },
+    {
+      "tailwind": ["--color-rose-200"],
+      "status": "included",
+      "group": "Color",
+      "name": "rose200"
+    },
+    {
+      "tailwind": ["--color-rose-300"],
+      "status": "included",
+      "group": "Color",
+      "name": "rose300"
+    },
+    {
+      "tailwind": ["--color-rose-400"],
+      "status": "included",
+      "group": "Color",
+      "name": "rose400"
+    },
+    {
+      "tailwind": ["--color-rose-500"],
+      "status": "included",
+      "group": "Color",
+      "name": "rose500"
+    },
+    {
+      "tailwind": ["--color-rose-600"],
+      "status": "included",
+      "group": "Color",
+      "name": "rose600"
+    },
+    {
+      "tailwind": ["--color-rose-700"],
+      "status": "included",
+      "group": "Color",
+      "name": "rose700"
+    },
+    {
+      "tailwind": ["--color-rose-800"],
+      "status": "included",
+      "group": "Color",
+      "name": "rose800"
+    },
+    {
+      "tailwind": ["--color-rose-900"],
+      "status": "included",
+      "group": "Color",
+      "name": "rose900"
+    },
+    {
+      "tailwind": ["--color-rose-950"],
+      "status": "included",
+      "group": "Color",
+      "name": "rose950"
+    },
+    {
+      "tailwind": ["--color-slate-50"],
+      "status": "included",
+      "group": "Color",
+      "name": "slate50"
+    },
+    {
+      "tailwind": ["--color-slate-100"],
+      "status": "included",
+      "group": "Color",
+      "name": "slate100"
+    },
+    {
+      "tailwind": ["--color-slate-200"],
+      "status": "included",
+      "group": "Color",
+      "name": "slate200"
+    },
+    {
+      "tailwind": ["--color-slate-300"],
+      "status": "included",
+      "group": "Color",
+      "name": "slate300"
+    },
+    {
+      "tailwind": ["--color-slate-400"],
+      "status": "included",
+      "group": "Color",
+      "name": "slate400"
+    },
+    {
+      "tailwind": ["--color-slate-500"],
+      "status": "included",
+      "group": "Color",
+      "name": "slate500"
+    },
+    {
+      "tailwind": ["--color-slate-600"],
+      "status": "included",
+      "group": "Color",
+      "name": "slate600"
+    },
+    {
+      "tailwind": ["--color-slate-700"],
+      "status": "included",
+      "group": "Color",
+      "name": "slate700"
+    },
+    {
+      "tailwind": ["--color-slate-800"],
+      "status": "included",
+      "group": "Color",
+      "name": "slate800"
+    },
+    {
+      "tailwind": ["--color-slate-900"],
+      "status": "included",
+      "group": "Color",
+      "name": "slate900"
+    },
+    {
+      "tailwind": ["--color-slate-950"],
+      "status": "included",
+      "group": "Color",
+      "name": "slate950"
+    },
+    {
+      "tailwind": ["--color-gray-50"],
+      "status": "included",
+      "group": "Color",
+      "name": "gray50"
+    },
+    {
+      "tailwind": ["--color-gray-100"],
+      "status": "included",
+      "group": "Color",
+      "name": "gray100"
+    },
+    {
+      "tailwind": ["--color-gray-200"],
+      "status": "included",
+      "group": "Color",
+      "name": "gray200"
+    },
+    {
+      "tailwind": ["--color-gray-300"],
+      "status": "included",
+      "group": "Color",
+      "name": "gray300"
+    },
+    {
+      "tailwind": ["--color-gray-400"],
+      "status": "included",
+      "group": "Color",
+      "name": "gray400"
+    },
+    {
+      "tailwind": ["--color-gray-500"],
+      "status": "included",
+      "group": "Color",
+      "name": "gray500"
+    },
+    {
+      "tailwind": ["--color-gray-600"],
+      "status": "included",
+      "group": "Color",
+      "name": "gray600"
+    },
+    {
+      "tailwind": ["--color-gray-700"],
+      "status": "included",
+      "group": "Color",
+      "name": "gray700"
+    },
+    {
+      "tailwind": ["--color-gray-800"],
+      "status": "included",
+      "group": "Color",
+      "name": "gray800"
+    },
+    {
+      "tailwind": ["--color-gray-900"],
+      "status": "included",
+      "group": "Color",
+      "name": "gray900"
+    },
+    {
+      "tailwind": ["--color-gray-950"],
+      "status": "included",
+      "group": "Color",
+      "name": "gray950"
+    },
+    {
+      "tailwind": ["--color-zinc-50"],
+      "status": "included",
+      "group": "Color",
+      "name": "zinc50"
+    },
+    {
+      "tailwind": ["--color-zinc-100"],
+      "status": "included",
+      "group": "Color",
+      "name": "zinc100"
+    },
+    {
+      "tailwind": ["--color-zinc-200"],
+      "status": "included",
+      "group": "Color",
+      "name": "zinc200"
+    },
+    {
+      "tailwind": ["--color-zinc-300"],
+      "status": "included",
+      "group": "Color",
+      "name": "zinc300"
+    },
+    {
+      "tailwind": ["--color-zinc-400"],
+      "status": "included",
+      "group": "Color",
+      "name": "zinc400"
+    },
+    {
+      "tailwind": ["--color-zinc-500"],
+      "status": "included",
+      "group": "Color",
+      "name": "zinc500"
+    },
+    {
+      "tailwind": ["--color-zinc-600"],
+      "status": "included",
+      "group": "Color",
+      "name": "zinc600"
+    },
+    {
+      "tailwind": ["--color-zinc-700"],
+      "status": "included",
+      "group": "Color",
+      "name": "zinc700"
+    },
+    {
+      "tailwind": ["--color-zinc-800"],
+      "status": "included",
+      "group": "Color",
+      "name": "zinc800"
+    },
+    {
+      "tailwind": ["--color-zinc-900"],
+      "status": "included",
+      "group": "Color",
+      "name": "zinc900"
+    },
+    {
+      "tailwind": ["--color-zinc-950"],
+      "status": "included",
+      "group": "Color",
+      "name": "zinc950"
+    },
+    {
+      "tailwind": ["--color-neutral-50"],
+      "status": "included",
+      "group": "Color",
+      "name": "neutral50"
+    },
+    {
+      "tailwind": ["--color-neutral-100"],
+      "status": "included",
+      "group": "Color",
+      "name": "neutral100"
+    },
+    {
+      "tailwind": ["--color-neutral-200"],
+      "status": "included",
+      "group": "Color",
+      "name": "neutral200"
+    },
+    {
+      "tailwind": ["--color-neutral-300"],
+      "status": "included",
+      "group": "Color",
+      "name": "neutral300"
+    },
+    {
+      "tailwind": ["--color-neutral-400"],
+      "status": "included",
+      "group": "Color",
+      "name": "neutral400"
+    },
+    {
+      "tailwind": ["--color-neutral-500"],
+      "status": "included",
+      "group": "Color",
+      "name": "neutral500"
+    },
+    {
+      "tailwind": ["--color-neutral-600"],
+      "status": "included",
+      "group": "Color",
+      "name": "neutral600"
+    },
+    {
+      "tailwind": ["--color-neutral-700"],
+      "status": "included",
+      "group": "Color",
+      "name": "neutral700"
+    },
+    {
+      "tailwind": ["--color-neutral-800"],
+      "status": "included",
+      "group": "Color",
+      "name": "neutral800"
+    },
+    {
+      "tailwind": ["--color-neutral-900"],
+      "status": "included",
+      "group": "Color",
+      "name": "neutral900"
+    },
+    {
+      "tailwind": ["--color-neutral-950"],
+      "status": "included",
+      "group": "Color",
+      "name": "neutral950"
+    },
+    {
+      "tailwind": ["--color-stone-50"],
+      "status": "included",
+      "group": "Color",
+      "name": "stone50"
+    },
+    {
+      "tailwind": ["--color-stone-100"],
+      "status": "included",
+      "group": "Color",
+      "name": "stone100"
+    },
+    {
+      "tailwind": ["--color-stone-200"],
+      "status": "included",
+      "group": "Color",
+      "name": "stone200"
+    },
+    {
+      "tailwind": ["--color-stone-300"],
+      "status": "included",
+      "group": "Color",
+      "name": "stone300"
+    },
+    {
+      "tailwind": ["--color-stone-400"],
+      "status": "included",
+      "group": "Color",
+      "name": "stone400"
+    },
+    {
+      "tailwind": ["--color-stone-500"],
+      "status": "included",
+      "group": "Color",
+      "name": "stone500"
+    },
+    {
+      "tailwind": ["--color-stone-600"],
+      "status": "included",
+      "group": "Color",
+      "name": "stone600"
+    },
+    {
+      "tailwind": ["--color-stone-700"],
+      "status": "included",
+      "group": "Color",
+      "name": "stone700"
+    },
+    {
+      "tailwind": ["--color-stone-800"],
+      "status": "included",
+      "group": "Color",
+      "name": "stone800"
+    },
+    {
+      "tailwind": ["--color-stone-900"],
+      "status": "included",
+      "group": "Color",
+      "name": "stone900"
+    },
+    {
+      "tailwind": ["--color-stone-950"],
+      "status": "included",
+      "group": "Color",
+      "name": "stone950"
+    },
+    {
+      "tailwind": ["--color-mauve-50"],
+      "status": "included",
+      "group": "Color",
+      "name": "mauve50"
+    },
+    {
+      "tailwind": ["--color-mauve-100"],
+      "status": "included",
+      "group": "Color",
+      "name": "mauve100"
+    },
+    {
+      "tailwind": ["--color-mauve-200"],
+      "status": "included",
+      "group": "Color",
+      "name": "mauve200"
+    },
+    {
+      "tailwind": ["--color-mauve-300"],
+      "status": "included",
+      "group": "Color",
+      "name": "mauve300"
+    },
+    {
+      "tailwind": ["--color-mauve-400"],
+      "status": "included",
+      "group": "Color",
+      "name": "mauve400"
+    },
+    {
+      "tailwind": ["--color-mauve-500"],
+      "status": "included",
+      "group": "Color",
+      "name": "mauve500"
+    },
+    {
+      "tailwind": ["--color-mauve-600"],
+      "status": "included",
+      "group": "Color",
+      "name": "mauve600"
+    },
+    {
+      "tailwind": ["--color-mauve-700"],
+      "status": "included",
+      "group": "Color",
+      "name": "mauve700"
+    },
+    {
+      "tailwind": ["--color-mauve-800"],
+      "status": "included",
+      "group": "Color",
+      "name": "mauve800"
+    },
+    {
+      "tailwind": ["--color-mauve-900"],
+      "status": "included",
+      "group": "Color",
+      "name": "mauve900"
+    },
+    {
+      "tailwind": ["--color-mauve-950"],
+      "status": "included",
+      "group": "Color",
+      "name": "mauve950"
+    },
+    {
+      "tailwind": ["--color-olive-50"],
+      "status": "included",
+      "group": "Color",
+      "name": "olive50"
+    },
+    {
+      "tailwind": ["--color-olive-100"],
+      "status": "included",
+      "group": "Color",
+      "name": "olive100"
+    },
+    {
+      "tailwind": ["--color-olive-200"],
+      "status": "included",
+      "group": "Color",
+      "name": "olive200"
+    },
+    {
+      "tailwind": ["--color-olive-300"],
+      "status": "included",
+      "group": "Color",
+      "name": "olive300"
+    },
+    {
+      "tailwind": ["--color-olive-400"],
+      "status": "included",
+      "group": "Color",
+      "name": "olive400"
+    },
+    {
+      "tailwind": ["--color-olive-500"],
+      "status": "included",
+      "group": "Color",
+      "name": "olive500"
+    },
+    {
+      "tailwind": ["--color-olive-600"],
+      "status": "included",
+      "group": "Color",
+      "name": "olive600"
+    },
+    {
+      "tailwind": ["--color-olive-700"],
+      "status": "included",
+      "group": "Color",
+      "name": "olive700"
+    },
+    {
+      "tailwind": ["--color-olive-800"],
+      "status": "included",
+      "group": "Color",
+      "name": "olive800"
+    },
+    {
+      "tailwind": ["--color-olive-900"],
+      "status": "included",
+      "group": "Color",
+      "name": "olive900"
+    },
+    {
+      "tailwind": ["--color-olive-950"],
+      "status": "included",
+      "group": "Color",
+      "name": "olive950"
+    },
+    {
+      "tailwind": ["--color-mist-50"],
+      "status": "included",
+      "group": "Color",
+      "name": "mist50"
+    },
+    {
+      "tailwind": ["--color-mist-100"],
+      "status": "included",
+      "group": "Color",
+      "name": "mist100"
+    },
+    {
+      "tailwind": ["--color-mist-200"],
+      "status": "included",
+      "group": "Color",
+      "name": "mist200"
+    },
+    {
+      "tailwind": ["--color-mist-300"],
+      "status": "included",
+      "group": "Color",
+      "name": "mist300"
+    },
+    {
+      "tailwind": ["--color-mist-400"],
+      "status": "included",
+      "group": "Color",
+      "name": "mist400"
+    },
+    {
+      "tailwind": ["--color-mist-500"],
+      "status": "included",
+      "group": "Color",
+      "name": "mist500"
+    },
+    {
+      "tailwind": ["--color-mist-600"],
+      "status": "included",
+      "group": "Color",
+      "name": "mist600"
+    },
+    {
+      "tailwind": ["--color-mist-700"],
+      "status": "included",
+      "group": "Color",
+      "name": "mist700"
+    },
+    {
+      "tailwind": ["--color-mist-800"],
+      "status": "included",
+      "group": "Color",
+      "name": "mist800"
+    },
+    {
+      "tailwind": ["--color-mist-900"],
+      "status": "included",
+      "group": "Color",
+      "name": "mist900"
+    },
+    {
+      "tailwind": ["--color-mist-950"],
+      "status": "included",
+      "group": "Color",
+      "name": "mist950"
+    },
+    {
+      "tailwind": ["--color-taupe-50"],
+      "status": "included",
+      "group": "Color",
+      "name": "taupe50"
+    },
+    {
+      "tailwind": ["--color-taupe-100"],
+      "status": "included",
+      "group": "Color",
+      "name": "taupe100"
+    },
+    {
+      "tailwind": ["--color-taupe-200"],
+      "status": "included",
+      "group": "Color",
+      "name": "taupe200"
+    },
+    {
+      "tailwind": ["--color-taupe-300"],
+      "status": "included",
+      "group": "Color",
+      "name": "taupe300"
+    },
+    {
+      "tailwind": ["--color-taupe-400"],
+      "status": "included",
+      "group": "Color",
+      "name": "taupe400"
+    },
+    {
+      "tailwind": ["--color-taupe-500"],
+      "status": "included",
+      "group": "Color",
+      "name": "taupe500"
+    },
+    {
+      "tailwind": ["--color-taupe-600"],
+      "status": "included",
+      "group": "Color",
+      "name": "taupe600"
+    },
+    {
+      "tailwind": ["--color-taupe-700"],
+      "status": "included",
+      "group": "Color",
+      "name": "taupe700"
+    },
+    {
+      "tailwind": ["--color-taupe-800"],
+      "status": "included",
+      "group": "Color",
+      "name": "taupe800"
+    },
+    {
+      "tailwind": ["--color-taupe-900"],
+      "status": "included",
+      "group": "Color",
+      "name": "taupe900"
+    },
+    {
+      "tailwind": ["--color-taupe-950"],
+      "status": "included",
+      "group": "Color",
+      "name": "taupe950"
+    },
+    {
+      "tailwind": ["--color-black"],
+      "status": "included",
+      "group": "Color",
+      "name": "black"
+    },
+    {
+      "tailwind": ["--color-white"],
+      "status": "included",
+      "group": "Color",
+      "name": "white"
+    },
+    {
+      "tailwind": ["--spacing"],
+      "status": "included",
+      "group": "Spacing",
+      "name": "base"
+    },
+    {
+      "tailwind": ["--breakpoint-sm"],
+      "status": "included",
+      "group": "Breakpoint",
+      "name": "sm"
+    },
+    {
+      "tailwind": ["--breakpoint-md"],
+      "status": "included",
+      "group": "Breakpoint",
+      "name": "md"
+    },
+    {
+      "tailwind": ["--breakpoint-lg"],
+      "status": "included",
+      "group": "Breakpoint",
+      "name": "lg"
+    },
+    {
+      "tailwind": ["--breakpoint-xl"],
+      "status": "included",
+      "group": "Breakpoint",
+      "name": "xl"
+    },
+    {
+      "tailwind": ["--breakpoint-2xl"],
+      "status": "included",
+      "group": "Breakpoint",
+      "name": "xl2"
+    },
+    {
+      "tailwind": ["--container-3xs"],
+      "status": "included",
+      "group": "Container",
+      "name": "xs3"
+    },
+    {
+      "tailwind": ["--container-2xs"],
+      "status": "included",
+      "group": "Container",
+      "name": "xs2"
+    },
+    {
+      "tailwind": ["--container-xs"],
+      "status": "included",
+      "group": "Container",
+      "name": "xs"
+    },
+    {
+      "tailwind": ["--container-sm"],
+      "status": "included",
+      "group": "Container",
+      "name": "sm"
+    },
+    {
+      "tailwind": ["--container-md"],
+      "status": "included",
+      "group": "Container",
+      "name": "md"
+    },
+    {
+      "tailwind": ["--container-lg"],
+      "status": "included",
+      "group": "Container",
+      "name": "lg"
+    },
+    {
+      "tailwind": ["--container-xl"],
+      "status": "included",
+      "group": "Container",
+      "name": "xl"
+    },
+    {
+      "tailwind": ["--container-2xl"],
+      "status": "included",
+      "group": "Container",
+      "name": "xl2"
+    },
+    {
+      "tailwind": ["--container-3xl"],
+      "status": "included",
+      "group": "Container",
+      "name": "xl3"
+    },
+    {
+      "tailwind": ["--container-4xl"],
+      "status": "included",
+      "group": "Container",
+      "name": "xl4"
+    },
+    {
+      "tailwind": ["--container-5xl"],
+      "status": "included",
+      "group": "Container",
+      "name": "xl5"
+    },
+    {
+      "tailwind": ["--container-6xl"],
+      "status": "included",
+      "group": "Container",
+      "name": "xl6"
+    },
+    {
+      "tailwind": ["--container-7xl"],
+      "status": "included",
+      "group": "Container",
+      "name": "xl7"
+    },
+    {
+      "tailwind": ["--text-xs", "--text-xs--line-height"],
+      "status": "included",
+      "group": "TextSize",
+      "name": "xs"
+    },
+    {
+      "tailwind": ["--text-sm", "--text-sm--line-height"],
+      "status": "included",
+      "group": "TextSize",
+      "name": "sm"
+    },
+    {
+      "tailwind": ["--text-base", "--text-base--line-height"],
+      "status": "included",
+      "group": "TextSize",
+      "name": "base"
+    },
+    {
+      "tailwind": ["--text-lg", "--text-lg--line-height"],
+      "status": "included",
+      "group": "TextSize",
+      "name": "lg"
+    },
+    {
+      "tailwind": ["--text-xl", "--text-xl--line-height"],
+      "status": "included",
+      "group": "TextSize",
+      "name": "xl"
+    },
+    {
+      "tailwind": ["--text-2xl", "--text-2xl--line-height"],
+      "status": "included",
+      "group": "TextSize",
+      "name": "xl2"
+    },
+    {
+      "tailwind": ["--text-3xl", "--text-3xl--line-height"],
+      "status": "included",
+      "group": "TextSize",
+      "name": "xl3"
+    },
+    {
+      "tailwind": ["--text-4xl", "--text-4xl--line-height"],
+      "status": "included",
+      "group": "TextSize",
+      "name": "xl4"
+    },
+    {
+      "tailwind": ["--text-5xl", "--text-5xl--line-height"],
+      "status": "included",
+      "group": "TextSize",
+      "name": "xl5"
+    },
+    {
+      "tailwind": ["--text-6xl", "--text-6xl--line-height"],
+      "status": "included",
+      "group": "TextSize",
+      "name": "xl6"
+    },
+    {
+      "tailwind": ["--text-7xl", "--text-7xl--line-height"],
+      "status": "included",
+      "group": "TextSize",
+      "name": "xl7"
+    },
+    {
+      "tailwind": ["--text-8xl", "--text-8xl--line-height"],
+      "status": "included",
+      "group": "TextSize",
+      "name": "xl8"
+    },
+    {
+      "tailwind": ["--text-9xl", "--text-9xl--line-height"],
+      "status": "included",
+      "group": "TextSize",
+      "name": "xl9"
+    },
+    {
+      "tailwind": ["--font-weight-thin"],
+      "status": "included",
+      "group": "FontWeight",
+      "name": "thin"
+    },
+    {
+      "tailwind": ["--font-weight-extralight"],
+      "status": "included",
+      "group": "FontWeight",
+      "name": "extralight"
+    },
+    {
+      "tailwind": ["--font-weight-light"],
+      "status": "included",
+      "group": "FontWeight",
+      "name": "light"
+    },
+    {
+      "tailwind": ["--font-weight-normal"],
+      "status": "included",
+      "group": "FontWeight",
+      "name": "normal"
+    },
+    {
+      "tailwind": ["--font-weight-medium"],
+      "status": "included",
+      "group": "FontWeight",
+      "name": "medium"
+    },
+    {
+      "tailwind": ["--font-weight-semibold"],
+      "status": "included",
+      "group": "FontWeight",
+      "name": "semibold"
+    },
+    {
+      "tailwind": ["--font-weight-bold"],
+      "status": "included",
+      "group": "FontWeight",
+      "name": "bold"
+    },
+    {
+      "tailwind": ["--font-weight-extrabold"],
+      "status": "included",
+      "group": "FontWeight",
+      "name": "extrabold"
+    },
+    {
+      "tailwind": ["--font-weight-black"],
+      "status": "included",
+      "group": "FontWeight",
+      "name": "black"
+    },
+    {
+      "tailwind": ["--tracking-tighter"],
+      "status": "included",
+      "group": "Tracking",
+      "name": "tighter"
+    },
+    {
+      "tailwind": ["--tracking-tight"],
+      "status": "included",
+      "group": "Tracking",
+      "name": "tight"
+    },
+    {
+      "tailwind": ["--tracking-normal"],
+      "status": "included",
+      "group": "Tracking",
+      "name": "normal"
+    },
+    {
+      "tailwind": ["--tracking-wide"],
+      "status": "included",
+      "group": "Tracking",
+      "name": "wide"
+    },
+    {
+      "tailwind": ["--tracking-wider"],
+      "status": "included",
+      "group": "Tracking",
+      "name": "wider"
+    },
+    {
+      "tailwind": ["--tracking-widest"],
+      "status": "included",
+      "group": "Tracking",
+      "name": "widest"
+    },
+    {
+      "tailwind": ["--leading-tight"],
+      "status": "included",
+      "group": "Leading",
+      "name": "tight"
+    },
+    {
+      "tailwind": ["--leading-snug"],
+      "status": "included",
+      "group": "Leading",
+      "name": "snug"
+    },
+    {
+      "tailwind": ["--leading-normal"],
+      "status": "included",
+      "group": "Leading",
+      "name": "normal"
+    },
+    {
+      "tailwind": ["--leading-relaxed"],
+      "status": "included",
+      "group": "Leading",
+      "name": "relaxed"
+    },
+    {
+      "tailwind": ["--leading-loose"],
+      "status": "included",
+      "group": "Leading",
+      "name": "loose"
+    },
+    {
+      "tailwind": ["--radius-xs"],
+      "status": "included",
+      "group": "Radius",
+      "name": "xs"
+    },
+    {
+      "tailwind": ["--radius-sm"],
+      "status": "included",
+      "group": "Radius",
+      "name": "sm"
+    },
+    {
+      "tailwind": ["--radius-md"],
+      "status": "included",
+      "group": "Radius",
+      "name": "md"
+    },
+    {
+      "tailwind": ["--radius-lg"],
+      "status": "included",
+      "group": "Radius",
+      "name": "lg"
+    },
+    {
+      "tailwind": ["--radius-xl"],
+      "status": "included",
+      "group": "Radius",
+      "name": "xl"
+    },
+    {
+      "tailwind": ["--radius-2xl"],
+      "status": "included",
+      "group": "Radius",
+      "name": "xl2"
+    },
+    {
+      "tailwind": ["--radius-3xl"],
+      "status": "included",
+      "group": "Radius",
+      "name": "xl3"
+    },
+    {
+      "tailwind": ["--radius-4xl"],
+      "status": "included",
+      "group": "Radius",
+      "name": "xl4"
+    },
+    {
+      "tailwind": ["--shadow-2xs"],
+      "status": "included",
+      "group": "Shadow",
+      "name": "xs2"
+    },
+    {
+      "tailwind": ["--shadow-xs"],
+      "status": "included",
+      "group": "Shadow",
+      "name": "xs"
+    },
+    {
+      "tailwind": ["--shadow-sm"],
+      "status": "included",
+      "group": "Shadow",
+      "name": "sm"
+    },
+    {
+      "tailwind": ["--shadow-md"],
+      "status": "included",
+      "group": "Shadow",
+      "name": "md"
+    },
+    {
+      "tailwind": ["--shadow-lg"],
+      "status": "included",
+      "group": "Shadow",
+      "name": "lg"
+    },
+    {
+      "tailwind": ["--shadow-xl"],
+      "status": "included",
+      "group": "Shadow",
+      "name": "xl"
+    },
+    {
+      "tailwind": ["--shadow-2xl"],
+      "status": "included",
+      "group": "Shadow",
+      "name": "xl2"
+    },
+    {
+      "tailwind": ["--inset-shadow-2xs"],
+      "status": "included",
+      "group": "InsetShadow",
+      "name": "xs2"
+    },
+    {
+      "tailwind": ["--inset-shadow-xs"],
+      "status": "included",
+      "group": "InsetShadow",
+      "name": "xs"
+    },
+    {
+      "tailwind": ["--inset-shadow-sm"],
+      "status": "included",
+      "group": "InsetShadow",
+      "name": "sm"
+    },
+    {
+      "tailwind": ["--drop-shadow-xs"],
+      "status": "included",
+      "group": "DropShadow",
+      "name": "xs"
+    },
+    {
+      "tailwind": ["--drop-shadow-sm"],
+      "status": "included",
+      "group": "DropShadow",
+      "name": "sm"
+    },
+    {
+      "tailwind": ["--drop-shadow-md"],
+      "status": "included",
+      "group": "DropShadow",
+      "name": "md"
+    },
+    {
+      "tailwind": ["--drop-shadow-lg"],
+      "status": "included",
+      "group": "DropShadow",
+      "name": "lg"
+    },
+    {
+      "tailwind": ["--drop-shadow-xl"],
+      "status": "included",
+      "group": "DropShadow",
+      "name": "xl"
+    },
+    {
+      "tailwind": ["--drop-shadow-2xl"],
+      "status": "included",
+      "group": "DropShadow",
+      "name": "xl2"
+    },
+    {
+      "tailwind": ["--text-shadow-2xs"],
+      "status": "included",
+      "group": "TextShadow",
+      "name": "xs2"
+    },
+    {
+      "tailwind": ["--text-shadow-xs"],
+      "status": "included",
+      "group": "TextShadow",
+      "name": "xs"
+    },
+    {
+      "tailwind": ["--text-shadow-sm"],
+      "status": "included",
+      "group": "TextShadow",
+      "name": "sm"
+    },
+    {
+      "tailwind": ["--text-shadow-md"],
+      "status": "included",
+      "group": "TextShadow",
+      "name": "md"
+    },
+    {
+      "tailwind": ["--text-shadow-lg"],
+      "status": "included",
+      "group": "TextShadow",
+      "name": "lg"
+    },
+    {
+      "tailwind": ["--ease-in"],
+      "status": "included",
+      "group": "Ease",
+      "name": "easeIn"
+    },
+    {
+      "tailwind": ["--ease-out"],
+      "status": "included",
+      "group": "Ease",
+      "name": "easeOut"
+    },
+    {
+      "tailwind": ["--ease-in-out"],
+      "status": "included",
+      "group": "Ease",
+      "name": "easeInOut"
+    },
+    {
+      "tailwind": ["--animate-spin"],
+      "status": "included",
+      "group": "Animate",
+      "name": "spin"
+    },
+    {
+      "tailwind": ["--animate-ping"],
+      "status": "included",
+      "group": "Animate",
+      "name": "ping"
+    },
+    {
+      "tailwind": ["--animate-pulse"],
+      "status": "included",
+      "group": "Animate",
+      "name": "pulse"
+    },
+    {
+      "tailwind": ["--animate-bounce"],
+      "status": "included",
+      "group": "Animate",
+      "name": "bounce"
+    },
+    {
+      "tailwind": ["--blur-xs"],
+      "status": "included",
+      "group": "Blur",
+      "name": "xs"
+    },
+    {
+      "tailwind": ["--blur-sm"],
+      "status": "included",
+      "group": "Blur",
+      "name": "sm"
+    },
+    {
+      "tailwind": ["--blur-md"],
+      "status": "included",
+      "group": "Blur",
+      "name": "md"
+    },
+    {
+      "tailwind": ["--blur-lg"],
+      "status": "included",
+      "group": "Blur",
+      "name": "lg"
+    },
+    {
+      "tailwind": ["--blur-xl"],
+      "status": "included",
+      "group": "Blur",
+      "name": "xl"
+    },
+    {
+      "tailwind": ["--blur-2xl"],
+      "status": "included",
+      "group": "Blur",
+      "name": "xl2"
+    },
+    {
+      "tailwind": ["--blur-3xl"],
+      "status": "included",
+      "group": "Blur",
+      "name": "xl3"
+    },
+    {
+      "tailwind": ["--perspective-dramatic"],
+      "status": "excluded",
+      "reason": {
+        "code": "out-of-scope",
+        "detail": "3D perspective is excluded from native core scope."
+      }
+    },
+    {
+      "tailwind": ["--perspective-near"],
+      "status": "excluded",
+      "reason": {
+        "code": "out-of-scope",
+        "detail": "3D perspective is excluded from native core scope."
+      }
+    },
+    {
+      "tailwind": ["--perspective-normal"],
+      "status": "excluded",
+      "reason": {
+        "code": "out-of-scope",
+        "detail": "3D perspective is excluded from native core scope."
+      }
+    },
+    {
+      "tailwind": ["--perspective-midrange"],
+      "status": "excluded",
+      "reason": {
+        "code": "out-of-scope",
+        "detail": "3D perspective is excluded from native core scope."
+      }
+    },
+    {
+      "tailwind": ["--perspective-distant"],
+      "status": "excluded",
+      "reason": {
+        "code": "out-of-scope",
+        "detail": "3D perspective is excluded from native core scope."
+      }
+    },
+    {
+      "tailwind": ["--aspect-video"],
+      "status": "included",
+      "group": "Aspect",
+      "name": "video"
+    },
+    {
+      "tailwind": ["--default-transition-duration"],
+      "status": "included",
+      "group": "Defaults",
+      "name": "transitionDuration"
+    },
+    {
+      "tailwind": ["--default-transition-timing-function"],
+      "status": "included",
+      "group": "Defaults",
+      "name": "transitionTimingFunction"
+    },
+    {
+      "tailwind": ["--default-font-family"],
+      "status": "included",
+      "group": "Defaults",
+      "name": "fontFamily"
+    },
+    {
+      "tailwind": ["--default-font-feature-settings"],
+      "status": "excluded",
+      "reason": {
+        "code": "out-of-scope",
+        "detail": "Low-level CSS font feature and variation setting strings are excluded from native core scope."
+      }
+    },
+    {
+      "tailwind": ["--default-font-variation-settings"],
+      "status": "excluded",
+      "reason": {
+        "code": "out-of-scope",
+        "detail": "Low-level CSS font feature and variation setting strings are excluded from native core scope."
+      }
+    },
+    {
+      "tailwind": ["--default-mono-font-family"],
+      "status": "included",
+      "group": "Defaults",
+      "name": "monoFontFamily"
+    },
+    {
+      "tailwind": ["--default-mono-font-feature-settings"],
+      "status": "excluded",
+      "reason": {
+        "code": "out-of-scope",
+        "detail": "Low-level CSS font feature and variation setting strings are excluded from native core scope."
+      }
+    },
+    {
+      "tailwind": ["--default-mono-font-variation-settings"],
+      "status": "excluded",
+      "reason": {
+        "code": "out-of-scope",
+        "detail": "Low-level CSS font feature and variation setting strings are excluded from native core scope."
+      }
+    },
+    {
+      "tailwind": ["--blur"],
+      "status": "excluded",
+      "reason": {
+        "code": "deprecated",
+        "detail": "Deprecated in Tailwind CSS v4 theme.css."
+      }
+    },
+    {
+      "tailwind": ["--shadow"],
+      "status": "excluded",
+      "reason": {
+        "code": "deprecated",
+        "detail": "Deprecated in Tailwind CSS v4 theme.css."
+      }
+    },
+    {
+      "tailwind": ["--shadow-inner"],
+      "status": "excluded",
+      "reason": {
+        "code": "deprecated",
+        "detail": "Deprecated in Tailwind CSS v4 theme.css."
+      }
+    },
+    {
+      "tailwind": ["--drop-shadow"],
+      "status": "excluded",
+      "reason": {
+        "code": "deprecated",
+        "detail": "Deprecated in Tailwind CSS v4 theme.css."
+      }
+    },
+    {
+      "tailwind": ["--radius"],
+      "status": "excluded",
+      "reason": {
+        "code": "deprecated",
+        "detail": "Deprecated in Tailwind CSS v4 theme.css."
+      }
+    },
+    {
+      "tailwind": ["--max-width-prose"],
+      "status": "excluded",
+      "reason": {
+        "code": "deprecated",
+        "detail": "Deprecated in Tailwind CSS v4 theme.css."
+      }
+    }
+  ]
+}
