@@ -1,0 +1,101 @@
+name: Standalone PR Guard
+
+'on':
+  pull_request_target:
+
+permissions:
+  pull-requests: read
+
+concurrency:
+  group: standalone-pr-guard-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  guard:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - name: Enforce standalone-PR paths
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp)"
+          trap 'rm -f "$tmp"' EXIT
+          PR_CHANGED_FILES="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.changed_files')"
+          export PR_CHANGED_FILES
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" > "$tmp"
+          python3 - "$tmp" <<'EOF'
+          import json
+          import os
+          import sys
+
+          def classify(path):
+              if path == "mise.toml" or path.endswith("/mise.toml"):
+                  return "**/mise.toml"
+              if path == "AGENTS.md":
+                  return "AGENTS.md"
+              if path.startswith(".github/"):
+                  return ".github/"
+              if path.startswith("api/spec/"):
+                  return "api/spec/"
+              if path.startswith("api/"):
+                  return "api/ (outside api/spec/)"
+              return None
+
+          def sanitize(value):
+              return value.replace("\r", "\\r").replace("\n", "\\n")
+
+          with open(sys.argv[1], encoding="utf-8") as handle:
+              pages = json.load(handle)
+          entries = [entry for page in pages for entry in page]
+          expected = int(os.environ["PR_CHANGED_FILES"])
+          if expected > 3000 or len(entries) < expected:
+              print(
+                  f"::error::Unable to inspect all changed files ({len(entries)} fetched of {expected} reported)."
+              )
+              sys.exit(1)
+
+          paths = []
+          for entry in entries:
+              paths.append(entry["filename"])
+              previous = entry.get("previous_filename")
+              if previous:
+                  paths.append(previous)
+
+          groups = {}
+          for path in paths:
+              groups.setdefault(classify(path), []).append(path)
+
+          standalone_groups = sorted(g for g in groups if g is not None)
+          if not standalone_groups:
+              print(f"OK: {len(entries)} changed file(s), no standalone-PR path modified.")
+              sys.exit(0)
+
+          if len(groups) == 1:
+              group = standalone_groups[0]
+              print(f"OK: all {len(entries)} changed file(s) stay exclusively within '{group}'.")
+              sys.exit(0)
+
+          if len(standalone_groups) > 1:
+              print(
+                  "::error::PR mixes multiple standalone-PR paths: "
+                  + ", ".join(f"'{g}'" for g in standalone_groups)
+                  + ". Split into separate PRs."
+              )
+          else:
+              group = standalone_groups[0]
+              disallowed = sorted(set(sanitize(p) for p in groups[None]))
+              print(
+                  f"::error::PR modifies standalone-PR path '{group}' alongside other files: "
+                  + ", ".join(disallowed)
+              )
+
+          for group, files in sorted(groups.items(), key=lambda kv: (kv[0] is None, kv[0] or "")):
+              label = group or "(other)"
+              for path in sorted(set(files)):
+                  print(f"  [{label}] {sanitize(path)}")
+          sys.exit(1)
+          EOF
